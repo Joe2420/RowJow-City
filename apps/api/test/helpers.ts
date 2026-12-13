@@ -1,0 +1,60 @@
+import pg from "pg";
+import type { FastifyInstance } from "fastify";
+import { buildApp } from "../src/app.js";
+import { hashPassword } from "../src/auth.js";
+import { loadConfig, type Config } from "../src/config.js";
+import { createPool, type Db } from "../src/db.js";
+import { migrate } from "../src/migrate.js";
+
+export const OWNER_URL = process.env.TEST_DATABASE_URL ?? "postgres://rowjow:test@127.0.0.1:5433/rowjow_test";
+export const APP_URL = process.env.TEST_APP_DATABASE_URL ?? "postgres://rowjow_app:test-app-password@127.0.0.1:5433/rowjow_test";
+export const OWNER = { username: "joe", password: "correct horse battery staple" };
+
+export interface TestCtx {
+  app: FastifyInstance;
+  db: Db;
+  ownerDb: pg.Client;
+  config: Config;
+  close: () => Promise<void>;
+}
+
+/** Fresh schema, all migrations, one owner, and an app connected as the least-privilege role. */
+export async function setup(stopFile = `/tmp/rowjow-test-stop-${process.pid}`): Promise<TestCtx> {
+  const ownerDb = new pg.Client({ connectionString: OWNER_URL });
+  await ownerDb.connect();
+  await ownerDb.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
+  await migrate(OWNER_URL, APP_URL);
+  await ownerDb.query("INSERT INTO owners (username, password_hash) VALUES ($1, $2)", [OWNER.username, await hashPassword(OWNER.password)]);
+
+  const config = loadConfig({
+    NODE_ENV: "test",
+    DATABASE_URL: OWNER_URL,
+    APP_DATABASE_URL: APP_URL,
+    STOP_FILE: stopFile,
+  });
+  const db = createPool(APP_URL);
+  const app = await buildApp({ config, db });
+  return {
+    app,
+    db,
+    ownerDb,
+    config,
+    close: async () => {
+      await app.close();
+      await db.end();
+      await ownerDb.end();
+    },
+  };
+}
+
+export async function login(app: FastifyInstance): Promise<string> {
+  const res = await app.inject({ method: "POST", url: "/auth/login", payload: OWNER });
+  if (res.statusCode !== 200) throw new Error(`login failed: ${res.statusCode} ${res.body}`);
+  const cookie = res.cookies.find((c) => c.name === "rj_session");
+  return `rj_session=${cookie!.value}`;
+}
+
+export async function lastAudit(ownerDb: pg.Client): Promise<Record<string, unknown>> {
+  const res = await ownerDb.query("SELECT * FROM audit_events ORDER BY seq_no DESC LIMIT 1");
+  return res.rows[0];
+}

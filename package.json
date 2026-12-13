@@ -1,0 +1,28 @@
+{
+  "name": "rowjow-city",
+  "private": true,
+  "description": "Rowjow City (The Town): an AI-agent organisation run by its owner, shown as a 3D town.",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm -r run build",
+    "typecheck": "pnpm --filter @rowjow/policy run build && pnpm -r run typecheck",
+    "test": "pnpm --filter @rowjow/policy run build && pnpm -r run test",
+    "db:up": "docker compose up -d db",
+    "db:down": "docker compose down",
+    "db:migrate": "pnpm --filter @rowjow/api run migrate",
+    "db:backup": "pnpm --filter @rowjow/api run backup",
+    "db:restore": "pnpm --filter @rowjow/api run restore",
+    "owner:create": "pnpm --filter @rowjow/api run owner:create",
+    "dev": "pnpm --filter @rowjow/policy run build && pnpm --filter @rowjow/api run dev",
+    "stop": "pnpm --filter @rowjow/api run stop",
+    "check": "pnpm run typecheck && pnpm run test"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}
