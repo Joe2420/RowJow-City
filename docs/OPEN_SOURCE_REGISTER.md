@@ -36,9 +36,9 @@ Source document: [The Town: open-source register and recommendation record](http
 
 Licences and activity for the official Claude plugins, Everything Claude Code, DBOS, the OpenTelemetry Collector, and current Docker and PostgreSQL releases.
 
-## Agent tools and add-on applications (proposed, 13 Dec 2026)
+## Agent tools and add-on applications (approved 13 Dec 2026)
 
-Status: **proposed, awaiting owner approval.** Versions from PyPI and npm on 13 Dec 2026. All tools run inside Docker sandboxes with least privilege: read-only by default, writes behind the matching approval gate.
+Status: **approved by the owner, 13 Dec 2026.** Versions from PyPI and npm on 13 Dec 2026. All tools run inside Docker sandboxes with least privilege: read-only by default, writes behind the matching approval gate.
 
 | Tool | Department and use | Licence | Latest checked | Decision | Why, or the catch |
 | --- | --- | --- | --- | --- | --- |
