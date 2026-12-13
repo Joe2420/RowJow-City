@@ -30,7 +30,7 @@ If any fails, switch to RD-001's rejected alternative (a smaller custom control 
 ## Owner settings recorded 13 Dec 2026
 
 - Model usage billed through an API key.
-- Monthly model budget cap: USD 10 (to confirm exact wording with the owner).
+- Monthly model budget cap: USD 15 (confirmed by the owner, 13 Dec 2026).
 
 ## Note
 
