@@ -2,7 +2,7 @@
 
 ## First-time setup
 
-1. Install Node 22 LTS, Git and Docker Desktop (WSL2 backend). Then `corepack enable` to get pnpm.
+1. Install Node 22 or newer, Git and Docker Desktop (WSL2 backend): `winget install Docker.DockerDesktop`, restart, open Docker Desktop once. Then `corepack enable` to get pnpm.
 2. `git clone https://github.com/Joe2420/RowJow-City` into `C:\Users\joe24\Desktop\VsCodium\RowjowCIty`.
 3. Copy `.env.example` to `.env` and set two different long random passwords.
 4. `pnpm install`
