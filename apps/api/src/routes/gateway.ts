@@ -1,0 +1,269 @@
+import { checkCitations, checkPolicy, actionPayloadHash, type BudgetFacts, type ScopeType } from "@rowjow/policy";
+import { createHash } from "node:crypto";
+import type { FastifyPluginAsync, FastifyReply } from "fastify";
+import type pg from "pg";
+import { z } from "zod";
+import type { AppDeps } from "../app.js";
+import { recordAudit } from "../audit.js";
+import { requireAgent } from "../auth.js";
+import { withTransaction, type Db } from "../db.js";
+import { loadPolicyInput } from "../facts.js";
+import { ModelUnavailable } from "../gateway/model.js";
+import { GatewayError } from "../gateway/web.js";
+import { costUsd, upperBoundUsd } from "../pricing.js";
+
+/**
+ * The tool gateway (ARCHITECTURE "Tool gateway"). Agents hold no keys and no
+ * network rights of their own: every model call, search and page fetch is
+ * asked for here, checked by the policy engine first, paid from the budget
+ * chain, and logged. Fetched pages are stored with the task as untrusted data.
+ */
+
+const TaskRef = z.object({ taskId: z.string().uuid() });
+const ModelBody = TaskRef.extend({
+  purpose: z.string().min(1).max(100),
+  system: z.string().min(1).max(20_000),
+  messages: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().min(1).max(400_000) })).min(1).max(20),
+  maxTokens: z.number().int().min(256).max(16_000).default(8_000),
+  effort: z.enum(["low", "medium", "high"]).default("medium"),
+  jsonSchema: z.record(z.string(), z.unknown()).optional(),
+});
+const SearchBody = TaskRef.extend({ query: z.string().trim().min(2).max(300), max: z.number().int().min(1).max(10).default(8) });
+const FetchBody = TaskRef.extend({ url: z.string().url().max(2000) });
+const ReportBody = z.object({ bodyMd: z.string().min(50).max(200_000) });
+const Uuid = z.object({ id: z.string().uuid() });
+
+interface TaskRow { id: string; title: string; purpose: string; acceptance_criteria: string; status: string; department_id: string; project_id: string | null; lead_agent_id: string | null; assignees: string[] }
+
+/** May this agent work on this task? Lead and assignees while it is open; auditors while it is in review. */
+async function taskFor(db: pg.PoolClient | Db, agentId: string, taskId: string): Promise<{ task: TaskRow; reviewing: boolean } | null> {
+  const t = await db.query<TaskRow>("SELECT id, title, purpose, acceptance_criteria, status, department_id, project_id, lead_agent_id, assignees FROM tasks WHERE id = $1", [taskId]);
+  const task = t.rows[0];
+  if (!task) return null;
+  const a = await db.query<{ role: string }>("SELECT role FROM agents WHERE id = $1", [agentId]);
+  const working = (task.lead_agent_id === agentId || task.assignees.includes(agentId)) && ["assigned", "in_progress", "review"].includes(task.status);
+  const reviewing = a.rows[0]?.role === "auditor" && task.status === "review" && task.lead_agent_id !== agentId && !task.assignees.includes(agentId);
+  return working || reviewing ? { task, reviewing } : null;
+}
+
+interface Authorised { budgets: Array<BudgetFacts & { currency: string }> }
+
+/**
+ * Runs the policy check for one gateway call and audits a refusal.
+ * EUR budgets on the chain are compared after converting the USD estimate.
+ */
+async function authorise(
+  tx: pg.PoolClient, agentId: string, stopFile: string, usdPerEur: number,
+  req: { capability: string; scope: { type: ScopeType; id: string }; payload: unknown; task: TaskRow; provider?: string; costUsd?: number },
+): Promise<{ ok: true; value: Authorised } | { ok: false; reason: string }> {
+  await tx.query(
+    `UPDATE budgets SET spent_actual = 0, committed = 0, period_start = date_trunc('month', now())::date, updated_at = now()
+      WHERE period = 'monthly' AND period_start < date_trunc('month', now())::date`,
+  );
+  const { input } = await loadPolicyInput(tx, agentId, {
+    capability: req.capability, scope: req.scope, payloadHash: actionPayloadHash(req.capability, req.payload),
+    ...(req.costUsd !== undefined ? { costEstimate: req.costUsd } : {}),
+    projectId: req.task.project_id, provider: req.provider ?? null,
+  }, stopFile);
+  const cur = await tx.query<{ id: string; currency: string }>("SELECT id, currency FROM budgets WHERE id = ANY($1::uuid[])", [input.budgets.map((b) => b.id)]);
+  const currency = new Map(cur.rows.map((r) => [r.id, r.currency]));
+  // Express every budget in USD for the check (the estimate is in USD).
+  const budgets = input.budgets.map((b) => {
+    const c = currency.get(b.id) ?? "EUR";
+    const k = c === "USD" ? 1 : usdPerEur;
+    return { ...b, currency: c, limitAmount: b.limitAmount * k, spentActual: b.spentActual * k, committed: b.committed * k };
+  });
+  const decision = checkPolicy({ ...input, budgets });
+  if (decision.outcome !== "allow") {
+    const reason = decision.outcome === "deny" ? decision.reason : "needs_approval";
+    await recordAudit(tx, { actorType: "agent", actorId: agentId, action: `gateway.${req.capability}`, targetType: "task", targetId: req.task.id, args: { reason }, outcome: "refused" });
+    return { ok: false, reason };
+  }
+  return { ok: true, value: { budgets } };
+}
+
+function refuse(reply: FastifyReply, reason: string) {
+  const status = reason === "task_not_found_or_not_yours" ? 404 : reason === "budget_exhausted" || reason === "emergency_stop" ? 409 : 403;
+  return reply.code(status).send({ error: reason });
+}
+
+export function gatewayRoutes({ config, db, model, search, fetchPage }: AppDeps): FastifyPluginAsync {
+  const usdPerEur = config.USD_PER_EUR;
+  return async (app) => {
+    app.addHook("preHandler", requireAgent(db));
+    const me = (req: { principal: { id: string } | null }) => req.principal!.id;
+
+    // ---- Model calls -------------------------------------------------------
+    app.post("/model", async (req, reply) => {
+      const agentId = me(req);
+      const b = ModelBody.parse(req.body);
+      const inputChars = b.system.length + b.messages.reduce((n, m) => n + m.content.length, 0);
+      const estimate = upperBoundUsd(model.model, inputChars, b.maxTokens);
+
+      // 1. Check and reserve the worst case on every budget in the chain.
+      const pre = await withTransaction(db, async (tx) => {
+        const on = await taskFor(tx, agentId, b.taskId);
+        if (!on) return { ok: false as const, reason: "task_not_found_or_not_yours" };
+        const auth = await authorise(tx, agentId, config.STOP_FILE, usdPerEur, {
+          capability: "model.invoke", scope: { type: "provider", id: "anthropic" }, payload: { purpose: b.purpose, model: model.model },
+          task: on.task, provider: "anthropic", costUsd: estimate,
+        });
+        if (!auth.ok) return auth;
+        for (const bud of auth.value.budgets) {
+          await tx.query("UPDATE budgets SET committed = committed + $2, updated_at = now() WHERE id = $1", [bud.id, bud.currency === "USD" ? estimate : estimate / usdPerEur]);
+        }
+        return { ok: true as const, budgets: auth.value.budgets };
+      });
+      if (!pre.ok) return refuse(reply, pre.reason);
+
+      // 2. Call the model outside the transaction.
+      const started = Date.now();
+      let result: Awaited<ReturnType<typeof model.complete>> | null = null;
+      let failure: string | null = null;
+      try {
+        result = await model.complete({ system: b.system, messages: b.messages, maxTokens: b.maxTokens, effort: b.effort, jsonSchema: b.jsonSchema });
+      } catch (e) {
+        failure = e instanceof ModelUnavailable ? e.message : `Model call failed: ${(e as Error).message}`;
+      }
+
+      // 3. Release the reservation, book what it really cost, log it.
+      const actual = result ? costUsd(result.model, result.usage) : 0;
+      await withTransaction(db, async (tx) => {
+        for (const bud of pre.budgets) {
+          const k = bud.currency === "USD" ? 1 : 1 / usdPerEur;
+          await tx.query(
+            "UPDATE budgets SET committed = GREATEST(0, committed - $2), spent_actual = spent_actual + $3, updated_at = now() WHERE id = $1",
+            [bud.id, estimate * k, actual * k],
+          );
+        }
+        if (result) {
+          await tx.query(
+            `INSERT INTO cost_entries (kind, agent_id, task_id, provider, model, tokens_in, tokens_out, runtime_ms, amount, currency, source)
+             VALUES ('actual', $1, $2, 'anthropic', $3, $4, $5, $6, $7, 'USD', $8)`,
+            [agentId, b.taskId, result.model,
+             result.usage.input_tokens + (result.usage.cache_read_input_tokens ?? 0) + (result.usage.cache_creation_input_tokens ?? 0),
+             result.usage.output_tokens, Date.now() - started, actual.toFixed(6), `anthropic usage, message ${result.id}`],
+          );
+        }
+        await recordAudit(tx, {
+          actorType: "agent", actorId: agentId, action: "gateway.model.invoke", targetType: "task", targetId: b.taskId,
+          args: { purpose: b.purpose, model: result?.model ?? model.model, costUsd: Number(actual.toFixed(6)), tokensOut: result?.usage.output_tokens ?? 0, ...(failure ? { error: failure } : {}) },
+          outcome: result ? "succeeded" : "failed",
+        });
+      });
+      if (!result) return reply.code(502).send({ error: "model_failed", detail: failure });
+      return { text: result.text, model: result.model, stopReason: result.stopReason, costUsd: Number(actual.toFixed(6)) };
+    });
+
+    // ---- Web search ----------------------------------------------------------
+    app.post("/web/search", async (req, reply) => {
+      const agentId = me(req);
+      const b = SearchBody.parse(req.body);
+      const pre = await withTransaction(db, async (tx) => {
+        const on = await taskFor(tx, agentId, b.taskId);
+        if (!on) return { ok: false as const, reason: "task_not_found_or_not_yours" };
+        return authorise(tx, agentId, config.STOP_FILE, usdPerEur, { capability: "web.search", scope: { type: "global", id: "*" }, payload: { query: b.query }, task: on.task });
+      });
+      if (!pre.ok) return refuse(reply, pre.reason);
+      try {
+        const hits = await search.search(b.query, b.max);
+        await recordAudit(db, { actorType: "agent", actorId: agentId, action: "gateway.web.search", targetType: "task", targetId: b.taskId, args: { query: b.query, results: hits.length }, outcome: "succeeded" });
+        return { results: hits };
+      } catch (e) {
+        const code = e instanceof GatewayError ? e.code : "search_failed";
+        await recordAudit(db, { actorType: "agent", actorId: agentId, action: "gateway.web.search", targetType: "task", targetId: b.taskId, args: { query: b.query, error: code }, outcome: "failed" });
+        return reply.code(502).send({ error: code, detail: (e as Error).message });
+      }
+    });
+
+    // ---- Web fetch -----------------------------------------------------------
+    app.post("/web/fetch", async (req, reply) => {
+      const agentId = me(req);
+      const b = FetchBody.parse(req.body);
+      let host = "";
+      try { host = new URL(b.url).hostname; } catch { /* zod checked */ }
+      const pre = await withTransaction(db, async (tx) => {
+        const on = await taskFor(tx, agentId, b.taskId);
+        if (!on) return { ok: false as const, reason: "task_not_found_or_not_yours" };
+        return authorise(tx, agentId, config.STOP_FILE, usdPerEur, { capability: "web.fetch", scope: { type: "domain", id: host }, payload: { url: b.url }, task: on.task });
+      });
+      if (!pre.ok) return refuse(reply, pre.reason);
+      try {
+        const page = await fetchPage(b.url);
+        const row = await db.query<{ id: string }>(
+          `INSERT INTO task_sources (task_id, url, final_url, title, content, sha256, fetched_by) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+          [b.taskId, page.url, page.finalUrl, page.title, page.text, createHash("sha256").update(page.text).digest("hex"), agentId],
+        );
+        await recordAudit(db, { actorType: "agent", actorId: agentId, action: "gateway.web.fetch", targetType: "task", targetId: b.taskId, args: { url: page.finalUrl, chars: page.text.length }, outcome: "succeeded" });
+        return { sourceId: row.rows[0]!.id, url: page.url, finalUrl: page.finalUrl, title: page.title, truncated: page.truncated, untrustedText: page.text };
+      } catch (e) {
+        const code = e instanceof GatewayError ? e.code : "fetch_failed";
+        await recordAudit(db, { actorType: "agent", actorId: agentId, action: "gateway.web.fetch", targetType: "task", targetId: b.taskId, args: { url: b.url, error: code }, outcome: code === "private_address" ? "refused" : "failed" });
+        return reply.code(code === "private_address" || code === "bad_url" ? 400 : 502).send({ error: code, detail: (e as Error).message });
+      }
+    });
+
+    // ---- Task context, sources and reports --------------------------------
+    // Work waiting for this agent: tasks it leads or is assigned (open), or reviews (auditors).
+    app.get("/tasks", async (req) => {
+      const agentId = me(req);
+      const a = await db.query<{ role: string }>("SELECT role FROM agents WHERE id = $1", [agentId]);
+      if (a.rows[0]?.role === "auditor") {
+        return (await db.query(
+          "SELECT id, title, status FROM tasks WHERE status = 'review' AND NOT ($1 = ANY(assignees)) AND lead_agent_id IS DISTINCT FROM $1 ORDER BY priority, updated_at",
+          [agentId],
+        )).rows;
+      }
+      return (await db.query(
+        "SELECT id, title, status FROM tasks WHERE status IN ('assigned','in_progress') AND $1 = ANY(assignees) ORDER BY priority, updated_at",
+        [agentId],
+      )).rows;
+    });
+
+    app.get("/tasks/:id", async (req, reply) => {
+      const { id } = Uuid.parse(req.params);
+      const on = await taskFor(db, me(req), id);
+      if (!on) return refuse(reply, "task_not_found_or_not_yours");
+      const { task } = on;
+      const fb = await db.query<{ reviewer_outcome: unknown }>("SELECT reviewer_outcome FROM tasks WHERE id = $1", [id]);
+      return { id: task.id, title: task.title, purpose: task.purpose, acceptanceCriteria: task.acceptance_criteria, status: task.status, reviewing: on.reviewing, reviewerOutcome: fb.rows[0]?.reviewer_outcome ?? null };
+    });
+
+    app.get("/tasks/:id/sources", async (req, reply) => {
+      const { id } = Uuid.parse(req.params);
+      if (!(await taskFor(db, me(req), id))) return refuse(reply, "task_not_found_or_not_yours");
+      return (await db.query("SELECT id, url, final_url, title, content AS untrusted_text, fetched_at FROM task_sources WHERE task_id = $1 ORDER BY fetched_at", [id])).rows;
+    });
+
+    app.get("/tasks/:id/report", async (req, reply) => {
+      const { id } = Uuid.parse(req.params);
+      if (!(await taskFor(db, me(req), id))) return refuse(reply, "task_not_found_or_not_yours");
+      const r = await db.query("SELECT * FROM task_reports WHERE task_id = $1 ORDER BY version DESC LIMIT 1", [id]);
+      return r.rows[0] ?? reply.code(404).send({ error: "no_report_yet" });
+    });
+
+    app.post("/tasks/:id/report", async (req, reply) => {
+      const agentId = me(req);
+      const { id } = Uuid.parse(req.params);
+      const b = ReportBody.parse(req.body);
+      const result = await withTransaction(db, async (tx) => {
+        const on = await taskFor(tx, agentId, id);
+        if (!on || on.reviewing) return { ok: false as const, reason: "task_not_found_or_not_yours" };
+        const auth = await authorise(tx, agentId, config.STOP_FILE, usdPerEur, { capability: "doc.draft", scope: { type: "department", id: on.task.department_id }, payload: { taskId: id }, task: on.task });
+        if (!auth.ok) return auth;
+        const src = await tx.query<{ id: string; url: string; final_url: string }>("SELECT id, url, final_url FROM task_sources WHERE task_id = $1", [id]);
+        const checks = checkCitations(b.bodyMd, src.rows.flatMap((s) => [s.url, s.final_url]));
+        const v = await tx.query<{ n: number }>("SELECT COALESCE(max(version), 0) + 1 AS n FROM task_reports WHERE task_id = $1", [id]);
+        const row = await tx.query(
+          `INSERT INTO task_reports (task_id, version, author_id, body_md, source_ids, checks) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, version, checks`,
+          [id, v.rows[0]!.n, agentId, b.bodyMd, src.rows.map((s) => s.id), JSON.stringify(checks)],
+        );
+        await recordAudit(tx, { actorType: "agent", actorId: agentId, action: "report.submit", targetType: "task", targetId: id, args: { version: v.rows[0]!.n, citationsOk: checks.ok, problems: checks.problems.length }, outcome: "succeeded" });
+        return { ok: true as const, row: row.rows[0] };
+      });
+      if (!result.ok) return refuse(reply, result.reason);
+      return reply.code(201).send(result.row);
+    });
+  };
+}
+

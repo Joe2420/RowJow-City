@@ -120,7 +120,7 @@ function Scene({ calm, labels }: { calm: boolean; labels: LabelSpec[] }) {
   const accentOf = (id: string) => DEPT_ACCENTS[(plan.accentIndex.get(id) ?? 0) % DEPT_ACCENTS.length]!;
   const busyOf = (id: string) => {
     const mine = views.filter((v) => v.departmentId === id);
-    return { n: mine.length, busy: mine.length ? mine.filter((v) => v.mood === "working").length / mine.length : 0 };
+    return { n: mine.length, busy: mine.length ? mine.filter((v) => v.mood === "working" || v.mood === "reviewing").length / mine.length : 0 };
   };
 
   // Where each agent stands: grouped by place so the crowds do not overlap.

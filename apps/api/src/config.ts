@@ -17,6 +17,14 @@ const Env = z.object({
   PAPERCLIP_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)),
   PAPERCLIP_BOARD_KEY: z.string().optional(),
   PAPERCLIP_COMPANY_ID: z.string().uuid().optional().or(z.literal("").transform(() => undefined)),
+  /** Model calls go through the Town API only; agents never see this key. Empty = no model calls. */
+  ANTHROPIC_API_KEY: z.string().optional().or(z.literal("").transform(() => undefined)),
+  /** The model the Town uses for agent work (MODEL_AND_COST_POLICY). */
+  AGENT_MODEL: z.string().default("claude-opus-5-5"),
+  /** Self-hosted SearXNG for web search, e.g. http://127.0.0.1:8888. Empty = no search. */
+  SEARXNG_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)),
+  /** Only used to compare a USD model cost against EUR budgets. An estimate, not an exchange feed. */
+  USD_PER_EUR: z.coerce.number().min(0.5).max(2).default(1.1),
   /** The Town sandbox launcher, as a path on the machine Paperclip runs on. */
   PAPERCLIP_SANDBOX_COMMAND: z.string().default("/opt/rowjow/sandbox/run-in-sandbox.sh"),
 });

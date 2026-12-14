@@ -6,7 +6,7 @@
   "description": "The Town API: the only door into Rowjow City's control plane.",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.evals.json",
     "test": "vitest run",
     "dev": "tsx watch src/server.ts",
     "start": "node dist/server.js",
@@ -15,9 +15,12 @@
     "backup": "tsx src/cli/backup.ts",
     "restore": "tsx src/cli/restore.ts",
     "stop": "tsx src/cli/stop-file.ts",
+    "agents:setup": "tsx src/cli/setup-research.ts",
+    "eval:research": "tsx --env-file-if-exists=../../.env evals/research.eval.ts",
     "lab": "tsx src/cli/trading-lab.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.20.0",
     "@fastify/cookie": "11.1.5",
     "@node-rs/argon2": "2.2.2",
     "@rowjow/policy": "workspace:*",
@@ -28,6 +31,7 @@
   },
   "devDependencies": {
     "@types/pg": "8.23.1",
+    "promptfoo": "0.128.0",
     "tsx": "4.23.16"
   }
 }

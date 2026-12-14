@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { api, ApiError, subscribeEvents, type Agent, type Approval, type Department, type KillSwitch, type StopState, type Task, type TownEvent } from "./api";
 import { resourcesFor, type Resource } from "./town/sim";
 
-export type Selection = { kind: "department"; id: string } | { kind: "agent"; id: string } | { kind: "hall" } | { kind: "audit" } | null;
+export type Selection = { kind: "department"; id: string } | { kind: "agent"; id: string } | { kind: "hall" } | { kind: "audit" } | { kind: "task"; id: string } | null;
 
 interface State {
   me: { id: string; username: string } | null;

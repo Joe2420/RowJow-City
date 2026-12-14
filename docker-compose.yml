@@ -16,5 +16,21 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+  # Web search for agents (Phase 5). Agents never call it directly: the Town API does, with policy checks.
+  search:
+    image: searxng/searxng:2026.12.12-782b59810
+    restart: unless-stopped
+    environment:
+      # Local-only, rate limiter off: the secret only signs SearXNG cookies.
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-rowjow-local-search-change-me}
+      SEARXNG_BASE_URL: http://127.0.0.1:8888/
+      # Listen on IPv4 inside the container; some Docker setups have no IPv6.
+      GRANIAN_HOST: 0.0.0.0
+    ports:
+      - "127.0.0.1:8888:8080"
+    volumes:
+      - ./infra/searxng/settings.yml:/etc/searxng/settings.yml:ro
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETGID, SETUID]
 volumes:
   rowjow-pg:

@@ -1,5 +1,5 @@
-import { useMemo, useState, type ReactElement } from "react";
-import { api, type Approval, type Task } from "../api";
+import { useEffect, useMemo, useState, type ReactElement } from "react";
+import { api, type Approval, type Costs, type Task, type TaskDetail } from "../api";
 import { useTown } from "../store";
 import { MOOD_COLOR, MOOD_LABEL, agentViews, describe } from "../town/sim";
 
@@ -42,17 +42,39 @@ export function ApprovalCard({ a }: { a: Approval }) {
   );
 }
 
+/** Pick an active worker in the task's department and hand the task over. */
+function AssignControl({ t }: { t: Task }) {
+  const act = useAct();
+  const agents = useTown((s) => s.agents);
+  const workers = agents.filter((a) => a.status === "active" && a.department_id === t.department_id && (a.role === "specialist" || a.role === "project_lead"));
+  const [who, setWho] = useState("");
+  if (t.status !== "ready") return null;
+  if (!workers.length) return <small className="muted">No agent in this department can take it yet.</small>;
+  const pick = who || workers[0]!.id;
+  return (
+    <>
+      <select className="small" value={pick} onChange={(e) => setWho(e.target.value)} aria-label="Assign to">
+        {workers.map((a) => <option key={a.id} value={a.id}>{a.display_name}</option>)}
+      </select>
+      <button className="small ok" onClick={() => act(() => api.assign(t.id, pick), ["tasks"])}>Assign</button>
+    </>
+  );
+}
+
 function TaskRow({ t }: { t: Task }) {
   const act = useAct();
+  const select = useTown((s) => s.select);
   const next: Record<string, string[]> = {
     proposed: ["ready", "cancelled"], awaiting_approval: ["ready", "rejected"], ready: ["cancelled"], assigned: ["ready", "cancelled"],
     in_progress: ["cancelled"], blocked: ["cancelled"], rejected: ["ready", "archived"], approved: ["completed"], completed: ["archived"], cancelled: ["archived"],
   };
   return (
     <li className="task">
-      <span>{t.title}</span>
+      <button className="link" onClick={() => select({ kind: "task", id: t.id })}>{t.title}</button>
+      {t.reviewer_outcome ? <small className="muted"> review: {t.reviewer_outcome.verdict.replace("_", " ")}</small> : null}
       {t.required_gates.length ? <small className="muted"> needs {t.required_gates.join(", ")}</small> : null}
       <span className="row">
+        <AssignControl t={t} />
         {(next[t.status] ?? []).map((to) => (
           <button key={to} className="small" onClick={() => act(() => api.moveTask(t.id, to), ["tasks"])}>{ACTION[to] ?? to}</button>
         ))}
@@ -86,7 +108,7 @@ export function SidePanel() {
         <h2>Audit &amp; Review</h2>
         <p className="muted">Independent of every department. Nothing counts as done until a reviewer here, or you, accepts it.</p>
         <h3>In review ({inReview.length})</h3>
-        <ul>{inReview.map((t) => <li key={t.id}>{t.title}</li>)}</ul>
+        <ul>{inReview.map((t) => <li key={t.id}><button className="link" onClick={() => select({ kind: "task", id: t.id })}>{t.title}</button></li>)}</ul>
         <h3>Auditors</h3>
         <ul>{views.filter((v) => v.role === "auditor").map((v) => <li key={v.id}>{v.name}</li>)}</ul>
       </>
@@ -111,9 +133,11 @@ export function SidePanel() {
         <h3>Agents ({mine.length})</h3>
         <ul>{mine.map((v) => <li key={v.id}><button className="link" onClick={() => select({ kind: "agent", id: v.id })}><i className="dot" style={{ background: MOOD_COLOR[v.mood] }} />{v.name}</button> <small className="muted">{MOOD_LABEL[v.mood]}</small></li>)}</ul>
         <h3>Open tasks ({dt.length})</h3>
-        <ul>{dt.map((t) => <li key={t.id}>{t.title} <small className="muted">{t.status.replace("_", " ")}</small></li>)}</ul>
+        <ul>{dt.map((t) => <li key={t.id}><button className="link" onClick={() => select({ kind: "task", id: t.id })}>{t.title}</button> <small className="muted">{t.status.replace("_", " ")}</small></li>)}</ul>
       </>
     );
+  } else if (selection.kind === "task") {
+    body = <TaskDetailView id={selection.id} />;
   } else {
     const a = agents.find((x) => x.id === selection.id);
     const v = views.find((x) => x.id === selection.id);
@@ -140,13 +164,141 @@ export function SidePanel() {
   );
 }
 
+const safeHref = (u: string) => (/^https?:\/\//i.test(u) ? u : undefined);
+
+/**
+ * Minimal Markdown for agent reports: headings, bullets and paragraphs, all as
+ * text nodes. Reports are model output, so nothing is ever injected as HTML.
+ */
+/** **bold** spans as React elements; everything else stays plain text. */
+function inline(text: string): ReactElement {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return <>{parts.map((p, k) => (/^\*\*[^*]+\*\*$/.test(p) ? <strong key={k}>{p.slice(2, -2)}</strong> : p))}</>;
+}
+
+export function ReportBody({ md }: { md: string }) {
+  const out: ReactElement[] = [];
+  let para: string[] = [];
+  let items: { depth: number; text: string }[] = [];
+  const flush = () => {
+    if (para.length) out.push(<p key={out.length}>{inline(para.join(" "))}</p>);
+    if (items.length) out.push(<ul key={out.length}>{items.map((it, k) => <li key={k} style={{ marginLeft: `${it.depth * 1.2}em` }}>{inline(it.text)}</li>)}</ul>);
+    para = [];
+    items = [];
+  };
+  for (const raw of md.replace(/\r/g, "").split("\n")) {
+    const line = raw.replace(/\s+$/, "");
+    const h = /^(#{1,4})\s+(.*)$/.exec(line.trim());
+    const li = /^(\s*)(?:[-*]|\d+\.)\s+(.*)$/.exec(line);
+    const src = /^\s*(\[\d+\]\s.*)$/.exec(line);
+    if (!line.trim()) flush();
+    else if (h) { flush(); out.push(h[1]!.length <= 1 ? <h3 key={out.length}>{inline(h[2]!)}</h3> : <h4 key={out.length}>{inline(h[2]!)}</h4>); }
+    else if (li || src) {
+      if (para.length) { const keep = items; items = []; flush(); items = keep; }
+      items.push(li ? { depth: Math.min(3, Math.floor(li[1]!.replace(/\t/g, "  ").length / 2)), text: li[2]! } : { depth: 0, text: src![1]! });
+    } else {
+      if (items.length) flush();
+      para.push(line.trim());
+    }
+  }
+  flush();
+  return <div className="report">{out}</div>;
+}
+
+const money = (n: number) => `$${n.toFixed(n < 1 ? 3 : 2)}`;
+
+/** One task: status, the latest report with its checks, the reviewer's verdict, sources and what it cost. */
+export function TaskDetailView({ id }: { id: string }) {
+  const tasks = useTown((s) => s.tasks);
+  const agents = useTown((s) => s.agents);
+  const act = useAct();
+  const [d, setD] = useState<TaskDetail | null>(null);
+  const [err, setErr] = useState("");
+  const stamp = tasks.find((t) => t.id === id)?.updated_at;
+  useEffect(() => {
+    let live = true;
+    api.task(id).then((x) => { if (live) setD(x); }, (e: Error) => { if (live) setErr(e.message); });
+    return () => { live = false; };
+  }, [id, stamp]);
+  if (err) return <p className="error">{err.replace(/_/g, " ")}</p>;
+  if (!d) return <p className="muted">Loading…</p>;
+  const t = d.task;
+  const name = (ref?: string | null) => {
+    const aid = ref?.startsWith("agent:") ? ref.slice(6) : ref;
+    return agents.find((a) => a.id === aid)?.display_name ?? (ref?.startsWith("owner:") ? "you" : ref ?? "");
+  };
+  const c = d.report?.checks;
+  return (
+    <>
+      <h2>{t.title}</h2>
+      <p>Status: <strong>{t.status.replace("_", " ")}</strong>{t.assignees.length ? ` · ${t.assignees.map(name).join(", ")}` : ""}</p>
+      {t.purpose ? <p className="muted">Why: {t.purpose}</p> : null}
+      <p>Cost so far: <strong>{money(d.cost.usd)}</strong> over {d.cost.modelCalls} model call{d.cost.modelCalls === 1 ? "" : "s"}.</p>
+      <div className="row"><AssignControl t={t} /></div>
+      {t.status === "approved" ? <button className="ok" onClick={() => act(() => api.moveTask(t.id, "completed"), ["tasks"])}>Accept and complete</button> : null}
+      {t.reviewer_outcome ? (
+        <article className="card">
+          <header><strong>Audit &amp; Review: {t.reviewer_outcome.verdict.replace("_", " ")}</strong>{t.reviewed_by ? <small className="muted"> by {name(t.reviewed_by)}</small> : null}</header>
+          {t.reviewer_outcome.notes ? <p>{t.reviewer_outcome.notes}</p> : null}
+        </article>
+      ) : null}
+      {d.report ? (
+        <>
+          <h3>Report v{d.report.version}</h3>
+          {c ? <p className={c.ok ? "muted" : "error"}>Citation check {c.ok ? "passed" : "failed"}: {Math.round(c.citedParagraphShare * 100)}% of paragraphs cite a source{c.problems.length ? `; ${c.problems.join("; ")}` : ""}.</p> : null}
+          <ReportBody md={d.report.body_md} />
+        </>
+      ) : <p className="muted">No report yet.</p>}
+      {d.sources.length ? (
+        <>
+          <h3>Pages read ({d.sources.length})</h3>
+          <ol className="sources">{d.sources.map((s) => <li key={s.id}><a href={safeHref(s.final_url)} target="_blank" rel="noopener noreferrer">{s.title || s.final_url}</a></li>)}</ol>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+/** Spend this month against each budget; the model cap is the one that matters in v1. */
+export function CostsPanel() {
+  const tasks = useTown((s) => s.tasks);
+  const [c, setC] = useState<Costs | null>(null);
+  const stamp = tasks.map((t) => t.updated_at).sort().at(-1);
+  useEffect(() => {
+    let live = true;
+    api.costs().then((x) => { if (live) setC(x); }, () => undefined);
+    return () => { live = false; };
+  }, [stamp]);
+  if (!c) return null;
+  return (
+    <section>
+      <h2>Spending this month</h2>
+      {c.budgets.map((b) => {
+        const spent = Number(b.spent_actual), held = Number(b.committed), lim = Number(b.limit_amount);
+        const pct = lim > 0 ? Math.min(100, ((spent + held) / lim) * 100) : 0;
+        const sym = b.currency === "USD" ? "$" : b.currency === "EUR" ? "€" : `${b.currency} `;
+        return (
+          <div key={`${b.scope_type}:${b.scope_id}`} className="budget">
+            <div>{b.scope_type === "provider" ? `Model calls (${b.scope_id})` : `${b.scope_type} ${b.scope_id}`}: <strong>{sym}{spent.toFixed(2)}</strong> of {sym}{lim.toFixed(2)}{held > 0 ? `, ${sym}${held.toFixed(2)} on hold for running calls` : ""}</div>
+            <div className="bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} aria-label="Budget used"><i style={{ width: `${pct}%`, background: pct >= b.warn_at_pct ? "#e05050" : "#4caf50" }} /></div>
+          </div>
+        );
+      })}
+      {c.topTasks.length ? <ul>{c.topTasks.map((t) => <li key={t.id}>{t.title}: {money(Number(t.usd))} ({t.calls} calls)</li>)}</ul> : <p className="muted">No model spending yet this month.</p>}
+    </section>
+  );
+}
+
 /** The 2D console: everything the town shows, as plain lists. */
 export function Console() {
-  const { tasks, approvals, departments, agents, stop } = useTown();
+  const { tasks, approvals, departments, agents, stop, selection, select } = useTown();
   const views = useMemo(() => agentViews(agents, tasks, stop), [agents, tasks, stop]);
   const act = useAct();
   const [title, setTitle] = useState("");
-  const [dept, setDept] = useState("");
+  const [picked, setDept] = useState("");
+  // Start on a department that has someone to do the work, so a new task can be assigned.
+  const staffed = departments.find((d) => agents.some((a) => a.department_id === d.id && a.status === "active" && (a.role === "specialist" || a.role === "project_lead")));
+  const dept = picked || staffed?.id || departments[0]?.id || "";
   const byStatus = useMemo(() => STATUS_ORDER.map((s) => [s, tasks.filter((t) => t.status === s)] as const).filter(([, l]) => l.length), [tasks]);
   return (
     <main className="console">
@@ -156,7 +308,7 @@ export function Console() {
       </section>
       <section>
         <h2>Tasks</h2>
-        <form className="row" onSubmit={(e) => { e.preventDefault(); const d = dept || departments[0]?.id; if (title.trim() && d) void act(() => api.createTask(title.trim(), d), ["tasks"]).then(() => setTitle("")); }}>
+        <form className="row" onSubmit={(e) => { e.preventDefault(); const d = dept; if (title.trim() && d) void act(() => api.createTask(title.trim(), d), ["tasks"]).then(() => setTitle("")); }}>
           <input placeholder="Propose a task…" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="New task title" />
           <select value={dept} onChange={(e) => setDept(e.target.value)} aria-label="Department">
             {departments.map((d) => {
@@ -187,8 +339,15 @@ export function Console() {
             ))}
           </tbody>
         </table>
-        {!views.length ? <p className="muted">No agents yet. Phase 5 adds the first Research &amp; Strategy agents.</p> : null}
+        {!views.length ? <p className="muted">No agents yet. Run <code>pnpm agents:setup</code> to staff Research &amp; Strategy.</p> : null}
       </section>
+      <CostsPanel />
+      {selection?.kind === "task" ? (
+        <section className="wide" aria-label="Task details">
+          <button className="close" aria-label="Close" onClick={() => select(null)}>×</button>
+          <TaskDetailView id={selection.id} />
+        </section>
+      ) : null}
     </main>
   );
 }

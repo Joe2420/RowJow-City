@@ -11,6 +11,7 @@
     "typecheck": "pnpm --filter @rowjow/policy --filter @rowjow/trading-lab run build && pnpm -r run typecheck",
     "test": "pnpm --filter @rowjow/policy --filter @rowjow/trading-lab run build && pnpm -r run test",
     "db:up": "docker compose up -d db",
+    "search:up": "docker compose up -d search",
     "db:down": "docker compose down",
     "db:migrate": "pnpm --filter @rowjow/api run migrate",
     "db:backup": "pnpm --filter @rowjow/api run backup",
@@ -19,6 +20,9 @@
     "dev": "pnpm --filter @rowjow/policy --filter @rowjow/trading-lab run build && pnpm --parallel --filter @rowjow/api --filter @rowjow/web run dev",
     "stop": "pnpm --filter @rowjow/api run stop",
     "check": "pnpm run typecheck && pnpm run test",
+    "agents:setup": "pnpm --filter @rowjow/policy run build && pnpm --filter @rowjow/api run agents:setup",
+    "agents:run": "pnpm --filter @rowjow/policy run build && pnpm --filter @rowjow/worker run run-once",
+    "eval:research": "pnpm --filter @rowjow/policy run build && pnpm --filter @rowjow/api run eval:research",
     "lab": "pnpm --filter @rowjow/trading-lab run build && pnpm --filter @rowjow/api run lab"
   },
   "devDependencies": {

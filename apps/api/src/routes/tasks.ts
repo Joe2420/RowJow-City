@@ -117,6 +117,30 @@ export function taskRoutes({ config, db }: AppDeps): FastifyPluginAsync {
       return (await db.query(`SELECT * FROM tasks ${q.status ? "WHERE status = $1" : ""} ORDER BY priority, created_at`, q.status ? [q.status] : [])).rows;
     });
 
+    // One task with everything the owner needs to judge it: latest report, its checks, sources and cost.
+    app.get("/tasks/:id", async (req, reply) => {
+      const { id } = Uuid.parse(req.params);
+      const t = await db.query("SELECT * FROM tasks WHERE id = $1", [id]);
+      if (!t.rowCount) return reply.code(404).send({ error: "task_not_found" });
+      const report = await db.query("SELECT id, version, author_id, body_md, checks, created_at FROM task_reports WHERE task_id = $1 ORDER BY version DESC LIMIT 1", [id]);
+      const sources = await db.query("SELECT id, url, final_url, title, length(content) AS chars, fetched_at FROM task_sources WHERE task_id = $1 ORDER BY fetched_at", [id]);
+      const cost = await db.query<{ usd: string; calls: string }>("SELECT COALESCE(sum(amount), 0) AS usd, count(*) AS calls FROM cost_entries WHERE task_id = $1 AND kind = 'actual' AND currency = 'USD'", [id]);
+      return { task: t.rows[0], report: report.rows[0] ?? null, sources: sources.rows, cost: { usd: Number(cost.rows[0]!.usd), modelCalls: Number(cost.rows[0]!.calls) } };
+    });
+
+    // Spend this month against every budget, plus the most expensive tasks.
+    app.get("/costs", async () => {
+      const budgets = await db.query(
+        "SELECT scope_type, scope_id, period, currency, limit_amount, spent_actual, committed, warn_at_pct, hard_stop, period_start FROM budgets WHERE status = 'active' ORDER BY scope_type, scope_id",
+      );
+      const tasks = await db.query(
+        `SELECT t.id, t.title, sum(c.amount) AS usd, count(*) AS calls FROM cost_entries c JOIN tasks t ON t.id = c.task_id
+          WHERE c.kind = 'actual' AND c.currency = 'USD' AND c.occurred_at >= date_trunc('month', now())
+          GROUP BY t.id, t.title ORDER BY usd DESC LIMIT 10`,
+      );
+      return { budgets: budgets.rows, topTasks: tasks.rows };
+    });
+
     app.post("/tasks", async (req, reply) => {
       const b = NewTask.parse(req.body);
       const row = await withTransaction(db, async (tx) => {

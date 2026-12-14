@@ -32,8 +32,24 @@ Rules the code keeps:
 | `packages/policy` | Capabilities (full v1 list), roles and ceilings, gates G1-G7, the policy check, payload hashing. No I/O. |
 | `apps/api` | Town API: owner login, owner routes, agent action route, migrations, CLIs (migrate, owner, backup, restore, stop). |
 | `apps/api/migrations` | Plain SQL migrations, applied in order by `pnpm db:migrate`. |
-| `docker-compose.yml` | Postgres 16 bound to 127.0.0.1. |
+| `apps/api/src/gateway`, `routes/gateway.ts` | Tool gateway (Phase 5): model calls, web search, page fetch, task sources and reports, for agents with a bearer token. |
+| `apps/worker` | LangGraph JS research worker and the Audit & Review step. Talks only to the Town API; holds no keys. |
+| `apps/api/evals` | Promptfoo checks for the research prompts (run by hand). |
+| `docker-compose.yml` | Postgres 16 and SearXNG, both bound to 127.0.0.1. |
 | `scripts/check-env.ps1` | Read-only environment inventory for joe's PC. |
+
+## Research flow (Phase 5)
+
+```
+owner: create task -> ready -> assign to Researcher
+worker (pnpm agents:run), every step through the Town API:
+  plan -> search (SearXNG) -> pick -> read (safe fetch, stored as task_sources)
+       -> write -> citation check --fail--> revise (at most twice)
+       -> submit report (task_reports, versioned) -> review
+auditor: citation check, then model verdict
+  accepted -> approved -> owner completes
+  changes_requested -> back to in_progress -> researcher revises
+```
 
 ## Data model in the database (0001_foundation.sql)
 

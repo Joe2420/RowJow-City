@@ -1,0 +1,20 @@
+# SearXNG for Rowjow City agents. Only the Town API calls it, on localhost.
+use_default_settings: true
+general:
+  instance_name: "Rowjow City search"
+  enable_metrics: false
+server:
+  # Replaced at start-up by SEARXNG_SECRET from .env.
+  secret_key: "replaced-by-env"
+  limiter: false
+  image_proxy: false
+  public_instance: false
+search:
+  safe_search: 1
+  autocomplete: ""
+  # The Town API asks for JSON; the HTML page is not used.
+  formats:
+    - html
+    - json
+outgoing:
+  request_timeout: 6.0

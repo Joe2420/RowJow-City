@@ -32,3 +32,20 @@ Phase 3 adopted Paperclip under five conditions ([DECISIONS/0003](DECISIONS/0003
 - Emergency stop, in order of preference: the **Stop** button in the Town (`POST /api/system/stop`), then `pnpm stop` (writes the stop file). The launcher checks the stop file every second, even when the Town API and Paperclip are down, and gives each run 10 seconds to save state.
 - Clearing the stop reopens the Paperclip company but never resumes agents. Resume each one on purpose.
 - The launcher reads `ROWJOW_STOP_FILE`. Point it at the same file as the API's `STOP_FILE`, so one `pnpm stop` halts both.
+
+## Research & Strategy (Phase 5)
+
+One-time:
+
+1. In `.env`, set `ANTHROPIC_API_KEY` (from https://console.anthropic.com; never paste it in chat). Set a USD 15 monthly limit in the Anthropic Console as well.
+2. `pnpm search:up` starts SearXNG on http://127.0.0.1:8888 (localhost only). Keep `SEARXNG_URL=http://127.0.0.1:8888` in `.env`.
+3. Restart `pnpm dev` so the API reads the new settings.
+4. `pnpm agents:setup` staffs Research & Strategy with a Research Lead, a Researcher and an Auditor and writes their tokens to `.rowjow/agents.json`. Running it again keeps the agents and issues new tokens.
+
+Each research task:
+
+1. In the console, add a task for Research and Strategy, press "Mark ready", then "Assign" to the Researcher.
+2. `pnpm agents:run` does the research and the review, and prints what it did and what it cost.
+3. Click the task to read the report, the auditor's verdict, the pages read and the cost. If it was accepted, press "Accept and complete".
+
+Prompt checks: `pnpm eval:research` (uses the API key directly, well under USD 1).

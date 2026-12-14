@@ -21,6 +21,10 @@ Direct dependencies, pinned exactly (versions from the npm registry, 13 Dec 2026
 | vite, @vitejs/plugin-react (dev) | 8.4.3, 6.3.1 | MIT | Dev server with the API proxy, and the build |
 | jsdom, @testing-library/react (dev) | 31.3.0, 16.3.3 | MIT | Console tests without a browser |
 
-Docker image: `postgres:16.11-alpine`.
+| @anthropic-ai/sdk | 1.20.0 | Apache-2.0 | Model calls from the Town API gateway (Phase 5) |
+| @langchain/langgraph, @langchain/core | 1.8.0, 1.5.4 | MIT | Research workflow as a state graph (RD-002) |
+| promptfoo (dev) | 0.128.0 | MIT | Prompt checks (RD-005); run with telemetry, update checks and sharing turned off |
+
+Docker images: `postgres:16.11-alpine`, `searxng/searxng:2026.12.12-782b59810` (AGPL-3.0, run unmodified as a separate local service).
 
 Install scripts are blocked by pnpm except for esbuild (used by tsx and vitest).

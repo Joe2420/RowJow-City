@@ -54,8 +54,20 @@ describe("what agents are doing", () => {
     const by = Object.fromEntries(v.map((x) => [x.id, x]));
     expect(by.a).toMatchObject({ mood: "blocked", taskTitle: "t2" });
     expect(by.b).toMatchObject({ mood: "waiting", place: { kind: "hall" } });
-    expect(by.c).toMatchObject({ mood: "review", place: { kind: "audit" } });
+    expect(by.c).toMatchObject({ mood: "review", place: { kind: "home" } });
     expect(by.d).toMatchObject({ mood: "idle", place: { kind: "home" } });
+  });
+
+  it("shows queued work, the auditor reviewing and the head overseeing", () => {
+    const people = [agent("r"), agent("au", { role: "auditor" }), agent("h", { role: "department_head" }), agent("h2", { role: "department_head", department_id: "d2" })];
+    let by = Object.fromEntries(agentViews(people, [task("t", "assigned", ["r"])], null).map((x) => [x.id, x]));
+    expect(by.r).toMatchObject({ mood: "queued", place: { kind: "home" } });
+    expect(by.h).toMatchObject({ mood: "overseeing", taskTitle: "t" });
+    expect(by.h2!.mood).toBe("idle");
+    expect(by.au).toMatchObject({ mood: "idle", place: { kind: "audit" } });
+    by = Object.fromEntries(agentViews(people, [task("t", "review", ["r"])], null).map((x) => [x.id, x]));
+    expect(by.au).toMatchObject({ mood: "reviewing", place: { kind: "audit" }, taskTitle: "t" });
+    expect(by.r).toMatchObject({ mood: "review", place: { kind: "home" } });
   });
 
   it("shows everyone paused during an emergency stop and hides retired agents", () => {

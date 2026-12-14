@@ -1,0 +1,82 @@
+import type { Role } from "@rowjow/policy";
+import { recordAudit } from "./audit.js";
+import { newToken, sha256Hex } from "./auth.js";
+import type { Queryable } from "./db.js";
+
+/**
+ * Staffs the first department (Phase 5, build plan decision 7): a Research
+ * Lead, a Researcher and an independent Auditor, each with the narrowest
+ * grants that let them do one research task. Re-running is safe: agents and
+ * grants are reused, and only the tokens are replaced.
+ */
+const DEPARTMENT = "Research and Strategy";
+
+interface Spec { key: "lead" | "researcher" | "auditor"; name: string; role: Role; mission: string; grants: Array<{ capability: string; scope: "department" | "anthropic" | null }> }
+
+const STAFF: Spec[] = [
+  {
+    key: "lead", name: "Research Lead", role: "department_head",
+    mission: "Runs Research & Strategy: turns the owner's questions into research briefs and assigns them.",
+    grants: [{ capability: "task.update", scope: "department" }, { capability: "task.assign", scope: "department" }],
+  },
+  {
+    key: "researcher", name: "Researcher", role: "specialist",
+    mission: "Answers research briefs with short, cited reports built only from pages it has read.",
+    grants: [
+      { capability: "model.invoke", scope: "anthropic" }, { capability: "web.search", scope: null }, { capability: "web.fetch", scope: null },
+      { capability: "task.update", scope: "department" }, { capability: "doc.draft", scope: "department" },
+    ],
+  },
+  {
+    key: "auditor", name: "Auditor", role: "auditor",
+    mission: "Independent review: checks every cited claim against its source before work counts as done.",
+    grants: [{ capability: "model.invoke", scope: "anthropic" }, { capability: "dissent.record", scope: "department" }],
+  },
+];
+
+export interface StaffResult { departmentId: string; agents: Record<Spec["key"], { id: string; name: string; token: string; created: boolean }> }
+
+export async function setupResearchDepartment(db: Queryable): Promise<StaffResult> {
+  const d = await db.query<{ id: string }>("SELECT id FROM departments WHERE name = $1", [DEPARTMENT]);
+  const departmentId = d.rows[0]?.id;
+  if (!departmentId) throw new Error(`Department "${DEPARTMENT}" not found. Run db:migrate first.`);
+  const agents = {} as StaffResult["agents"];
+
+  for (const s of STAFF) {
+    const existing = await db.query<{ id: string }>(
+      "SELECT id FROM agents WHERE department_id = $1 AND display_name = $2 AND status <> 'retired' ORDER BY created_at LIMIT 1",
+      [departmentId, s.name],
+    );
+    let id = existing.rows[0]?.id;
+    const created = !id;
+    if (!id) {
+      const r = await db.query<{ id: string }>(
+        `INSERT INTO agents (display_name, department_id, role, mission, status, created_by) VALUES ($1, $2, $3, $4, 'active', 'setup:research') RETURNING id`,
+        [s.name, departmentId, s.role, s.mission],
+      );
+      id = r.rows[0]!.id;
+      await recordAudit(db, { actorType: "system", action: "agent.create", targetType: "agent", targetId: id, args: { displayName: s.name, role: s.role, via: "agents:setup" }, outcome: "succeeded" });
+    } else {
+      await db.query("UPDATE agents SET status = 'active', updated_at = now() WHERE id = $1 AND status IN ('draft','paused')", [id]);
+    }
+    for (const g of s.grants) {
+      const scopeType = g.scope === "department" ? "department" : g.scope === "anthropic" ? "provider" : null;
+      const scopeId = g.scope === "department" ? departmentId : g.scope === "anthropic" ? "anthropic" : null;
+      const has = await db.query(
+        `SELECT 1 FROM permission_grants WHERE agent_id = $1 AND capability = $2 AND scope_type IS NOT DISTINCT FROM $3 AND scope_id IS NOT DISTINCT FROM $4
+            AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())`,
+        [id, g.capability, scopeType, scopeId],
+      );
+      if (has.rowCount) continue;
+      await db.query("INSERT INTO permission_grants (agent_id, capability, scope_type, scope_id, granted_by) VALUES ($1, $2, $3, $4, 'setup:research')", [id, g.capability, scopeType, scopeId]);
+      await recordAudit(db, { actorType: "system", action: "permission.grant", targetType: "agent", targetId: id, args: { capability: g.capability, scopeType, scopeId, via: "agents:setup" }, outcome: "succeeded" });
+    }
+    // Fresh token each run; old ones stop working.
+    await db.query("UPDATE agent_tokens SET revoked_at = now() WHERE agent_id = $1 AND revoked_at IS NULL", [id]);
+    const token = newToken("rja");
+    await db.query("INSERT INTO agent_tokens (token_hash, agent_id) VALUES ($1, $2)", [sha256Hex(token), id]);
+    await recordAudit(db, { actorType: "system", action: "agent.token.issue", targetType: "agent", targetId: id, args: { via: "agents:setup" }, outcome: "succeeded" });
+    agents[s.key] = { id, name: s.name, token, created };
+  }
+  return { departmentId, agents };
+}
