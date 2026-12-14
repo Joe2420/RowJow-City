@@ -37,6 +37,25 @@ export interface DepartmentPnl {
   sign: "green" | "grey" | "red";
 }
 
+/**
+ * The bots' results from the journal's trades feed (Trading Lab's copy).
+ * joe's bots trade on demo accounts only, so this is paper money: shown as
+ * evidence of what works per pair, never counted as income. A plain sum of
+ * each trade's pnl in its account's currency (accounts can differ), not converted.
+ */
+export interface PaperResults {
+  departmentId: string | null;
+  label: "paper";
+  trades: number;
+  wins: number;
+  losses: number;
+  winRate: number;
+  pnl: number;
+  /** Bot trades whose account text says real or live. Still not income until the feed marks accounts reliably. */
+  markedReal: number;
+  byAsset: { asset: string; trades: number; winRate: number; pnl: number }[];
+}
+
 export interface PnlReport {
   currency: "EUR";
   usdPerEur: number;
@@ -44,6 +63,31 @@ export interface PnlReport {
   to: string;
   departments: DepartmentPnl[];
   town: MoneyFigures;
+  paper: PaperResults;
+}
+
+/** Bot trades closed in the period, from Trading Lab's copy of the feed. Read only. */
+export async function paperResults(db: Queryable, from: Date, to: Date): Promise<PaperResults> {
+  const lab = (await db.query<{ id: string }>("SELECT id FROM departments WHERE name = 'Trading Lab' LIMIT 1")).rows[0]?.id ?? null;
+  const rows = (await db.query<{ asset: string; trades: string; wins: string; losses: string; pnl: string | null; real: string }>(
+    `SELECT trade->>'asset' AS asset, count(*) AS trades,
+            count(*) FILTER (WHERE trade->>'outcome' = 'win') AS wins,
+            count(*) FILTER (WHERE trade->>'outcome' = 'loss') AS losses,
+            sum((trade->>'pnl')::numeric) AS pnl,
+            count(*) FILTER (WHERE trade->>'account' ~* '(real|live)') AS real
+       FROM trading_lab_trades
+      WHERE closed_at >= $1 AND closed_at < $2 AND COALESCE(trade->>'source', 'bot') = 'bot'
+      GROUP BY 1 ORDER BY sum((trade->>'pnl')::numeric) DESC NULLS LAST`, [from, to],
+  )).rows;
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const rate = (w: number, l: number) => (w + l ? r2((w / (w + l)) * 100) : 0);
+  let trades = 0, wins = 0, losses = 0, pnl = 0, markedReal = 0;
+  const byAsset = rows.map((r) => {
+    const t = Number(r.trades), w = Number(r.wins), l = Number(r.losses), p = Number(r.pnl ?? 0);
+    trades += t; wins += w; losses += l; pnl += p; markedReal += Number(r.real);
+    return { asset: r.asset ?? "?", trades: t, winRate: rate(w, l), pnl: r2(p) };
+  });
+  return { departmentId: lab, label: "paper", trades, wins, losses, winRate: rate(wins, losses), pnl: r2(pnl), markedReal, byAsset };
 }
 
 const zero = (): MoneyFigures => ({
@@ -138,7 +182,7 @@ export async function departmentPnl(db: Queryable, from: Date, to: Date, usdPerE
     trailing30Net: Math.round(townT30.net * 100) / 100, sign: sign(townT30.net),
   });
   const town = round([...own.values()].reduce(add, zero()));
-  return { currency: "EUR", usdPerEur, from: from.toISOString(), to: to.toISOString(), departments: rows, town };
+  return { currency: "EUR", usdPerEur, from: from.toISOString(), to: to.toISOString(), departments: rows, town, paper: await paperResults(db, from, to) };
 }
 
 /** First instant of a month (UTC) and of the next one, from "YYYY-MM" or the current month. */

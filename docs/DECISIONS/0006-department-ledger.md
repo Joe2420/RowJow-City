@@ -30,3 +30,11 @@ Agreed with the Phase 7 thread (14 Dec 2026): this plan owns the ledger, per-dep
 - E2: read-only importers (Stripe restricted key from the journal app, the journal trades feed, YouTube Analytics, store payouts), one G5 approval each.
 - Internal credits booked automatically when one department uses another's work (today the owner books them).
 - E4 trust ladder and E5 self-funding budgets.
+
+## Update, 14 Dec 2026: bots' demo trades are evidence, not income
+
+joe: the journal's Stripe is not active, so it is skipped. The bots trade only on demo accounts, and the only real income should be what the bots make. Paper trades are evidence of which strategy works on which pair, for the bot to use and remember.
+
+- `GET /api/money/pnl` now carries `paper`: bot trades closed in the month from `trading_lab_trades` (manual trades left out), with win rate and a plain pnl sum in each account's own currency, per pair. It is labelled demo everywhere and never enters revenue or net. Trades whose account text says "real" or "live" are counted as `markedReal` and still not counted as income until the feed marks accounts reliably.
+- `GET /api/lab/playbook` (owner only, read only) returns the Trading Lab's latest playbook. The console and the Trading Lab side panel show it: strategies that work per pair (keep), still testing, dropped, and the losing conditions the bot remembers to avoid. The learning itself stays in `packages/trading-lab` (Trading thread).
+- The Townhall money item lists the paper results per pair.

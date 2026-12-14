@@ -13,7 +13,7 @@ Last updated: 14 Dec 2026.
 | 6. Townhall and audit | Done, merged 14 Dec 2026 (PR 5) | joe ran a real Townhall on his PC: it created follow-up tasks from completed reports. See "Phase 6 acceptance" below. |
 | 7. More departments | **In progress**: Software and Engineering in review | joe chose Engineering first (14 Dec 2026). See "Phase 7 acceptance" and [DECISIONS/0005](DECISIONS/0005-engineering-department.md). Next: Media, Trading OS (paper only), Finance and Ops, one at a time. |
 | 8 to 9 | Not started | |
-| Income E1. Department ledger | **In review** | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
+| Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8); bot paper results in review | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
 
 ## Income stage E1 acceptance (department ledger)
 
@@ -27,6 +27,7 @@ Plan: "ledger_entries table, monthly P&L per department, internal credits, earni
 | Actual needs a source | Refused by the API (400) and by the database. |
 | Monthly P&L per department | `GET /api/money/pnl`: model costs from `cost_entries` included, USD converted, forecasts apart, owner money not counted as income, sub-departments rolled up. Tested. |
 | Townhall | The money item lists profit and loss per department. Tested. |
+| Bots' demo trades | Paper results per pair in the money report and Townhall, never counted as income; the Trading Lab's playbook (keep, testing, dump, avoid) in the console. `ledger.test.ts`, `console.test.tsx`. |
 | Town and console | Earnings sign on each building label; money table and booking form in the console; the console still works against an API without the ledger. `apps/web/test/console.test.tsx`. |
 
 ## Phase 2 acceptance (from the build plan)

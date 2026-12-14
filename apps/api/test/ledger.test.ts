@@ -144,6 +144,34 @@ describe("ledger", () => {
     expect(pnl.town.internalIn).toBe(pnl.town.internalOut);
   });
 
+  it("shows the bots' demo trades as paper results per pair, never as income", async () => {
+    const trade = (id: string, asset: string, outcome: string, pnl: number, source = "bot") => ctx.ownerDb.query(
+      "INSERT INTO trading_lab_trades (id, closed_at, trade) VALUES ($1, now(), $2)",
+      [id, JSON.stringify({ id, asset, direction: "long", openedAt: new Date().toISOString(), closedAt: new Date().toISOString(), pnl, r: null, outcome, indicators: ["RSI(14)"], timeframe: "1h", session: null, account: "demo", source })],
+    );
+    await trade("t1", "BTCUSDT", "win", 40);
+    await trade("t2", "BTCUSDT", "loss", -15);
+    await trade("t3", "ETHUSDT", "loss", -10);
+    await trade("t4", "ETHUSDT", "win", 500, "manual"); // joe's own trade: not a bot result
+
+    const pnl = (await ctx.app.inject({ method: "GET", url: "/api/money/pnl", headers: { cookie } })).json();
+    expect(pnl.paper).toMatchObject({ label: "paper", departmentId: dept["Trading Lab"], trades: 3, wins: 1, losses: 2, pnl: 15, markedReal: 0 });
+    expect(pnl.paper.byAsset[0]).toMatchObject({ asset: "BTCUSDT", trades: 2, winRate: 50, pnl: 25 });
+    // Income is unchanged by paper results.
+    expect(pnl.town).toMatchObject({ revenue: 42.5, net: 41.5 });
+  });
+
+  it("shows the Trading Lab's latest playbook to the owner only", async () => {
+    expect((await ctx.app.inject({ method: "GET", url: "/api/lab/playbook" })).statusCode).toBe(401);
+    const empty = await ctx.app.inject({ method: "GET", url: "/api/lab/playbook", headers: { cookie } });
+    expect(empty.statusCode).toBe(200);
+    expect(empty.body).toBe("null");
+    const playbook = { generatedAt: new Date().toISOString(), tradesSeen: 3, keep: [{ asset: "BTCUSDT", indicators: "RSI(14)", trades: 25, wins: 15, losses: 10, winRate: 0.6, expectancy: 0.3, recentExpectancy: 0.2, unit: "R", verdict: "keep", reason: "profitable overall and lately" }], testing: [], dump: [], avoid: [] };
+    await ctx.ownerDb.query("INSERT INTO trading_lab_playbooks (trades_seen, playbook, changes) VALUES (3, $1, '[]')", [JSON.stringify(playbook)]);
+    const res = await ctx.app.inject({ method: "GET", url: "/api/lab/playbook", headers: { cookie } });
+    expect(res.json().playbook.keep[0]).toMatchObject({ asset: "BTCUSDT", verdict: "keep" });
+  });
+
   it("feeds the Townhall money item", async () => {
     const res = await ctx.app.inject({ method: "POST", url: "/api/townhall", payload: {}, headers: { cookie } });
     expect(res.statusCode).toBeLessThan(300);
@@ -155,6 +183,8 @@ describe("ledger", () => {
     expect(money.body_md).toContain("Profit and loss since the last Townhall");
     expect(money.body_md).toContain("Trading Lab: net EUR 29.00");
     expect(money.body_md).not.toContain("none recorded yet");
+    expect(money.body_md).toContain("Bot paper results (demo accounts, sum in each account's currency, **not income**): 3 trades");
+    expect(money.body_md).toContain("- BTCUSDT: 2 trades, 50% won, +25.00");
   });
 
   it("works out month ranges in UTC", () => {
