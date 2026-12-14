@@ -53,10 +53,10 @@ if (cmd === "check") {
         console.log(line(f));
         const tl = r.playbook.timeline?.[f.indicators];
         if (tl?.length) {
-          console.log("    version timeline (oldest first):");
+          console.log("    version timeline (in version order, each compared with the one before):");
           for (const v of tl) {
             const d = v.vsPrevious === null ? "" : ` (${v.vsPrevious >= 0 ? "+" : ""}${v.vsPrevious.toFixed(2)} vs previous)`;
-            console.log(`      ${v.firstTradeAt.slice(0, 10)}  ${v.version.padEnd(14)} ${String(v.trades).padStart(4)} trades  ${v.expectancy.toFixed(2)} ${v.unit}/trade  ${v.trend.toUpperCase()}${d}${v.bestSoFar ? "  <- best so far" : ""}`);
+            console.log(`      ${v.firstTradeAt.slice(0, 10)}  ${v.version.padEnd(14)} ${String(v.trades).padStart(4)} trades  ${v.expectancy.toFixed(2)} ${v.unit}/trade  ${v.trend.toUpperCase()}${d}${v.bestSoFar ? "  <- best with enough trades" : ""}`);
           }
         }
         for (const v of (r.playbook.versions ?? []).filter((v) => v.indicators.startsWith(`${f.indicators} `))) console.log(`    version ${line(v)}`);

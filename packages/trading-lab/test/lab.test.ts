@@ -153,6 +153,9 @@ describe("version timeline", () => {
     ];
     const tl = versionTimeline(trades).ROWJOW!;
     expect(tl.map((v) => [v.version, v.trend])).toEqual([["v1", "first"], ["v2", "worse"], ["AI v1", "better"], ["AI v3", "too_early"]]);
+    // Version number decides the order within a series, even when a later number started trading first.
+    const mixed = versionTimeline([T("XRPUSDT", ["XRPUSDT ROWJOW · v3"], 1), T("XRPUSDT", ["XRPUSDT ROWJOW · v2"], 1), T("XRPUSDT", ["XRPUSDT ROWJOW · AI v1"], 1)]).ROWJOW!;
+    expect(mixed.map((v) => v.version)).toEqual(["v2", "v3", "AI v1"]);
     expect(tl.find((v) => v.bestSoFar)!.version).toBe("AI v1");
     expect(buildPlaybook(trades, new Date()).timeline!.ROWJOW).toHaveLength(4);
   });

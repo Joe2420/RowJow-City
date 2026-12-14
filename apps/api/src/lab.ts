@@ -35,12 +35,17 @@ export async function runLab(db: Db, cfg: LabRunConfig): Promise<LabRunResult> {
   const feed = await readTradesFeed({ url: cfg.feedUrl, token: cfg.feedToken, ...(cfg.fetchImpl ? { fetchImpl: cfg.fetchImpl } : {}) }, since);
 
   return withTransaction(db, async (tx) => {
-    for (const t of feed.trades)
-      await tx.query(
+    let inserted = 0;
+    for (const t of feed.trades) {
+      // xmax = 0 only for a freshly inserted row, so re-read trades are not counted as new.
+      const res = await tx.query<{ inserted: boolean }>(
         `INSERT INTO trading_lab_trades (id, closed_at, trade) VALUES ($1, $2, $3)
-         ON CONFLICT (id) DO UPDATE SET closed_at = EXCLUDED.closed_at, trade = EXCLUDED.trade, seen_at = now()`,
+         ON CONFLICT (id) DO UPDATE SET closed_at = EXCLUDED.closed_at, trade = EXCLUDED.trade, seen_at = now()
+         RETURNING (xmax = 0) AS inserted`,
         [t.id, t.closedAt, JSON.stringify(t)],
       );
+      if (res.rows[0]?.inserted) inserted++;
+    }
     const all = mergeTrades((await tx.query<{ trade: Trade }>("SELECT trade FROM trading_lab_trades")).rows.map((r) => r.trade), []);
     const prevRow = await tx.query<{ playbook: Playbook }>("SELECT playbook FROM trading_lab_playbooks ORDER BY id DESC LIMIT 1");
     const playbook = buildPlaybook(all, cfg.now ?? new Date());
@@ -49,11 +54,11 @@ export async function runLab(db: Db, cfg: LabRunConfig): Promise<LabRunResult> {
     await recordAudit(tx, {
       actorType: "system", action: "trading_lab.playbook_published", targetType: "department", targetId: null, outcome: "succeeded",
       args: {
-        newTrades: feed.trades.length, skipped: feed.skipped, tradesSeen: all.length,
+        newTrades: inserted, reread: feed.trades.length - inserted, skipped: feed.skipped, tradesSeen: all.length,
         keep: playbook.keep.length, testing: playbook.testing.length, dump: playbook.dump.length, avoid: playbook.avoid.length,
         changes: changes.slice(0, 50).map((c) => `${c.asset} ${c.indicators}: ${c.from} -> ${c.to}`),
       },
     });
-    return { ran: true, newTrades: feed.trades.length, skipped: feed.skipped, skippedFields: feed.skippedFields, tradesSeen: all.length, playbook, changes };
+    return { ran: true, newTrades: inserted, skipped: feed.skipped, skippedFields: feed.skippedFields, tradesSeen: all.length, playbook, changes };
   });
 }

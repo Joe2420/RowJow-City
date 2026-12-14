@@ -164,6 +164,26 @@ export function diffPlaybooks(prev: Playbook | null, next: Playbook): Array<{ as
   return out;
 }
 
+const started = (list: Trade[]) => Math.min(...list.map((t) => Date.parse(t.openedAt || t.closedAt)));
+const parseVersion = (v: string) => {
+  const m = /^(.*?)\s*v(\d+(?:\.\d+)?)\s*$/i.exec(v);
+  return m ? { series: m[1]!.trim().toLowerCase(), n: Number(m[2]) } : null;
+};
+
+/**
+ * Version order: by version number within a series ("v2" before "v3"; "AI v1"
+ * before "AI v3"), series in the order they started trading, unnamed versions first.
+ */
+function versionOrder(a: [string, Trade[]], b: [string, Trade[]], all: Map<string, Trade[]>): number {
+  const pa = parseVersion(a[0]), pb = parseVersion(b[0]);
+  if (!pa || !pb) return pa ? 1 : pb ? -1 : started(a[1]) - started(b[1]);
+  if (pa.series !== pb.series) {
+    const seriesStart = (series: string) => Math.min(...[...all.entries()].filter(([v]) => parseVersion(v)?.series === series).map(([, l]) => started(l)));
+    return seriesStart(pa.series) - seriesStart(pb.series);
+  }
+  return pa.n - pb.n;
+}
+
 export interface VersionStep {
   version: string;
   firstTradeAt: string;
@@ -173,6 +193,7 @@ export interface VersionStep {
   /** Change in result per trade against the version before it (null for the first). */
   vsPrevious: number | null;
   /** better / worse than the previous version, or too_early while either has too few trades. */
+  /** bestSoFar: highest result among versions with enough trades to judge (half of minTrades, at least 5). */
   trend: "first" | "better" | "worse" | "same" | "too_early";
   bestSoFar: boolean;
 }
@@ -196,7 +217,7 @@ export function versionTimeline(trades: readonly Trade[], rules: LabRules = DEFA
   const minForTrend = Math.max(5, Math.round(rules.minTrades / 2));
   const out: Record<string, VersionStep[]> = {};
   for (const [fam, vers] of byFam) {
-    const ordered = [...vers.entries()].sort((a, b) => Date.parse(a[1][0]!.openedAt || a[1][0]!.closedAt) - Date.parse(b[1][0]!.openedAt || b[1][0]!.closedAt));
+    const ordered = [...vers.entries()].sort((a, b) => versionOrder(a, b, vers));
     const steps: VersionStep[] = [];
     let best = -Infinity;
     for (const [version, list] of ordered) {
@@ -212,7 +233,7 @@ export function versionTimeline(trades: readonly Trade[], rules: LabRules = DEFA
       const enough = list.length >= minForTrend;
       const bestSoFar = enough && expectancy > best;
       if (enough && expectancy > best) best = expectancy;
-      steps.push({ version, firstTradeAt: list[0]!.openedAt || list[0]!.closedAt, trades: list.length, expectancy, unit: useR ? "R" : "pnl", vsPrevious, trend, bestSoFar });
+      steps.push({ version, firstTradeAt: new Date(started(list)).toISOString(), trades: list.length, expectancy, unit: useR ? "R" : "pnl", vsPrevious, trend, bestSoFar });
     }
     // Only the latest best keeps the flag.
     const lastBest = steps.map((x) => x.bestSoFar).lastIndexOf(true);

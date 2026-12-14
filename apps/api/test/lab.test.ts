@@ -42,6 +42,9 @@ describe("Trading Lab run", () => {
     expect(f2.calls[0]).toContain("since=");
     expect(r2.ran && r2.changes).toEqual([]);
     expect(r2.ran && r2.tradesSeen).toBe(47);
+    // Re-reading trades already stored does not count them as new.
+    const r3 = await runLab(ctx.db, { feedUrl: "https://feed.test/trades-feed", feedToken: "tok", stopFile, fetchImpl: feed(rows.slice(0, 5)).fetchImpl });
+    expect(r3.ran && r3.newTrades).toBe(0);
   });
 
   it("does not run while the emergency stop file exists", async () => {
