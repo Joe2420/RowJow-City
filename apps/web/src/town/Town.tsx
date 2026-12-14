@@ -3,7 +3,8 @@ import { Canvas, useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { useTown } from "../store";
-import { AUDIT, HALL, crowd, departmentSpots, walkPath, type Vec2 } from "./layout";
+import { AUDIT, HALL, crowd, townPlan, walkPath, type Vec2 } from "./layout";
+import { House, VillageGate, VillageGround, VillageHall } from "./village";
 import { Box, Cars, Island, Lamp, NeonTrim, Roads, Tower, glow, lambert } from "./parts";
 import { PixelPass } from "./PixelPass";
 import { DEPT_ACCENTS, LabelLayer, LabelProjector, buildingHeight, useLabelSpecs, type LabelSpec } from "./labels";
@@ -114,8 +115,13 @@ function Scene({ calm, labels }: { calm: boolean; labels: LabelSpec[] }) {
   const { departments, agents, tasks, stop, approvals, pulses, select } = useTown();
   const halted = !!stop && (stop.globalStop || stop.stopFile);
   const views = useMemo(() => agentViews(agents, tasks, stop), [agents, tasks, stop]);
-  const spots = useMemo(() => departmentSpots(departments.map((d) => d.id)), [departments]);
-  const spotOf = useMemo(() => new Map(spots.map((s) => [s.id, s])), [spots]);
+  const plan = useMemo(() => townPlan(departments), [departments]);
+  const villageOf = useMemo(() => new Map(plan.villages.map((v) => [v.parentId, v])), [plan]);
+  const accentOf = (id: string) => DEPT_ACCENTS[(plan.accentIndex.get(id) ?? 0) % DEPT_ACCENTS.length]!;
+  const busyOf = (id: string) => {
+    const mine = views.filter((v) => v.departmentId === id);
+    return { n: mine.length, busy: mine.length ? mine.filter((v) => v.mood === "working").length / mine.length : 0 };
+  };
 
   // Where each agent stands: grouped by place so the crowds do not overlap.
   const placed = useMemo(() => {
@@ -127,13 +133,13 @@ function Scene({ calm, labels }: { calm: boolean; labels: LabelSpec[] }) {
     const out: Array<{ view: AgentView; target: Vec2 }> = [];
     for (const [key, list] of groups) {
       list.forEach((v, i) => {
-        const homeSpot = spotOf.get(v.departmentId)?.pos ?? HALL;
+        const homeSpot = plan.home.get(v.departmentId) ?? HALL;
         const center: Vec2 = key === "hall" ? [HALL[0], HALL[1] + 3] : key === "audit" ? AUDIT : homeSpot;
         out.push({ view: v, target: crowd(center, list.length, i) });
       });
     }
     return out;
-  }, [views, spotOf]);
+  }, [views, plan]);
 
   return (
     <>
@@ -146,21 +152,50 @@ function Scene({ calm, labels }: { calm: boolean; labels: LabelSpec[] }) {
       <Cars halted={halted} calm={calm} />
       <TownHall waiting={approvals.length} onClick={() => select({ kind: "hall" })} />
       <AuditHall onClick={() => select({ kind: "audit" })} />
-      {departments.map((d, i) => {
-        const s = spotOf.get(d.id);
-        if (!s) return null;
-        const accent = DEPT_ACCENTS[i % DEPT_ACCENTS.length]!;
-        const mine = views.filter((v) => v.departmentId === d.id);
-        const busy = mine.length ? mine.filter((v) => v.mood === "working").length / mine.length : 0;
-        const h = buildingHeight(mine.length);
+      {plan.spots.map((s) => {
+        const accent = accentOf(s.id);
+        const village = villageOf.get(s.id);
+        if (village) {
+          return (
+            <group key={s.id}>
+              <group position={[s.pos[0], 0, s.pos[1]]}>
+                <VillageGate accent={accent} facing={s.facing} onClick={() => select({ kind: "department", id: s.id })} />
+              </group>
+              <Lamp at={[s.pos[0] + 4.5, s.pos[1] + 4.5]} />
+            </group>
+          );
+        }
+        const { n, busy } = busyOf(s.id);
+        const h = buildingHeight(n);
         return (
-          <group key={d.id}>
+          <group key={s.id}>
             <group position={[s.pos[0], 0, s.pos[1]]} rotation={[0, s.facing, 0]}>
-              <Tower w={6} d={6} h={h} busy={busy} seed={i * 97 + 13} accent={halted ? "#ff5470" : accent} onClick={() => select({ kind: "department", id: d.id })} />
+              <Tower w={6} d={6} h={h} busy={busy} seed={(plan.accentIndex.get(s.id) ?? 0) * 97 + 13} accent={halted ? "#ff5470" : accent} onClick={() => select({ kind: "department", id: s.id })} />
               <Box size={[2.2, 3, 0.4]} pos={[0, 0, 3.1]} color={accent} glowing />
             </group>
             <Lamp at={[s.pos[0] + 4.5, s.pos[1] + 4.5]} />
-            <Pulse at={s.pos} since={pulses[d.id]} color={accent} />
+            <Pulse at={s.pos} since={pulses[s.id]} color={accent} />
+          </group>
+        );
+      })}
+      {plan.villages.map((v) => {
+        const accent = accentOf(v.parentId);
+        return (
+          <group key={`v:${v.parentId}`}>
+            <VillageGround v={v} />
+            <group position={[v.center[0], 0, v.center[1]]} rotation={[0, -v.angle - Math.PI / 2, 0]}>
+              <VillageHall accent={accent} halted={halted} onClick={() => select({ kind: "department", id: v.parentId })} />
+            </group>
+            <Pulse at={v.center} since={pulses[v.parentId]} color={accent} />
+            {v.houses.map((hs) => (
+              <group key={hs.id}>
+                <group position={[hs.pos[0], 0, hs.pos[1]]} rotation={[0, hs.facing, 0]}>
+                  <House accent={accent} busy={busyOf(hs.id).busy} halted={halted} onClick={() => select({ kind: "department", id: hs.id })} />
+                </group>
+                <Pulse at={hs.pos} since={pulses[hs.id]} color={accent} />
+              </group>
+            ))}
+            {[0.6, 2.2, 3.8, 5.4].map((a) => <Lamp key={a} at={[v.center[0] + Math.cos(v.angle + a) * 7.2, v.center[1] + Math.sin(v.angle + a) * 7.2]} />)}
           </group>
         );
       })}

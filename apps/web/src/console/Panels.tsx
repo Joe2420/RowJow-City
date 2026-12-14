@@ -93,12 +93,21 @@ export function SidePanel() {
     );
   } else if (selection.kind === "department") {
     const d = departments.find((x) => x.id === selection.id);
+    const parent = d?.parent_id ? departments.find((x) => x.id === d.parent_id) : undefined;
+    const subs = departments.filter((x) => x.parent_id === selection.id);
     const mine = views.filter((v) => v.departmentId === selection.id);
     const dt = tasks.filter((t) => t.department_id === selection.id && !["archived", "completed", "cancelled"].includes(t.status));
     body = (
       <>
         <h2>{d?.name}</h2>
+        {parent ? <p className="muted">Part of the <button className="link" onClick={() => select({ kind: "department", id: parent.id })}>{parent.name}</button> village</p> : null}
         {d?.purpose ? <p className="muted">{d.purpose}</p> : null}
+        {subs.length ? (
+          <>
+            <h3>Village houses ({subs.length})</h3>
+            <ul>{subs.map((x) => <li key={x.id}><button className="link" onClick={() => select({ kind: "department", id: x.id })}>{x.name}</button></li>)}</ul>
+          </>
+        ) : null}
         <h3>Agents ({mine.length})</h3>
         <ul>{mine.map((v) => <li key={v.id}><button className="link" onClick={() => select({ kind: "agent", id: v.id })}><i className="dot" style={{ background: MOOD_COLOR[v.mood] }} />{v.name}</button> <small className="muted">{MOOD_LABEL[v.mood]}</small></li>)}</ul>
         <h3>Open tasks ({dt.length})</h3>
@@ -150,7 +159,10 @@ export function Console() {
         <form className="row" onSubmit={(e) => { e.preventDefault(); const d = dept || departments[0]?.id; if (title.trim() && d) void act(() => api.createTask(title.trim(), d), ["tasks"]).then(() => setTitle("")); }}>
           <input placeholder="Propose a task…" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="New task title" />
           <select value={dept} onChange={(e) => setDept(e.target.value)} aria-label="Department">
-            {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            {departments.map((d) => {
+              const p = d.parent_id ? departments.find((x) => x.id === d.parent_id) : undefined;
+              return <option key={d.id} value={d.id}>{p ? `${p.name} › ${d.name}` : d.name}</option>;
+            })}
           </select>
           <button type="submit">Add</button>
         </form>
