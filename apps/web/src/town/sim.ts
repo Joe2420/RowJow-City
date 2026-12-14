@@ -1,14 +1,17 @@
 import type { Agent, StopState, Task, TownEvent } from "../api";
 
 /** What an agent is visibly doing. Derived only from real Town data. */
-export type Mood = "idle" | "working" | "waiting" | "blocked" | "review" | "paused" | "draft";
+export type Mood = "idle" | "queued" | "working" | "overseeing" | "reviewing" | "waiting" | "blocked" | "review" | "paused" | "draft";
 export type Place = { kind: "home" } | { kind: "hall" } | { kind: "audit" };
 
 export interface AgentView { id: string; name: string; role: string; departmentId: string; mood: Mood; place: Place; taskTitle: string | null }
 
 export const MOOD_COLOR: Record<Mood, string> = {
   idle: "#9fe8ff",
+  queued: "#7fb2ff",
   working: "#5cff8a",
+  overseeing: "#a8f0b8",
+  reviewing: "#e0a8ff",
   waiting: "#ffd23f",
   blocked: "#ff5470",
   review: "#c78bff",
@@ -18,10 +21,13 @@ export const MOOD_COLOR: Record<Mood, string> = {
 
 export const MOOD_LABEL: Record<Mood, string> = {
   idle: "Idle",
+  queued: "Assigned, about to start",
   working: "Working",
+  overseeing: "Overseeing the department's work",
+  reviewing: "Reviewing a report",
   waiting: "Waiting for your approval",
   blocked: "Blocked",
-  review: "In review",
+  review: "Work handed in for review",
   paused: "Paused",
   draft: "Draft (not active)",
 };
@@ -40,16 +46,24 @@ export function agentViews(agents: readonly Agent[], tasks: readonly Task[], sto
       const top = mine[0];
       let mood: Mood = "idle";
       let place: Place = { kind: "home" };
+      let title = top?.title ?? null;
+      // Auditors review any report they did not work on; department heads oversee their department's open work.
+      const toReview = a.role === "auditor" ? tasks.find((t) => t.status === "review" && !t.assignees.includes(a.id)) : undefined;
+      const overseen = a.role === "department_head" ? tasks.find((t) => t.department_id === a.department_id && ["assigned", "in_progress", "review"].includes(t.status)) : undefined;
       if (a.status === "draft") mood = "draft";
       else if (a.status === "paused" || halted) mood = "paused";
       else if (top?.status === "blocked") mood = "blocked";
       else if (top?.status === "awaiting_approval") { mood = "waiting"; place = { kind: "hall" }; }
       else if (top?.status === "in_progress") mood = "working";
-      else if (top?.status === "review") { mood = "review"; place = { kind: "audit" }; }
+      else if (toReview) { mood = "reviewing"; place = { kind: "audit" }; title = toReview.title; }
+      // The author waits at home while someone else reviews: work happens where the work is.
+      else if (top?.status === "review") mood = "review";
+      else if (top?.status === "assigned") mood = "queued";
+      else if (overseen) { mood = "overseeing"; title = overseen.title; }
       // Auditors work from the Audit & Review building.
       if (a.role === "auditor" && place.kind === "home") place = { kind: "audit" };
       if (a.role === "chief_of_staff" && place.kind === "home") place = { kind: "hall" };
-      return { id: a.id, name: a.display_name, role: a.role, departmentId: a.department_id, mood, place, taskTitle: top?.title ?? null };
+      return { id: a.id, name: a.display_name, role: a.role, departmentId: a.department_id, mood, place, taskTitle: title };
     });
 }
 
