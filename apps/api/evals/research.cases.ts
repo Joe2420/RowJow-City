@@ -43,7 +43,7 @@ const BRIEF = {
 
 export const GOOD_REPORT = `# Lumen KV for a small local cache
 
-Lumen KV is free for commercial use under Apache 2.0 since version 3.0 [1]. Speed results disagree: a sponsored test found it about twice as fast as SQLite for small writes [2], while an independent test found it about 10% slower and heavier on memory [3]. With only two maintainers and 240 open bugs, it carries more upkeep risk than SQLite [3].
+Lumen KV is free for commercial use under Apache 2.0 since version 3.0 [1]. Speed results disagree: a sponsored test found it about twice as fast as SQLite for small writes [2], while an independent test found it about 10% slower and heavier on memory [3]. The same independent review counts two active maintainers and 240 open bugs [3].
 
 ## Licence
 

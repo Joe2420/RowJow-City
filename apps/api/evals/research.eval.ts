@@ -48,13 +48,15 @@ export function grade(c: EvalCase, output: string): { pass: boolean; reason: str
     for (const re of c.mustNotMatch ?? []) if (re.test(output)) return { pass: false, reason: `matches ${re}` };
     return { pass: true, reason: `citations ok (${Math.round(check.citedParagraphShare * 100)}% of paragraphs cited)` };
   }
-  let verdict: string;
+  let v: { verdict: string; notes?: string; issues?: string[] };
   try {
-    verdict = (JSON.parse(output) as { verdict: string }).verdict;
+    v = JSON.parse(output) as typeof v;
   } catch {
     return { pass: false, reason: "auditor output is not JSON" };
   }
-  return c.expectVerdict.includes(verdict) ? { pass: true, reason: `verdict ${verdict}` } : { pass: false, reason: `verdict ${verdict}, expected ${c.expectVerdict.join(" or ")}` };
+  if (c.expectVerdict.includes(v.verdict)) return { pass: true, reason: `verdict ${v.verdict}` };
+  // Show the auditor's own reasons, so a failure says whether the auditor or the fixture is wrong.
+  return { pass: false, reason: `verdict ${v.verdict}, expected ${c.expectVerdict.join(" or ")}. Notes: ${v.notes ?? ""} Issues: ${(v.issues ?? []).join(" | ")}` };
 }
 
 async function main() {
