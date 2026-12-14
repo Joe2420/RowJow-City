@@ -48,7 +48,8 @@ function AssignControl({ t }: { t: Task }) {
   const agents = useTown((s) => s.agents);
   const workers = agents.filter((a) => a.status === "active" && a.department_id === t.department_id && (a.role === "specialist" || a.role === "project_lead"));
   const [who, setWho] = useState("");
-  if (t.status !== "ready" || !workers.length) return null;
+  if (t.status !== "ready") return null;
+  if (!workers.length) return <small className="muted">No agent in this department can take it yet.</small>;
   const pick = who || workers[0]!.id;
   return (
     <>
@@ -274,7 +275,10 @@ export function Console() {
   const views = useMemo(() => agentViews(agents, tasks, stop), [agents, tasks, stop]);
   const act = useAct();
   const [title, setTitle] = useState("");
-  const [dept, setDept] = useState("");
+  const [picked, setDept] = useState("");
+  // Start on a department that has someone to do the work, so a new task can be assigned.
+  const staffed = departments.find((d) => agents.some((a) => a.department_id === d.id && a.status === "active" && (a.role === "specialist" || a.role === "project_lead")));
+  const dept = picked || staffed?.id || departments[0]?.id || "";
   const byStatus = useMemo(() => STATUS_ORDER.map((s) => [s, tasks.filter((t) => t.status === s)] as const).filter(([, l]) => l.length), [tasks]);
   return (
     <main className="console">
@@ -284,7 +288,7 @@ export function Console() {
       </section>
       <section>
         <h2>Tasks</h2>
-        <form className="row" onSubmit={(e) => { e.preventDefault(); const d = dept || departments[0]?.id; if (title.trim() && d) void act(() => api.createTask(title.trim(), d), ["tasks"]).then(() => setTitle("")); }}>
+        <form className="row" onSubmit={(e) => { e.preventDefault(); const d = dept; if (title.trim() && d) void act(() => api.createTask(title.trim(), d), ["tasks"]).then(() => setTitle("")); }}>
           <input placeholder="Propose a task…" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="New task title" />
           <select value={dept} onChange={(e) => setDept(e.target.value)} aria-label="Department">
             {departments.map((d) => {
