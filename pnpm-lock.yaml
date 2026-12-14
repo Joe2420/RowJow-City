@@ -29,6 +29,9 @@ importers:
       '@rowjow/policy':
         specifier: workspace:*
         version: link:../../packages/policy
+      '@rowjow/trading-lab':
+        specifier: workspace:*
+        version: link:../../packages/trading-lab
       fastify:
         specifier: 5.12.9
         version: 5.12.9

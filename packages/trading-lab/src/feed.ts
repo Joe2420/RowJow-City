@@ -15,6 +15,8 @@ export interface FeedConfig {
 export interface FeedResult {
   trades: Trade[];
   skipped: number;
+  /** Field names (never values) of the first skipped row, to help fix the feed. */
+  skippedFields: string[];
 }
 
 export async function readTradesFeed(cfg: FeedConfig, since: string | null): Promise<FeedResult> {
@@ -29,11 +31,16 @@ export async function readTradesFeed(cfg: FeedConfig, since: string | null): Pro
   if (!rows) throw new Error("trades feed did not return a list of trades");
   const trades: Trade[] = [];
   let skipped = 0;
+  let skippedFields: string[] = [];
   for (const row of rows) {
     const t = parseTrade(row);
-    if (t) trades.push(t); else skipped++;
+    if (t) trades.push(t);
+    else {
+      if (!skipped && row && typeof row === "object") skippedFields = Object.keys(row as object).sort();
+      skipped++;
+    }
   }
-  return { trades, skipped };
+  return { trades, skipped, skippedFields };
 }
 
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : typeof v === "number" ? String(v) : null);
@@ -51,14 +58,14 @@ export function parseTrade(row: unknown): Trade | null {
   const asset = str(pick("asset", "symbol", "pair"))?.toUpperCase() ?? null;
   const dirRaw = str(pick("direction", "side"))?.toLowerCase();
   const direction = dirRaw === "long" || dirRaw === "buy" ? "long" : dirRaw === "short" || dirRaw === "sell" ? "short" : null;
-  const closedAt = str(pick("closedAt", "closed_at", "exit_time", "exitTime"));
+  const closedAt = str(pick("closedAt", "closed_at", "exit_time", "exitTime", "exit_at", "exited_at"));
   const pnl = num(pick("pnl", "profit", "PnL"));
   if (!id || !asset || !direction || !closedAt || pnl === null || Number.isNaN(Date.parse(closedAt))) return null;
   const r = num(pick("r", "r_multiple", "rMultiple"));
   const outRaw = str(pick("outcome", "result"))?.toLowerCase();
   const outcome = outRaw === "win" || outRaw === "loss" ? outRaw : outRaw === "be" || outRaw === "breakeven" ? "breakeven" : pnl > 0 ? "win" : pnl < 0 ? "loss" : "breakeven";
-  const ind = pick("indicators", "indicator", "setup");
-  const indicators = (Array.isArray(ind) ? ind : typeof ind === "string" ? ind.split(/[,+]/) : [])
+  const ind = pick("indicators", "indicator", "indicator_name", "indicatorName", "setup");
+  const indicators = (Array.isArray(ind) ? ind : typeof ind === "string" ? ind.split(/[,+]/) : ind && typeof ind === "object" ? [ind] : [])
     .map((x) => (typeof x === "string" ? x : x && typeof x === "object" ? str((x as Record<string, unknown>).name) ?? "" : "").trim())
     .filter(Boolean);
   const src = str(pick("source", "origin"))?.toLowerCase();
@@ -69,7 +76,7 @@ export function parseTrade(row: unknown): Trade | null {
     indicators: indicators.length ? indicators : ["(none)"],
     timeframe: str(pick("timeframe", "tf")),
     session: str(pick("session")),
-    account: str(pick("account", "exchange")),
+    account: str(pick("account", "exchange", "account_name")),
     source: src === "bot" || o.is_bot === true || o.bot === true ? "bot" : "manual",
   };
 }
