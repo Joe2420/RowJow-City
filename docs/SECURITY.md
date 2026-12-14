@@ -54,6 +54,17 @@ Threat model: see "The Town: data model, permissions and threat model (v0.1)" (t
 | Changes to the Town's own controls are marked protected for the Auditor and owner | `workspace.ts` (`PROTECTED`) | T3 |
 | The emergency stop file stops a running check within about a second and refuses new ones | `engineering/sandbox.ts` | T10 |
 
+## Added in income stage E1 (department money ledger)
+
+| Control | Where | Threats |
+| --- | --- | --- |
+| The ledger only records money; no route pays, charges or moves anything, and G6 is unchanged | `routes/money.ts` | T9 |
+| Append-only: UPDATE, DELETE and TRUNCATE refused by trigger (also for the database owner); app role has SELECT and INSERT only; corrections are single reversals that must mirror the original | migration 0030 | T6 |
+| No double booking (`external_ref` unique); an actual amount must cite a source | migration 0030, `routes/money.ts` | T6 |
+| Internal credits must balance (deferred pair check at commit) | migration 0030 | T6 |
+| Only the owner can book money; agents cannot write income for themselves | `routes/money.ts` (owner-only, refusals audited) | T3, T5 |
+| Every booking, internal payment and reversal is an audit event | `routes/money.ts` | T6 |
+
 ## Not yet implemented (planned)
 
 - The worker runs as a local process for now (it holds only agent tokens, no keys). Running it inside the Docker sandbox with a network allow-list comes with the Paperclip runtime on joe's PC.

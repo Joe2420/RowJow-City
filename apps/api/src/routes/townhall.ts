@@ -7,6 +7,7 @@ import { recordAudit } from "../audit.js";
 import { requireAgent, requireOwner } from "../auth.js";
 import { withTransaction } from "../db.js";
 import { loadPolicyInput } from "../facts.js";
+import { departmentPnl, eur } from "../ledger.js";
 import { transitionTask } from "./tasks.js";
 
 /**
@@ -54,7 +55,7 @@ interface Row { [k: string]: unknown }
 const usd = (n: number) => `$${n.toFixed(2)}`;
 
 /** Builds the agenda from the database alone: department activity, money, and approved reports not yet discussed. */
-async function buildAgenda(tx: pg.PoolClient, meetingId: string, since: Date): Promise<{ finance: Row; items: number }> {
+async function buildAgenda(tx: pg.PoolClient, meetingId: string, since: Date, usdPerEur: number): Promise<{ finance: Row; items: number }> {
   let pos = 0;
   const add = (kind: string, title: string, body: string, departmentId: string | null = null, sourceTaskId: string | null = null) =>
     tx.query("INSERT INTO townhall_items (meeting_id, position, kind, department_id, source_task_id, title, body_md) VALUES ($1,$2,$3,$4,$5,$6,$7)",
@@ -86,9 +87,25 @@ async function buildAgenda(tx: pg.PoolClient, meetingId: string, since: Date): P
     "",
     "Budgets this month:",
     ...budgets.map((b) => `- ${b.scope_type} ${b.scope_id}: ${b.currency} ${Number(b.spent_actual).toFixed(2)} spent of ${Number(b.limit_amount).toFixed(2)}${Number(b.committed) > 0 ? `, ${Number(b.committed).toFixed(2)} on hold` : ""}`),
-    "",
-    "Revenue: none recorded yet (revenue tracking comes in Phase 8).",
   ];
+  // Profit and loss per department from the ledger (income stage E1), actual rows only; forecasts listed apart.
+  const pnl = await departmentPnl(tx, since, new Date(), usdPerEur);
+  const active = pnl.departments.filter((d) => {
+    const o = d.own;
+    return o.revenue || o.costs || o.internalIn || o.internalOut || o.avoidedCost || o.ownerTransfers || o.forecastRevenue || o.forecastCosts;
+  });
+  (finance as Row).pnl = { currency: "EUR", town: pnl.town, departments: active.map((d) => ({ name: d.name, ...d.own })) };
+  finLines.push("", "Profit and loss since the last Townhall (EUR, actual only):");
+  if (!active.length) finLines.push("- Nothing recorded yet.");
+  for (const d of active) {
+    const o = d.own;
+    finLines.push(`- ${d.name}: net ${eur(o.net)} (earned ${eur(o.revenue)}, spent ${eur(o.costs)}${o.internalIn || o.internalOut ? `, internal ${eur(o.internalIn - o.internalOut)}` : ""})`
+      + `${o.forecastRevenue || o.forecastCosts ? `; forecast, not counted: +${eur(o.forecastRevenue)} / -${eur(o.forecastCosts)}` : ""}`);
+  }
+  finLines.push(`Town total: net ${eur(pnl.town.net)}, earned ${eur(pnl.town.revenue)}.`);
+  const losing = pnl.departments.filter((d) => d.departmentId && d.trailing30Net < 0 && d.total.revenue === 0 && d.total.costs > 0);
+  if (losing.length) finLines.push(`Spending with no income yet over the last 30 days: ${losing.map((d) => d.name).join(", ")}.`);
+  if (pnl.town.ownerTransfers || pnl.town.avoidedCost) finLines.push(`Not income: money put in by you ${eur(pnl.town.ownerTransfers)}, savings found ${eur(pnl.town.avoidedCost)}.`);
   await add("finance", "Money", finLines.join("\n"));
 
   // Department reports: what moved since the last Townhall.
@@ -201,7 +218,7 @@ export function townhallRoutes({ config, db }: AppDeps): FastifyPluginAsync {
         const title = b.title ?? `Townhall ${new Date().toISOString().slice(0, 10)}`;
         const m = await tx.query<{ id: string }>("INSERT INTO townhall_meetings (title, period_start, called_by) VALUES ($1, $2, $3) RETURNING id", [title, since, `owner:${owner(req)}`]);
         const id = m.rows[0]!.id;
-        const agenda = await buildAgenda(tx, id, since);
+        const agenda = await buildAgenda(tx, id, since, config.USD_PER_EUR);
         await tx.query("UPDATE townhall_meetings SET finance = $2 WHERE id = $1", [id, JSON.stringify(agenda.finance)]);
         await recordAudit(tx, { actorType: "owner", actorId: owner(req), action: "townhall.call", targetType: "townhall", targetId: id, args: { title, items: agenda.items }, outcome: "succeeded" });
         return { ok: true as const, id };

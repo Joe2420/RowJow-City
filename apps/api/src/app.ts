@@ -16,6 +16,7 @@ import { SearxngSearch, disabledSearch, safeFetch, type SearchClient } from "./g
 import { gatewayRoutes } from "./routes/gateway.js";
 import { townhallRoutes, agentTownhallRoutes } from "./routes/townhall.js";
 import { agentCodeRoutes, ownerCodeRoutes } from "./routes/code.js";
+import { moneyRoutes } from "./routes/money.js";
 import { DockerSandbox, disabledSandbox, type Sandbox } from "./engineering/sandbox.js";
 import { Workspaces } from "./engineering/workspace.js";
 import { existsSync } from "node:fs";
@@ -121,6 +122,7 @@ export async function buildApp(input: {
   await app.register(agentTownhallRoutes(deps), { prefix: "/agent" });
   await app.register(agentCodeRoutes(deps), { prefix: "/agent" });
   await app.register(ownerCodeRoutes(deps), { prefix: "/api" });
+  await app.register(moneyRoutes(deps), { prefix: "/api" });
 
   app.addHook("onClose", async () => {
     await events.close();

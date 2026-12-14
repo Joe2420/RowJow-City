@@ -55,6 +55,19 @@ export interface MeetingDetail {
   cost: { usd: number; modelCalls: number };
 }
 
+/** Income stage E1: the money ledger. All figures EUR; only "actual" rows count in net. */
+export interface MoneyFigures {
+  revenue: number; costs: number; internalIn: number; internalOut: number; net: number;
+  avoidedCost: number; ownerTransfers: number; forecastRevenue: number; forecastCosts: number;
+}
+export interface DepartmentPnl { departmentId: string | null; name: string; parentId: string | null; own: MoneyFigures; total: MoneyFigures; trailing30Net: number; sign: "green" | "grey" | "red" }
+export interface PnlReport { currency: "EUR"; usdPerEur: number; from: string; to: string; departments: DepartmentPnl[]; town: MoneyFigures }
+export interface MoneyEntryInput {
+  departmentId: string | null; kind: "revenue" | "cost" | "avoided_cost" | "owner_transfer"; status: "forecast" | "pending" | "actual";
+  amount: number; currency?: "EUR" | "USD"; source?: string; externalRef?: string; product?: string; note?: string;
+}
+export interface InternalInput { fromDepartmentId: string; toDepartmentId: string; amount: number; note: string }
+
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string) {
     super(`${status} ${code}`);
@@ -103,6 +116,9 @@ export const api = {
     call<{ taskId: string | null; assignedTo: string | null }>("POST", `/api/townhall/${id}/proposals/${pid}/decide`, { decision, note }),
   closeMeeting: (id: string) => call<MeetingDetail>("POST", `/api/townhall/${id}/close`, {}),
   cancelMeeting: (id: string) => call("POST", `/api/townhall/${id}/cancel`, {}),
+  pnl: (month?: string) => call<PnlReport>("GET", `/api/money/pnl${month ? `?month=${month}` : ""}`),
+  recordMoney: (e: MoneyEntryInput) => call("POST", "/api/money/entries", e),
+  internalMoney: (e: InternalInput) => call("POST", "/api/money/internal", e),
 };
 
 /**

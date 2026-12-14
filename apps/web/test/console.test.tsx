@@ -111,4 +111,42 @@ describe("townhall", () => {
     render(<App />);
     expect(await screen.findByRole("button", { name: "Call a Townhall" })).toBeTruthy();
   });
+  it("shows money by department, keeps forecasts apart, and books an actual amount only with a source", async () => {
+    const fig = (o: Partial<Record<string, number>>) => ({ revenue: 0, costs: 0, internalIn: 0, internalOut: 0, net: 0, avoidedCost: 0, ownerTransfers: 0, forecastRevenue: 0, forecastCosts: 0, ...o });
+    let booked: unknown = null;
+    routes = {
+      ...loggedIn,
+      "/api/money/pnl": () => [200, {
+        currency: "EUR", usdPerEur: 1.1, from: "2026-12-01T00:00:00.000Z", to: "2027-01-01T00:00:00.000Z",
+        departments: [
+          { departmentId: "d1", name: "Research and Strategy", parentId: null, own: fig({ revenue: 20, costs: 2.5, net: 17.5, forecastRevenue: 300 }), total: fig({ revenue: 20, costs: 2.5, net: 17.5, forecastRevenue: 300 }), trailing30Net: 17.5, sign: "green" },
+          { departmentId: null, name: "Town (shared)", parentId: null, own: fig({ costs: 0.4, net: -0.4 }), total: fig({ costs: 0.4, net: -0.4 }), trailing30Net: -0.4, sign: "red" },
+        ],
+        town: fig({ revenue: 20, costs: 2.9, net: 17.1 }),
+      }],
+      "POST /api/money/entries": (_m, b) => { booked = b; return [201, { id: "l1" }]; },
+    };
+    render(<App />);
+    expect(await screen.findByText(/Money by department, December 2026/)).toBeTruthy();
+    expect(screen.getByText("€17.50")).toBeTruthy();
+    expect(screen.getByText("+€300.00 / −–")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Amount in euros"), { target: { value: "12.5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Book" }));
+    expect(booked).toBeNull();
+    expect(await screen.findByText(/needs a source/)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Money department"), { target: { value: "d1" } });
+    fireEvent.change(screen.getByLabelText("Source"), { target: { value: "Ghost payout 42" } });
+    fireEvent.change(screen.getByLabelText("Reference"), { target: { value: "ghost:42" } });
+    fireEvent.click(screen.getByRole("button", { name: "Book" }));
+    await waitFor(() => expect(booked).toEqual({ departmentId: "d1", kind: "revenue", status: "actual", amount: 12.5, currency: "EUR", source: "Ghost payout 42", externalRef: "ghost:42", note: "" }));
+  });
+
+  it("keeps working against an API without the ledger", async () => {
+    routes = loggedIn;
+    render(<App />);
+    expect(await screen.findByText("Send the digest")).toBeTruthy();
+    expect(screen.queryByText(/Money by department/)).toBeNull();
+  });
 });
