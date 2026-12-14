@@ -41,4 +41,6 @@ jobs:
       - name: Dependency audit (high and critical)
         run: pnpm audit --audit-level high
       - run: pnpm typecheck
+      - name: Build the web console
+        run: pnpm --filter @rowjow/web build
       - run: pnpm test

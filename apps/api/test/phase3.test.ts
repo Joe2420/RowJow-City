@@ -294,3 +294,20 @@ describe("Paperclip client", () => {
     await expect(pc.pauseAgent("a")).rejects.toBeInstanceOf(RuntimeError);
   });
 });
+
+describe("console support routes", () => {
+  it("reports the session without auditing a refusal when logged out", async () => {
+    const before = Number((await ctx.ownerDb.query("SELECT max(seq_no) AS m FROM audit_events")).rows[0].m);
+    expect((await ctx.app.inject({ method: "GET", url: "/auth/session" })).json()).toEqual({ owner: null });
+    const after = Number((await ctx.ownerDb.query("SELECT max(seq_no) AS m FROM audit_events")).rows[0].m);
+    expect(after).toBe(before);
+    expect((await owner("GET", "/auth/session")).json()).toMatchObject({ owner: { username: "joe" } });
+  });
+
+  it("returns the latest audit events, oldest first", async () => {
+    const rows = (await owner("GET", "/api/audit?tail=3")).json() as Array<{ seq_no: string }>;
+    expect(rows).toHaveLength(3);
+    const max = Number((await ctx.ownerDb.query("SELECT max(seq_no) AS m FROM audit_events")).rows[0].m);
+    expect(rows.map((r) => Number(r.seq_no))).toEqual([max - 2, max - 1, max]);
+  });
+});

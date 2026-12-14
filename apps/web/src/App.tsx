@@ -1,0 +1,49 @@
+import { lazy, Suspense, useEffect, useState } from "react";
+import { Login } from "./console/Login";
+import { Console, SidePanel, Ticker } from "./console/Panels";
+import { StopButton } from "./console/StopButton";
+import { useTown } from "./store";
+
+// The 3D town is loaded only after login, so the login page stays tiny.
+const Town = lazy(() => import("./town/Town").then((m) => ({ default: m.Town })));
+
+function hasWebGL(): boolean {
+  try {
+    const c = document.createElement("canvas");
+    return !!(c.getContext("webgl2") || c.getContext("webgl"));
+  } catch {
+    return false;
+  }
+}
+
+export function App() {
+  const { me, checked, init, logout, approvals, error, setError } = useTown();
+  const [view, setView] = useState<"town" | "console">(() => (hasWebGL() ? "town" : "console"));
+  useEffect(() => { void init(); }, [init]);
+
+  if (!checked) return <main className="login"><p>Loading…</p></main>;
+  if (!me) return <Login />;
+  return (
+    <div className="app">
+      <header className="top">
+        <h1>Rowjow City</h1>
+        <nav>
+          <button aria-pressed={view === "town"} onClick={() => setView("town")}>Town</button>
+          <button aria-pressed={view === "console"} onClick={() => setView("console")}>Console{approvals.length ? <b className="badge">{approvals.length}</b> : null}</button>
+        </nav>
+        <StopButton />
+        <button className="small" onClick={() => void logout()}>Log out</button>
+      </header>
+      {error ? <div role="alert" className="toast" onClick={() => setError(null)}>{error} <small>(click to dismiss)</small></div> : null}
+      {view === "town" ? (
+        <div className="town">
+          <Suspense fallback={<p className="muted center">Building the town…</p>}><Town /></Suspense>
+          <SidePanel />
+        </div>
+      ) : (
+        <Console />
+      )}
+      <Ticker />
+    </div>
+  );
+}

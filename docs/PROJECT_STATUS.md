@@ -8,7 +8,7 @@ Last updated: 14 Dec 2026.
 | 1. Research and architecture | Approved 13 Dec 2026 | Build plan, data/permission/threat model, open-source register and RD-001..RD-007 all approved by joe. Docs: [ARCHITECTURE](ARCHITECTURE.md), [SECURITY](SECURITY.md). |
 | 2. Foundation | **In review** (this PR) | See "Phase 2 acceptance" below. Gate: joe reviews and merges. |
 | 3. Control plane | **In review** (this PR) | Paperclip adopted under five conditions (joe, 14 Dec 2026; [DECISIONS/0003](DECISIONS/0003-paperclip-pilot-result.md)). Town side built: see "Phase 3 acceptance" below. Gate: joe reviews; a live Paperclip on his PC comes after Docker is running. |
-| 4. 3D Town and 2D console | Not started | Art direction: isometric 3D pixel-art (approved 13 Dec 2026, [DECISIONS/0002](DECISIONS/0002-pixel-art-direction.md)). |
+| 4. 3D Town and 2D console | **In review** (this PR) | Started 14 Dec 2026 on joe's "continue". `apps/web`: isometric pixel-art town drawn from real data, plus a 2D console. See "Phase 4 acceptance" below. |
 | 5 to 9 | Not started | |
 
 ## Phase 2 acceptance (from the build plan)
@@ -30,6 +30,17 @@ Last updated: 14 Dec 2026.
 | Kill switches (agent, project, department, provider) | `POST /api/kill-switches`; an agent kill switch also pauses that agent's runtime worker. Tested. |
 | Live events for the 3D town | `GET /api/events` (owner only, Server-Sent Events) sends the audit backlog, then every new audit event via Postgres LISTEN/NOTIFY. Tested. |
 | Paperclip client contract | `apps/api/test/phase3.test.ts` runs the client against a fake Paperclip: agents created with no create powers and the sandbox adapter, then paused; an agent that comes back with create powers is terminated. |
+
+## Phase 4 acceptance
+
+| Criterion | How it is shown |
+| --- | --- |
+| The town shows only real data | Buildings come from `/api/departments`, people from `/api/agents`, and what each person does from their tasks (`apps/web/src/town/sim.ts`). Nothing is mocked. Tests: `apps/web/test/town.test.ts`. |
+| Every movement maps to a logged change | The town follows `/api/events` (the audit log). Each event refetches only what it changed and flashes the building or person involved. |
+| Townhall and Audit & Review stand outside every department | Layout rule and test (`layout.ts`, "keeps the Townhall at the centre…"). |
+| Emergency stop on every screen | Header STOP button; while on, the whole town turns red, cars and people freeze, and agents cannot be activated. Test: `apps/web/test/console.test.tsx`. |
+| Works without 3D | Without WebGL the app opens the 2D console (approvals, tasks, agents). Tested in jsdom. |
+| Runs on joe's GTX 960 | Pixel-ratio 1, low-resolution render target (the pixel-art look also keeps it cheap), Lambert materials only, the 3D code loads only after login. |
 
 ## What Phase 2 deliberately does not include
 

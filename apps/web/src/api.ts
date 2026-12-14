@@ -1,0 +1,94 @@
+/** Typed client for the Town API. Same-origin only; the session is an httpOnly cookie. */
+
+export interface Department { id: string; name: string; purpose?: string; status?: string }
+export interface Agent {
+  id: string; display_name: string; role: string; department_id: string; status: string;
+  mission: string; parent_agent_id: string | null; runtime_agent_id: string | null;
+}
+export interface Task {
+  id: string; title: string; status: string; department_id: string; lead_agent_id: string | null;
+  assignees: string[]; priority: number; risk_level: string; required_gates: string[];
+  reviewer_outcome: { verdict: string; notes?: string } | null; updated_at: string;
+}
+export interface Approval {
+  id: string; task_id: string | null; requested_by_agent_id: string; gate: string; capability: string;
+  exact_action_summary: string; reason: string; risk: string; consequences: string; cost_estimate: string | null;
+  status: string; expires_at: string; created_at: string;
+}
+export interface StopState { globalStop: boolean; stopFile: boolean; setBy?: string | null; reason?: string | null }
+export interface KillSwitch { id: string; scope_type: string; scope_id: string; reason: string; set_at: string }
+export interface TownEvent {
+  seq_no: string; occurred_at: string; actor_type: string; actor_id: string | null; action: string;
+  target_type: string | null; target_id: string | null; outcome: string; args_summary: Record<string, unknown> | null;
+}
+
+export class ApiError extends Error {
+  constructor(readonly status: number, readonly code: string) {
+    super(`${status} ${code}`);
+  }
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    credentials: "same-origin",
+    headers: body === undefined ? {} : { "content-type": "application/json" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : null;
+  if (!res.ok) throw new ApiError(res.status, (data && (data.error as string)) || res.statusText);
+  return data as T;
+}
+
+export const api = {
+  login: (username: string, password: string) => call<{ ok: true }>("POST", "/auth/login", { username, password }),
+  logout: () => call<{ ok: true }>("POST", "/auth/logout", {}),
+  session: () => call<{ owner: { id: string; username: string } | null }>("GET", "/auth/session"),
+  departments: () => call<Department[]>("GET", "/api/departments"),
+  agents: () => call<Agent[]>("GET", "/api/agents"),
+  tasks: () => call<Task[]>("GET", "/api/tasks"),
+  approvals: () => call<Approval[]>("GET", "/api/approvals?status=pending"),
+  decide: (id: string, decision: "approve" | "reject", note = "") => call("POST", `/api/approvals/${id}/decide`, { decision, note }),
+  stop: () => call<StopState>("GET", "/api/system/stop"),
+  setStop: (reason: string) => call<StopState>("POST", "/api/system/stop", { reason }),
+  clearStop: (reason: string) => call<StopState>("POST", "/api/system/stop/clear", { reason }),
+  recentEvents: (n: number) => call<TownEvent[]>("GET", `/api/audit?tail=${n}`),
+  killSwitches: () => call<KillSwitch[]>("GET", "/api/kill-switches"),
+  setAgentStatus: (id: string, status: "active" | "paused" | "retired") => call("POST", `/api/agents/${id}/status`, { status }),
+  moveTask: (id: string, to: string) => call("POST", `/api/tasks/${id}/transition`, { to }),
+  createTask: (title: string, departmentId: string) => call<Task>("POST", "/api/tasks", { title, departmentId }),
+};
+
+/**
+ * Live audit events. Reconnects with the last seen sequence number, so a
+ * dropped connection never skips or repeats an event.
+ */
+export function subscribeEvents(afterSeq: number, onEvent: (e: TownEvent) => void, onState: (live: boolean) => void): () => void {
+  let last = afterSeq;
+  let es: EventSource | null = null;
+  let closed = false;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  const open = () => {
+    es = new EventSource(`/api/events?afterSeq=${last}`, { withCredentials: true });
+    es.addEventListener("open", () => onState(true));
+    es.addEventListener("town", (m) => {
+      const e = JSON.parse((m as MessageEvent<string>).data) as TownEvent;
+      const seq = Number(e.seq_no);
+      if (seq <= last) return;
+      last = seq;
+      onEvent(e);
+    });
+    es.addEventListener("error", () => {
+      onState(false);
+      es?.close();
+      if (!closed) retry = setTimeout(open, 3000);
+    });
+  };
+  open();
+  return () => {
+    closed = true;
+    clearTimeout(retry);
+    es?.close();
+  };
+}

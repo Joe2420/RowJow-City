@@ -13,6 +13,13 @@ Direct dependencies, pinned exactly (versions from the npm registry, 13 Dec 2026
 | vitest (dev) | 5.1.2 | MIT | Tests |
 | tsx (dev) | 4.23.16 | MIT | Runs TypeScript CLIs and dev server |
 | @types/node, @types/pg (dev) | 22.20.8, 8.23.1 | MIT | Types |
+| react, react-dom | 19.3.1 | MIT | Console UI (web) |
+| three | 0.187.0 | MIT | 3D rendering (RD-004) |
+| @react-three/fiber | 9.8.2 | MIT | React renderer for three; v9 is WebGL-first (v10 with WebGPU was beta, so not used) |
+| @react-three/drei | 10.7.9 | MIT | Map camera controls only |
+| zustand | 5.1.0 | MIT | Console state |
+| vite, @vitejs/plugin-react (dev) | 8.4.3, 6.3.1 | MIT | Dev server with the API proxy, and the build |
+| jsdom, @testing-library/react (dev) | 31.3.0, 16.3.3 | MIT | Console tests without a browser |
 
 Docker image: `postgres:16.11-alpine`.
 

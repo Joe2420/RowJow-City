@@ -51,7 +51,21 @@ export function ownerRoutes({ config, db, runtime }: AppDeps): FastifyPluginAsyn
 
     // ---- Audit -----------------------------------------------------------
     app.get("/audit", async (req) => {
-      const q = z.object({ afterSeq: z.coerce.number().int().min(0).default(0), limit: z.coerce.number().int().min(1).max(500).default(100) }).parse(req.query);
+      const q = z.object({
+        afterSeq: z.coerce.number().int().min(0).default(0),
+        limit: z.coerce.number().int().min(1).max(500).default(100),
+        /** The latest N events instead, oldest first (for the console's ticker). */
+        tail: z.coerce.number().int().min(1).max(500).optional(),
+      }).parse(req.query);
+      if (q.tail) {
+        const t = await db.query(
+          `SELECT * FROM (SELECT seq_no, occurred_at, actor_type, actor_id, action, target_type, target_id, args_summary,
+                                 approval_id, outcome, confirmed_by_target, hash
+                            FROM audit_events ORDER BY seq_no DESC LIMIT $1) x ORDER BY seq_no`,
+          [q.tail],
+        );
+        return t.rows;
+      }
       const res = await db.query(
         `SELECT seq_no, occurred_at, actor_type, actor_id, action, target_type, target_id, args_summary,
                 approval_id, outcome, confirmed_by_target, hash

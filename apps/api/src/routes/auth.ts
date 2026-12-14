@@ -40,6 +40,13 @@ export function authRoutes({ config, db }: AppDeps): FastifyPluginAsync {
       return { ok: true, expiresAt: session.expiresAt.toISOString() };
     });
 
+    // Lets the console ask "am I logged in?" without counting as a refused owner call.
+    app.get("/session", async (req) => {
+      if (req.principal?.type !== "owner") return { owner: null };
+      const r = await db.query("SELECT id, username FROM owners WHERE id = $1", [req.principal.id]);
+      return { owner: r.rows[0] ?? null };
+    });
+
     app.post("/logout", async (req, reply) => {
       const token = req.cookies[SESSION_COOKIE];
       if (token) {

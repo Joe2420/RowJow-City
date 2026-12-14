@@ -9,7 +9,7 @@
 5. `pnpm db:up` (starts Postgres in Docker, localhost only)
 6. `pnpm db:migrate`
 7. `pnpm owner:create` (asks for username and password; once only)
-8. `pnpm dev` (Town API on http://127.0.0.1:4100; `GET /health` returns `{"ok":true}`)
+8. `pnpm dev`, then open http://127.0.0.1:5173 and log in. (The Town API itself is on http://127.0.0.1:4100; `GET /health` returns `{"ok":true}`.) Without WebGL the console opens in its 2D view.
 
 ## Everyday
 
