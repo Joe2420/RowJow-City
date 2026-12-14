@@ -34,6 +34,7 @@ Rules the code keeps:
 | `apps/api/migrations` | Plain SQL migrations, applied in order by `pnpm db:migrate`. |
 | `apps/api/src/gateway`, `routes/gateway.ts` | Tool gateway (Phase 5): model calls, web search, page fetch, task sources and reports, for agents with a bearer token. |
 | `apps/worker` | LangGraph JS research worker and the Audit & Review step. Talks only to the Town API; holds no keys. |
+| `apps/api/src/routes/townhall.ts`, `apps/worker/src/townhall.ts` | Townhall (Phase 6): agenda from records, Chief of Staff proposals, Auditor stance and dissent, owner decisions that create department tasks. |
 | `apps/api/evals` | Promptfoo checks for the research prompts (run by hand). |
 | `docker-compose.yml` | Postgres 16 and SearXNG, both bound to 127.0.0.1. |
 | `scripts/check-env.ps1` | Read-only environment inventory for joe's PC. |
@@ -51,9 +52,21 @@ auditor: citation check, then model verdict
   changes_requested -> back to in_progress -> researcher revises
 ```
 
+## Townhall flow (Phase 6)
+
+```
+owner: Call a Townhall -> agenda from records (money, department reports, approved reports not yet tabled)
+Chief of Staff (whole Town, no department): proposals, each routed to a department, "implement" or "decide", with gates
+Auditor: agree or dissent on each (dissent is permanent)
+owner: approve / reject / defer each proposal
+  approved "implement", no gates -> task in that department, assigned to its agent, starts on its own
+  approved "decide" or gated      -> proposed task for the owner to move on
+owner: close -> minutes
+```
+
 ## Data model in the database (0001_foundation.sql)
 
-owners, owner_sessions, departments, agents, agent_versions, agent_tokens, permission_grants, projects, tasks, approval_requests, budgets, cost_entries, system_control, kill_switches, audit_events. Townhall and revenue records arrive with Phases 6 and 8.
+owners, owner_sessions, departments, agents, agent_versions, agent_tokens, permission_grants, projects, tasks, approval_requests, budgets, cost_entries, system_control, kill_switches, audit_events. Townhall records arrived with Phase 6 (0009_townhall.sql: townhall_meetings, townhall_items, townhall_proposals, townhall_dissent); revenue arrives with Phase 8.
 
 Notable constraints: one owner only; tasks cannot be `completed` without a reviewer outcome; `actual` costs must cite a source; approvals expire after 72 hours, are single-use and cannot target G6.
 

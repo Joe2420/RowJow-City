@@ -29,7 +29,7 @@ export async function serve(opts: { once?: boolean } = {}): Promise<void> {
     if (s !== lastNote) log(s);
     lastNote = s;
   };
-  log("Watching for assigned tasks. Agents start on their own when you assign one.");
+  log("Watching for assigned tasks and Townhall meetings. Agents start on their own.");
   for (;;) {
     const cfg = loadAgents();
     if (!cfg) {
@@ -46,6 +46,7 @@ export async function serve(opts: { once?: boolean } = {}): Promise<void> {
       const r = await workPass(townClient(apiUrl, cfg.researcher.token), townClient(apiUrl, cfg.auditor.token), log, {
         skip: new Set(retryAt.keys()),
         onFail: (id) => retryAt.set(id, Date.now() + RETRY_MS),
+        chief: cfg.chief ? townClient(apiUrl, cfg.chief.token) : null,
       });
       if (r.did) {
         log(`Finished. Model cost: $${r.costUsd.toFixed(4)}.`);

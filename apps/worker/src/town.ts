@@ -15,13 +15,29 @@ export interface TaskInfo { id: string; title: string; purpose: string; acceptan
 export interface StoredSource { id: string; url: string; final_url: string; title: string; untrusted_text: string }
 export interface StoredReport { id: string; version: number; body_md: string; checks: { ok: boolean; problems: string[] } }
 
+export interface MeetingItem { id: string; position: number; kind: "department_report" | "finance" | "report"; department_id: string | null; source_task_id: string | null; title: string; body_md: string }
+export interface MeetingProposal { id: string; item_id: string | null; department_id: string; department_name: string; kind: "implement" | "decide"; title: string; purpose: string; required_gates: string[]; auditor_stance: string | null; decision: string }
+export interface MeetingView {
+  meeting: { id: string; title: string; status: string; chief_summary: string; audit_notes: string };
+  items: MeetingItem[];
+  proposals: MeetingProposal[];
+  departments: Array<{ id: string; name: string; purpose: string; parent: string | null; staffed: boolean }>;
+}
+export interface ProposalInput { itemId: string | null; departmentId: string; kind: "implement" | "decide"; title: string; purpose: string; gates: string[] }
+
 export interface Town {
   myTasks(): Promise<Array<{ id: string; title: string; status: string }>>;
   task(id: string): Promise<TaskInfo>;
   move(id: string, to: string, reviewerOutcome?: { verdict: "accepted" | "changes_requested" | "rejected"; notes: string }): Promise<void>;
   /** Park a task with a plain-language reason the owner can read. */
   block(id: string, note: string): Promise<void>;
-  model(req: { taskId: string; purpose: string; system: string; user: string; maxTokens: number; effort: "low" | "medium" | "high"; jsonSchema?: Record<string, unknown> }): Promise<{ text: string; costUsd: number }>;
+  /** Townhall meetings waiting for this agent: the Chief of Staff's to prepare, the Auditor's to review. */
+  meetings(): Promise<Array<{ id: string; title: string; status: string }>>;
+  meeting(id: string): Promise<MeetingView>;
+  propose(id: string, body: { summary: string; proposals: ProposalInput[] }): Promise<void>;
+  auditMeeting(id: string, body: { notes: string; positions: Array<{ proposalId: string; stance: "agree" | "dissent"; reason: string }> }): Promise<void>;
+  /** A model call for a task, or for a Townhall meeting (exactly one of the two). */
+  model(req: { taskId?: string; meetingId?: string; purpose: string; system: string; user: string; maxTokens: number; effort: "low" | "medium" | "high"; jsonSchema?: Record<string, unknown> }): Promise<{ text: string; costUsd: number }>;
   search(taskId: string, query: string, max?: number): Promise<SearchHit[]>;
   fetch(taskId: string, url: string): Promise<FetchedSource>;
   sources(taskId: string): Promise<StoredSource[]>;
@@ -51,8 +67,16 @@ export function townClient(baseUrl: string, token: string, f: typeof fetch = fet
     block: async (id, note) => {
       await call("POST", `/agent/tasks/${id}/transition`, { to: "blocked", note: note.slice(0, 500) });
     },
+    meetings: () => call("GET", "/agent/townhall"),
+    meeting: (id) => call("GET", `/agent/townhall/${id}`),
+    propose: async (id, body) => {
+      await call("POST", `/agent/townhall/${id}/proposals`, body);
+    },
+    auditMeeting: async (id, body) => {
+      await call("POST", `/agent/townhall/${id}/audit`, body);
+    },
     model: (r) => call("POST", "/agent/model", {
-      taskId: r.taskId, purpose: r.purpose, system: r.system, messages: [{ role: "user", content: r.user }],
+      ...(r.taskId ? { taskId: r.taskId } : { meetingId: r.meetingId }), purpose: r.purpose, system: r.system, messages: [{ role: "user", content: r.user }],
       maxTokens: r.maxTokens, effort: r.effort, ...(r.jsonSchema ? { jsonSchema: r.jsonSchema } : {}),
     }),
     search: async (taskId, query, max = 6) => (await call<{ results: SearchHit[] }>("POST", "/agent/web/search", { taskId, query, max })).results,

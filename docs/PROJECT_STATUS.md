@@ -9,8 +9,9 @@ Last updated: 14 Dec 2026.
 | 2. Foundation | Done, merged 14 Dec 2026 (PR 1) | See "Phase 2 acceptance" below. |
 | 3. Control plane | Done, merged 14 Dec 2026 (PR 1) | Paperclip adopted under five conditions (joe, 14 Dec 2026; [DECISIONS/0003](DECISIONS/0003-paperclip-pilot-result.md)). Town side built: see "Phase 3 acceptance" below. Gate: joe reviews; a live Paperclip on his PC comes after Docker is running. |
 | 4. 3D Town and 2D console | Done, merged 14 Dec 2026 (PR 1) | `apps/web`: isometric pixel-art town drawn from real data, plus a 2D console. See "Phase 4 acceptance" below. The Trading village (PR 2) is in main too. |
-| 5. Research and Strategy | **In review** (this PR) | Started 14 Dec 2026 on joe's "all working good continue". Tool gateway, a LangGraph research worker and the Audit & Review step. See "Phase 5 acceptance" below. Gate: joe reviews, then one real run on his PC with his API key. |
-| 6 to 9 | Not started | |
+| 5. Research and Strategy | Done, merged 14 Dec 2026 (PR 3) | Tool gateway, a LangGraph research worker and the Audit & Review step. First real task run on joe's PC. See "Phase 5 acceptance" below. Since then agents start on their own when a task is assigned (PR 5). |
+| 6. Townhall and audit | **In review** (PR 5) | Asked by joe 14 Dec 2026, with "feed approved reports to the corresponding department for either implementation or approval". See "Phase 6 acceptance" below. Gate: joe reviews, then one real Townhall on his PC. |
+| 7 to 9 | Not started | |
 
 ## Phase 2 acceptance (from the build plan)
 
@@ -55,11 +56,24 @@ Build plan: "one real research task from brief to approved, cited report. Accept
 | First real task (joe's PC, 14 Dec 2026) | "What are the best free tools for backtesting crypto indicators in 2026?": 5 searches, 30 results, 6 pages read, citation check passed, the Auditor accepted v1 with four minor notes. Cost $0.364, recorded against the task and the cap. |
 | Real web research | SearXNG in Docker (`pnpm search:up`); page fetches go through an SSRF guard. Checked here: SearXNG answers JSON searches. |
 
+## Phase 6 acceptance
+
+Build plan: "Agenda, department reports, auditor review with dissent, financial summary, owner decisions that create follow-up tasks. Accepted when a Townhall run produces traceable decisions and recorded dissent."
+
+| Criterion | How it is shown |
+| --- | --- |
+| Agenda, department reports, financial summary | `POST /api/townhall` builds the agenda from records only (no model): money (actual spending since the last Townhall and each budget, labelled actual), one report per department with activity (finished, open and blocked tasks with the reason), and every approved report not yet discussed. `apps/api/src/routes/townhall.ts`. |
+| Approved reports go to the right department | The Chief of Staff (a new agent for the whole Town, outside every department) reads the agenda and proposes 0 to 3 follow-ups per report, each sent to a department as "implement" (the department can do it) or "decide" (you must choose first), with the approval gates it will need. |
+| Auditor review with dissent | The Auditor gives a stance on every proposal; dissent is stored in `townhall_dissent`, which the database refuses to change or delete, and goes into the minutes. |
+| Owner decisions create follow-up tasks | Approve, reject or defer each proposal. An approved "implement" proposal with no gates becomes a task in that department, linked to the report, and is assigned to its agent, so it starts on its own. A "decide" proposal, or one behind a gate, becomes a proposed task you move on yourself. The approval gates stay as they were. |
+| Traceable | Every step is an audit event (`townhall.call`, `.propose`, `.audit`, `.decide`, `.close`), model calls are booked to the meeting, and the minutes list each decision with its dissent and task. Test: `apps/api/test/phase6.test.ts` runs a whole meeting end to end with a scripted model, and checks the audit chain. |
+| Stop and budget still apply | The Chief of Staff and Auditor call the model through the same gateway (policy, stop and USD 15 cap). Test: the emergency stop halts the Townhall. |
+
 ## What Phase 2 deliberately does not include
 
 No agent runs, no model calls, no tool executors, no 3D client, no Paperclip. The `/agent/actions` endpoint is the single policy door future tools will go through; today it decides and logs, and executes nothing.
 
 ## Open questions for joe
 
-- Phase 5: read the first report in the console and press "Accept and complete" if you're happy with it, then review this PR.
+- Phase 6: call a first Townhall from the console and decide its proposals, then review PR 5.
 - The GitHub repository showed as public on 14 Dec 2026; the plan said private.

@@ -1,10 +1,12 @@
 import { runResearch } from "./research.js";
 import { runReview } from "./review.js";
 import { TownError, type Town } from "./town.js";
+import { auditTownhall, prepareTownhall } from "./townhall.js";
 
 /**
  * One pass over all waiting work: the Researcher works its assigned tasks,
- * then the Auditor reviews what is in review. Shared by `pnpm agents:run`
+ * then the Auditor reviews what is in review, then the Chief of Staff
+ * prepares and the Auditor reviews any Townhall that is waiting for them. Shared by `pnpm agents:run`
  * (once) and `pnpm agents:serve` (whenever work appears).
  */
 
@@ -41,7 +43,7 @@ export async function workPass(
   researcher: Town,
   auditor: Town,
   log: (line: string) => void,
-  opts: { only?: string; skip?: ReadonlySet<string>; onFail?: (taskId: string) => void } = {},
+  opts: { only?: string; skip?: ReadonlySet<string>; onFail?: (taskId: string) => void; chief?: Town | null } = {},
 ): Promise<PassResult> {
   const out: PassResult = { costUsd: 0, did: 0, halted: null };
   for (const t of await researcher.myTasks()) {
@@ -84,6 +86,29 @@ export async function workPass(
       if (isHalt(e)) return { ...out, halted: explain(e) };
       // A review cannot be "blocked"; try again later instead of in a tight loop.
       opts.onFail?.(t.id);
+    }
+  }
+  if (opts.only) return out;
+  // The Townhall: the Chief of Staff prepares, then the Auditor reviews.
+  const steps: Array<[string, Town | null | undefined, typeof prepareTownhall]> = [
+    ["Chief of Staff: preparing", opts.chief, prepareTownhall],
+    ["Auditor: reviewing the proposals for", auditor, auditTownhall],
+  ];
+  for (const [label, town, step] of steps) {
+    if (!town) continue;
+    for (const m of await town.meetings()) {
+      if (opts.skip?.has(m.id)) continue;
+      log(`${label} "${m.title}"...`);
+      try {
+        const r = await step(town, m.id);
+        out.costUsd += r.costUsd;
+        out.did++;
+        log(`  ${r.did}. Cost: $${r.costUsd.toFixed(4)}`);
+      } catch (e) {
+        log(`  ${explain(e)}`);
+        if (isHalt(e)) return { ...out, halted: explain(e) };
+        opts.onFail?.(m.id);
+      }
     }
   }
   return out;

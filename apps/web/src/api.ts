@@ -2,7 +2,7 @@
 
 export interface Department { id: string; name: string; purpose?: string; status?: string; parent_id?: string | null }
 export interface Agent {
-  id: string; display_name: string; role: string; department_id: string; status: string;
+  id: string; display_name: string; role: string; department_id: string | null; status: string;
   mission: string; parent_agent_id: string | null; runtime_agent_id: string | null;
 }
 export interface Task {
@@ -35,6 +35,24 @@ export interface Budget {
   spent_actual: string; committed: string; warn_at_pct: number; hard_stop: boolean;
 }
 export interface Costs { budgets: Budget[]; topTasks: { id: string; title: string; usd: string; calls: string }[] }
+
+/** Phase 6: the Townhall. */
+export type MeetingStatus = "preparing" | "auditing" | "open" | "closed" | "cancelled";
+export interface MeetingSummary { id: string; title: string; status: MeetingStatus; created_at: string; closed_at: string | null; proposals: number; pending: number; dissent: number }
+export interface MeetingItem { id: string; position: number; kind: "department_report" | "finance" | "report"; department_id: string | null; source_task_id: string | null; title: string; body_md: string }
+export interface Proposal {
+  id: string; item_id: string | null; department_id: string; department_name: string; kind: "implement" | "decide"; title: string; purpose: string;
+  required_gates: string[]; auditor_stance: "agree" | "dissent" | null; decision: "pending" | "approved" | "rejected" | "deferred";
+  decision_note: string; follow_up_task_id: string | null;
+}
+export interface Dissent { id: string; proposal_id: string | null; agent_id: string; body: string; created_at: string }
+export interface MeetingDetail {
+  meeting: { id: string; title: string; status: MeetingStatus; chief_summary: string; audit_notes: string; minutes_md: string; created_at: string; closed_at: string | null };
+  items: MeetingItem[];
+  proposals: Proposal[];
+  dissent: Dissent[];
+  cost: { usd: number; modelCalls: number };
+}
 
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string) {
@@ -75,6 +93,13 @@ export const api = {
   costs: () => call<Costs>("GET", "/api/costs"),
   assign: (id: string, agentId: string) => call("POST", `/api/tasks/${id}/assign`, { assignees: [agentId] }),
   createTask: (title: string, departmentId: string) => call<Task>("POST", "/api/tasks", { title, departmentId }),
+  meetings: () => call<MeetingSummary[]>("GET", "/api/townhall"),
+  meeting: (id: string) => call<MeetingDetail>("GET", `/api/townhall/${id}`),
+  callMeeting: () => call<MeetingDetail>("POST", "/api/townhall", {}),
+  decideProposal: (id: string, pid: string, decision: "approved" | "rejected" | "deferred", note = "") =>
+    call<{ taskId: string | null; assignedTo: string | null }>("POST", `/api/townhall/${id}/proposals/${pid}/decide`, { decision, note }),
+  closeMeeting: (id: string) => call<MeetingDetail>("POST", `/api/townhall/${id}/close`, {}),
+  cancelMeeting: (id: string) => call("POST", `/api/townhall/${id}/cancel`, {}),
 };
 
 /**

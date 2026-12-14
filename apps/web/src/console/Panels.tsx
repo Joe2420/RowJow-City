@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactElement } from "react";
 import { api, type Approval, type Costs, type Task, type TaskDetail } from "../api";
 import { useTown } from "../store";
 import { MOOD_COLOR, MOOD_LABEL, agentViews, describe } from "../town/sim";
+import { TownhallSection } from "./Townhall";
 
 const ROLE: Record<string, string> = {
   chief_of_staff: "Chief of Staff", department_head: "Department head", project_lead: "Project lead", specialist: "Specialist", auditor: "Auditor",
@@ -86,9 +87,9 @@ function TaskRow({ t }: { t: Task }) {
 
 /** Details for whatever was clicked in the town. */
 export function SidePanel() {
-  const { selection, departments, agents, tasks, approvals, stop, killSwitches, select } = useTown();
+  const { selection, departments, agents, tasks, approvals, stop, killSwitches, select, meetings } = useTown();
   const act = useAct();
-  const views = useMemo(() => agentViews(agents, tasks, stop), [agents, tasks, stop]);
+  const views = useMemo(() => agentViews(agents, tasks, stop, meetings), [agents, tasks, stop, meetings]);
   if (!selection) return null;
   let body: ReactElement | null = null;
   if (selection.kind === "hall") {
@@ -98,6 +99,7 @@ export function SidePanel() {
         <p className="muted">The overview. The Chief of Staff works here, and requests that need you wait here.</p>
         <h3>Waiting for you ({approvals.length})</h3>
         {approvals.length ? approvals.map((a) => <ApprovalCard key={a.id} a={a} />) : <p>Nothing is waiting for you.</p>}
+        <TownhallSection />
         <h3>Kill switches on ({killSwitches.length})</h3>
         <ul>{killSwitches.map((k) => <li key={k.id}>{k.scope_type}: {k.reason}</li>)}</ul>
       </>
@@ -146,7 +148,7 @@ export function SidePanel() {
       body = (
         <>
           <h2>{a.display_name}</h2>
-          <p>{ROLE[a.role] ?? a.role} · {departments.find((d) => d.id === a.department_id)?.name}</p>
+          <p>{ROLE[a.role] ?? a.role} · {departments.find((d) => d.id === a.department_id)?.name ?? "Whole town"}</p>
           {v ? <p><i className="dot" style={{ background: MOOD_COLOR[v.mood] }} /> {MOOD_LABEL[v.mood]}{v.taskTitle ? `: ${v.taskTitle}` : ""}</p> : <p>Retired</p>}
           {a.mission ? <p className="muted">{a.mission}</p> : null}
           <div className="row">
@@ -293,8 +295,8 @@ export function CostsPanel() {
 
 /** The 2D console: everything the town shows, as plain lists. */
 export function Console() {
-  const { tasks, approvals, departments, agents, stop, selection, select } = useTown();
-  const views = useMemo(() => agentViews(agents, tasks, stop), [agents, tasks, stop]);
+  const { tasks, approvals, departments, agents, stop, selection, select, meetings } = useTown();
+  const views = useMemo(() => agentViews(agents, tasks, stop, meetings), [agents, tasks, stop, meetings]);
   const act = useAct();
   const [title, setTitle] = useState("");
   const [picked, setDept] = useState("");
@@ -335,7 +337,7 @@ export function Console() {
           <tbody>
             {views.map((v) => (
               <tr key={v.id}>
-                <td>{v.name}</td><td>{ROLE[v.role] ?? v.role}</td><td>{departments.find((d) => d.id === v.departmentId)?.name}</td>
+                <td>{v.name}</td><td>{ROLE[v.role] ?? v.role}</td><td>{departments.find((d) => d.id === v.departmentId)?.name ?? "Whole town"}</td>
                 <td><i className="dot" style={{ background: MOOD_COLOR[v.mood] }} />{MOOD_LABEL[v.mood]}</td>
               </tr>
             ))}
@@ -343,6 +345,7 @@ export function Console() {
         </table>
         {!views.length ? <p className="muted">No agents yet. Run <code>pnpm agents:setup</code> to staff Research &amp; Strategy.</p> : null}
       </section>
+      <TownhallSection />
       <CostsPanel />
       {selection?.kind === "task" ? (
         <section className="wide" aria-label="Task details">

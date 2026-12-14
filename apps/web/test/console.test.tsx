@@ -9,7 +9,7 @@ const calls: string[] = [];
 
 beforeEach(() => {
   calls.length = 0;
-  useTown.setState({ me: null, checked: false, error: null, approvals: [], agents: [], tasks: [], departments: [], stop: null, events: [] });
+  useTown.setState({ me: null, checked: false, error: null, approvals: [], agents: [], tasks: [], departments: [], stop: null, events: [], meetings: [] });
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const path = url.split("?")[0]!;
     const method = init?.method ?? "GET";
@@ -35,6 +35,7 @@ const loggedIn: Record<string, Handler> = {
   "/api/system/stop": () => [200, { globalStop: false, stopFile: false }],
   "/api/kill-switches": () => [200, []],
   "/api/audit": () => [200, []],
+  "/api/townhall": () => [200, []],
 };
 
 describe("owner console", () => {
@@ -72,5 +73,42 @@ describe("owner console", () => {
     fireEvent.click(screen.getByRole("button", { name: "Stop everything" }));
     expect(await screen.findByText("EMERGENCY STOP ON")).toBeTruthy();
     expect(calls).toContain("POST /api/system/stop");
+  });
+});
+
+describe("townhall", () => {
+  const meeting = {
+    meeting: { id: "m1", title: "Townhall 2026-12-14", status: "open", chief_summary: "One report came in.", audit_notes: "One proposal lacks a gate.", minutes_md: "", created_at: "", closed_at: null },
+    items: [{ id: "i1", position: 1, kind: "report", department_id: "d1", source_task_id: "t1", title: "Backtesting tools", body_md: "Use tool X." }],
+    proposals: [
+      { id: "p1", item_id: "i1", department_id: "d1", department_name: "Research and Strategy", kind: "implement", title: "Compare the two cheapest tools", purpose: "Pick one.", required_gates: [], auditor_stance: "agree", decision: "pending", decision_note: "", follow_up_task_id: null },
+      { id: "p2", item_id: "i1", department_id: "d2", department_name: "Trading Lab", kind: "decide", title: "Buy a data feed", purpose: "Better data.", required_gates: [], auditor_stance: "dissent", decision: "pending", decision_note: "", follow_up_task_id: null },
+    ],
+    dissent: [{ id: "x1", proposal_id: "p2", agent_id: "a2", body: "Spending needs G1.", created_at: "" }],
+    cost: { usd: 0.05, modelCalls: 2 },
+  };
+
+  it("shows proposals with the auditor's dissent and sends the owner's decision", async () => {
+    let decided: unknown = null;
+    routes = {
+      ...loggedIn,
+      "/api/approvals": () => [200, []],
+      "/api/townhall": () => [200, [{ id: "m1", title: "Townhall 2026-12-14", status: "open", created_at: "", closed_at: null, proposals: 2, pending: 2, dissent: 1 }]],
+      "/api/townhall/m1": () => [200, meeting],
+      "POST /api/townhall/m1/proposals/p1/decide": (_m, b) => { decided = b; return [200, { taskId: "t9", assignedTo: "a1" }]; },
+    };
+    render(<App />);
+    expect(await screen.findByText("Compare the two cheapest tools")).toBeTruthy();
+    expect(screen.getByText("Dissent: Spending needs G1.")).toBeTruthy();
+    expect(screen.getByText("Ready for your decisions.", { exact: false })).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Close the meeting" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getAllByRole("button", { name: "Approve" })[0]!);
+    await waitFor(() => expect(decided).toEqual({ decision: "approved", note: "" }));
+  });
+
+  it("offers to call a Townhall when none is running", async () => {
+    routes = { ...loggedIn, "/api/approvals": () => [200, []] };
+    render(<App />);
+    expect(await screen.findByRole("button", { name: "Call a Townhall" })).toBeTruthy();
   });
 });

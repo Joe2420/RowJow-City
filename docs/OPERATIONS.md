@@ -51,3 +51,14 @@ Each research task:
 3. Click the task to read the report, the auditor's verdict, the pages read and the cost. If it was accepted, press "Accept and complete".
 
 Prompt checks: `pnpm eval:research` (uses the API key directly, well under USD 1).
+
+## Townhall (Phase 6)
+
+One-time: run `pnpm agents:setup` again after updating. It hires the Chief of Staff and gives the Auditor the right to record dissent at the Townhall. It keeps the other agents and issues new keys; restart `pnpm dev` afterwards.
+
+Each Townhall:
+
+1. In the console (or by clicking the Townhall in the town), press **Call a Townhall**. The agenda is built from what happened since the last one: money spent, each department's work, and every approved report not discussed yet.
+2. The Chief of Staff writes proposals within a minute or so, then the Auditor reviews them. Both run on their own, like research tasks, and show in the `[agents]` lines. A Townhall costs a few cents.
+3. Read each proposal and any dissent, then **Approve**, **Reject** or **Later**. An approved "Do" proposal becomes a task in that department and its agent starts on it. A "Decide" proposal, or one that needs an approval gate, becomes a proposed task you move on yourself.
+4. Press **Close the meeting**. The minutes stay under "Past Townhalls".

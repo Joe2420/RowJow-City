@@ -32,6 +32,10 @@ function fakeTown(writes: string[], reviewing = false) {
     sources: async () => sources,
     submitReport: async (_t, body) => (stored = { id: "r", version: 1, body_md: body, checks: { ok: true, problems: [] } }),
     report: async () => stored!,
+    meetings: async () => [],
+    meeting: async () => { throw new Error("no meetings"); },
+    propose: async () => {},
+    auditMeeting: async () => {},
   };
   return { town, moves, prompts, sources, setReport: (md: string) => { stored = { id: "r", version: 1, body_md: md, checks: { ok: true, problems: [] } }; } };
 }
@@ -115,5 +119,70 @@ describe("work pass (auto-start)", () => {
     const r = await workPass(f.town, idleAuditor(), () => {}, { skip: new Set(["t"]) });
     expect(r.did).toBe(0);
     expect(f.prompts).toEqual([]);
+  });
+});
+
+describe("townhall (Chief of Staff and Auditor)", () => {
+  const view = {
+    meeting: { id: "m", title: "Townhall", status: "preparing", chief_summary: "Two reports.", audit_notes: "" },
+    items: [
+      { id: "i1", position: 1, kind: "finance" as const, department_id: null, source_task_id: null, title: "Money", body_md: "Spent $0.36." },
+      { id: "i2", position: 2, kind: "report" as const, department_id: "d1", source_task_id: "t1", title: "Backtesting tools", body_md: "Use tool X [1]." },
+    ],
+    proposals: [] as Array<{ id: string; item_id: string | null; department_id: string; department_name: string; kind: "implement" | "decide"; title: string; purpose: string; required_gates: string[]; auditor_stance: string | null; decision: string }>,
+    departments: [
+      { id: "d1", name: "Research and Strategy", purpose: "Research", parent: null, staffed: true },
+      { id: "d2", name: "Trading Lab", purpose: "Backtests", parent: "Trading OS", staffed: false },
+    ],
+  };
+
+  function town(answer: unknown, sent: unknown[]) {
+    const f = fakeTown([]);
+    return {
+      ...f.town,
+      meetings: async () => [{ id: "m", title: "Townhall", status: "preparing" }],
+      meeting: async () => view,
+      model: async (r: { meetingId?: string; taskId?: string; user: string }) => {
+        sent.push({ meetingId: r.meetingId, taskId: r.taskId, user: r.user });
+        return { text: JSON.stringify(answer), costUsd: 0.03 };
+      },
+      propose: async (_id: string, body: unknown) => { sent.push(body); },
+      auditMeeting: async (_id: string, body: unknown) => { sent.push(body); },
+    } as Town;
+  }
+
+  it("Chief of Staff maps agenda and department numbers back to ids, and drops unknown departments", async () => {
+    const sent: unknown[] = [];
+    const chief = town({
+      summary: "One report, one proposal.",
+      proposals: [
+        { item: 2, department: 2, kind: "implement", title: "Backtest the top indicator with tool X", purpose: "Try it.", gates: [] },
+        { item: 2, department: 9, kind: "decide", title: "Nowhere", purpose: "", gates: ["G1", "G1"] },
+      ],
+    }, sent);
+    const out = await workPass(fakeTown([]).town, fakeTown([]).town, () => {}, { chief, skip: new Set(["t"]) });
+    expect(out.did).toBe(1);
+    expect(sent[0]).toMatchObject({ meetingId: "m", taskId: undefined });
+    expect((sent[0] as { user: string }).user).toContain("D2. Trading Lab (part of Trading OS) [no agent yet]");
+    expect(sent[1]).toEqual({
+      summary: "One report, one proposal.",
+      proposals: [{ itemId: "i2", departmentId: "d2", kind: "implement", title: "Backtest the top indicator with tool X", purpose: "Try it.", gates: [] }],
+    });
+  });
+
+  it("Auditor records a stance per proposal, by number", async () => {
+    view.proposals = [
+      { id: "p1", item_id: "i2", department_id: "d2", department_name: "Trading Lab", kind: "implement", title: "Backtest", purpose: "Try it.", required_gates: [], auditor_stance: null, decision: "pending" },
+      { id: "p2", item_id: "i2", department_id: "d1", department_name: "Research and Strategy", kind: "decide", title: "Buy data", purpose: "Pay for data.", required_gates: [], auditor_stance: null, decision: "pending" },
+    ];
+    const sent: unknown[] = [];
+    const auditor = town({ notes: "Mostly fine.", positions: [{ proposal: 1, stance: "agree", reason: "" }, { proposal: 2, stance: "dissent", reason: "Spending needs G1." }, { proposal: 7, stance: "agree", reason: "" }] }, sent);
+    const { auditTownhall } = await import("../src/townhall.js");
+    const r = await auditTownhall(auditor, "m");
+    expect(r.did).toBe("1 agreed, 1 dissent");
+    expect(sent[1]).toEqual({
+      notes: "Mostly fine.",
+      positions: [{ proposalId: "p1", stance: "agree", reason: "" }, { proposalId: "p2", stance: "dissent", reason: "Spending needs G1." }],
+    });
   });
 });
