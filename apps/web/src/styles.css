@@ -51,6 +51,13 @@ input, select { background: #0f1324; border: 2px solid var(--line); padding: 6px
 /* Income stage E1: money panel */
 .console section.pnl { grid-column: 1 / -1; }
 .pnl { overflow-x: auto; }
+/* Rows always take their content height: a scrolling box (overflow set) may
+   otherwise shrink to a sliver when the console is taller than the window. */
+.console { grid-auto-rows: max-content; }
+.console > section { min-width: 0; }
+.console section.agents { overflow-x: auto; }
+/* Four columns fit from 1440px: give the agents table two of them. */
+@media (min-width: 1440px) { .console section.agents { grid-column: span 2; } }
 .pnl table { width: 100%; border-collapse: collapse; }
 .pnl th, .pnl td { padding: 3px 8px; vertical-align: top; }
 .pnl td.num, .pnl th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
