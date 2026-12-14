@@ -73,7 +73,7 @@ export function agentViews(agents: readonly Agent[], tasks: readonly Task[], sto
 }
 
 /** Which data an audit event changes, so the console refetches only that. */
-export type Resource = "agents" | "tasks" | "approvals" | "stop" | "killSwitches" | "departments" | "townhall";
+export type Resource = "agents" | "tasks" | "approvals" | "stop" | "killSwitches" | "departments" | "townhall" | "money";
 
 export function resourcesFor(e: TownEvent): Resource[] {
   const a = e.action;
@@ -85,6 +85,7 @@ export function resourcesFor(e: TownEvent): Resource[] {
   if (a.startsWith("kill_switch.")) return ["killSwitches"];
   if (a.startsWith("agent.") || a.startsWith("runtime.agent")) return ["agents"];
   if (a.startsWith("department.")) return ["departments"];
+  if (a.startsWith("ledger.") || a === "gateway.model.invoke") return ["money"];
   return [];
 }
 
@@ -104,6 +105,9 @@ export function describe(e: TownEvent, names: ReadonlyMap<string, string>): stri
     case "agent.create": return `${who} hired ${String(args.displayName ?? "an agent")}${refused}`;
     case "agent.clone": return `${who} cloned an agent${refused}`;
     case "agent.status": return `${who} set ${target || "an agent"} to ${String(args.status ?? "?")}${refused}`;
+    case "ledger.record": return `${who} booked ${String(args.kind ?? "money").replace("_", " ")} of ${String(args.currency ?? "EUR")} ${String(args.amount ?? "?")} for ${target || "the Town"}${refused}`;
+    case "ledger.internal": return `${who} booked an internal payment of EUR ${String(args.amount ?? "?")}${refused}`;
+    case "ledger.reverse": return `${who} reversed a ledger entry${refused}`;
     case "kill_switch.set": return `${who} set a kill switch${refused}`;
     case "kill_switch.clear": return `${who} cleared a kill switch${refused}`;
     case "runtime.halt": return `The agent runtime was halted${e.outcome === "failed" ? " only partly: check Paperclip" : ""}`;

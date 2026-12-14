@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { api, ApiError, subscribeEvents, type Agent, type Approval, type Department, type KillSwitch, type MeetingSummary, type StopState, type Task, type TownEvent } from "./api";
+import { api, ApiError, subscribeEvents, type Agent, type Approval, type Department, type KillSwitch, type MeetingSummary, type PnlReport, type StopState, type Task, type TownEvent } from "./api";
 import { resourcesFor, type Resource } from "./town/sim";
 
 export type Selection = { kind: "department"; id: string } | { kind: "agent"; id: string } | { kind: "hall" } | { kind: "audit" } | { kind: "task"; id: string } | null;
@@ -14,6 +14,8 @@ interface State {
   stop: StopState | null;
   killSwitches: KillSwitch[];
   meetings: MeetingSummary[];
+  /** This month's profit and loss per department, or null if the API has no ledger yet. */
+  pnl: PnlReport | null;
   events: TownEvent[];
   live: boolean;
   selection: Selection;
@@ -36,6 +38,8 @@ const loaders: Record<Resource, () => Promise<Partial<State>>> = {
   stop: async () => ({ stop: await api.stop() }),
   killSwitches: async () => ({ killSwitches: await api.killSwitches() }),
   townhall: async () => ({ meetings: await api.meetings() }),
+  // An API without the ledger (older checkout) must not break the rest of the town.
+  money: async () => ({ pnl: await api.pnl().catch(() => null) }),
 };
 const ALL = Object.keys(loaders) as Resource[];
 
@@ -53,6 +57,7 @@ export const useTown = create<State>((set, get) => ({
   stop: null,
   killSwitches: [],
   meetings: [],
+  pnl: null,
   events: [],
   live: false,
   selection: null,
@@ -104,7 +109,7 @@ export const useTown = create<State>((set, get) => ({
     unsubscribe?.();
     unsubscribe = null;
     await api.logout().catch(() => {});
-    set({ me: null, events: [], agents: [], tasks: [], approvals: [], departments: [], meetings: [], selection: null });
+    set({ me: null, events: [], agents: [], tasks: [], approvals: [], departments: [], meetings: [], pnl: null, selection: null });
   },
 
   async refresh(rs) {

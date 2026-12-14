@@ -4,15 +4,25 @@ import * as THREE from "three";
 import { useTown, type Selection } from "../store";
 import { AUDIT, HALL, townPlan } from "./layout";
 import { agentViews } from "./sim";
+import { signText } from "../console/Money";
 
 export const DEPT_ACCENTS = ["#5cc8ff", "#ff5cf0", "#ffd23f", "#7cff9b", "#ff9f43", "#c78bff", "#ff5470", "#9fe8ff", "#f4ff5c", "#5cffd9"];
 
-export interface LabelSpec { id: string; at: [number, number, number]; text: string; sub: string; color: string; select: Selection }
+export interface LabelSpec {
+  id: string; at: [number, number, number]; text: string; sub: string; color: string; select: Selection;
+  /** Income stage E1: earnings sign, from the department's net over the last 30 days (actual only). */
+  money?: { sign: "green" | "grey" | "red"; text: string };
+}
 
 /** Building name tags. Plain DOM buttons over the canvas, so they stay crisp, clickable and keyboard reachable. */
 export function useLabelSpecs(): LabelSpec[] {
-  const { departments, agents, tasks, stop, approvals, meetings } = useTown();
+  const { departments, agents, tasks, stop, approvals, meetings, pnl } = useTown();
   return useMemo(() => {
+    const earnings = new Map((pnl?.departments ?? []).filter((d) => d.departmentId).map((d) => [d.departmentId!, d]));
+    const money = (id: string): LabelSpec["money"] => {
+      const d = earnings.get(id);
+      return d ? { sign: d.sign, text: `${signText(d.trailing30Net)} / 30 days` } : undefined;
+    };
     const views = agentViews(agents, tasks, stop, meetings);
     const live = meetings.find((m) => ["preparing", "auditing", "open"].includes(m.status));
     const hallSub = approvals.length ? `${approvals.length} waiting for you` : live?.status === "open" ? "Townhall: your decisions" : live ? "Townhall in preparation" : "Chief of Staff";
@@ -31,15 +41,15 @@ export function useLabelSpecs(): LabelSpec[] {
       if (v) {
         const n = count(s.id) + v.houses.reduce((t, h) => t + count(h.id), 0);
         out.push({ id: `gate:${s.id}`, at: [s.pos[0], 8, s.pos[1]], text: `${name.get(s.id)} village`, sub: "follow the avenue out", color: color(s.id), select: { kind: "department", id: s.id } });
-        out.push({ id: s.id, at: [v.center[0], 11.5, v.center[1]], text: name.get(s.id) ?? "", sub: `village · ${v.houses.length} houses · ${sub(n)}`, color: color(s.id), select: { kind: "department", id: s.id } });
-        for (const h of v.houses) out.push({ id: h.id, at: [h.pos[0], 7, h.pos[1]], text: name.get(h.id) ?? "", sub: sub(count(h.id)), color: color(h.id), select: { kind: "department", id: h.id } });
+        out.push({ id: s.id, at: [v.center[0], 11.5, v.center[1]], text: name.get(s.id) ?? "", sub: `village · ${v.houses.length} houses · ${sub(n)}`, color: color(s.id), select: { kind: "department", id: s.id }, money: money(s.id) });
+        for (const h of v.houses) out.push({ id: h.id, at: [h.pos[0], 7, h.pos[1]], text: name.get(h.id) ?? "", sub: sub(count(h.id)), color: color(h.id), select: { kind: "department", id: h.id }, money: money(h.id) });
       } else {
         const n = count(s.id);
-        out.push({ id: s.id, at: [s.pos[0], buildingHeight(n) + 3, s.pos[1]], text: name.get(s.id) ?? "", sub: sub(n), color: color(s.id), select: { kind: "department", id: s.id } });
+        out.push({ id: s.id, at: [s.pos[0], buildingHeight(n) + 3, s.pos[1]], text: name.get(s.id) ?? "", sub: sub(n), color: color(s.id), select: { kind: "department", id: s.id }, money: money(s.id) });
       }
     }
     return out;
-  }, [departments, agents, tasks, stop, approvals, meetings]);
+  }, [departments, agents, tasks, stop, approvals, meetings, pnl]);
 }
 
 export function buildingHeight(agentCount: number): number {
@@ -62,6 +72,7 @@ export function LabelLayer({ specs }: { specs: LabelSpec[] }) {
         >
           {l.text}
           <small>{l.sub}</small>
+          {l.money ? <small className={`town-money ${l.money.sign}`} title="Net over the last 30 days, actual money only">{l.money.text}</small> : null}
         </button>
       ))}
     </div>
