@@ -65,6 +65,16 @@ Threat model: see "The Town: data model, permissions and threat model (v0.1)" (t
 | Changes to the Town's own controls are marked protected for the Auditor and owner | `workspace.ts` (`PROTECTED`) | T3 |
 | The emergency stop file stops a running check within about a second and refuses new ones | `engineering/sandbox.ts` | T10 |
 
+## Added in Phase 7 (Video and Media)
+
+| Control | Where | Threats |
+| --- | --- | --- |
+| The Producer supplies only validated scene text; the Town writes all files and the render script, and text reaches FFmpeg only through files with expansion off | `routes/media.ts`, `media/render.ts` | T1 |
+| Rendering runs in a container with no network, no capabilities, a read-only root and limits; the voice service listens on 127.0.0.1 only | `media/render.ts`, `docker-compose.yml` | T1, T7 |
+| Every render is kept with its exact script and file hash (append-only); the report is built by the Town | `0012_media.sql`, `routes/media.ts` | T6 |
+| Videos are served to the owner's session only; nothing is published, `media.publish` stays behind G2 and no agent holds it | `routes/media.ts`, `setup-research.ts` | T5 |
+| The emergency stop refuses a render before any voice is recorded and stops a running render | `routes/media.ts`, `engineering/sandbox.ts` (`runDocker`) | T10 |
+
 ## Not yet implemented (planned)
 
 - The worker runs as a local process for now (it holds only agent tokens, no keys). Running it inside the Docker sandbox with a network allow-list comes with the Paperclip runtime on joe's PC.

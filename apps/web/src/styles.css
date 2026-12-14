@@ -109,3 +109,6 @@ select.small { font-size: 0.85em; padding: 1px 4px; }
 .report pre.code { background: #0b0f1f; border: 1px solid var(--line); padding: 8px; overflow: auto; max-height: 480px; font-size: 12px; line-height: 1.35; white-space: pre; }
 .report pre.code .add { color: #7cff9b; }
 .report pre.code .del { color: #ff7a8a; }
+.video video { width: 100%; max-width: 720px; aspect-ratio: 16 / 9; background: #000; border: 1px solid var(--line); border-radius: 6px; display: block; }
+.video p { margin: 6px 0 12px; }
+.video.vertical video { width: auto; max-width: 100%; height: min(70vh, 640px); aspect-ratio: 9 / 16; }

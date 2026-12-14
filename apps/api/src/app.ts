@@ -18,6 +18,9 @@ import { SearxngSearch, disabledSearch, safeFetch, type SearchClient } from "./g
 import { gatewayRoutes } from "./routes/gateway.js";
 import { townhallRoutes, agentTownhallRoutes } from "./routes/townhall.js";
 import { agentCodeRoutes, ownerCodeRoutes } from "./routes/code.js";
+import { agentMediaRoutes, ownerMediaRoutes } from "./routes/media.js";
+import { DockerRenderer, disabledRenderer, type Renderer } from "./media/render.js";
+import { KokoroVoice, disabledVoice, type Voice } from "./media/voice.js";
 import { DockerSandbox, disabledSandbox, type Sandbox } from "./engineering/sandbox.js";
 import { Workspaces } from "./engineering/workspace.js";
 import { existsSync } from "node:fs";
@@ -34,6 +37,10 @@ export interface AppDeps {
   /** Software and Engineering: per-task repository workspaces, or null when there is no repository. */
   workspaces: Workspaces | null;
   sandbox: Sandbox;
+  /** Video and Media: narration, rendering, and where renders are kept. */
+  voice: Voice;
+  renderer: Renderer;
+  mediaDir: string;
 }
 
 /** The repository this API runs from, found by walking up from the working folder. */
@@ -48,7 +55,7 @@ function findRepo(): string | null {
 
 export async function buildApp(input: {
   config: Config; db: Db; runtime?: AgentRuntime; events?: EventHub; model?: ModelClient; search?: SearchClient; fetchPage?: typeof safeFetch;
-  workspaces?: Workspaces | null; sandbox?: Sandbox;
+  workspaces?: Workspaces | null; sandbox?: Sandbox; voice?: Voice; renderer?: Renderer; mediaDir?: string;
 }): Promise<FastifyInstance> {
   const { config, db } = input;
   const runtime = input.runtime ?? runtimeFromConfig(config);
@@ -65,7 +72,11 @@ export async function buildApp(input: {
       caFile: config.SANDBOX_CA_FILE,
     })
     : disabledSandbox);
-  const deps: AppDeps = { config, db, runtime, events, model, search, fetchPage: input.fetchPage ?? safeFetch, workspaces, sandbox };
+  const media = config.MEDIA === "docker";
+  const voice = input.voice ?? (media ? new KokoroVoice(config.VOICE_URL) : disabledVoice);
+  const renderer = input.renderer ?? (media ? new DockerRenderer(config.MEDIA_IMAGE, config.STOP_FILE) : disabledRenderer);
+  const mediaDir = input.mediaDir ?? config.MEDIA_DIR ?? path.join(repo ?? process.cwd(), "videos");
+  const deps: AppDeps = { config, db, runtime, events, model, search, fetchPage: input.fetchPage ?? safeFetch, workspaces, sandbox, voice, renderer, mediaDir };
   const app = Fastify({
     logger: config.NODE_ENV === "test" ? false : { level: "info", redact: ["req.headers.authorization", "req.headers.cookie"] },
     bodyLimit: 256 * 1024,
@@ -125,6 +136,8 @@ export async function buildApp(input: {
   await app.register(agentTownhallRoutes(deps), { prefix: "/agent" });
   await app.register(agentCodeRoutes(deps), { prefix: "/agent" });
   await app.register(ownerCodeRoutes(deps), { prefix: "/api" });
+  await app.register(agentMediaRoutes(deps), { prefix: "/agent" });
+  await app.register(ownerMediaRoutes(deps), { prefix: "/api" });
 
   app.addHook("onClose", async () => {
     await events.close();

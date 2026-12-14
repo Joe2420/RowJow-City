@@ -9,3 +9,6 @@ backups/
 .DS_Store
 .rowjow-stop
 .rowjow/
+
+# Videos made by Video and Media (kept on this PC, never committed)
+videos/

@@ -9,15 +9,17 @@ import type { Queryable } from "./db.js";
  * grants that let them do one research task. Phase 6 adds the Chief of Staff,
  * who works from the Townhall for the whole Town (no department), and lets the
  * Auditor record dissent at the Townhall. Phase 7 staffs Software and
+ * Video and Media: a Media Lead and a Producer who drafts narrated videos.
  * Engineering: an Engineering Lead and an Engineer who works in a private
  * repository workspace and a no-network sandbox. Re-running is safe: agents
  * and grants are reused, and only the tokens are replaced.
  */
 const DEPARTMENT = "Research and Strategy";
 const ENGINEERING = "Software and Engineering";
+const MEDIA = "Video and Media";
 
 interface Spec {
-  key: "lead" | "researcher" | "auditor" | "chief" | "engineeringLead" | "engineer";
+  key: "lead" | "researcher" | "auditor" | "chief" | "engineeringLead" | "engineer" | "mediaLead" | "producer";
   /** Department by name; Research and Strategy when not given. */
   department?: string;
   name: string;
@@ -69,12 +71,25 @@ const STAFF: Spec[] = [
       { capability: "sandbox.exec", scope: "repo" }, { capability: "task.update", scope: "department" }, { capability: "doc.draft", scope: "department" },
     ],
   },
+  {
+    key: "mediaLead", name: "Media Lead", role: "department_head", department: MEDIA,
+    mission: "Runs Video and Media: turns approved reports and requests into short video briefs and assigns them.",
+    grants: [{ capability: "task.update", scope: "department" }, { capability: "task.assign", scope: "department" }],
+  },
+  {
+    key: "producer", name: "Producer", role: "specialist", department: MEDIA,
+    mission: "Writes the script for a short narrated video, has the Town voice and render it, and hands in a draft. Never publishes.",
+    grants: [
+      { capability: "model.invoke", scope: "anthropic" }, { capability: "media.draft", scope: "department" },
+      { capability: "task.update", scope: "department" }, { capability: "doc.draft", scope: "department" },
+    ],
+  },
 ];
 
 /** The one repository agents work on in v1: this Town's own code. */
 export const TOWN_REPO = "town";
 
-export interface StaffResult { departmentId: string; engineeringId: string; agents: Record<Spec["key"], { id: string; name: string; token: string; created: boolean }> }
+export interface StaffResult { departmentId: string; engineeringId: string; mediaId: string; agents: Record<Spec["key"], { id: string; name: string; token: string; created: boolean }> }
 
 export async function setupResearchDepartment(db: Queryable): Promise<StaffResult> {
   const d = await db.query<{ id: string }>("SELECT id FROM departments WHERE name = $1", [DEPARTMENT]);
@@ -83,7 +98,10 @@ export async function setupResearchDepartment(db: Queryable): Promise<StaffResul
   const e = await db.query<{ id: string }>("SELECT id FROM departments WHERE name = $1", [ENGINEERING]);
   const engineeringId = e.rows[0]?.id;
   if (!engineeringId) throw new Error(`Department "${ENGINEERING}" not found. Run db:migrate first.`);
-  const deptOf = (s: Spec) => (s.department === ENGINEERING ? engineeringId : departmentId);
+  const m = await db.query<{ id: string }>("SELECT id FROM departments WHERE name = $1", [MEDIA]);
+  const mediaId = m.rows[0]?.id;
+  if (!mediaId) throw new Error(`Department "${MEDIA}" not found. Run db:migrate first.`);
+  const deptOf = (s: Spec) => (s.department === ENGINEERING ? engineeringId : s.department === MEDIA ? mediaId : departmentId);
   const agents = {} as StaffResult["agents"];
 
   for (const s of STAFF) {
@@ -123,5 +141,5 @@ export async function setupResearchDepartment(db: Queryable): Promise<StaffResul
     await recordAudit(db, { actorType: "system", action: "agent.token.issue", targetType: "agent", targetId: id, args: { via: "agents:setup" }, outcome: "succeeded" });
     agents[s.key] = { id, name: s.name, token, created };
   }
-  return { departmentId, engineeringId, agents };
+  return { departmentId, engineeringId, mediaId, agents };
 }
