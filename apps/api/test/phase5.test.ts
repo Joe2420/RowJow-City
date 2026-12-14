@@ -7,6 +7,7 @@ import { setupResearchDepartment } from "../src/setup-research.js";
 import { runResearch } from "../../worker/src/research.js";
 import { runReview } from "../../worker/src/review.js";
 import { townClient } from "../../worker/src/town.js";
+import { workPass } from "../../worker/src/work.js";
 import { login, setup, type TestCtx } from "./helpers.js";
 
 /**
@@ -20,7 +21,7 @@ const model: ModelClient = {
   complete: async (r) => {
     const user = r.messages[0]!.content;
     let text: string;
-    if (r.system.includes("Plan how to answer")) text = JSON.stringify({ questions: ["What applies?", "What does it cost?"], queries: ["eu ai act sme", "ai act obligations small business"] });
+    if (r.system.includes("Plan how to answer")) text = JSON.stringify({ questions: ["What applies?", "What does it cost?"], queries: user.includes("NOTHING") ? ["NOTHING"] : ["eu ai act sme", "ai act obligations small business"] });
     else if (r.system.includes("choose which search results")) text = JSON.stringify({ read: [1, 2, 3] });
     else if (r.system.includes("write research reports")) {
       const urls = [...user.matchAll(/<source n="(\d+)" url="([^"]+)">/g)].map((m) => ({ n: m[1], url: m[2] }));
@@ -32,7 +33,7 @@ const model: ModelClient = {
 };
 const search: SearchClient = {
   enabled: true,
-  search: async (q) => [1, 2, 3].map((i) => ({ title: `${q} ${i}`, url: `https://source${i}.example/${encodeURIComponent(q)}`, snippet: "…" })),
+  search: async (q) => q === "NOTHING" ? [] : [1, 2, 3].map((i) => ({ title: `${q} ${i}`, url: `https://source${i}.example/${encodeURIComponent(q)}`, snippet: "…" })),
 };
 const fetchPage: typeof safeFetch = async (url) => ({ url, finalUrl: url, title: `Page ${url}`, text: `Text of ${url}. `.repeat(40), truncated: false });
 
@@ -108,6 +109,23 @@ describe("Phase 5: first working department", () => {
     const audit = await ctx.ownerDb.query("SELECT count(*)::int AS n FROM audit_events WHERE target_id = $1 AND action LIKE 'gateway.%'", [taskId]);
     expect(audit.rows[0].n).toBeGreaterThan(10);
     expect((await ctx.ownerDb.query("SELECT * FROM audit_verify()")).rowCount).toBe(0);
+  });
+
+  it("auto-start: a task that cannot be done is parked as blocked with the reason; the owner can send it back", async () => {
+    const staff = await setupResearchDepartment(ctx.ownerDb);
+    const taskId = (await owner("POST", "/api/tasks", { title: "NOTHING to find here", departmentId: staff.departmentId })).json().id;
+    await owner("POST", `/api/tasks/${taskId}/transition`, { to: "ready" });
+    await owner("POST", `/api/tasks/${taskId}/assign`, { assignees: [staff.agents.researcher.id] });
+    const lines: string[] = [];
+    const r = await workPass(townClient(api, staff.agents.researcher.token), townClient(api, staff.agents.auditor.token), (l) => lines.push(l), { only: taskId });
+    expect(r.halted).toBeNull();
+    let t = (await owner("GET", `/api/tasks/${taskId}`)).json().task;
+    expect(t.status).toBe("blocked");
+    expect(t.status_note).toMatch(/No search results/);
+    expect((await owner("POST", `/api/tasks/${taskId}/transition`, { to: "ready" })).statusCode).toBe(200);
+    t = (await owner("GET", `/api/tasks/${taskId}`)).json().task;
+    expect(t.status).toBe("ready");
+    expect(t.status_note).toBe("");
   });
 
   it("the run stops cleanly when the budget is used up", async () => {

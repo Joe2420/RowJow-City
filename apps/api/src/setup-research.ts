@@ -6,12 +6,22 @@ import type { Queryable } from "./db.js";
 /**
  * Staffs the first department (Phase 5, build plan decision 7): a Research
  * Lead, a Researcher and an independent Auditor, each with the narrowest
- * grants that let them do one research task. Re-running is safe: agents and
+ * grants that let them do one research task. Phase 6 adds the Chief of Staff,
+ * who works from the Townhall for the whole Town (no department), and lets the
+ * Auditor record dissent at the Townhall. Re-running is safe: agents and
  * grants are reused, and only the tokens are replaced.
  */
 const DEPARTMENT = "Research and Strategy";
 
-interface Spec { key: "lead" | "researcher" | "auditor"; name: string; role: Role; mission: string; grants: Array<{ capability: string; scope: "department" | "anthropic" | null }> }
+interface Spec {
+  key: "lead" | "researcher" | "auditor" | "chief";
+  name: string;
+  role: Role;
+  mission: string;
+  /** "town": works for the whole Town from the Townhall, outside any department. */
+  home?: "town";
+  grants: Array<{ capability: string; scope: "department" | "anthropic" | "global" | null }>;
+}
 
 const STAFF: Spec[] = [
   {
@@ -30,7 +40,16 @@ const STAFF: Spec[] = [
   {
     key: "auditor", name: "Auditor", role: "auditor",
     mission: "Independent review: checks every cited claim against its source before work counts as done.",
-    grants: [{ capability: "model.invoke", scope: "anthropic" }, { capability: "dissent.record", scope: "department" }],
+    grants: [
+      { capability: "model.invoke", scope: "anthropic" }, { capability: "dissent.record", scope: "department" },
+      // Townhall reviews cover every department's proposals.
+      { capability: "dissent.record", scope: "global" },
+    ],
+  },
+  {
+    key: "chief", name: "Chief of Staff", role: "chief_of_staff", home: "town",
+    mission: "Prepares the Townhall: reads approved reports and routes each useful finding to the department that should act on it.",
+    grants: [{ capability: "model.invoke", scope: "anthropic" }, { capability: "townhall.draft", scope: "global" }],
   },
 ];
 
@@ -43,16 +62,17 @@ export async function setupResearchDepartment(db: Queryable): Promise<StaffResul
   const agents = {} as StaffResult["agents"];
 
   for (const s of STAFF) {
+    const home = s.home === "town" ? null : departmentId;
     const existing = await db.query<{ id: string }>(
-      "SELECT id FROM agents WHERE department_id = $1 AND display_name = $2 AND status <> 'retired' ORDER BY created_at LIMIT 1",
-      [departmentId, s.name],
+      "SELECT id FROM agents WHERE department_id IS NOT DISTINCT FROM $1 AND display_name = $2 AND status <> 'retired' ORDER BY created_at LIMIT 1",
+      [home, s.name],
     );
     let id = existing.rows[0]?.id;
     const created = !id;
     if (!id) {
       const r = await db.query<{ id: string }>(
         `INSERT INTO agents (display_name, department_id, role, mission, status, created_by) VALUES ($1, $2, $3, $4, 'active', 'setup:research') RETURNING id`,
-        [s.name, departmentId, s.role, s.mission],
+        [s.name, home, s.role, s.mission],
       );
       id = r.rows[0]!.id;
       await recordAudit(db, { actorType: "system", action: "agent.create", targetType: "agent", targetId: id, args: { displayName: s.name, role: s.role, via: "agents:setup" }, outcome: "succeeded" });
@@ -60,8 +80,8 @@ export async function setupResearchDepartment(db: Queryable): Promise<StaffResul
       await db.query("UPDATE agents SET status = 'active', updated_at = now() WHERE id = $1 AND status IN ('draft','paused')", [id]);
     }
     for (const g of s.grants) {
-      const scopeType = g.scope === "department" ? "department" : g.scope === "anthropic" ? "provider" : null;
-      const scopeId = g.scope === "department" ? departmentId : g.scope === "anthropic" ? "anthropic" : null;
+      const scopeType = g.scope === "department" ? "department" : g.scope === "anthropic" ? "provider" : g.scope === "global" ? "global" : null;
+      const scopeId = g.scope === "department" ? departmentId : g.scope === "anthropic" ? "anthropic" : g.scope === "global" ? "*" : null;
       const has = await db.query(
         `SELECT 1 FROM permission_grants WHERE agent_id = $1 AND capability = $2 AND scope_type IS NOT DISTINCT FROM $3 AND scope_id IS NOT DISTINCT FROM $4
             AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())`,

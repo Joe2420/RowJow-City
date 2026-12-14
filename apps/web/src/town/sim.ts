@@ -1,10 +1,10 @@
-import type { Agent, StopState, Task, TownEvent } from "../api";
+import type { Agent, MeetingSummary, StopState, Task, TownEvent } from "../api";
 
 /** What an agent is visibly doing. Derived only from real Town data. */
 export type Mood = "idle" | "queued" | "working" | "overseeing" | "reviewing" | "waiting" | "blocked" | "review" | "paused" | "draft";
 export type Place = { kind: "home" } | { kind: "hall" } | { kind: "audit" };
 
-export interface AgentView { id: string; name: string; role: string; departmentId: string; mood: Mood; place: Place; taskTitle: string | null }
+export interface AgentView { id: string; name: string; role: string; departmentId: string | null; mood: Mood; place: Place; taskTitle: string | null }
 
 export const MOOD_COLOR: Record<Mood, string> = {
   idle: "#9fe8ff",
@@ -24,7 +24,7 @@ export const MOOD_LABEL: Record<Mood, string> = {
   queued: "Assigned, about to start",
   working: "Working",
   overseeing: "Overseeing the department's work",
-  reviewing: "Reviewing a report",
+  reviewing: "Reviewing",
   waiting: "Waiting for your approval",
   blocked: "Blocked",
   review: "Work handed in for review",
@@ -35,8 +35,11 @@ export const MOOD_LABEL: Record<Mood, string> = {
 // The most pressing task state wins when an agent has several tasks.
 const RANK: Record<string, number> = { blocked: 5, awaiting_approval: 4, in_progress: 3, review: 2, assigned: 1 };
 
-export function agentViews(agents: readonly Agent[], tasks: readonly Task[], stop: StopState | null): AgentView[] {
+export function agentViews(agents: readonly Agent[], tasks: readonly Task[], stop: StopState | null, meetings: readonly MeetingSummary[] = []): AgentView[] {
   const halted = !!stop && (stop.globalStop || stop.stopFile);
+  // A Townhall in progress: the Chief of Staff prepares it, then an auditor reviews the proposals, both at the hall.
+  const preparing = meetings.find((m) => m.status === "preparing");
+  const auditing = meetings.find((m) => m.status === "auditing");
   return agents
     .filter((a) => a.status !== "retired")
     .map((a) => {
@@ -56,6 +59,8 @@ export function agentViews(agents: readonly Agent[], tasks: readonly Task[], sto
       else if (top?.status === "awaiting_approval") { mood = "waiting"; place = { kind: "hall" }; }
       else if (top?.status === "in_progress") mood = "working";
       else if (toReview) { mood = "reviewing"; place = { kind: "audit" }; title = toReview.title; }
+      else if (a.role === "chief_of_staff" && preparing) { mood = "working"; place = { kind: "hall" }; title = `Preparing ${preparing.title}`; }
+      else if (a.role === "auditor" && auditing) { mood = "reviewing"; place = { kind: "hall" }; title = `Proposals for ${auditing.title}`; }
       // The author waits at home while someone else reviews: work happens where the work is.
       else if (top?.status === "review") mood = "review";
       else if (top?.status === "assigned") mood = "queued";
@@ -68,12 +73,13 @@ export function agentViews(agents: readonly Agent[], tasks: readonly Task[], sto
 }
 
 /** Which data an audit event changes, so the console refetches only that. */
-export type Resource = "agents" | "tasks" | "approvals" | "stop" | "killSwitches" | "departments";
+export type Resource = "agents" | "tasks" | "approvals" | "stop" | "killSwitches" | "departments" | "townhall";
 
 export function resourcesFor(e: TownEvent): Resource[] {
   const a = e.action;
   if (e.outcome === "refused" && !a.startsWith("system.")) return [];
   if (a.startsWith("task.")) return ["tasks"];
+  if (a.startsWith("townhall.")) return a === "townhall.decide" ? ["townhall", "tasks"] : ["townhall"];
   if (a.startsWith("approval.")) return ["approvals", "tasks"];
   if (a.startsWith("system.stop")) return ["stop", "agents"];
   if (a.startsWith("kill_switch.")) return ["killSwitches"];
@@ -102,6 +108,12 @@ export function describe(e: TownEvent, names: ReadonlyMap<string, string>): stri
     case "kill_switch.clear": return `${who} cleared a kill switch${refused}`;
     case "runtime.halt": return `The agent runtime was halted${e.outcome === "failed" ? " only partly: check Paperclip" : ""}`;
     case "runtime.reopen": return `The agent runtime reopened${refused}`;
+    case "townhall.call": return `${who} called a Townhall${refused}`;
+    case "townhall.propose": return `${who} put ${String(args.proposals ?? 0)} proposal(s) to the Townhall${refused}`;
+    case "townhall.audit": return `${who} reviewed the Townhall proposals${Number(args.dissent ?? 0) ? `, with ${String(args.dissent)} dissent` : ""}${refused}`;
+    case "townhall.decide": return `${who} ${String(args.decision ?? "decided")} a Townhall proposal${refused}`;
+    case "townhall.close": return `${who} closed the Townhall${refused}`;
+    case "townhall.cancel": return `${who} cancelled the Townhall${refused}`;
     case "agent.token.issue": return `${who} issued a key for ${target || "an agent"}`;
     case "api.owner_route": return "A request without your login was refused";
     case "api.cross_origin": return "A request from another website was refused";

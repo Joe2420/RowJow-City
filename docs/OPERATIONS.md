@@ -45,7 +45,20 @@ One-time:
 Each research task:
 
 1. In the console, add a task for Research and Strategy, press "Mark ready", then "Assign" to the Researcher.
-2. `pnpm agents:run` does the research and the review, and prints what it did and what it cost.
+2. That's all: `pnpm dev` also runs the agent watcher, so the Researcher starts within a few seconds and the Auditor reviews as soon as the report is in. The `[agents]` lines in the `pnpm dev` window show what they do and what it costs. (With `AGENTS_AUTO=off` in `.env`, run `pnpm agents:run` by hand instead.)
+   - If a task cannot be done (for example no usable sources), it is parked as **blocked** with the reason shown in the console. Press "Mark ready" to send it back and assign it again.
+   - During an emergency stop, a kill switch or when the monthly cap is reached, the watcher waits and checks again every minute; nothing is parked.
 3. Click the task to read the report, the auditor's verdict, the pages read and the cost. If it was accepted, press "Accept and complete".
 
 Prompt checks: `pnpm eval:research` (uses the API key directly, well under USD 1).
+
+## Townhall (Phase 6)
+
+One-time: run `pnpm agents:setup` again after updating. It hires the Chief of Staff and gives the Auditor the right to record dissent at the Townhall. It keeps the other agents and issues new keys; restart `pnpm dev` afterwards.
+
+Each Townhall:
+
+1. In the console (or by clicking the Townhall in the town), press **Call a Townhall**. The agenda is built from what happened since the last one: money spent, each department's work, and every approved report not discussed yet.
+2. The Chief of Staff writes proposals within a minute or so, then the Auditor reviews them. Both run on their own, like research tasks, and show in the `[agents]` lines. A Townhall costs a few cents.
+3. Read each proposal and any dissent, then **Approve**, **Reject** or **Later**. An approved "Do" proposal becomes a task in that department and its agent starts on it. A "Decide" proposal, or one that needs an approval gate, becomes a proposed task you move on yourself.
+4. Press **Close the meeting**. The minutes stay under "Past Townhalls".

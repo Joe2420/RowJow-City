@@ -11,9 +11,11 @@ export interface LabelSpec { id: string; at: [number, number, number]; text: str
 
 /** Building name tags. Plain DOM buttons over the canvas, so they stay crisp, clickable and keyboard reachable. */
 export function useLabelSpecs(): LabelSpec[] {
-  const { departments, agents, tasks, stop, approvals } = useTown();
+  const { departments, agents, tasks, stop, approvals, meetings } = useTown();
   return useMemo(() => {
-    const views = agentViews(agents, tasks, stop);
+    const views = agentViews(agents, tasks, stop, meetings);
+    const live = meetings.find((m) => ["preparing", "auditing", "open"].includes(m.status));
+    const hallSub = approvals.length ? `${approvals.length} waiting for you` : live?.status === "open" ? "Townhall: your decisions" : live ? "Townhall in preparation" : "Chief of Staff";
     const plan = townPlan(departments);
     const villages = new Map(plan.villages.map((v) => [v.parentId, v]));
     const name = new Map(departments.map((d) => [d.id, d.name]));
@@ -21,7 +23,7 @@ export function useLabelSpecs(): LabelSpec[] {
     const sub = (n: number) => (n ? `${n} agent${n === 1 ? "" : "s"}` : "no agents yet");
     const color = (id: string) => `${DEPT_ACCENTS[(plan.accentIndex.get(id) ?? 0) % DEPT_ACCENTS.length]}cc`;
     const out: LabelSpec[] = [
-      { id: "hall", at: [HALL[0], 13, HALL[1]], text: "Townhall", sub: approvals.length ? `${approvals.length} waiting for you` : "Chief of Staff", color: approvals.length ? "#8a6d12" : "#4b4f63", select: { kind: "hall" } },
+      { id: "hall", at: [HALL[0], 13, HALL[1]], text: "Townhall", sub: hallSub, color: approvals.length || live?.status === "open" ? "#8a6d12" : "#4b4f63", select: { kind: "hall" } },
       { id: "audit", at: [AUDIT[0], 11, AUDIT[1]], text: "Audit & Review", sub: "independent", color: "#6b4c9a", select: { kind: "audit" } },
     ];
     for (const s of plan.spots) {
@@ -37,7 +39,7 @@ export function useLabelSpecs(): LabelSpec[] {
       }
     }
     return out;
-  }, [departments, agents, tasks, stop, approvals]);
+  }, [departments, agents, tasks, stop, approvals, meetings]);
 }
 
 export function buildingHeight(agentCount: number): number {

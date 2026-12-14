@@ -14,6 +14,7 @@ import { runtimeFromConfig, type AgentRuntime } from "./runtime/index.js";
 import { AnthropicModel, disabledModel, type ModelClient } from "./gateway/model.js";
 import { SearxngSearch, disabledSearch, safeFetch, type SearchClient } from "./gateway/web.js";
 import { gatewayRoutes } from "./routes/gateway.js";
+import { townhallRoutes, agentTownhallRoutes } from "./routes/townhall.js";
 
 export interface AppDeps {
   config: Config;
@@ -87,6 +88,8 @@ export async function buildApp(input: {
   await app.register(agentRoutes(deps), { prefix: "/agent" });
   await app.register(agentTaskRoutes(deps), { prefix: "/agent" });
   await app.register(gatewayRoutes(deps), { prefix: "/agent" });
+  await app.register(townhallRoutes(deps), { prefix: "/api" });
+  await app.register(agentTownhallRoutes(deps), { prefix: "/agent" });
 
   app.addHook("onClose", async () => {
     await events.close();

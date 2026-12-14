@@ -81,3 +81,10 @@ ol.sources { padding-left: 1.4em; font-size: 0.9em; word-break: break-all; }
 select.small { font-size: 0.85em; padding: 1px 4px; }
 .console section.wide { grid-column: 1 / -1; position: relative; }
 .console section.wide .report { max-height: none; }
+
+/* Phase 6: Townhall */
+.townhall details { margin: 6px 0; }
+.townhall details.item { margin-left: 1em; }
+.townhall summary { cursor: pointer; }
+.proposal.dissent { border-color: #ff5470; }
+.proposal .gate { background: #2a3150; padding: 0 6px; }

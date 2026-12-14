@@ -13,6 +13,11 @@ const f = (o: Partial<TransitionFacts>): TransitionFacts => ({
 });
 
 describe("task state machine", () => {
+  it("lets the owner send a blocked task back to ready, but not the assignee", () => {
+    expect(checkTransition(f({ from: "blocked", to: "ready", actor: owner }))).toEqual({ ok: true });
+    expect(checkTransition(f({ from: "blocked", to: "ready", actor: assignee }))).toMatchObject({ ok: false });
+  });
+
   it("walks the happy path with the right actor at each step", () => {
     const path: Array<[TransitionFacts["from"], TransitionFacts["to"], TaskActor, boolean?]> = [
       ["proposed", "ready", owner], ["ready", "assigned", lead], ["assigned", "in_progress", assignee],

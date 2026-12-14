@@ -32,6 +32,16 @@ Threat model: see "The Town: data model, permissions and threat model (v0.1)" (t
 | Report Markdown is shown as text, never as HTML; only http(s) links are clickable | `web/src/console/Panels.tsx` | T8 |
 | Agent tokens are written to `.rowjow/agents.json` (mode 600, git-ignored); re-running setup revokes the old ones | `cli/setup-research.ts` | T2 |
 
+## Added in Phase 6
+
+| Control | Where | Threats |
+| --- | --- | --- |
+| Agents only propose; only the owner decides, and only an owner decision creates a follow-up task | `routes/townhall.ts` | T3 |
+| Follow-up tasks keep the approval gates: work behind a gate, or that needs a decision, is created as "proposed" and never auto-assigned; G6 (trading) cannot be proposed at all | `routes/townhall.ts`, migration 0009 | T3, T5 |
+| The Chief of Staff can prepare and the Auditor can review only a meeting in their stage, each through a policy check (`townhall.draft`, `dissent.record`) that honours the stop and kill switches | `routes/townhall.ts`, `routes/gateway.ts` | T1, T10 |
+| Dissent cannot be edited or deleted (database trigger) | migration 0009 | T6 |
+| Reports are passed to the agents as fenced, untrusted text; the prompts tell them to ignore instructions inside | `worker/src/townhall.ts` | T11 |
+
 ## Not yet implemented (planned)
 
 - The worker runs as a local process for now (it holds only agent tokens, no keys). Running it inside the Docker sandbox with a network allow-list comes with the Paperclip runtime on joe's PC.

@@ -7,7 +7,9 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "run-once": "tsx src/cli.ts"
+    "run-once": "tsx src/cli.ts",
+    "serve": "tsx --env-file-if-exists=../../.env src/serve.ts",
+    "dev": "tsx --env-file-if-exists=../../.env src/serve.ts"
   },
   "dependencies": {
     "@langchain/core": "1.5.4",

@@ -143,3 +143,24 @@ describe("villages", () => {
     expect(plan.villages).toHaveLength(0);
   });
 });
+
+describe("townhall in the town", () => {
+  const meeting = (status: "preparing" | "auditing" | "open") => ({ id: "m", title: "Townhall", status, created_at: "", closed_at: null, proposals: 0, pending: 0, dissent: 0 });
+  const chief = agent("cos", { role: "chief_of_staff", department_id: null });
+  const aud = agent("aud", { role: "auditor" });
+
+  it("the Chief of Staff works at the hall while preparing, then the auditor reviews there", () => {
+    let v = agentViews([chief, aud], [], null, [meeting("preparing")]);
+    expect(v.find((x) => x.id === "cos")).toMatchObject({ mood: "working", place: { kind: "hall" }, taskTitle: "Preparing Townhall" });
+    expect(v.find((x) => x.id === "aud")).toMatchObject({ mood: "idle", place: { kind: "audit" } });
+    v = agentViews([chief, aud], [], null, [meeting("auditing")]);
+    expect(v.find((x) => x.id === "cos")).toMatchObject({ mood: "idle", place: { kind: "hall" } });
+    expect(v.find((x) => x.id === "aud")).toMatchObject({ mood: "reviewing", place: { kind: "hall" } });
+  });
+
+  it("refetches meetings on townhall events, and tasks too when a decision creates one", () => {
+    expect(resourcesFor(ev("townhall.propose"))).toEqual(["townhall"]);
+    expect(resourcesFor(ev("townhall.decide"))).toEqual(["townhall", "tasks"]);
+    expect(describeEvent(ev("townhall.audit", "succeeded", { actor_type: "agent", actor_id: "aud", args_summary: { dissent: 1 } }), new Map([["aud", "Auditor"]]))).toBe("Auditor reviewed the Townhall proposals, with 1 dissent");
+  });
+});

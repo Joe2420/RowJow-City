@@ -1,0 +1,18 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+
+export interface AgentsConfig { apiUrl: string; researcher: { token: string }; auditor: { token: string }; chief?: { token: string } }
+
+/** The repository root, found from the current folder. */
+export function repoRoot(): string {
+  let root = process.cwd();
+  while (!existsSync(path.join(root, "pnpm-workspace.yaml")) && path.dirname(root) !== root) root = path.dirname(root);
+  return root;
+}
+
+/** Agent keys written by `pnpm agents:setup`, or null if there are none yet. */
+export function loadAgents(): AgentsConfig | null {
+  const file = path.join(repoRoot(), ".rowjow", "agents.json");
+  if (!existsSync(file)) return null;
+  return JSON.parse(readFileSync(file, "utf8")) as AgentsConfig;
+}

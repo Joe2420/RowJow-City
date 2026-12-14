@@ -30,7 +30,7 @@ const NewTask = z.object({
 const Assign = z.object({ leadAgentId: z.string().uuid().nullable().optional(), assignees: z.array(z.string().uuid()).min(1).max(20) });
 
 const ReviewerOutcome = z.object({ verdict: z.enum(["accepted", "changes_requested", "rejected"]), notes: z.string().max(4000).default("") });
-const Transition = z.object({ to: z.enum(TASK_STATES), reviewerOutcome: ReviewerOutcome.optional() });
+const Transition = z.object({ to: z.enum(TASK_STATES), reviewerOutcome: ReviewerOutcome.optional(), note: z.string().max(500).optional() });
 
 interface TaskRow {
   id: string;
@@ -66,6 +66,7 @@ async function transition(
   actor: TaskActor | ((t: TaskRow) => TaskActor),
   actorAudit: { actorType: "owner" | "agent" | "system"; actorId: string | null },
   reviewerOutcome?: z.infer<typeof ReviewerOutcome>,
+  note?: string,
 ): Promise<{ ok: true; from: TaskState; to: TaskState } | { ok: false; status: number; reason: string }> {
   const r = await tx.query<TaskRow>(
     "SELECT id, status, lead_agent_id, assignees, department_id, project_id, required_gates, reviewer_outcome FROM tasks WHERE id = $1 FOR UPDATE",
@@ -101,8 +102,9 @@ async function transition(
   }
   // A fresh trip into review needs a fresh review; an old verdict never carries over.
   if (to === "review") await tx.query("UPDATE tasks SET reviewer_outcome = NULL, reviewed_by = NULL WHERE id = $1", [taskId]);
-  await tx.query("UPDATE tasks SET status = $2, updated_at = now() WHERE id = $1", [taskId, to]);
-  await recordAudit(tx, { ...actorAudit, action: "task.transition", targetType: "task", targetId: taskId, args: { from: task.status, to, review: reviewerOutcome ?? undefined }, outcome: "succeeded" });
+  const statusNote = to === "blocked" ? (note ?? "").slice(0, 500) : "";
+  await tx.query("UPDATE tasks SET status = $2, status_note = $3, updated_at = now() WHERE id = $1", [taskId, to, statusNote]);
+  await recordAudit(tx, { ...actorAudit, action: "task.transition", targetType: "task", targetId: taskId, args: { from: task.status, to, review: reviewerOutcome ?? undefined, note: statusNote || undefined }, outcome: "succeeded" });
   return { ok: true, from: task.status, to };
 }
 
@@ -174,7 +176,7 @@ export function taskRoutes({ config, db }: AppDeps): FastifyPluginAsync {
       const { id } = Uuid.parse(req.params);
       const b = Transition.parse(req.body);
       const result = await withTransaction(db, (tx) =>
-        transition(tx, config.STOP_FILE, id, b.to, { kind: "owner" }, { actorType: "owner", actorId: owner(req) }, b.reviewerOutcome),
+        transition(tx, config.STOP_FILE, id, b.to, { kind: "owner" }, { actorType: "owner", actorId: owner(req) }, b.reviewerOutcome, b.note),
       );
       return result.ok ? result : reply.code(result.status).send({ error: result.reason });
     });
@@ -214,6 +216,7 @@ export function agentTaskRoutes({ config, db }: AppDeps): FastifyPluginAsync {
           }),
           { actorType: "agent", actorId: agentId },
           b.reviewerOutcome,
+          b.note,
         );
       });
       return result.ok ? result : reply.code(result.status).send({ error: result.reason });
