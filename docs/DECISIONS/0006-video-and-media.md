@@ -13,6 +13,9 @@ The second Phase 7 department makes **short narrated explainer videos** from the
 - **Review**: the Auditor checks the script against the source report (accuracy, no invented facts, no financial advice, demo-first wording for trading) before the owner sees it.
 - **Owner**: watches the draft in the console and downloads the MP4 and captions. **Nothing is published from the Town**: `media.publish` stays behind gate G2 and no agent holds it.
 
+- **Look** (joe, 14 Dec 2026: "not very modern and catchy"): a big hook screen first, word-by-word captions timed to the voice with the spoken word highlighted, a slowly drifting gradient background in one of five themes, text that pops in as it is spoken, and a progress bar. All drawn by FFmpeg from files the Town writes.
+- **Style guide**: "Research what goes viral now" (Video and Media panel) asks Research and Strategy for a researched guide to hooks, pacing, captions and posts. Once the Auditor approves it, the Producer follows it. Any other approved report can be chosen with "Use as video style guide".
+
 ## Why
 
 - Turns reports nobody reads twice into something watchable, which joe asked for ("the result is not yet used").

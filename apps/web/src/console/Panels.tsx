@@ -140,6 +140,7 @@ export function SidePanel() {
           );
         })()}
         {d?.purpose ? <p className="muted">{d.purpose}</p> : null}
+        {d?.name === "Video and Media" ? <StyleGuideControl /> : null}
         {subs.length ? (
           <>
             <h3>Village houses ({subs.length})</h3>
@@ -280,6 +281,11 @@ export function TaskDetailView({ id }: { id: string }) {
             </>
           ) : c?.kind === "media" ? (
             <VideoPlayer taskId={t.id} version={c.renderVersion ?? 1} ok={c.ok} problems={c.problems} vertical={c.format === "vertical"} />
+          ) : c && ["approved", "completed"].includes(t.status) ? (
+            <>
+              <p className={c.ok ? "muted" : "error"}>Citation check {c.ok ? "passed" : "failed"}: {Math.round((c.citedParagraphShare ?? 0) * 100)}% of paragraphs cite a source{c.problems.length ? `; ${c.problems.join("; ")}` : ""}.</p>
+              <UseAsStyleGuide taskId={t.id} />
+            </>
           ) : c ? <p className={c.ok ? "muted" : "error"}>Citation check {c.ok ? "passed" : "failed"}: {Math.round((c.citedParagraphShare ?? 0) * 100)}% of paragraphs cite a source{c.problems.length ? `; ${c.problems.join("; ")}` : ""}.</p> : null}
           <ReportBody md={d.report.body_md} />
         </>
@@ -292,6 +298,39 @@ export function TaskDetailView({ id }: { id: string }) {
       ) : null}
     </>
   );
+}
+
+/** Video and Media follows a researched style guide: show it, or ask Research for one. */
+function StyleGuideControl() {
+  const [info, setInfo] = useState<Awaited<ReturnType<typeof api.styleGuide>> | null>(null);
+  const [busy, setBusy] = useState(false);
+  const setError = useTown((s) => s.setError);
+  const select = useTown((s) => s.select);
+  const load = () => api.styleGuide().then(setInfo, () => undefined);
+  useEffect(() => { void load(); }, []);
+  if (!info) return null;
+  const waiting = info.latest && info.latest.task_id !== info.current?.taskId ? info.latest : null;
+  return (
+    <div className="card">
+      <strong>Video style guide</strong>
+      {info.current
+        ? <p>The Producer follows <button className="link" onClick={() => select({ kind: "task", id: info.current!.taskId })}>{info.current.title}</button>.</p>
+        : <p className="muted">None yet: the Producer uses its built-in rules.</p>}
+      {waiting ? <p className="muted">Being researched: <button className="link" onClick={() => select({ kind: "task", id: waiting.task_id })}>{waiting.title}</button> ({waiting.status.replace("_", " ")}). It is used once the Auditor approves it.</p> : null}
+      <button disabled={busy} onClick={async () => {
+        setBusy(true);
+        try { await api.researchStyleGuide(); await load(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+      }}>Research what goes viral now</button>
+    </div>
+  );
+}
+
+/** Any approved report can become the Producer's style guide. */
+function UseAsStyleGuide({ taskId }: { taskId: string }) {
+  const [done, setDone] = useState(false);
+  const setError = useTown((s) => s.setError);
+  if (done) return <p className="muted">Now the video style guide.</p>;
+  return <button onClick={async () => { try { await api.useAsStyleGuide(taskId); setDone(true); } catch (e) { setError((e as Error).message); } }}>Use as video style guide</button>;
 }
 
 /** A drafted video: watch it here, or download it with its captions. Nothing is published from the Town. */

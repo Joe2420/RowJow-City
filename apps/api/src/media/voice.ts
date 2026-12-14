@@ -17,6 +17,8 @@ export interface Voice {
   readonly enabled: boolean;
   /** Speech for one scene as a WAV file. */
   speak(text: string, voice: VoiceName): Promise<Buffer>;
+  /** Speech plus word timings (ms), when the service offers them. */
+  speakTimed?(text: string, voice: VoiceName): Promise<{ wav: Buffer; words: Array<{ word: string; start: number; end: number }> | null }>;
 }
 
 export class KokoroVoice implements Voice {
@@ -38,6 +40,32 @@ export class KokoroVoice implements Voice {
     const buf = Buffer.from(await r.arrayBuffer());
     wavDurationMs(buf); // throws if this is not a usable WAV
     return buf;
+  }
+
+  /** Kokoro-FastAPI's captioned speech gives word timings for word-by-word captions. Falls back to plain speech. */
+  async speakTimed(text: string, voice: VoiceName): Promise<{ wav: Buffer; words: Array<{ word: string; start: number; end: number }> | null }> {
+    try {
+      const r = await fetch(`${this.url.replace(/\/$/, "")}/dev/captioned_speech`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ model: "kokoro", input: text, voice, response_format: "wav", speed: 1, stream: false }),
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+      if (r.ok) {
+        const j = await r.json() as { audio?: string; timestamps?: Array<Record<string, unknown>> };
+        const wav = j.audio ? Buffer.from(j.audio, "base64") : null;
+        if (wav) {
+          wavDurationMs(wav);
+          const words = (j.timestamps ?? []).map((t) => ({
+            word: String(t.word ?? t.text ?? "").trim(),
+            start: Math.round(Number(t.start_time ?? t.start ?? 0) * 1000),
+            end: Math.round(Number(t.end_time ?? t.end ?? 0) * 1000),
+          })).filter((w) => w.word && Number.isFinite(w.start) && w.end >= w.start);
+          return { wav, words: words.length ? words : null };
+        }
+      }
+    } catch { /* fall back below */ }
+    return { wav: await this.speak(text, voice), words: null };
   }
 }
 

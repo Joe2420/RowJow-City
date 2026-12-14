@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { runDocker, type CheckResult } from "../engineering/sandbox.js";
+import { assCaptions, estimateWords, ff, gradientPng, groupWords, THEMES, type ThemeName, type Word } from "./style.js";
 import { wavDurationMs } from "./voice.js";
 
 /**
@@ -18,7 +19,7 @@ export interface RenderResult extends CheckResult { durationMs: number; file: st
 export interface Renderer {
   readonly enabled: boolean;
   /** Renders scene_<n>.wav + text into video.mp4 inside jobDir. */
-  render(jobDir: string, scenes: Scene[], format?: FormatName): Promise<RenderResult>;
+  render(jobDir: string, scenes: Scene[], format?: FormatName, theme?: ThemeName): Promise<RenderResult>;
 }
 
 /**
@@ -28,26 +29,33 @@ export interface Renderer {
  * for watching on a computer.
  */
 export interface Layout {
-  w: number; h: number; x: number;
+  w: number; h: number;
+  /** Background image size: larger than the frame so it can drift slowly. */
+  bgW: number; bgH: number;
   titleWrap: number; titleLines: number; titleSize: number; titleY: number; titleStep: number;
-  bodyWrap: number; bodyLines: number; bodySize: number; bodyGap: number; bodySpacing: number;
-  brand: string; brandSize: number; bar: string; ruleW: number;
-  capWrap: number; capStyle: string;
+  hookWrap: number; hookSize: number; hookY: number;
+  bodyWrap: number; bodyLines: number; bodySize: number; bodyGap: number;
+  brandY: number; brandSize: number; barH: number;
+  capY: number; capSize: number; capWords: number;
+  /** Old-style caption width (for the downloadable .srt). */
+  capWrap: number;
 }
 export const FORMATS = {
   landscape: {
-    w: 1280, h: 720, x: 80,
-    titleWrap: 36, titleLines: 2, titleSize: 52, titleY: 70, titleStep: 66,
-    bodyWrap: 50, bodyLines: 9, bodySize: 34, bodyGap: 44, bodySpacing: 16,
-    brand: "x=w-tw-48:y=28", brandSize: 20, bar: "drawbox=x=0:y=0:w=14:h=ih", ruleW: 220,
-    capWrap: 62, capStyle: "FontSize=15,PrimaryColour=&H00FFFFFF,BackColour=&H99000000,BorderStyle=4,Outline=0,Shadow=0,MarginV=24",
+    w: 1280, h: 720, bgW: 1600, bgH: 900,
+    titleWrap: 34, titleLines: 2, titleSize: 56, titleY: 80, titleStep: 68,
+    hookWrap: 24, hookSize: 76, hookY: 200,
+    bodyWrap: 48, bodyLines: 9, bodySize: 32, bodyGap: 36,
+    brandY: 26, brandSize: 18, barH: 8,
+    capY: 610, capSize: 48, capWords: 4, capWrap: 62,
   },
   vertical: {
-    w: 1080, h: 1920, x: 72,
-    titleWrap: 20, titleLines: 3, titleSize: 80, titleY: 330, titleStep: 98,
-    bodyWrap: 26, bodyLines: 9, bodySize: 50, bodyGap: 64, bodySpacing: 22,
-    brand: "x=72:y=250", brandSize: 32, bar: "drawbox=x=0:y=0:w=iw:h=16", ruleW: 260,
-    capWrap: 24, capStyle: "FontSize=12,Bold=1,PrimaryColour=&H00FFFFFF,BackColour=&HAA000000,BorderStyle=4,Outline=0,Shadow=0,MarginL=12,MarginR=24,MarginV=72",
+    w: 1080, h: 1920, bgW: 1400, bgH: 2490,
+    titleWrap: 16, titleLines: 3, titleSize: 92, titleY: 360, titleStep: 110,
+    hookWrap: 13, hookSize: 116, hookY: 560,
+    bodyWrap: 24, bodyLines: 9, bodySize: 58, bodyGap: 64,
+    brandY: 250, brandSize: 30, barH: 12,
+    capY: 1340, capSize: 88, capWords: 3, capWrap: 24,
   },
 } satisfies Record<string, Layout>;
 export type FormatName = keyof typeof FORMATS;
@@ -117,46 +125,88 @@ export function srt(cues: Array<{ start: number; end: number; text: string }>): 
   return cues.map((c, i) => `${i + 1}\n${ts(c.start)} --> ${ts(c.end)}\n${c.text}\n`).join("\n");
 }
 
+/** Appears at `at` seconds: fades in over 0.25 s while sliding up a little. */
+const popIn = (at: number, y: number, rise = 36) =>
+  `alpha='if(lt(t,${at}),0,min(1,(t-${at})/0.25))':y='${y}+${rise}*max(0,1-(t-${at})/0.3)'`;
+
 /**
- * Writes the job's inputs (text files, captions, render script) next to the
- * scene_<n>.wav files already in jobDir, and returns the total length.
+ * Writes the job's inputs (background, text files, word-by-word captions,
+ * render script) next to the scene_<n>.wav files already in jobDir, and
+ * returns the total length. A scene_<n>.words.json from the voice service,
+ * when present, gives exact word timings; otherwise they are estimated.
  */
-export function writeJob(jobDir: string, scenes: Scene[], format: FormatName = "landscape"): { durationMs: number; timings: SceneTiming[]; allCaptions: string } {
+export function writeJob(jobDir: string, scenes: Scene[], format: FormatName = "landscape", themeName: ThemeName = "night"): { durationMs: number; timings: SceneTiming[]; allCaptions: string } {
   mkdirSync(jobDir, { recursive: true });
+  const f: Layout = FORMATS[format];
+  const theme = THEMES[themeName] ?? THEMES.night;
+  writeFileSync(path.join(jobDir, "bg.png"), gradientPng(f.bgW, f.bgH, theme, scenes.length));
+  writeFileSync(path.join(jobDir, "brand.txt"), "ROWJOW CITY");
   const timings: SceneTiming[] = [];
+  const speech = scenes.map((_, i) => wavDurationMs(readFileSync(path.join(jobDir, `scene_${i + 1}.wav`))));
+  const total = speech.reduce((n, ms) => n + ms + PAD_MS, 0) / 1000;
   const lines = ["set -e", "cd /job"];
   const list: string[] = [];
   const all: Array<{ start: number; end: number; text: string }> = [];
   let offset = 0;
   scenes.forEach((scene, i) => {
     const n = i + 1;
-    const wav = path.join(jobDir, `scene_${n}.wav`);
-    const speech = wavDurationMs(readFileSync(wav));
-    const dur = speech + PAD_MS;
+    const dur = speech[i]! + PAD_MS;
     timings.push({ index: n, durationMs: dur });
-    const f: Layout = FORMATS[format];
-    const { title, body } = slideText(scene, f);
-    writeFileSync(path.join(jobDir, `scene_${n}_title.txt`), title.join("\n"));
-    writeFileSync(path.join(jobDir, `scene_${n}_body.txt`), body.join("\n") || " ");
-    writeFileSync(path.join(jobDir, `scene_${n}_footer.txt`), format === "vertical" ? "ROWJOW CITY" : `Rowjow City · Video and Media · ${n}/${scenes.length}`);
-    const cues = captions(scene.narration, speech, 0, f.capWrap);
-    writeFileSync(path.join(jobDir, `scene_${n}.srt`), srt(cues));
-    all.push(...cues.map((c) => ({ ...c, start: c.start + offset, end: c.end + offset })));
-    offset += dur;
-    const bodyY = f.titleY + title.length * f.titleStep + f.bodyGap;
-    const vf = [
-      `${f.bar}:color=0xffd36b:t=fill`,
-      `drawbox=x=${f.x}:y=${bodyY - Math.round(f.bodyGap / 2)}:w=${f.ruleW}:h=${format === "vertical" ? 6 : 4}:color=0x6b7cff:t=fill`,
-      `drawtext=fontfile=${FONT_BOLD}:textfile=scene_${n}_title.txt:expansion=none:fontcolor=0xffd36b:fontsize=${f.titleSize}:line_spacing=12:x=${f.x}:y=${f.titleY}`,
-      `drawtext=fontfile=${FONT}:textfile=scene_${n}_body.txt:expansion=none:fontcolor=0xe8e6f0:fontsize=${f.bodySize}:line_spacing=${f.bodySpacing}:x=${f.x}:y=${bodyY}`,
-      `drawtext=fontfile=${FONT}:textfile=scene_${n}_footer.txt:expansion=none:fontcolor=0x9aa0b8:fontsize=${f.brandSize}:${f.brand}`,
-      `subtitles=scene_${n}.srt:force_style='FontName=DejaVu Sans,${f.capStyle}'`,
-    ].join(",");
+    const hook = i === 0 && scene.bullets.length === 0;
+    const filters: string[] = [];
+    const sec = (offset / 1000).toFixed(3);
+
+    // Title: one centred line per text file, so every line is centred on its own.
+    const title = wrap(scene.heading, hook ? f.hookWrap : f.titleWrap).slice(0, hook ? 4 : f.titleLines);
+    const size = hook ? f.hookSize : f.titleSize;
+    const step = Math.round(size * 1.2);
+    const top = hook ? f.hookY : f.titleY;
+    title.forEach((l, k) => {
+      writeFileSync(path.join(jobDir, `scene_${n}_title_${k}.txt`), l);
+      filters.push(`drawtext=fontfile=${FONT_BOLD}:textfile=scene_${n}_title_${k}.txt:expansion=none:fontcolor=${ff(k === 0 || !hook ? theme.text : theme.accent)}:fontsize=${size}:borderw=${Math.round(size / 18)}:bordercolor=0x000000@0.35:x=(w-text_w)/2:${popIn(0.05 + k * 0.08, top + k * step)}`);
+    });
+
+    // Points: each in a soft box, one after another while the voice talks.
+    let y = top + title.length * step + f.bodyGap;
+    const { body } = slideText(scene, f);
+    const bullets = scene.bullets.slice(0, 5).map((b) => wrap(b, f.bodyWrap)).filter((x) => x.length);
+    let used = 0;
+    const speechSec = speech[i]! / 1000;
+    bullets.forEach((bl, k) => {
+      if (used + bl.length > f.bodyLines) return;
+      used += bl.length;
+      writeFileSync(path.join(jobDir, `scene_${n}_point_${k}.txt`), bl.join("\n"));
+      const at = Math.min(0.5 + k * Math.max(0.6, (speechSec * 0.6) / Math.max(1, bullets.length)), Math.max(0.5, speechSec - 0.5));
+      filters.push(`drawtext=fontfile=${FONT_BOLD}:textfile=scene_${n}_point_${k}.txt:expansion=none:fontcolor=${ff(theme.text)}:fontsize=${f.bodySize}:line_spacing=${Math.round(f.bodySize * 0.3)}:box=1:boxcolor=0x000000@0.38:boxborderw=${Math.round(f.bodySize * 0.5)}:x=(w-text_w)/2:${popIn(Number(at.toFixed(2)), y)}`);
+      y += Math.round(bl.length * f.bodySize * 1.3 + f.bodySize * 1.3);
+    });
+    void body;
+
+    filters.push(`drawtext=fontfile=${FONT_BOLD}:textfile=brand.txt:expansion=none:fontcolor=${ff(theme.muted)}:fontsize=${f.brandSize}:x=(w-text_w)/2:y=${f.brandY}`);
+
+    // Word-by-word captions.
+    let words: Word[];
+    try { words = JSON.parse(readFileSync(path.join(jobDir, `scene_${n}.words.json`), "utf8")) as Word[]; } catch { words = estimateWords(scene.narration, speech[i]!); }
+    words = words.map((w) => ({ word: w.word.replace(/[{}\\]/g, ""), start: w.start, end: w.end })).filter((w) => w.word);
+    writeFileSync(path.join(jobDir, `scene_${n}.ass`), assCaptions(words, { w: f.w, h: f.h, x: Math.round(f.w / 2), y: f.capY, size: f.capSize, theme, groupSize: f.capWords, endMs: dur }));
+    for (const g of groupWords(words, f.capWords)) all.push({ start: offset + g[0]!.start, end: offset + g.at(-1)!.end, text: g.map((w) => w.word).join(" ") });
+    writeFileSync(path.join(jobDir, `scene_${n}.srt`), srt(captions(scene.narration, speech[i]!, 0, f.capWrap)));
+
+    // Background drifts slowly; a progress bar runs across the top for the whole video.
+    const graph = [
+      `[0:v]crop=${f.w}:${f.h}:x='(iw-ow)/2+(iw-ow)/2*sin((t+${sec})/5)':y='(ih-oh)/2+(ih-oh)/2*cos((t+${sec})/7)',setsar=1[bg]`,
+      `[2:v]format=rgba[bar]`,
+      `[bg][bar]overlay=x='-w+w*(t+${sec})/${total.toFixed(3)}':y=0[base]`,
+      `[base]${filters.join(",")},ass=scene_${n}.ass,fade=t=in:st=0:d=0.18,format=yuv420p[v]`,
+      `[1:a]apad[a]`,
+    ].join(";\n");
+    writeFileSync(path.join(jobDir, `scene_${n}.graph`), graph);
     lines.push(
-      `ffmpeg -nostdin -y -v error -f lavfi -i color=c=0x0b0d1c:s=${f.w}x${f.h}:r=30 -i scene_${n}.wav -t ${(dur / 1000).toFixed(3)} ` +
-      `-vf "${vf}" -af apad -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -c:a aac -b:a 128k -ar 48000 -ac 2 part_${n}.mp4`,
+      `ffmpeg -nostdin -y -v error -loop 1 -framerate 30 -i bg.png -i scene_${n}.wav -f lavfi -i color=c=${ff(theme.accent)}:s=${f.w}x${f.barH}:r=30 ` +
+      `-filter_complex_script scene_${n}.graph -map "[v]" -map "[a]" -t ${(dur / 1000).toFixed(3)} -r 30 -c:v libx264 -preset veryfast -crf 21 -c:a aac -b:a 160k -ar 48000 -ac 2 part_${n}.mp4`,
     );
     list.push(`file 'part_${n}.mp4'`);
+    offset += dur;
   });
   writeFileSync(path.join(jobDir, "parts.txt"), `${list.join("\n")}\n`);
   writeFileSync(path.join(jobDir, "captions.srt"), srt(all));
@@ -168,8 +218,8 @@ export function writeJob(jobDir: string, scenes: Scene[], format: FormatName = "
 export class DockerRenderer implements Renderer {
   readonly enabled = true;
   constructor(private readonly image: string, private readonly stopFile: string, private readonly timeoutMs = 15 * 60_000) {}
-  async render(jobDir: string, scenes: Scene[], format: FormatName = "landscape"): Promise<RenderResult> {
-    const job = writeJob(jobDir, scenes, format);
+  async render(jobDir: string, scenes: Scene[], format: FormatName = "landscape", theme: ThemeName = "night"): Promise<RenderResult> {
+    const job = writeJob(jobDir, scenes, format, theme);
     // On Linux, run as the owner of the job folder so the container can write to it. Docker Desktop (Windows) maps this itself.
     const user = typeof process.getuid === "function" && process.platform === "linux" ? ["--user", `${process.getuid()}:${process.getgid?.() ?? process.getuid()}`] : [];
     const r = await runDocker([

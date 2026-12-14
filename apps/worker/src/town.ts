@@ -19,6 +19,8 @@ export interface MediaBrief {
   source: { taskId: string; title: string; bodyMd: string } | null;
   voices: string[];
   formats: string[];
+  themes?: string[];
+  styleGuide?: { taskId: string; title: string; bodyMd: string } | null;
   enabled: boolean;
   last: { version: number; title: string; voice: string; format: string; scenes: MediaScene[]; ok: boolean } | null;
 }
@@ -60,7 +62,7 @@ export interface Town {
   submitCode(taskId: string, summaryMd: string): Promise<StoredReport>;
   /** Video and Media: the brief (with the report it is based on), render a script, hand in. */
   mediaBrief(taskId: string): Promise<MediaBrief>;
-  renderMedia(taskId: string, body: { title: string; voice: string; format?: "vertical" | "landscape"; scenes: MediaScene[] }): Promise<MediaRender>;
+  renderMedia(taskId: string, body: { title: string; voice: string; format?: "vertical" | "landscape"; theme?: string; scenes: MediaScene[] }): Promise<MediaRender>;
   submitMedia(taskId: string, summaryMd: string, posts?: MediaPosts): Promise<StoredReport>;
   /** Shows the current step on the task while it runs. */
   progress(taskId: string, step: string): Promise<void>;

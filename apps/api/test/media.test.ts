@@ -31,6 +31,7 @@ const model: ModelClient = {
         title: "Free backtesting tools",
         voice: "am_michael",
         format: "vertical",
+        theme: "neon",
         posts: { youtubeTitle: "3 free backtesting tools", youtubeDescription: "What our research found.", tiktok: "Free backtesting tools #trading #backtesting", instagram: "Backtest before you trade #trading", x: "x".repeat(400) },
         summary: "# Free backtesting tools\n\nA one-minute explainer for the owner.",
         scenes: [
@@ -54,14 +55,22 @@ const voice: Voice = {
     spoken.push(text);
     return silentWav(1000 + text.length * 40);
   },
+  speakTimed: async (text) => {
+    if (!voiceUp) throw new MediaError("voice_unavailable", "The voice service at http://127.0.0.1:8880 did not answer. Start it with: corepack pnpm media:up");
+    spoken.push(text);
+    const words = text.split(" ").map((word, i) => ({ word, start: i * 300, end: i * 300 + 250 }));
+    return { wav: silentWav(1000 + text.length * 40), words };
+  },
 };
+const assFiles: string[] = [];
 /** Writes the real job files, then a stand-in video. */
 const renders: string[] = [];
 const renderer: Renderer = {
   enabled: true,
   render: async (dir: string, scenes: Scene[]) => {
     renders.push(dir);
-    const job = writeJob(dir, scenes);
+    const job = writeJob(dir, scenes, "vertical", "neon");
+    assFiles.push(readFileSync(path.join(dir, "scene_1.ass"), "utf8"));
     writeFileSync(path.join(dir, "video.mp4"), Buffer.from("0123456789".repeat(100)));
     return { exitCode: 0, timedOut: false, output: "rendered", runtimeMs: 3, durationMs: job.durationMs, file: path.join(dir, "video.mp4") };
   },
@@ -136,7 +145,9 @@ describe("Phase 7: Video and Media", () => {
 
     const list = (await owner("GET", `/api/tasks/${id}/media`)).json();
     expect(list).toHaveLength(1);
-    expect(list[0]).toMatchObject({ version: 1, ok: true, voice: "am_michael", format: "vertical" });
+    expect(list[0]).toMatchObject({ version: 1, ok: true, voice: "am_michael", format: "vertical", theme: "neon" });
+    // Word-by-word captions use the voice's own word timings, the spoken word highlighted.
+    expect(assFiles[0]).toMatch(/Dialogue: 0,0:00:00\.30,0:00:00\.60,Cap,,0,0,0,,.*\\c&H.*is\{\\r\}/);
     expect(list[0].duration_ms).toBeGreaterThan(2000);
 
     const v = await owner("GET", `/api/tasks/${id}/media/1/video`);
@@ -186,6 +197,28 @@ describe("Phase 7: Video and Media", () => {
     expect(t.status_note).toMatch(/media:up/);
   });
 
+  it("asks Research for a viral style guide, and the Producer follows it once approved", async () => {
+    const r = await owner("POST", "/api/media/style-guide/research");
+    expect(r.statusCode).toBe(201);
+    const { taskId, assigned } = r.json();
+    expect(assigned).toBe(true);
+    const t = (await owner("GET", `/api/tasks/${taskId}`)).json().task;
+    expect(t).toMatchObject({ department_id: staff.departmentId, status: "assigned", assignees: [staff.agents.researcher.id] });
+    expect((await owner("GET", "/api/media/style-guide")).json()).toMatchObject({ current: null, latest: { task_id: taskId } });
+    // Not used until the Auditor approves it.
+    await ctx.ownerDb.query("INSERT INTO task_reports (task_id, version, author_id, body_md, checks) VALUES ($1, 1, $2, $3, '{\"ok\":true,\"problems\":[]}')", [taskId, staff.agents.researcher.id, "# Viral shorts\n\nOpen with a number in the first second."]);
+    await ctx.ownerDb.query("UPDATE tasks SET status = 'approved' WHERE id = $1", [taskId]);
+    expect((await owner("GET", "/api/media/style-guide")).json().current).toMatchObject({ taskId });
+    await mediaTask("A video that follows the style guide");
+    await workPass(researcher(), auditor(), () => {}, { producer: producer() });
+    expect(lastProducerPrompt).toContain("Open with a number in the first second.");
+    // Only approved reports can be chosen by hand.
+    const draft = (await owner("POST", "/api/tasks", { title: "Unreviewed", departmentId: staff.departmentId })).json().id as string;
+    expect((await owner("POST", "/api/media/style-guide", { taskId: draft })).statusCode).toBe(409);
+    expect((await owner("POST", "/api/media/style-guide", { taskId })).statusCode).toBe(200);
+    expect((await ctx.app.inject({ method: "POST", url: "/api/media/style-guide/research", headers: { authorization: `Bearer ${staff.agents.producer.token}` } })).statusCode).toBe(403);
+  });
+
   describe("permission tests", () => {
     it("only the Producer on the task can render; nobody else and nothing after hand-in", async () => {
       const id = await mediaTask("Permissions video");
@@ -196,6 +229,7 @@ describe("Phase 7: Video and Media", () => {
       expect((await producer().renderMedia(id, { ...body, format: "landscape" })).ok).toBe(true);
       expect((await owner("GET", `/api/tasks/${id}/media`)).json()[0].format).toBe("landscape");
       expect(await status(producer().renderMedia(id, { ...body, format: "square" as never }))).toBe(400);
+      expect(await status(producer().renderMedia(id, { ...body, theme: "rainbow" }))).toBe(400);
       await producer().submitMedia(id, "# A video\n\nFor the permission test.");
       await producer().move(id, "review");
       expect(await status(producer().renderMedia(id, body))).toBe(404);
@@ -266,12 +300,12 @@ describe("Phase 7: Video and Media", () => {
     });
 
     it("renders vertical shorts at 1080x1920 and landscape at 1280x720", () => {
-      for (const [format, size] of [["vertical", "1080x1920"], ["landscape", "1280x720"]] as const) {
+      for (const [format, size] of [["vertical", "1080:1920"], ["landscape", "1280:720"]] as const) {
         const dir = mkdtempSync(path.join(tmpdir(), "rowjow-job-"));
         try {
           writeFileSync(path.join(dir, "scene_1.wav"), silentWav(500));
           writeJob(dir, [scene()], format);
-          expect(readFileSync(path.join(dir, "render.sh"), "utf8")).toContain(`s=${size}`);
+          expect(readFileSync(path.join(dir, "scene_1.graph"), "utf8")).toContain(`crop=${size}:`);
         } finally {
           rmSync(dir, { recursive: true, force: true });
         }
@@ -283,9 +317,10 @@ describe("Phase 7: Video and Media", () => {
       try {
         writeFileSync(path.join(dir, "scene_1.wav"), silentWav(500));
         writeJob(dir, [{ heading: "$(rm -rf /) `x`", bullets: ["'; reboot; '"], narration: "Hello $(whoami) and \"quotes\" here." }]);
-        const sh = readFileSync(path.join(dir, "render.sh"), "utf8");
-        expect(sh).not.toMatch(/rm -rf|reboot|whoami/);
-        expect(readFileSync(path.join(dir, "scene_1_title.txt"), "utf8")).toContain("$(rm -rf /)");
+        for (const f of ["render.sh", "scene_1.graph"]) expect(readFileSync(path.join(dir, f), "utf8")).not.toMatch(/rm -rf|reboot|whoami/);
+        expect(readFileSync(path.join(dir, "scene_1_title_0.txt"), "utf8")).toContain("$(rm -rf /)");
+        // Captions carry the words, but never ASS override braces or backslashes from the script.
+        expect(readFileSync(path.join(dir, "scene_1.ass"), "utf8")).toContain("$(whoami)");
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }

@@ -8,7 +8,9 @@ import { recordAudit } from "../audit.js";
 import { requireAgent, requireOwner } from "../auth.js";
 import { withTransaction } from "../db.js";
 import { FORMAT_NAMES, FORMATS, type FormatName, type Scene } from "../media/render.js";
+import { THEME_NAMES, type ThemeName } from "../media/style.js";
 import { MediaError, VOICE_LICENCE, VOICES, type VoiceName } from "../media/voice.js";
+import { transitionTask } from "./tasks.js";
 import { authorise, refuse, taskFor, taskTarget } from "./gateway.js";
 
 /**
@@ -30,6 +32,7 @@ const RenderBody = z.object({
   title: z.string().trim().min(1).max(200),
   voice: z.enum(VOICES as unknown as [VoiceName, ...VoiceName[]]),
   format: z.enum(FORMAT_NAMES as [FormatName, ...FormatName[]]).default("vertical"),
+  theme: z.enum(THEME_NAMES as [ThemeName, ...ThemeName[]]).default("night"),
   scenes: z.array(SceneBody).min(1).max(10),
 }).refine((b) => b.scenes.reduce((n, s) => n + s.narration.length, 0) <= 6000, { message: "narration is longer than 6000 characters in total" });
 /** Draft posts for each platform. Text only: the Town never posts (social.post and media.publish stay behind G2). */
@@ -44,9 +47,34 @@ const SubmitBody = z.object({ summaryMd: z.string().min(20).max(20_000), posts: 
 
 export const MEDIA_LICENCES = [VOICE_LICENCE, "FFmpeg (LGPL/GPL build) for rendering", "DejaVu fonts (free licence)"];
 
-interface RenderRow { id: string; version: number; title: string; script: Scene[]; voice: string; format: FormatName; script_hash: string; ok: boolean; duration_ms: number; bytes: string; file_sha256: string | null; output_tail: string; runtime_ms: number; created_at: Date }
+interface RenderRow { id: string; version: number; title: string; script: Scene[]; voice: string; format: FormatName; theme: string; script_hash: string; ok: boolean; duration_ms: number; bytes: string; file_sha256: string | null; output_tail: string; runtime_ms: number; created_at: Date }
 
-export const scriptHash = (title: string, voice: string, scenes: Scene[], format: FormatName) => createHash("sha256").update(JSON.stringify({ title, voice, format, scenes })).digest("hex");
+export const scriptHash = (title: string, voice: string, scenes: Scene[], look: string) => createHash("sha256").update(JSON.stringify({ title, voice, look, scenes })).digest("hex");
+
+/** The newest style guide whose report the Auditor approved, or null. */
+async function styleGuide(db: AppDeps["db"]): Promise<{ taskId: string; title: string; bodyMd: string } | null> {
+  const r = await db.query<{ id: string; title: string; body_md: string }>(
+    `SELECT t.id, t.title, rep.body_md FROM media_style_guides g JOIN tasks t ON t.id = g.task_id
+       JOIN LATERAL (SELECT body_md FROM task_reports WHERE task_id = t.id ORDER BY version DESC LIMIT 1) rep ON true
+      WHERE t.status IN ('approved', 'completed') ORDER BY g.created_at DESC LIMIT 1`,
+  );
+  return r.rows[0] ? { taskId: r.rows[0].id, title: r.rows[0].title, bodyMd: r.rows[0].body_md } : null;
+}
+
+export const STYLE_RESEARCH = {
+  title: "Research what makes short-form videos go viral (2026)",
+  purpose: "A style guide for the Video and Media department's Producer, who makes vertical shorts for Instagram Reels, YouTube Shorts, TikTok and X about trading, finance tools and tech.",
+  acceptance: [
+    "Find what makes short vertical videos perform well right now, with examples and creator or platform guides as sources. Cover:",
+    "1. Hooks in the first 1 to 3 seconds (wording patterns that work).",
+    "2. Length, pacing and how often the picture should change.",
+    "3. Caption and on-screen text style, and motion.",
+    "4. Voice and tone, structure, and calls to action.",
+    "5. Titles, captions and hashtags per platform.",
+    "6. What to avoid: platform rules on finance content, clickbait that gets penalised, misleading money claims.",
+    "End with a numbered checklist a scriptwriter can follow for a 20 to 60 second text-and-voice short.",
+  ].join("\n"),
+};
 
 export function mediaDirFor(root: string, taskId: string, version: number): string {
   return path.join(root, z.string().uuid().parse(taskId), `v${version}`);
@@ -84,7 +112,10 @@ export function agentMediaRoutes({ config, db, voice, renderer, mediaDir }: AppD
         [id],
       );
       const last = await db.query<RenderRow>("SELECT * FROM task_media_renders WHERE task_id = $1 ORDER BY version DESC LIMIT 1", [id]);
+      const guide = await styleGuide(db);
       return {
+        styleGuide: guide,
+        themes: THEME_NAMES,
         source: src.rows[0] ? { taskId: src.rows[0].id, title: src.rows[0].title, bodyMd: src.rows[0].body_md } : null,
         voices: VOICES,
         enabled: voice.enabled && renderer.enabled,
@@ -105,15 +136,17 @@ export function agentMediaRoutes({ config, db, voice, renderer, mediaDir }: AppD
       const dir = mediaDirFor(mediaDir, id, v);
       rmSync(dir, { recursive: true, force: true });
       mkdirSync(dir, { recursive: true });
-      const hash = scriptHash(b.title, b.voice, b.scenes, b.format);
+      const hash = scriptHash(b.title, b.voice, b.scenes, `${b.format}/${b.theme}`);
       let result: { ok: boolean; durationMs: number; bytes: number; sha: string | null; output: string; runtimeMs: number };
       try {
         for (const [i, s] of b.scenes.entries()) {
           await progress(agentId, id, `Recording the narration (scene ${i + 1} of ${b.scenes.length})`);
-          writeFileSync(path.join(dir, `scene_${i + 1}.wav`), await voice.speak(s.narration, b.voice));
+          const spoken = voice.speakTimed ? await voice.speakTimed(s.narration, b.voice) : { wav: await voice.speak(s.narration, b.voice), words: null };
+          writeFileSync(path.join(dir, `scene_${i + 1}.wav`), spoken.wav);
+          if (spoken.words) writeFileSync(path.join(dir, `scene_${i + 1}.words.json`), JSON.stringify(spoken.words));
         }
         await progress(agentId, id, "Rendering the video");
-        const r = await renderer.render(dir, b.scenes, b.format);
+        const r = await renderer.render(dir, b.scenes, b.format, b.theme);
         const made = r.exitCode === 0 && existsSync(r.file);
         const data = made ? readFileSync(r.file) : null;
         result = { ok: made, durationMs: r.durationMs, bytes: data?.length ?? 0, sha: data ? createHash("sha256").update(data).digest("hex") : null, output: r.output.slice(-4000), runtimeMs: r.runtimeMs };
@@ -125,13 +158,13 @@ export function agentMediaRoutes({ config, db, voice, renderer, mediaDir }: AppD
         }
       }
       // Narration files are only inputs; the video and its captions are what is kept.
-      for (let i = 1; i <= b.scenes.length; i++) rmSync(path.join(dir, `scene_${i}.wav`), { force: true });
+      for (let i = 1; i <= b.scenes.length; i++) for (const ext of ["wav", "words.json"]) rmSync(path.join(dir, `scene_${i}.${ext}`), { force: true });
       await db.query(
-        `INSERT INTO task_media_renders (task_id, agent_id, version, title, script, voice, script_hash, ok, duration_ms, bytes, file_sha256, output_tail, runtime_ms, format)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-        [id, agentId, v, b.title, JSON.stringify(b.scenes), b.voice, hash, result.ok, result.durationMs, result.bytes, result.sha, result.output, result.runtimeMs, b.format],
+        `INSERT INTO task_media_renders (task_id, agent_id, version, title, script, voice, script_hash, ok, duration_ms, bytes, file_sha256, output_tail, runtime_ms, format, theme)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+        [id, agentId, v, b.title, JSON.stringify(b.scenes), b.voice, hash, result.ok, result.durationMs, result.bytes, result.sha, result.output, result.runtimeMs, b.format, b.theme],
       );
-      await recordAudit(db, { actorType: "agent", actorId: agentId, action: "media.render", targetType: "task", targetId: id, args: { version: v, format: b.format, scenes: b.scenes.length, voice: b.voice, durationMs: result.durationMs, scriptHash: hash.slice(0, 12) }, outcome: result.ok ? "succeeded" : "failed" });
+      await recordAudit(db, { actorType: "agent", actorId: agentId, action: "media.render", targetType: "task", targetId: id, args: { version: v, format: b.format, theme: b.theme, scenes: b.scenes.length, voice: b.voice, durationMs: result.durationMs, scriptHash: hash.slice(0, 12) }, outcome: result.ok ? "succeeded" : "failed" });
       return { version: v, ok: result.ok, durationMs: result.durationMs, bytes: result.bytes, output: result.ok ? "" : result.output };
     });
 
@@ -186,13 +219,59 @@ export function agentMediaRoutes({ config, db, voice, renderer, mediaDir }: AppD
   };
 }
 
-export function ownerMediaRoutes({ db, mediaDir }: AppDeps): FastifyPluginAsync {
+export function ownerMediaRoutes({ config, db, mediaDir }: AppDeps): FastifyPluginAsync {
   return async (app) => {
     app.addHook("preHandler", requireOwner(db));
+    const owner = (req: { principal: { id: string } | null }) => req.principal!.id;
+
+    app.get("/media/style-guide", async () => {
+      const current = await styleGuide(db);
+      const pending = await db.query<{ task_id: string; title: string; status: string }>(
+        "SELECT g.task_id, t.title, t.status FROM media_style_guides g JOIN tasks t ON t.id = g.task_id ORDER BY g.created_at DESC LIMIT 1",
+      );
+      return { current: current ? { taskId: current.taskId, title: current.title } : null, latest: pending.rows[0] ?? null };
+    });
+
+    // Use an approved report as the Producer's style guide.
+    app.post("/media/style-guide", async (req, reply) => {
+      const { taskId } = z.object({ taskId: z.string().uuid() }).parse(req.body);
+      const t = await db.query<{ status: string }>("SELECT status FROM tasks WHERE id = $1", [taskId]);
+      if (!t.rows[0]) return reply.code(404).send({ error: "task_not_found" });
+      const rep = await db.query("SELECT 1 FROM task_reports WHERE task_id = $1", [taskId]);
+      if (!rep.rowCount || !["approved", "completed"].includes(t.rows[0].status)) return reply.code(409).send({ error: "needs_approved_report" });
+      await db.query("INSERT INTO media_style_guides (task_id, set_by) VALUES ($1, $2)", [taskId, `owner:${owner(req)}`]);
+      await recordAudit(db, { actorType: "owner", actorId: owner(req), action: "media.style_guide", targetType: "task", targetId: taskId, args: {}, outcome: "succeeded" });
+      return { ok: true };
+    });
+
+    // Ask Research and Strategy for a viral-video style guide; it becomes the guide once the Auditor approves it.
+    app.post("/media/style-guide/research", async (req, reply) => {
+      const out = await withTransaction(db, async (tx) => {
+        const d = await tx.query<{ id: string }>("SELECT id FROM departments WHERE name = 'Research and Strategy'");
+        if (!d.rows[0]) return null;
+        const t = await tx.query<{ id: string }>(
+          "INSERT INTO tasks (title, purpose, acceptance_criteria, requested_by, department_id) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+          [STYLE_RESEARCH.title, STYLE_RESEARCH.purpose, STYLE_RESEARCH.acceptance, `owner:${owner(req)}`, d.rows[0].id],
+        );
+        const id = t.rows[0]!.id;
+        await recordAudit(tx, { actorType: "owner", actorId: owner(req), action: "task.create", targetType: "task", targetId: id, args: { title: STYLE_RESEARCH.title, via: "media.style_guide" }, outcome: "succeeded" });
+        await tx.query("INSERT INTO media_style_guides (task_id, set_by) VALUES ($1, $2)", [id, `owner:${owner(req)}`]);
+        const ready = await transitionTask(tx, config.STOP_FILE, id, "ready", { kind: "owner" }, { actorType: "owner", actorId: owner(req) });
+        const worker = await tx.query<{ id: string }>("SELECT id FROM agents WHERE department_id = $1 AND status = 'active' AND role = 'specialist' ORDER BY created_at LIMIT 1", [d.rows[0].id]);
+        let assigned = false;
+        if (ready.ok && worker.rows[0]) {
+          await tx.query("UPDATE tasks SET assignees = $2 WHERE id = $1", [id, [worker.rows[0].id]]);
+          assigned = (await transitionTask(tx, config.STOP_FILE, id, "assigned", { kind: "owner" }, { actorType: "owner", actorId: owner(req) })).ok;
+        }
+        return { taskId: id, assigned };
+      });
+      if (!out) return reply.code(404).send({ error: "no_research_department" });
+      return reply.code(201).send(out);
+    });
 
     app.get("/tasks/:id/media", async (req) => {
       const { id } = Uuid.parse(req.params);
-      const r = await db.query<RenderRow>("SELECT version, title, voice, format, ok, duration_ms, bytes, script, created_at FROM task_media_renders WHERE task_id = $1 ORDER BY version DESC", [id]);
+      const r = await db.query<RenderRow>("SELECT version, title, voice, format, theme, ok, duration_ms, bytes, script, created_at FROM task_media_renders WHERE task_id = $1 ORDER BY version DESC", [id]);
       return r.rows;
     });
 

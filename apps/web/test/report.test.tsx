@@ -109,3 +109,22 @@ describe("videos", () => {
     expect(again.container.querySelector("video")).toBeNull();
   });
 });
+
+describe("video style guide", () => {
+  it("an approved research report can become the Producer's style guide, only on the owner's click", async () => {
+    const task = { id: "s1", title: "Research what makes short-form videos go viral (2026)", status: "approved", department_id: "r", lead_agent_id: null, assignees: ["a1"], priority: 3, risk_level: "low", required_gates: [], reviewer_outcome: { verdict: "accepted", notes: "Good." }, updated_at: "x" };
+    useTown.setState({ tasks: [task], agents: [] });
+    const posted: Array<[string, string]> = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") { posted.push([url, String(init.body)]); return new Response(JSON.stringify({ ok: true })); }
+      if (url === "/api/tasks/s1") return new Response(JSON.stringify({ task, report: { id: "r", version: 1, author_id: "a1", body_md: "# Hooks\n\nStart with a number [1].", checks: { ok: true, problems: [], citedParagraphShare: 1 }, created_at: "x" }, sources: [], cost: { usd: 0.3, modelCalls: 3 } }));
+      return new Response("[]");
+    }));
+    render(<TaskDetailView id="s1" />);
+    const btn = await screen.findByText("Use as video style guide");
+    expect(posted).toEqual([]);
+    fireEvent.click(btn);
+    await screen.findByText("Now the video style guide.");
+    expect(posted).toEqual([["/api/media/style-guide", JSON.stringify({ taskId: "s1" })]]);
+  });
+});

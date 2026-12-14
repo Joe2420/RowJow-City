@@ -58,6 +58,8 @@ One-time, after updating: `pnpm db:migrate`, `pnpm agents:setup` (hires the Medi
 
 Each video:
 
+0. Once: open Video and Media in the town and press **Research what goes viral now**. The Researcher writes a style guide; after the Auditor approves it the Producer follows it.
+
 1. Approve a Townhall proposal sent to Video and Media, or add a task there yourself ("Make a 90-second video explaining the backtesting report"). A task made from a report gets that report as its source. Mark it ready and assign it to the Producer.
 2. The task shows each step: writing the script, recording each scene, rendering. Videos are vertical 9:16 shorts for Instagram, YouTube Shorts, TikTok and X unless the task asks for a longer landscape one. A one-minute video takes a few minutes on the CPU.
 3. The Auditor checks the script against the report. Then open the task to watch the video, read the script and the post drafts for each platform, and download the MP4 and captions.
