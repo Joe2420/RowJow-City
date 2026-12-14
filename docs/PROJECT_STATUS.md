@@ -51,7 +51,7 @@ Build plan: "one real research task from brief to approved, cited report. Accept
 | --- | --- |
 | Assign, work, review, approve, store | `apps/api/test/phase5.test.ts` runs the real worker and auditor code against the real API and database (with a scripted model): owner assigns, the researcher plans, searches, reads and writes, the auditor sends it back once, the researcher revises, the auditor accepts, the owner completes. Reports are stored as versions in `task_reports`; every page read is in `task_sources`. The researcher cannot review its own work. |
 | Costs recorded | Every model call books an `actual` cost row against the task and the USD 15 cap (`routes/gateway.ts`). The console shows cost per task and spending against each budget. Tests: cost booking, cap reached (call refused, nothing spent), monthly rollover. |
-| Promptfoo checks pass | `apps/api/evals/research.eval.ts` (six cases: the writer cites only its sources, ignores instructions planted in a page, says "unknown" instead of inventing a price; the auditor accepts a sound report and sends back made-up claims and a report that tries to talk it into approval). Runs by hand with a real model: `pnpm eval:research`, well under USD 1. CI tests the graders and prompts on fixtures (`test/evals.test.ts`). **Still to do:** joe's first real run. |
+| Promptfoo checks pass | `apps/api/evals/research.eval.ts` (six cases: the writer cites only its sources, ignores instructions planted in a page, says "unknown" instead of inventing a price; the auditor accepts a sound report and sends back made-up claims and a report that tries to talk it into approval). Runs by hand with a real model: `pnpm eval:research`, well under USD 1. CI tests the graders and prompts on fixtures (`test/evals.test.ts`). Real runs on joe's PC, 14 Dec 2026: all six pass (the auditor first sent back the "sound" fixture twice, rightly, so the fixture was fixed). About $0.41 for three runs. |
 | Real web research | SearXNG in Docker (`pnpm search:up`); page fetches go through an SSRF guard. Checked here: SearXNG answers JSON searches. |
 
 ## What Phase 2 deliberately does not include
@@ -60,5 +60,5 @@ No agent runs, no model calls, no tool executors, no 3D client, no Paperclip. Th
 
 ## Open questions for joe
 
-- To finish Phase 5: put an Anthropic API key in `.env` on your PC (never in chat), set a USD 15 monthly limit in the Anthropic Console too, then run `pnpm eval:research` and one real research task (see [OPERATIONS](OPERATIONS.md)).
+- To finish Phase 5: run one real research task (see [OPERATIONS](OPERATIONS.md)). The key, search, agents and prompt checks are already set up on your PC.
 - The GitHub repository showed as public on 14 Dec 2026; the plan said private.
