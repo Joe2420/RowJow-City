@@ -149,4 +149,24 @@ describe("townhall", () => {
     expect(await screen.findByText("Send the digest")).toBeTruthy();
     expect(screen.queryByText(/Money by department/)).toBeNull();
   });
+  it("shows what the bots' demo trades prove per pair, labelled as not income", async () => {
+    routes = {
+      ...loggedIn,
+      "/api/lab/playbook": () => [200, {
+        id: "1", created_at: "2026-12-15T08:00:00Z", trades_seen: 526,
+        playbook: {
+          generatedAt: "2026-12-15T08:00:00Z", tradesSeen: 526,
+          keep: [{ asset: "BTCUSDT", indicators: "ROWJOW 30min", trades: 31, wins: 19, losses: 12, winRate: 0.61, expectancy: 0.42, recentExpectancy: 0.3, unit: "R", verdict: "keep", reason: "profitable overall and lately" }],
+          testing: [], dump: [],
+          avoid: [{ asset: "ETHUSDT", indicators: "RSI(14)", direction: "short", timeframe: "5m", session: null, trades: 4, losses: 4, lastLossAt: "2026-12-14T10:00:00Z" }],
+        },
+      }],
+    };
+    render(<App />);
+    expect(await screen.findByText("What the bots' demo trades show")).toBeTruthy();
+    expect(await screen.findByText("ROWJOW 30min")).toBeTruthy();
+    expect(screen.getByText("61%")).toBeTruthy();
+    expect(screen.getByText("+0.42 R")).toBeTruthy();
+    expect(screen.getByText(/ETHUSDT · RSI\(14\) · short · 5m: lost 4 of 4/)).toBeTruthy();
+  });
 });

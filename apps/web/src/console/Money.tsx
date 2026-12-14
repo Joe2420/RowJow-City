@@ -92,6 +92,9 @@ export function MoneyPanel() {
       {pnl.town.ownerTransfers || pnl.town.avoidedCost ? (
         <p className="muted">Not income: money you put in {fmt(pnl.town.ownerTransfers)}, savings found {fmt(pnl.town.avoidedCost)}.</p>
       ) : null}
+      {pnl.paper && pnl.paper.trades ? (
+        <p className="muted">Bot paper results (demo, not income): {pnl.paper.trades} trades, {pnl.paper.winRate.toFixed(0)}% won, {pnl.paper.pnl >= 0 ? "+" : ""}{pnl.paper.pnl.toFixed(2)} in each account's currency.</p>
+      ) : null}
       <form className="money" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <select aria-label="Money department" value={form.departmentId} onChange={(e) => setForm({ ...form, departmentId: e.target.value })}>
           <option value="">Whole town</option>
