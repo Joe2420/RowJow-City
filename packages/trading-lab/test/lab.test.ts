@@ -121,13 +121,13 @@ describe("indicator families", () => {
     expect(indicatorFamily("WLDUSDT 15min BTC Rowjow2 · v3", "WLDUSDT")).toBe("BTC Rowjow2 15min");
     expect(indicatorFamily("BTCUSDT 15m BTC Rowjow2 · v3", "BTCUSDT")).toBe("BTC Rowjow2 15min");
     expect(indicatorFamily("(none)", "BTC")).toBe("no indicator (manual)");
-    expect(indicatorVersion("MSTRUSDT 30min ROWJOW (copy) · AI v1 current best · v4 rejected")).toBe("AI v1");
-    // joe: ROWJOW -> AI v1 (saved as current best) -> AI tried v3, rejected. AI v1 took the trade.
-    expect(indicatorVersion("APTUSDT 30min ROWJOW (copy) · AI v1 current best · v3 rejected")).toBe("AI v1");
-    expect(indicatorVersion("APTUSDT 30min ROWJOW (copy) · AI v3 · v3 rejected")).toBe("AI v3");
-    expect(indicatorVersion("APTUSDT 5min ROWJOW · v3 rejected")).toBeNull();
-    expect(indicatorVersion("APTUSDT 30min ROWJOW (copy) · v2 testing")).toBe("v2");
-    expect(indicatorVersion("APTUSDT 5min ROWJOW · v3")).toBe("v3");
+    expect(indicatorVersion("MSTRUSDT 30min ROWJOW (copy) · AI v1 current best · v4 rejected")).toBe("AI v1 · v4 rejected");
+    // joe's bot list: every name is its own bot, and "rejected" bots can still trade.
+    expect(indicatorVersion("APTUSDT 30min ROWJOW (copy) · AI v1 current best · v4 rejected")).toBe("AI v1 · v4 rejected");
+    expect(indicatorVersion("APTUSDT 30min ROWJOW (copy) · AI v1 current best · v5 testing")).toBe("AI v1 · v5 testing");
+    expect(indicatorVersion("APTUSDT 30min ROWJOW (copy) · AI v1 current best · v · v2 testing")).toBe("AI v1 · v2 testing");
+    expect(indicatorVersion("APTUSDT 30min ROWJOW (copy) · AI v3 · v3 rejected")).toBe("AI v3 · v3 rejected");
+    expect(indicatorVersion("APTUSDT 5min ROWJOW · v3 rejected")).toBe("v3 rejected");
     expect(indicatorVersion("APTUSDT 5min ROWJOW")).toBeNull();
     expect(rejectedVersions("X 30min ROWJOW (copy) · AI v1 current best · v4 rejected")).toEqual(["v4"]);
   });
@@ -162,8 +162,8 @@ describe("version timeline", () => {
     const tl = versionTimeline(trades)["ROWJOW 30min"]!;
     expect(tl.map((v) => [v.version, v.trend])).toEqual([["v1", "first"], ["v2", "worse"], ["AI v1", "better"], ["AI v3", "too_early"]]);
     // Version number decides the order within a series, even when a later number started trading first.
-    const mixed = versionTimeline([T("XRPUSDT", ["XRPUSDT ROWJOW · v3"], 1), T("XRPUSDT", ["XRPUSDT ROWJOW · v2"], 1), T("XRPUSDT", ["XRPUSDT ROWJOW · AI v1"], 1)]).ROWJOW!;
-    expect(mixed.map((v) => v.version)).toEqual(["v2", "v3", "AI v1"]);
+    const mixed = versionTimeline(["v3", "AI v1 current best · v5 testing", "v2", "AI v1", "AI v1 current best · v4 rejected", ""].map((v) => T("XRPUSDT", [v ? `XRPUSDT ROWJOW · ${v}` : "XRPUSDT ROWJOW"], 1))).ROWJOW!;
+    expect(mixed.map((v) => v.version)).toEqual(["original", "v2", "v3", "AI v1", "AI v1 · v4 rejected", "AI v1 · v5 testing"]);
     expect(tl.find((v) => v.bestSoFar)!.version).toBe("AI v1");
     expect(buildPlaybook(trades, new Date()).timeline!["ROWJOW 30min"]).toHaveLength(4);
   });

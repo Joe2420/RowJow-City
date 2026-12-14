@@ -40,23 +40,18 @@ export function indicatorFamily(name: string, asset: string): string {
 }
 
 /**
- * The version that actually took the trade. joe's names carry the indicator's
- * history after "·": "30min ROWJOW (copy) · AI v1 current best · v3 rejected"
- * means ROWJOW was improved to AI v1 (saved as current best) and a later AI
- * attempt, v3, was rejected, so AI v1 traded. Order of preference: the part
- * marked "current best", then one marked "testing", then the last plain part;
- * rejected parts never trade. No usable part means the original indicator.
+ * Which bot took the trade. joe runs one bot per name, and every name is its
+ * own bot: "30min ROWJOW (copy) · AI v1 current best · v4 rejected" and
+ * "· AI v1 current best · v5 testing" are two bots built on AI v1, and a bot
+ * marked "rejected" can still be switched on and trading. So the version is
+ * everything after the indicator, minus "(copy)" and the "current best" note
+ * (which marks the parent, not a different bot). No parts = the original bot.
  */
 export function indicatorVersion(name: string): string | null {
-  const parts = name.split("·").slice(1).map((p) => p.replace(/\(copy\)/gi, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
-  if (!parts.length) return null;
-  const clean = (p: string) => p.replace(/current best|rejected|testing/gi, " ").replace(/\s+/g, " ").trim();
-  const best = parts.find((p) => /current best/i.test(p));
-  if (best) return clean(best) || null;
-  const testing = [...parts].reverse().find((p) => /testing/i.test(p));
-  if (testing) return clean(testing) || null;
-  const plain = [...parts].reverse().find((p) => !/rejected/i.test(p));
-  return plain ? clean(plain) || null : null;
+  const parts = name.split("·").slice(1)
+    .map((p) => p.replace(/\(copy\)|current best/gi, " ").replace(/\s+/g, " ").trim())
+    .filter((p) => p && !/^v$/i.test(p));
+  return parts.length ? parts.join(" · ") : null;
 }
 
 /** Rejected attempts named in an indicator's history, e.g. ["v3"] (they never traded). */
@@ -188,23 +183,32 @@ export function diffPlaybooks(prev: Playbook | null, next: Playbook): Array<{ as
 }
 
 const started = (list: Trade[]) => Math.min(...list.map((t) => Date.parse(t.openedAt || t.closedAt)));
-const parseVersion = (v: string) => {
-  const m = /^(.*?)\s*v(\d+(?:\.\d+)?)\s*$/i.exec(v);
-  return m ? { series: m[1]!.trim().toLowerCase(), n: Number(m[2]) } : null;
+const parsePart = (v: string) => {
+  const m = /^(.*?)\s*v(\d+(?:\.\d+)?)\b(.*)$/i.exec(v.trim());
+  return m ? { series: m[1]!.trim().toLowerCase(), n: Number(m[2]), rest: m[3]!.trim().toLowerCase() } : null;
 };
 
 /**
- * Version order: by version number within a series ("v2" before "v3"; "AI v1"
- * before "AI v3"), series in the order they started trading, unnamed versions first.
+ * Version order: the original first, then by the parent version ("v2" before
+ * "v3", "AI v1" before "AI v3"; series in the order they started trading),
+ * then by the attempt built on it ("AI v1" before "AI v1 · v4 rejected" before
+ * "AI v1 · v5 testing").
  */
 function versionOrder(a: [string, Trade[]], b: [string, Trade[]], all: Map<string, Trade[]>): number {
-  const pa = parseVersion(a[0]), pb = parseVersion(b[0]);
-  if (!pa || !pb) return pa ? 1 : pb ? -1 : started(a[1]) - started(b[1]);
-  if (pa.series !== pb.series) {
-    const seriesStart = (series: string) => Math.min(...[...all.entries()].filter(([v]) => parseVersion(v)?.series === series).map(([, l]) => started(l)));
-    return seriesStart(pa.series) - seriesStart(pb.series);
+  if (a[0] === "original" || b[0] === "original") return a[0] === "original" ? (b[0] === "original" ? 0 : -1) : 1;
+  const pa = a[0].split(" · "), pb = b[0].split(" · ");
+  const seriesStart = (series: string) => Math.min(...[...all.entries()].filter(([v]) => parsePart(v.split(" · ")[0]!)?.series === series).map(([, l]) => started(l)));
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const xa = pa[i], xb = pb[i];
+    if (xa === undefined || xb === undefined) return xa === undefined ? -1 : 1;
+    if (xa === xb) continue;
+    const qa = parsePart(xa), qb = parsePart(xb);
+    if (!qa || !qb) return qa ? 1 : qb ? -1 : xa.localeCompare(xb);
+    if (i === 0 && qa.series !== qb.series) return seriesStart(qa.series) - seriesStart(qb.series) || qa.series.localeCompare(qb.series);
+    if (qa.n !== qb.n) return qa.n - qb.n;
+    return qa.rest.localeCompare(qb.rest);
   }
-  return pa.n - pb.n;
+  return started(a[1]) - started(b[1]);
 }
 
 export interface VersionStep {
