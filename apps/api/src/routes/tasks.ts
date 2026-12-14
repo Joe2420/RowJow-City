@@ -1,0 +1,200 @@
+import { actionPayloadHash, checkPolicy, checkTransition, TASK_STATES, type TaskActor, type TaskState } from "@rowjow/policy";
+import type { FastifyPluginAsync } from "fastify";
+import type pg from "pg";
+import { z } from "zod";
+import type { AppDeps } from "../app.js";
+import { recordAudit } from "../audit.js";
+import { requireAgent, requireOwner } from "../auth.js";
+import { withTransaction } from "../db.js";
+import { loadPolicyInput } from "../facts.js";
+import { stopFileExists } from "../stop.js";
+
+const Uuid = z.object({ id: z.string().uuid() });
+const Gate = z.enum(["G1", "G2", "G3", "G4", "G5", "G7"]);
+
+const NewTask = z.object({
+  title: z.string().trim().min(1).max(300),
+  purpose: z.string().max(4000).default(""),
+  departmentId: z.string().uuid(),
+  projectId: z.string().uuid().nullable().default(null),
+  parentTaskId: z.string().uuid().nullable().default(null),
+  leadAgentId: z.string().uuid().nullable().default(null),
+  priority: z.number().int().min(1).max(5).default(3),
+  riskLevel: z.enum(["low", "medium", "high", "critical"]).default("low"),
+  acceptanceCriteria: z.string().max(4000).default(""),
+  requiredGates: z.array(Gate).max(6).default([]),
+  costCeiling: z.number().min(0).max(1_000_000).nullable().default(null),
+  deadline: z.string().datetime().nullable().default(null),
+});
+
+const Assign = z.object({ leadAgentId: z.string().uuid().nullable().optional(), assignees: z.array(z.string().uuid()).min(1).max(20) });
+
+const ReviewerOutcome = z.object({ verdict: z.enum(["accepted", "changes_requested", "rejected"]), notes: z.string().max(4000).default("") });
+const Transition = z.object({ to: z.enum(TASK_STATES), reviewerOutcome: ReviewerOutcome.optional() });
+
+interface TaskRow {
+  id: string;
+  status: TaskState;
+  lead_agent_id: string | null;
+  assignees: string[];
+  department_id: string;
+  project_id: string | null;
+  required_gates: string[];
+  reviewer_outcome: unknown;
+}
+
+async function isStopped(tx: pg.PoolClient, stopFile: string, t: TaskRow): Promise<boolean> {
+  if (stopFileExists(stopFile)) return true;
+  const g = await tx.query<{ global_stop: boolean }>("SELECT global_stop FROM system_control");
+  if (g.rows[0]!.global_stop) return true;
+  const k = await tx.query<{ n: string }>(
+    `SELECT count(*) AS n FROM kill_switches WHERE active AND (
+        (scope_type = 'department' AND scope_id = $1::text)
+     OR (scope_type = 'project' AND scope_id = $2::text)
+     OR (scope_type = 'agent' AND scope_id = ANY($3::text[])))`,
+    [t.department_id, t.project_id ?? "", [t.lead_agent_id, ...t.assignees].filter(Boolean)],
+  );
+  return Number(k.rows[0]!.n) > 0;
+}
+
+/** The single place a task changes state. Runs inside the caller's transaction. */
+async function transition(
+  tx: pg.PoolClient,
+  stopFile: string,
+  taskId: string,
+  to: TaskState,
+  actor: TaskActor | ((t: TaskRow) => TaskActor),
+  actorAudit: { actorType: "owner" | "agent" | "system"; actorId: string | null },
+  reviewerOutcome?: z.infer<typeof ReviewerOutcome>,
+): Promise<{ ok: true; from: TaskState; to: TaskState } | { ok: false; status: number; reason: string }> {
+  const r = await tx.query<TaskRow>(
+    "SELECT id, status, lead_agent_id, assignees, department_id, project_id, required_gates, reviewer_outcome FROM tasks WHERE id = $1 FOR UPDATE",
+    [taskId],
+  );
+  const task = r.rows[0];
+  if (!task) return { ok: false, status: 404, reason: "task_not_found" };
+  const who = typeof actor === "function" ? actor(task) : actor;
+  const gates = await tx.query<{ gate: string }>(
+    "SELECT DISTINCT gate FROM approval_requests WHERE task_id = $1 AND (status = 'consumed' OR (status = 'approved' AND expires_at > now()))",
+    [taskId],
+  );
+  const recordsReview = task.status === "review" && reviewerOutcome !== undefined;
+  const decision = checkTransition({
+    from: task.status,
+    to,
+    actor: who,
+    requiredGates: task.required_gates,
+    satisfiedGates: gates.rows.map((g) => g.gate),
+    hasReviewerOutcome: ((recordsReview ? reviewerOutcome : task.reviewer_outcome) as { verdict?: string } | null)?.verdict === "accepted",
+    stopped: await isStopped(tx, stopFile, task),
+  });
+  if (!decision.ok) {
+    await recordAudit(tx, { ...actorAudit, action: "task.transition", targetType: "task", targetId: taskId, args: { from: task.status, to, reason: decision.reason }, outcome: "refused" });
+    return { ok: false, status: 409, reason: decision.reason };
+  }
+  if (recordsReview) {
+    await tx.query("UPDATE tasks SET reviewer_outcome = $2, reviewed_by = $3 WHERE id = $1", [
+      taskId,
+      JSON.stringify(reviewerOutcome),
+      `${actorAudit.actorType}:${actorAudit.actorId}`,
+    ]);
+  }
+  // A fresh trip into review needs a fresh review; an old verdict never carries over.
+  if (to === "review") await tx.query("UPDATE tasks SET reviewer_outcome = NULL, reviewed_by = NULL WHERE id = $1", [taskId]);
+  await tx.query("UPDATE tasks SET status = $2, updated_at = now() WHERE id = $1", [taskId, to]);
+  await recordAudit(tx, { ...actorAudit, action: "task.transition", targetType: "task", targetId: taskId, args: { from: task.status, to, review: reviewerOutcome ?? undefined }, outcome: "succeeded" });
+  return { ok: true, from: task.status, to };
+}
+
+/** Owner task routes: create, assign, move. */
+export function taskRoutes({ config, db }: AppDeps): FastifyPluginAsync {
+  return async (app) => {
+    app.addHook("preHandler", requireOwner(db));
+    const owner = (req: { principal: { id: string } | null }) => req.principal!.id;
+
+    app.get("/tasks", async (req) => {
+      const q = z.object({ status: z.enum(TASK_STATES).optional() }).parse(req.query);
+      return (await db.query(`SELECT * FROM tasks ${q.status ? "WHERE status = $1" : ""} ORDER BY priority, created_at`, q.status ? [q.status] : [])).rows;
+    });
+
+    app.post("/tasks", async (req, reply) => {
+      const b = NewTask.parse(req.body);
+      const row = await withTransaction(db, async (tx) => {
+        const r = await tx.query(
+          `INSERT INTO tasks (title, purpose, requested_by, lead_agent_id, department_id, project_id, parent_task_id, priority,
+                              risk_level, acceptance_criteria, required_gates, cost_ceiling, deadline)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
+          [b.title, b.purpose, `owner:${owner(req)}`, b.leadAgentId, b.departmentId, b.projectId, b.parentTaskId, b.priority,
+           b.riskLevel, b.acceptanceCriteria, b.requiredGates, b.costCeiling, b.deadline],
+        );
+        const t = r.rows[0] as { id: string };
+        await recordAudit(tx, { actorType: "owner", actorId: owner(req), action: "task.create", targetType: "task", targetId: t.id, args: { title: b.title, requiredGates: b.requiredGates }, outcome: "succeeded" });
+        return t;
+      });
+      return reply.code(201).send(row);
+    });
+
+    app.post("/tasks/:id/assign", async (req, reply) => {
+      const { id } = Uuid.parse(req.params);
+      const b = Assign.parse(req.body);
+      const result = await withTransaction(db, async (tx) => {
+        const active = await tx.query("SELECT count(*)::int AS n FROM agents WHERE id = ANY($1::uuid[]) AND status = 'active'", [b.assignees]);
+        if (active.rows[0].n !== b.assignees.length) return { ok: false as const, status: 400, reason: "assignees_must_be_active_agents" };
+        await tx.query("UPDATE tasks SET assignees = $2, lead_agent_id = COALESCE($3, lead_agent_id) WHERE id = $1", [id, b.assignees, b.leadAgentId ?? null]);
+        return transition(tx, config.STOP_FILE, id, "assigned", { kind: "owner" }, { actorType: "owner", actorId: owner(req) });
+      });
+      return result.ok ? result : reply.code(result.status).send({ error: result.reason });
+    });
+
+    app.post("/tasks/:id/transition", async (req, reply) => {
+      const { id } = Uuid.parse(req.params);
+      const b = Transition.parse(req.body);
+      const result = await withTransaction(db, (tx) =>
+        transition(tx, config.STOP_FILE, id, b.to, { kind: "owner" }, { actorType: "owner", actorId: owner(req) }, b.reviewerOutcome),
+      );
+      return result.ok ? result : reply.code(result.status).send({ error: result.reason });
+    });
+  };
+}
+
+/** Agent task routes: an agent moves tasks it leads, works on or audits, through the policy check first. */
+export function agentTaskRoutes({ config, db }: AppDeps): FastifyPluginAsync {
+  return async (app) => {
+    app.addHook("preHandler", requireAgent(db));
+
+    app.post("/tasks/:id/transition", async (req, reply) => {
+      const agentId = req.principal!.id;
+      const { id } = Uuid.parse(req.params);
+      const b = Transition.parse(req.body);
+      const result = await withTransaction(db, async (tx) => {
+        const t = await tx.query<{ status: string; department_id: string; project_id: string | null }>("SELECT status, department_id, project_id FROM tasks WHERE id = $1", [id]);
+        const task = t.rows[0];
+        if (!task) return { ok: false as const, status: 404, reason: "task_not_found" };
+        // Deciding a task in review is the auditor's dissent.record; everything else is task.update.
+        const capability = task.status === "review" ? "dissent.record" : "task.update";
+        const scope = task.project_id ? { type: "project" as const, id: task.project_id } : { type: "department" as const, id: task.department_id };
+        const { input } = await loadPolicyInput(tx, agentId, { capability, scope, payloadHash: actionPayloadHash(capability, { taskId: id, to: b.to }), projectId: task.project_id }, config.STOP_FILE);
+        const decision = checkPolicy(input);
+        if (decision.outcome !== "allow") {
+          const reason = decision.outcome === "deny" ? decision.reason : "needs_approval";
+          await recordAudit(tx, { actorType: "agent", actorId: agentId, action: "task.transition", targetType: "task", targetId: id, args: { to: b.to, reason }, outcome: "refused" });
+          return { ok: false as const, status: 403, reason };
+        }
+        return transition(
+          tx, config.STOP_FILE, id, b.to,
+          (row) => ({
+            kind: "agent", agentId,
+            isLead: row.lead_agent_id === agentId,
+            isAssignee: row.assignees.includes(agentId),
+            isAuditor: input.agent?.role === "auditor",
+          }),
+          { actorType: "agent", actorId: agentId },
+          b.reviewerOutcome,
+        );
+      });
+      return result.ok ? result : reply.code(result.status).send({ error: result.reason });
+    });
+  };
+}
+
+export { transition as transitionTask };

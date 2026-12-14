@@ -1,0 +1,17 @@
+{
+  "_comment": "Changes applied on top of the config that `paperclipai onboard --bind lan` writes. Defaults are in brackets.",
+  "database": { "mode": "postgres", "connectionString": "postgres://paperclip:<password>@127.0.0.1:5432/paperclip" },
+  "telemetry": { "enabled": false },
+  "updates": { "checkEnabled": false },
+  "auth": { "disableSignUp": true },
+  "secrets": { "strictMode": true },
+  "server": { "deploymentMode": "authenticated", "exposure": "private", "port": 3100 },
+  "_defaults_that_were_unsafe": {
+    "telemetry.enabled": true,
+    "updates.checkEnabled": true,
+    "auth.disableSignUp": false,
+    "server.bind lan": "listens on 0.0.0.0 even if host is set to 127.0.0.1",
+    "agent.permissions.canCreateAgents": true,
+    "agent.permissions.canCreateSkills": true
+  }
+}

@@ -1,0 +1,46 @@
+# Architecture
+
+Source of truth for decisions: the approved build plan, the data/permission/threat model (v0.1) and [REPOSITORY_DECISIONS](REPOSITORY_DECISIONS.md). This file describes what is in the repo now.
+
+## Shape
+
+```
+3D Town + 2D console  (Phase 4: React Three Fiber, read-only views + requests)
+        │  HTTPS + live events, owner session cookie
+        ▼
+Town API  apps/api  (Fastify, localhost only)  ◄── agents call /agent/actions with a bearer token
+        │  policy check: packages/policy (pure, tested)
+        ▼
+PostgreSQL 16  (system of record, append-only hash-chained audit log)
+        ▲
+Paperclip (Phase 3 pilot, behind the Town API, never exposed directly)
+LangGraph JS workflows, Claude Agent SDK runs in Docker sandboxes (Phase 3+)
+```
+
+Rules the code keeps:
+
+- The UI never decides. Permissions are enforced in the API by one function, `checkPolicy` in `packages/policy/src/check.ts`.
+- Every decision, allowed or refused, writes an audit event in the same transaction.
+- The audit log is append-only at the database level (triggers plus no UPDATE/DELETE grant for the app role) and hash-chained, with `audit_verify()` to detect tampering.
+- The API connects as `rowjow_app`, a least-privilege role. Migrations, backups and restores use the owner connection.
+- The emergency stop is checked on every action, from the database flag, per-scope kill switches, and an out-of-band stop file that works when the database is down.
+
+## Repository layout
+
+| Path | What it is |
+| --- | --- |
+| `packages/policy` | Capabilities (full v1 list), roles and ceilings, gates G1-G7, the policy check, payload hashing. No I/O. |
+| `apps/api` | Town API: owner login, owner routes, agent action route, migrations, CLIs (migrate, owner, backup, restore, stop). |
+| `apps/api/migrations` | Plain SQL migrations, applied in order by `pnpm db:migrate`. |
+| `docker-compose.yml` | Postgres 16 bound to 127.0.0.1. |
+| `scripts/check-env.ps1` | Read-only environment inventory for joe's PC. |
+
+## Data model in the database (0001_foundation.sql)
+
+owners, owner_sessions, departments, agents, agent_versions, agent_tokens, permission_grants, projects, tasks, approval_requests, budgets, cost_entries, system_control, kill_switches, audit_events. Townhall and revenue records arrive with Phases 6 and 8.
+
+Notable constraints: one owner only; tasks cannot be `completed` without a reviewer outcome; `actual` costs must cite a source; approvals expire after 72 hours, are single-use and cannot target G6.
+
+## Why plain SQL and Fastify
+
+Fastify, `pg` and SQL files keep the dependency count low (build plan principle "smallest reliable system") and leave the schema readable for the Paperclip comparison in Phase 3. See [DECISIONS/0001](DECISIONS/0001-foundation-stack.md).

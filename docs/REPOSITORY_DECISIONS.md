@@ -30,7 +30,11 @@ If any fails, switch to RD-001's rejected alternative (a smaller custom control 
 ## Owner settings recorded 13 Dec 2026
 
 - Model usage billed through an API key.
-- Monthly model budget cap: USD 15 (confirmed by the owner, 13 Dec 2026).
+- Monthly model budget cap: USD 15, hard stop (confirmed by the owner 13 Dec 2026).
+
+## RD-001 pilot outcome (14 Dec 2026)
+
+The exit test passed (see `spikes/paperclip/README.md`). joe approved adopting Paperclip 2026.1207.0 as the agent runtime behind the Town API on 14 Dec 2026, under five conditions: the Town stays the system of record for permissions, gates, approvals, audit and the emergency stop; agents run only through the Town sandbox launcher; the hardened config is applied with agents unable to create agents or skills; upgrades are at most monthly, guarded by backup and the contract check; and we fall back after two breaking releases.
 
 ## Note
 

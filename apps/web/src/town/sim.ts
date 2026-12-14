@@ -1,0 +1,97 @@
+import type { Agent, StopState, Task, TownEvent } from "../api";
+
+/** What an agent is visibly doing. Derived only from real Town data. */
+export type Mood = "idle" | "working" | "waiting" | "blocked" | "review" | "paused" | "draft";
+export type Place = { kind: "home" } | { kind: "hall" } | { kind: "audit" };
+
+export interface AgentView { id: string; name: string; role: string; departmentId: string; mood: Mood; place: Place; taskTitle: string | null }
+
+export const MOOD_COLOR: Record<Mood, string> = {
+  idle: "#9fe8ff",
+  working: "#5cff8a",
+  waiting: "#ffd23f",
+  blocked: "#ff5470",
+  review: "#c78bff",
+  paused: "#8a8f98",
+  draft: "#5c6270",
+};
+
+export const MOOD_LABEL: Record<Mood, string> = {
+  idle: "Idle",
+  working: "Working",
+  waiting: "Waiting for your approval",
+  blocked: "Blocked",
+  review: "In review",
+  paused: "Paused",
+  draft: "Draft (not active)",
+};
+
+// The most pressing task state wins when an agent has several tasks.
+const RANK: Record<string, number> = { blocked: 5, awaiting_approval: 4, in_progress: 3, review: 2, assigned: 1 };
+
+export function agentViews(agents: readonly Agent[], tasks: readonly Task[], stop: StopState | null): AgentView[] {
+  const halted = !!stop && (stop.globalStop || stop.stopFile);
+  return agents
+    .filter((a) => a.status !== "retired")
+    .map((a) => {
+      const mine = tasks
+        .filter((t) => (t.assignees.includes(a.id) || t.lead_agent_id === a.id) && RANK[t.status] !== undefined)
+        .sort((x, y) => RANK[y.status]! - RANK[x.status]!);
+      const top = mine[0];
+      let mood: Mood = "idle";
+      let place: Place = { kind: "home" };
+      if (a.status === "draft") mood = "draft";
+      else if (a.status === "paused" || halted) mood = "paused";
+      else if (top?.status === "blocked") mood = "blocked";
+      else if (top?.status === "awaiting_approval") { mood = "waiting"; place = { kind: "hall" }; }
+      else if (top?.status === "in_progress") mood = "working";
+      else if (top?.status === "review") { mood = "review"; place = { kind: "audit" }; }
+      // Auditors work from the Audit & Review building.
+      if (a.role === "auditor" && place.kind === "home") place = { kind: "audit" };
+      if (a.role === "chief_of_staff" && place.kind === "home") place = { kind: "hall" };
+      return { id: a.id, name: a.display_name, role: a.role, departmentId: a.department_id, mood, place, taskTitle: top?.title ?? null };
+    });
+}
+
+/** Which data an audit event changes, so the console refetches only that. */
+export type Resource = "agents" | "tasks" | "approvals" | "stop" | "killSwitches" | "departments";
+
+export function resourcesFor(e: TownEvent): Resource[] {
+  const a = e.action;
+  if (e.outcome === "refused" && !a.startsWith("system.")) return [];
+  if (a.startsWith("task.")) return ["tasks"];
+  if (a.startsWith("approval.")) return ["approvals", "tasks"];
+  if (a.startsWith("system.stop")) return ["stop", "agents"];
+  if (a.startsWith("kill_switch.")) return ["killSwitches"];
+  if (a.startsWith("agent.") || a.startsWith("runtime.agent")) return ["agents"];
+  if (a.startsWith("department.")) return ["departments"];
+  return [];
+}
+
+/** One plain-English line per event for the ticker. */
+export function describe(e: TownEvent, names: ReadonlyMap<string, string>): string {
+  const who = e.actor_type === "owner" ? "You" : e.actor_type === "agent" ? (names.get(e.actor_id ?? "") ?? "An agent") : e.actor_type === "system" ? "The Town" : "Someone";
+  const target = e.target_id ? (names.get(e.target_id) ?? "") : "";
+  const args = e.args_summary ?? {};
+  const refused = e.outcome === "refused" ? " (refused)" : e.outcome === "failed" ? " (failed)" : "";
+  switch (e.action) {
+    case "system.stop.set": return `${who} pressed the emergency stop${refused}`;
+    case "system.stop.clear": return `${who} cleared the emergency stop${refused}`;
+    case "task.create": return `${who} proposed a task: ${String(args.title ?? "")}${refused}`;
+    case "task.transition": return `${who} moved a task to ${String(args.to ?? "?").replace("_", " ")}${refused}`;
+    case "approval.approve": return `${who} approved a request${refused}`;
+    case "approval.reject": return `${who} rejected a request${refused}`;
+    case "agent.create": return `${who} hired ${String(args.displayName ?? "an agent")}${refused}`;
+    case "agent.clone": return `${who} cloned an agent${refused}`;
+    case "agent.status": return `${who} set ${target || "an agent"} to ${String(args.status ?? "?")}${refused}`;
+    case "kill_switch.set": return `${who} set a kill switch${refused}`;
+    case "kill_switch.clear": return `${who} cleared a kill switch${refused}`;
+    case "runtime.halt": return `The agent runtime was halted${e.outcome === "failed" ? " only partly: check Paperclip" : ""}`;
+    case "runtime.reopen": return `The agent runtime reopened${refused}`;
+    case "agent.token.issue": return `${who} issued a key for ${target || "an agent"}`;
+    case "api.owner_route": return "A request without your login was refused";
+    case "api.cross_origin": return "A request from another website was refused";
+    case "owner.login": return e.outcome === "refused" ? "A login attempt was refused" : "You logged in";
+    default: return `${who}: ${e.action}${refused}`;
+  }
+}
