@@ -2,7 +2,7 @@
 
 An AI-agent organisation run by its owner, shown as a persistent, interactive 3D town. Built in owner-approved phases.
 
-**Status:** Phase 2 foundation. See [PROJECT_STATUS](docs/PROJECT_STATUS.md).
+**Status:** Phase 2 foundation and Phase 3 control plane in review. See [PROJECT_STATUS](docs/PROJECT_STATUS.md).
 
 ## Quick start (joe's PC)
 
@@ -25,4 +25,5 @@ Full steps: [OPERATIONS](docs/OPERATIONS.md).
 - [Dependency audit](docs/DEPENDENCY_AUDIT.md)
 - [Open-source register](docs/OPEN_SOURCE_REGISTER.md)
 - [Repository decisions](docs/REPOSITORY_DECISIONS.md)
+- [Agent toolkit: free tools per agent](docs/AGENT_TOOLKIT.md)
 - [Decision records](docs/DECISIONS/)

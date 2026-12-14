@@ -35,3 +35,42 @@ Source document: [The Town: open-source register and recommendation record](http
 ## Not yet checked
 
 Licences and activity for the official Claude plugins, Everything Claude Code, DBOS, the OpenTelemetry Collector, and current Docker and PostgreSQL releases.
+
+## Agent tools and add-on applications (approved 13 Dec 2026)
+
+Status: **approved by the owner, 13 Dec 2026.** Versions from PyPI and npm on 13 Dec 2026. All tools run inside Docker sandboxes with least privilege: read-only by default, writes behind the matching approval gate.
+
+| Tool | Department and use | Licence | Latest checked | Decision | Why, or the catch |
+| --- | --- | --- | --- | --- | --- |
+| [GitHub MCP server](https://github.com/github/github-mcp-server) | Engineering: issues, PRs, code search | MIT | Not checked | Adopt | Official from GitHub; read-only mode and toolset limits per agent |
+| [Playwright MCP](https://github.com/microsoft/playwright-mcp) | Research and QA: browse and test pages | Apache-2.0 | 0.0.87, 10 Dec 2026 | Adopt | Same engine as our tests; sandbox only |
+| [MCP reference servers](https://github.com/modelcontextprotocol/servers) | All: fetch, filesystem, git, time | MIT and Apache-2.0 | 2026.12.11 | Reference | Labelled educational, not production-ready |
+| Crawl4AI | Research: crawl sites into markdown | Apache-2.0 | 0.9.6, 20 Nov 2026 | Adopt | Self-hosted, permissive; respect site terms |
+| Firecrawl | Research: managed crawling | AGPL-3.0 self-hosted, paid cloud | JS SDK 4.60.0 | Defer | AGPL duties; key features cloud-only |
+| GPT Researcher | Research: cited multi-source reports | MIT | 0.17.0, 9 Nov 2026 | Reference | Borrow the pattern, not the framework |
+| browser-use, Stagehand | Research: AI-driven browsing | MIT | 1.0.12, 4.5.0 | Defer | High prompt-injection exposure |
+| pgvector | Knowledge: semantic search | PostgreSQL licence | Client 0.5.1 | Adopt | Search stays in the one database (RD-007) |
+| Graphiti | Knowledge: time-aware facts with provenance | Apache-2.0 | 0.32.1, 24 Nov 2026 | Reference | Needs a graph database |
+| Mem0, Letta | Agent memory, stateful agents | Apache-2.0 | 2.2.1, 0.34.12 | Reject | Overlap Paperclip and the Agent SDK |
+| Docling | Intake: PDF, Word, slides, tables | MIT | 2.158.0, 10 Dec 2026 | Adopt | Core of the Institutional Intelligence Intake |
+| MarkItDown | Intake: quick file to markdown | MIT | 0.1.10, 3 Dec 2026 | Adopt | Light; pre-1.0 |
+| Semgrep CE | Engineering: scan agent-written code | LGPL-2.1 engine | 1.189.0, 9 Dec 2026 | Adopt | Check rule-pack licences |
+| Gitleaks | Engineering: block committed secrets | MIT | Not checked | Adopt | Pre-commit and CI |
+| OSV-Scanner | Engineering: dependency vulnerabilities | Apache-2.0 | Not checked | Adopt | Feeds DEPENDENCY_AUDIT.md |
+| Trivy | Engineering: container scanning | Apache-2.0 | Not checked | Defer | March 2026 supply-chain compromise; pin by SHA if used |
+| OpenHands, Aider | Engineering: coding agents | MIT, Apache-2.0 | 1.11.0, 0.86.2 | Reject | Duplicate Claude Code via Paperclip |
+| FFmpeg, faster-whisper | Media: edit, convert, transcribe | LGPL/GPL by build; MIT | Whisper 1.2.1 | Adopt | Use an LGPL FFmpeg build |
+| Remotion | Media: videos from code | Source-available Remotion licence | 4.0.549 | Defer | Free up to 3 people; paid automation tier at company size |
+| ComfyUI | Media: image and video generation | GPL-3.0 | Not checked | Defer | Needs GPU; check model licences |
+| DuckDB, Polars | Trading OS: analyse CSV and exports | MIT | 2.0.1, 2.2.0 | Adopt | Local, no server |
+| Lightweight Charts | Trading OS: price charts | Apache-2.0 | 5.4.0, 9 Dec 2026 | Adopt | TradingView attribution required |
+| vectorbt, backtesting.py | Trading OS: backtests | Apache-2.0 + Commons Clause; AGPL-3.0 | 1.2.2, 0.6.6 | Reference | Not plain open source |
+| Inspect AI, garak | Evals: agent tasks, LLM attack scans | MIT; Apache-2.0 | 0.3.297, 0.18.0 | Defer | Phase 6 to 9 if Promptfoo falls short |
+| NeMo Guardrails, LLM Guard | Safety filters | Apache-2.0; MIT | 0.25.0; 0.3.16 (May 2025) | Defer | Policy lives in our backend; LLM Guard looks unmaintained |
+| Infisical | Ops: secrets manager | MIT core | SDK 5.3.1 | Adopt | Decide in Phase 2 |
+| LiteLLM | Ops: multi-provider model API | MIT | 1.113.4, 13 Dec 2026 | Defer | Only if non-Claude models are added |
+| n8n | Ops: no-code automation | Sustainable Use Licence | 2.50.9 | Reject | Overlaps LangGraph; not open source |
+
+## Per-agent toolkit
+
+The approved per-agent free toolkit (14 Dec 2026) is in [AGENT_TOOLKIT.md](AGENT_TOOLKIT.md). Add each tool to the tables above with an exact version when it is installed.
