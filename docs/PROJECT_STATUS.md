@@ -7,7 +7,7 @@ Last updated: 14 Dec 2026.
 | 0. Discovery | Done | joe's PC: Windows 10 Pro 19045, i7-4790, 16 GB RAM, GTX 960, Node 26. Docker Desktop and WSL 3.0.5 installed 13 Dec 2026 (restart pending). The separate Headquarters app stays out of scope (joe, 13 Dec 2026). |
 | 1. Research and architecture | Approved 13 Dec 2026 | Build plan, data/permission/threat model, open-source register and RD-001..RD-007 all approved by joe. Docs: [ARCHITECTURE](ARCHITECTURE.md), [SECURITY](SECURITY.md). |
 | 2. Foundation | **In review** (this PR) | See "Phase 2 acceptance" below. Gate: joe reviews and merges. |
-| 3. Control plane | **In review** (this PR) | Paperclip adopted under five conditions (joe, 14 Dec 2026; [DECISIONS/0003](DECISIONS/0003-adopt-paperclip.md)). Town side built: see "Phase 3 acceptance" below. Gate: joe reviews; a live Paperclip on his PC comes after Docker is running. |
+| 3. Control plane | **In review** (this PR) | Paperclip adopted under five conditions (joe, 14 Dec 2026; [DECISIONS/0003](DECISIONS/0003-paperclip-pilot-result.md)). Town side built: see "Phase 3 acceptance" below. Gate: joe reviews; a live Paperclip on his PC comes after Docker is running. |
 | 4. 3D Town and 2D console | Not started | Art direction: isometric 3D pixel-art (approved 13 Dec 2026, [DECISIONS/0002](DECISIONS/0002-pixel-art-direction.md)). |
 | 5 to 9 | Not started | |
 

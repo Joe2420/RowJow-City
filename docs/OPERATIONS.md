@@ -26,7 +26,7 @@ Running tests locally: create a database `rowjow_test` and set `TEST_DATABASE_UR
 
 ## Agent runtime (Paperclip) and the sandbox
 
-Phase 3 adopted Paperclip under five conditions ([DECISIONS/0003](DECISIONS/0003-adopt-paperclip.md)). Until it is set up on your PC, leave `PAPERCLIP_URL` empty: the Town runs without it and the emergency stop still works.
+Phase 3 adopted Paperclip under five conditions ([DECISIONS/0003](DECISIONS/0003-paperclip-pilot-result.md)). Until it is set up on your PC, leave `PAPERCLIP_URL` empty: the Town runs without it and the emergency stop still works.
 
 - Every agent run goes through `sandbox/run-in-sandbox.sh` (no network, read-only, no capabilities, memory and process limits).
 - Emergency stop, in order of preference: the **Stop** button in the Town (`POST /api/system/stop`), then `pnpm stop` (writes the stop file). The launcher checks the stop file every second, even when the Town API and Paperclip are down, and gives each run 10 seconds to save state.
