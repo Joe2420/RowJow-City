@@ -23,7 +23,7 @@ The second Phase 7 department makes **short narrated explainer videos** from the
 
 - The agent supplies only validated scene text (limits on scenes, length, voices). The Town writes every file, including the render script; scene text reaches FFmpeg only through text files with expansion off, never through a command line.
 - Each render is kept with its exact script, voice and file hash (`task_media_renders`, append-only). The report is built by the Town from that record.
-- Narration audio is deleted after rendering; only the video and captions are kept, in `.rowjow/media/<task>/v<n>/` (git-ignored).
+- Narration audio is deleted after rendering; only the video and captions are kept, in `videos/<task>/v<n>/` in the RowjowCIty folder (git-ignored).
 - Videos are served only to the owner's session, never to agent tokens.
 - The emergency stop refuses a render before any voice is recorded and stops a running render within about a second.
 

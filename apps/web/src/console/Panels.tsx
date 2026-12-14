@@ -3,6 +3,7 @@ import { api, type Approval, type CodeInfo, type Costs, type Task, type TaskDeta
 import { useTown } from "../store";
 import { MOOD_COLOR, MOOD_LABEL, agentViews, describe } from "../town/sim";
 import { TownhallSection } from "./Townhall";
+import { MoneyPanel, signText } from "./Money";
 
 const ROLE: Record<string, string> = {
   chief_of_staff: "Chief of Staff", department_head: "Department head", project_lead: "Project lead", specialist: "Specialist", auditor: "Auditor",
@@ -88,7 +89,7 @@ function TaskRow({ t }: { t: Task }) {
 
 /** Details for whatever was clicked in the town. */
 export function SidePanel() {
-  const { selection, departments, agents, tasks, approvals, stop, killSwitches, select, meetings } = useTown();
+  const { selection, departments, agents, tasks, approvals, stop, killSwitches, select, meetings, pnl } = useTown();
   const act = useAct();
   const views = useMemo(() => agentViews(agents, tasks, stop, meetings), [agents, tasks, stop, meetings]);
   if (!selection) return null;
@@ -127,6 +128,17 @@ export function SidePanel() {
       <>
         <h2>{d?.name}</h2>
         {parent ? <p className="muted">Part of the <button className="link" onClick={() => select({ kind: "department", id: parent.id })}>{parent.name}</button> village</p> : null}
+        {(() => {
+          const m = pnl?.departments.find((x) => x.departmentId === selection.id);
+          if (!m) return null;
+          const f = m.total;
+          return (
+            <p>
+              <i className={`dot town-money ${m.sign}`} /> This month: earned €{f.revenue.toFixed(2)}, spent €{f.costs.toFixed(2)}, net <strong>{f.net < 0 ? "−" : ""}€{Math.abs(f.net).toFixed(2)}</strong>
+              {subs.length ? " (with its houses)" : ""}. Last 30 days: {signText(m.trailing30Net)}.
+            </p>
+          );
+        })()}
         {d?.purpose ? <p className="muted">{d.purpose}</p> : null}
         {subs.length ? (
           <>
@@ -405,6 +417,7 @@ export function Console() {
       </section>
       <TownhallSection />
       <CostsPanel />
+      <MoneyPanel />
       {selection?.kind === "task" ? (
         <section className="wide" aria-label="Task details">
           <button className="close" aria-label="Close" onClick={() => select(null)}>×</button>

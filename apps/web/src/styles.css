@@ -44,6 +44,17 @@ input, select { background: #0f1324; border: 2px solid var(--line); padding: 6px
 .town canvas { image-rendering: pixelated; }
 .town-label { font-size: 11px; padding: 2px 6px; border: 2px solid #000; box-shadow: 2px 2px 0 #000; white-space: nowrap; display: grid; text-align: center; }
 .town-label small { font-size: 9px; opacity: .85; }
+.town-label .town-money { opacity: 1; margin-top: 1px; padding: 0 3px; border: 1px solid #000; color: #000; font-weight: 700; }
+.town-money.green { background: #7cff9b; }
+.town-money.grey { background: #b8bccb; }
+.town-money.red { background: #ff7a7a; }
+/* Income stage E1: money panel */
+.pnl td.num, .pnl th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.pnl tr.sub td:first-child { padding-left: 1.2em; }
+.pnl .neg { color: #ff8a8a; }
+.pnl .pos { color: #8affa8; }
+form.money { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+form.money input { width: 8em; }
 .panel { position: absolute; top: 10px; right: 10px; bottom: 10px; width: min(360px, 92vw); overflow: auto; background: var(--panel); border: 3px solid var(--line); box-shadow: 6px 6px 0 #000; padding: 14px; }
 .panel h2 { margin-top: 0; }
 .panel .close, .console section.wide .close { position: absolute; top: 6px; right: 6px; padding: 0 8px; }

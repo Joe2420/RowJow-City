@@ -8,6 +8,7 @@ import type { Db } from "./db.js";
 import { agentRoutes } from "./routes/agent.js";
 import { authRoutes } from "./routes/auth.js";
 import { ownerRoutes } from "./routes/owner.js";
+import { moneyRoutes } from "./routes/money.js";
 import { taskRoutes, agentTaskRoutes } from "./routes/tasks.js";
 import { eventRoutes, EventHub } from "./routes/events.js";
 import { runtimeFromConfig, type AgentRuntime } from "./runtime/index.js";
@@ -73,7 +74,7 @@ export async function buildApp(input: {
   const media = config.MEDIA === "docker";
   const voice = input.voice ?? (media ? new KokoroVoice(config.VOICE_URL) : disabledVoice);
   const renderer = input.renderer ?? (media ? new DockerRenderer(config.MEDIA_IMAGE, config.STOP_FILE) : disabledRenderer);
-  const mediaDir = input.mediaDir ?? config.MEDIA_DIR ?? path.join(repo ?? process.cwd(), ".rowjow", "media");
+  const mediaDir = input.mediaDir ?? config.MEDIA_DIR ?? path.join(repo ?? process.cwd(), "videos");
   const deps: AppDeps = { config, db, runtime, events, model, search, fetchPage: input.fetchPage ?? safeFetch, workspaces, sandbox, voice, renderer, mediaDir };
   const app = Fastify({
     logger: config.NODE_ENV === "test" ? false : { level: "info", redact: ["req.headers.authorization", "req.headers.cookie"] },
@@ -123,6 +124,7 @@ export async function buildApp(input: {
 
   await app.register(authRoutes(deps), { prefix: "/auth" });
   await app.register(ownerRoutes(deps), { prefix: "/api" });
+  await app.register(moneyRoutes(deps), { prefix: "/api" });
   await app.register(taskRoutes(deps), { prefix: "/api" });
   await app.register(eventRoutes(deps), { prefix: "/api" });
   await app.register(agentRoutes(deps), { prefix: "/agent" });

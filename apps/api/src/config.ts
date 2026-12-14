@@ -44,7 +44,7 @@ const Env = z.object({
   MEDIA: z.enum(["docker", "off"]).default("docker"),
   VOICE_URL: z.string().url().default("http://127.0.0.1:8880"),
   MEDIA_IMAGE: z.string().default("rowjow-media:1"),
-  /** Where renders are kept. Empty = .rowjow/media inside the repository (git-ignored). */
+  /** Where renders are kept. Empty = the videos folder inside the repository (git-ignored). */
   MEDIA_DIR: z.string().optional().or(z.literal("").transform(() => undefined)),
 });
 

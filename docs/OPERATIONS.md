@@ -63,6 +63,8 @@ Each video:
 3. The Auditor checks the script against the report. Then open the task to watch the video, read the script and the post drafts for each platform, and download the MP4 and captions.
 4. Nothing is published. If you post it somewhere, that is your own step.
 
+Every video is also saved on your PC in the `videos` folder inside RowjowCIty (`videos/<task id>/v<n>/video.mp4`, with `captions.srt`). That folder is never committed to GitHub.
+
 If a task is blocked with "voice service did not answer", run `pnpm media:up` and send the task back to ready.
 
 ## Software and Engineering (Phase 7)
