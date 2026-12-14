@@ -1,5 +1,6 @@
 import { runEngineering } from "./engineer.js";
 import { runMedia } from "./producer.js";
+import { runPaper } from "./paper-trader.js";
 import { runResearch } from "./research.js";
 import { runReview } from "./review.js";
 import { TownError, type Town } from "./town.js";
@@ -51,7 +52,7 @@ export async function workPass(
   researcher: Town,
   auditor: Town,
   log: (line: string) => void,
-  opts: { only?: string; skip?: ReadonlySet<string>; onFail?: (taskId: string) => void; onWait?: (taskId: string) => void; chief?: Town | null; engineer?: Town | null; producer?: Town | null } = {},
+  opts: { only?: string; skip?: ReadonlySet<string>; onFail?: (taskId: string) => void; onWait?: (taskId: string) => void; chief?: Town | null; engineer?: Town | null; producer?: Town | null; paperTrader?: Town | null } = {},
 ): Promise<PassResult> {
   const out: PassResult = { costUsd: 0, did: 0, halted: null };
   type Job = (town: Town, id: string) => Promise<{ costUsd: number; log: string[]; outcome: string }>;
@@ -92,6 +93,7 @@ export async function workPass(
   const workers: Array<[string, Town | null | undefined, Job]> = [
     ["Engineer", opts.engineer, runEngineering],
     ["Producer", opts.producer, runMedia],
+    ["Paper Trader", opts.paperTrader, runPaper],
     ["Researcher", researcher, runResearch],
   ];
   for (const [name, town, run] of workers) {

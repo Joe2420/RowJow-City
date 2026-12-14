@@ -69,6 +69,16 @@ Every video is also saved on your PC in the `videos` folder inside RowjowCIty (`
 
 If a task is blocked with "voice service did not answer", run `pnpm media:up` and send the task back to ready.
 
+## Trading OS paper desk (Phase 7)
+
+One-time, after updating: `pnpm db:migrate`, `pnpm agents:setup` (hires the Desk Lead and the Paper Trader), then restart `pnpm dev`.
+
+1. Open Trading OS in the town and press **Ask the desk for paper trades**. The Paper Trader reads the Lab's latest playbook and the live prices, and proposes up to 3 paper trades. The Town opens only the ones that pass its rules (see DECISIONS/0007).
+2. The Auditor reviews the hand-in. The trades are already open on paper.
+3. The Town closes each trade by itself, at the stop, at the target or after 48 hours. The panel shows open trades with their live result, closed trades, the totals, and whether the Lab's playbook would have helped the bot. **Close** ends a paper trade at the live price.
+
+Nothing is sent to a broker, and results are paper (never income). If the Lab has no playbook yet, the desk hands in "nothing to test". `PAPER=off` in `.env` turns the desk off.
+
 ## Software and Engineering (Phase 7)
 
 One-time: run `pnpm agents:setup` again (it hires the Engineering Lead and the Engineer), then restart `pnpm dev`. Docker Desktop must be running: the Engineer's checks run in containers. The first task downloads the `node:24-bookworm-slim` image and the packages once (a minute or two); later tasks reuse them.

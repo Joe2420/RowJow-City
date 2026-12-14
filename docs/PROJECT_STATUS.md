@@ -11,7 +11,7 @@ Last updated: 14 Dec 2026.
 | 4. 3D Town and 2D console | Done, merged 14 Dec 2026 (PR 1) | `apps/web`: isometric pixel-art town drawn from real data, plus a 2D console. See "Phase 4 acceptance" below. The Trading village (PR 2) is in main too. |
 | 5. Research and Strategy | Done, merged 14 Dec 2026 (PR 3) | Tool gateway, a LangGraph research worker and the Audit & Review step. First real task run on joe's PC. See "Phase 5 acceptance" below. Since then agents start on their own when a task is assigned (PR 5). |
 | 6. Townhall and audit | Done, merged 14 Dec 2026 (PR 5) | joe ran a real Townhall on his PC: it created follow-up tasks from completed reports. See "Phase 6 acceptance" below. |
-| 7. More departments | **In progress**: Software and Engineering done (PR 6 merged); Video and Media in review | joe chose Engineering first, then narrated videos from reports (14 Dec 2026). See "Phase 7 acceptance", [DECISIONS/0005](DECISIONS/0005-engineering-department.md) and [DECISIONS/0006](DECISIONS/0006-video-and-media.md). Next: Trading OS (paper only), Finance and Ops. |
+| 7. More departments | **In progress**: Software and Engineering (PR 6) and Video and Media (PR 7) merged; Trading OS paper desk in review | joe chose Engineering first, then narrated videos from reports, then a paper trading desk (14 Dec 2026). See "Phase 7 acceptance", [DECISIONS/0005](DECISIONS/0005-engineering-department.md), [DECISIONS/0006](DECISIONS/0006-video-and-media.md) and [DECISIONS/0007](DECISIONS/0007-paper-desk.md). Next: Finance and Ops. |
 | 8 to 9 | Not started | |
 | Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8); bot paper results in review | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
 
@@ -86,7 +86,7 @@ Build plan: "Agenda, department reports, auditor review with dissent, financial 
 | Traceable | Every step is an audit event (`townhall.call`, `.propose`, `.audit`, `.decide`, `.close`), model calls are booked to the meeting, and the minutes list each decision with its dissent and task. Test: `apps/api/test/phase6.test.ts` runs a whole meeting end to end with a scripted model, and checks the audit chain. |
 | Stop and budget still apply | The Chief of Staff and Auditor call the model through the same gateway (policy, stop and USD 15 cap). Test: the emergency stop halts the Townhall. |
 
-## Phase 7 acceptance (so far: Software and Engineering, Video and Media)
+## Phase 7 acceptance (so far: Software and Engineering, Video and Media, Trading OS paper desk)
 
 Build plan: "Engineering, Media, Trading OS (paper only), Finance and Ops, one at a time. Each passes its own permission tests; no live trading path exists."
 
@@ -99,6 +99,9 @@ Build plan: "Engineering, Media, Trading OS (paper only), Finance and Ops, one a
 | Video and Media works | `apps/api/test/media.test.ts`: a task made from an approved report runs end to end: the Producer gets the report, writes a script, the Town voices and renders it, the Auditor accepts it, the owner plays and downloads it (with byte ranges). A sent-back script is rewritten with the Auditor's notes. A missing voice service parks the task with the fix. |
 | Its own permission tests | Only the Producer on the task can render; nothing after hand-in; scripts are validated (scenes, length, voices); scene text never reaches the render script; videos are owner-only; the emergency stop refuses a render before any voice is made; the Producer holds no publish, post, repository, sandbox or trading capability. |
 | The renderer is locked down | FFmpeg runs in `rowjow-media:1` with no network, no capabilities and a read-only root. Checked by hand in Docker on 14 Dec 2026: a two-scene video rendered with slides and captions. |
+| Trading OS paper desk works | `apps/api/test/paper.test.ts`: the owner asks the desk, the Paper Trader proposes trades, the Town opens the valid one at the live price and refuses one that matches the Lab's loss memory, the Auditor accepts, and the Town later closes it at the target (+2R). The owner can close at the live price. The rules for sides, stop distance, reward to risk, dumped setups and stop-first candles are unit-tested, as is the playbook forward test. |
+| Its own permission tests | Only the Paper Trader on its own task can open paper trades; at most 3 per task; agents cannot use the owner's desk routes; the emergency stop refuses new trades and pauses closing; market data being down keeps trades open; the Paper Trader holds no trade, funds or broker capability and nobody does. |
+| No live trading path | There is no broker, key or order code; only Bybit's public market data endpoint is read. |
 
 ## What Phase 2 deliberately does not include
 

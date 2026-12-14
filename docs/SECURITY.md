@@ -75,6 +75,15 @@ Threat model: see "The Town: data model, permissions and threat model (v0.1)" (t
 | Videos are served to the owner's session only; nothing is published, `media.publish` stays behind G2 and no agent holds it | `routes/media.ts`, `setup-research.ts` | T5 |
 | The emergency stop refuses a render before any voice is recorded and stops a running render | `routes/media.ts`, `engineering/sandbox.ts` (`runDocker`) | T10 |
 
+## Added in Phase 7 (Trading OS paper desk)
+
+| Control | Where | Threats |
+| --- | --- | --- |
+| Paper only: the desk reads Bybit's public market data endpoint (fixed path, no key) and has no order, broker or account code; `trade.place`, `funds.transfer` and `broker.settings.change` stay blocked by G6 and no agent holds them | `paper/prices.ts`, `setup-research.ts`, `packages/policy` | T5 |
+| The Town, not the model, checks every paper trade: playbook setup, loss memory, sides, stop distance, reward to risk, open limits | `paper/engine.ts`, `routes/paper.ts` | T1 |
+| Positions and closes are append-only and every open, refusal and close is audited | `0015_paper_desk.sql`, `paper/desk.ts` | T6 |
+| The emergency stop refuses new paper trades and pauses closing (it catches up from candle history) | `routes/paper.ts`, `paper/desk.ts` | T10 |
+
 ## Not yet implemented (planned)
 
 - The worker runs as a local process for now (it holds only agent tokens, no keys). Running it inside the Docker sandbox with a network allow-list comes with the Paperclip runtime on joe's PC.

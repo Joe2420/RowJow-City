@@ -13,7 +13,7 @@ export interface SearchHit { title: string; url: string; snippet: string }
 export interface FetchedSource { sourceId: string; url: string; finalUrl: string; title: string; truncated: boolean; untrustedText: string }
 export interface TaskInfo { id: string; title: string; purpose: string; acceptanceCriteria: string; status: string; reviewing: boolean; reviewerOutcome: { verdict: string; notes: string } | null }
 export interface StoredSource { id: string; url: string; final_url: string; title: string; untrusted_text: string }
-export interface StoredReport { id: string; version: number; body_md: string; checks: { ok: boolean; problems: string[]; kind?: "code" | "media"; protected?: string[]; files?: string[]; renderVersion?: number; format?: string } }
+export interface StoredReport { id: string; version: number; body_md: string; checks: { ok: boolean; problems: string[]; kind?: "code" | "media" | "paper"; protected?: string[]; files?: string[]; renderVersion?: number; format?: string } }
 export interface MediaScene { heading: string; bullets: string[]; narration: string }
 export interface MediaBrief {
   source: { taskId: string; title: string; bodyMd: string } | null;
@@ -24,6 +24,21 @@ export interface MediaBrief {
   enabled: boolean;
   last: { version: number; title: string; voice: string; format: string; scenes: MediaScene[]; ok: boolean } | null;
 }
+export interface PaperPosition { id: string; asset: string; symbol: string; direction: "long" | "short"; indicators: string; entry: number; stop: number; target: number; thesis: string; openedAt: string; closedAt: string | null; reason: string | null; r: number | null }
+export interface PaperBrief {
+  enabled: boolean;
+  rules: { riskUsd: number; maxOpen: number; perTask: number; minRR: number; maxRR: number; minStop: number; maxStop: number; maxHoldHours: number };
+  playbookAt: string | null;
+  setups: Array<{ asset: string; indicators: string; verdict: string; trades: number; winRate: number; expectancy: number; recentExpectancy: number; unit: string }>;
+  avoid: Array<{ asset: string; indicators: string; direction: string; losses: number; trades: number }>;
+  markets: Array<{ asset: string; symbol: string; price: number; candles1h: Array<[number, number, number, number, number]> }>;
+  unavailable: string[];
+  open: PaperPosition[];
+  recent: PaperPosition[];
+  stats: { trades: number; wins: number; losses: number; winRate: number; totalR: number; avgR: number };
+  mine: PaperPosition[];
+}
+export interface PaperIdea { asset: string; direction: "long" | "short"; indicators: string; stop: number; target: number; thesis: string }
 export interface MediaPosts { youtubeTitle?: string; youtubeDescription?: string; tiktok?: string; instagram?: string; x?: string }
 export interface MediaRender { version: number; ok: boolean; durationMs: number; bytes: number; output: string }
 
@@ -64,6 +79,10 @@ export interface Town {
   mediaBrief(taskId: string): Promise<MediaBrief>;
   renderMedia(taskId: string, body: { title: string; voice: string; format?: "vertical" | "landscape"; theme?: string; scenes: MediaScene[] }): Promise<MediaRender>;
   submitMedia(taskId: string, summaryMd: string, posts?: MediaPosts): Promise<StoredReport>;
+  /** Trading OS paper desk: the brief, open checked paper trades, hand in. Paper only. */
+  paperBrief(taskId: string): Promise<PaperBrief>;
+  openPaper(taskId: string, ideas: PaperIdea[]): Promise<{ opened: PaperPosition[]; refused: Array<{ asset: string; direction: string; problems: string[] }> }>;
+  submitPaper(taskId: string, summaryMd: string): Promise<StoredReport>;
   /** Shows the current step on the task while it runs. */
   progress(taskId: string, step: string): Promise<void>;
   /** A model call for a task, or for a Townhall meeting (exactly one of the two). */
@@ -108,6 +127,9 @@ export function townClient(baseUrl: string, token: string, f: typeof fetch = fet
     mediaBrief: (id) => call("GET", `/agent/media/${id}/brief`),
     renderMedia: (id, body) => call("POST", `/agent/media/${id}/render`, body),
     submitMedia: (id, summaryMd, posts) => call("POST", `/agent/media/${id}/submit`, { summaryMd, ...(posts ? { posts } : {}) }),
+    paperBrief: (id) => call("GET", `/agent/paper/${id}/brief`),
+    openPaper: (id, ideas) => call("POST", `/agent/paper/${id}/open`, { ideas }),
+    submitPaper: (id, summaryMd) => call("POST", `/agent/paper/${id}/submit`, { summaryMd }),
     progress: async (id, step) => { await call("POST", `/agent/code/${id}/progress`, { step }).catch(() => undefined); },
     meetings: () => call("GET", "/agent/townhall"),
     meeting: (id) => call("GET", `/agent/townhall/${id}`),

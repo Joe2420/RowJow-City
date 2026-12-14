@@ -3,6 +3,8 @@ import { runResearch } from "../src/research.js";
 import { runReview } from "../src/review.js";
 import { TownError, type StoredReport, type StoredSource, type TaskInfo, type Town } from "../src/town.js";
 import { workPass } from "../src/work.js";
+import { fitIdeas, runPaper } from "../src/paper-trader.js";
+import type { PaperBrief, PaperIdea } from "../src/town.js";
 
 /** A fake Town that records what the worker does; the model answers from a script. */
 function fakeTown(writes: string[], reviewing = false) {
@@ -42,6 +44,9 @@ function fakeTown(writes: string[], reviewing = false) {
     mediaBrief: async () => ({ source: null, voices: ["af_heart"], formats: ["vertical", "landscape"], enabled: true, last: null }),
     renderMedia: async () => { throw new Error("no renderer"); },
     submitMedia: async () => { throw new Error("no media"); },
+    paperBrief: async () => { throw new Error("no desk"); },
+    openPaper: async () => { throw new Error("no desk"); },
+    submitPaper: async () => { throw new Error("no desk"); },
     meetings: async () => [],
     meeting: async () => { throw new Error("no meetings"); },
     propose: async () => {},
@@ -267,5 +272,58 @@ describe("engineer", () => {
     const r = await runReview(town, "t");
     expect(system).toMatch(/code change written by the company's Engineer/);
     expect(r.verdict).toBe("rejected");
+  });
+});
+
+describe("paper trader", () => {
+  const brief = (over: Partial<PaperBrief> = {}): PaperBrief => ({
+    enabled: true,
+    rules: { riskUsd: 100, maxOpen: 5, perTask: 3, minRR: 1, maxRR: 5, minStop: 0.002, maxStop: 0.1, maxHoldHours: 48 },
+    playbookAt: "2026-12-14T00:00:00Z",
+    setups: [{ asset: "BTCUSDT", indicators: "ROWJOW 30min", verdict: "keep", trades: 40, winRate: 0.55, expectancy: 0.3, recentExpectancy: 0.4, unit: "R" },
+      { asset: "ETHUSDT", indicators: "AI 15min", verdict: "testing", trades: 8, winRate: 0.6, expectancy: 0.2, recentExpectancy: 0.2, unit: "R" }],
+    avoid: [], markets: [{ asset: "BTCUSDT", symbol: "BTCUSDT", price: 100, candles1h: [[0, 99, 101, 98, 100]] }], unavailable: [],
+    open: [], recent: [], stats: { trades: 0, wins: 0, losses: 0, winRate: 0, totalR: 0, avgR: 0 }, mine: [], ...over,
+  });
+  const idea = (asset: string, indicators = "ROWJOW 30min"): PaperIdea => ({ asset, direction: "long", indicators, stop: 98, target: 104, thesis: "Range low held twice on the hourly chart." });
+
+  it("keeps only ideas on listed setups, one per coin, within the desk's room", () => {
+    const out = fitIdeas([idea("btcusdt"), idea("BTCUSDT"), idea("SOLUSDT"), idea("ETHUSDT", "AI 15min"), idea("ETHUSDT", "made up")], brief());
+    expect(out.map((i) => i.asset)).toEqual(["BTCUSDT", "ETHUSDT"]);
+    expect(fitIdeas([idea("BTCUSDT")], brief({ open: Array.from({ length: 5 }, () => ({}) as never) }))).toEqual([]);
+  });
+
+  it("asks the model, opens the checked trades, and hands in for review", async () => {
+    const f = fakeTown([JSON.stringify({ ideas: [idea("BTCUSDT"), idea("SOLUSDT")], summary: "# Paper desk\n\nOne paper long on BTC from the range low." })]);
+    const opened: PaperIdea[][] = [];
+    let handed = "";
+    f.town.paperBrief = async () => brief();
+    f.town.openPaper = async (_t, ideas) => { opened.push(ideas); return { opened: ideas.map((i) => ({ id: "p", symbol: i.asset, entry: 100, openedAt: "", closedAt: null, reason: null, r: null, ...i })), refused: [] }; };
+    f.town.submitPaper = async (_t, md) => { handed = md; return { id: "r", version: 1, body_md: md, checks: { ok: true, problems: [], kind: "paper" } }; };
+    const out = await runPaper(f.town, "t");
+    expect(opened).toEqual([[idea("BTCUSDT")]]);
+    expect(handed).toContain("paper long on BTC");
+    expect(f.moves).toEqual(["in_progress", "review"]);
+    expect(out.log[0]).toContain("Opened paper long BTCUSDT");
+  });
+
+  it("hands in without a model call when the Lab has no setups", async () => {
+    const f = fakeTown([]);
+    let handed = "";
+    f.town.paperBrief = async () => brief({ setups: [], markets: [] });
+    f.town.submitPaper = async (_t, md) => { handed = md; return { id: "r", version: 1, body_md: md, checks: { ok: true, problems: [], kind: "paper" } }; };
+    await runPaper(f.town, "t");
+    expect(f.prompts).toEqual([]);
+    expect(handed).toContain("no kept or promising");
+  });
+
+  it("the auditor reviews a paper hand-in with the paper prompt", async () => {
+    const f = fakeTown([JSON.stringify({ verdict: "accepted", notes: "Honest paper note.", issues: [] })], true);
+    f.town.paperBrief = async () => brief();
+    f.town.report = async () => ({ id: "r", version: 1, body_md: "# Paper desk", checks: { ok: true, problems: [], kind: "paper" } });
+    const r = await runReview(f.town, "t");
+    expect(f.prompts).toEqual(["paper desk review"]);
+    expect(r.verdict).toBe("accepted");
+    expect(f.moves).toEqual(["approved:accepted"]);
   });
 });
