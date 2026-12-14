@@ -109,6 +109,6 @@ describe("skip reasons", () => {
     expect(res.trades.map((t) => t.id)).toEqual(["1", "4"]);
     expect(res.trades[0]).toMatchObject({ account: "Bybit (demo)", source: "bot", indicators: ["Fib sweep"], direction: "long" });
     expect(res.trades[1]).toMatchObject({ pnl: -1, outcome: "loss" });
-    expect(res.skipReasons).toEqual({ "status open": 1, "no exit time (still open?)": 1, "no pnl (outcome loss)": 1, 'direction "flat"': 1 });
+    expect(res.skipReasons).toEqual({ "status open": 1, "no exit time (status missing)": 1, "no pnl (outcome loss)": 1, 'direction "flat"': 1 });
   });
 });

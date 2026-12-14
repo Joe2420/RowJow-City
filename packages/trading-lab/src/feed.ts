@@ -78,7 +78,7 @@ export function inspectTrade(row: unknown): { trade: Trade } | { reason: string 
   const direction = LONG.has(dirRaw) ? "long" : SHORT.has(dirRaw) ? "short" : null;
   if (!direction) return { reason: `direction "${dirRaw.slice(0, 20) || "missing"}"` };
   const closedAt = str(pick("closedAt", "closed_at", "exit_time", "exitTime", "exit_at", "exited_at"));
-  if (!closedAt) return { reason: "no exit time (still open?)" };
+  if (!closedAt) return { reason: `no exit time (status ${status ?? "missing"})` };
   if (Number.isNaN(Date.parse(closedAt))) return { reason: "unreadable exit time" };
   let pnl = num(pick("pnl", "profit", "PnL", "realized_pnl"));
   const r = num(pick("r", "r_multiple", "rMultiple"));
@@ -102,7 +102,7 @@ export function inspectTrade(row: unknown): { trade: Trade } | { reason: string 
       indicators: indicators.length ? indicators : ["(none)"],
       timeframe: str(pick("timeframe", "tf")),
       session: str(pick("session")),
-      account: str(pick("account_label", "account", "exchange", "account_name")),
+      account: [str(pick("account", "exchange", "account_name")), str(o.account_label)].filter(Boolean).join(" · ") || null,
       source: src === "bot" || o.is_bot === true || o.bot === true ? "bot" : "manual",
     },
   };
