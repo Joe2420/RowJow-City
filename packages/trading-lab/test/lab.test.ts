@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPlaybook, checkSignal, diffPlaybooks, indicatorFamily, indicatorVersion, mergeTrades, parseTrade, readTradesFeed, scoreSetups, type Trade } from "../src/index.js";
+import { buildPlaybook, checkSignal, diffPlaybooks, indicatorFamily, indicatorVersion, versionTimeline, mergeTrades, parseTrade, readTradesFeed, scoreSetups, type Trade } from "../src/index.js";
 
 let n = 0;
 const T = (asset: string, indicators: string[], r: number, over: Partial<Trade> = {}): Trade => {
@@ -140,5 +140,20 @@ describe("indicator families", () => {
     // A new version of a losing family is not blocked just because older versions lost.
     expect(checkSignal({ asset: "TRUMPUSDT", indicators: ["TRUMPUSDT 15min BTC Rowjow2 · v4"], direction: "long" }, pb).allow).toBe(true);
     expect(diffPlaybooks(null, pb).filter((c) => c.asset === "ALL")).toHaveLength(2);
+  });
+});
+
+describe("version timeline", () => {
+  it("orders versions by when they started and flags a worse version", () => {
+    const trades = [
+      ...many(12, (i) => T("SOLUSDT", ["SOLUSDT 30min ROWJOW · v1"], i % 2 ? 1 : -1)),
+      ...many(12, (i) => T("SOLUSDT", ["SOLUSDT 30min ROWJOW · v2 rejected"], i % 4 ? -1 : 1)),
+      ...many(12, (i) => T("ETHUSDT", ["ETHUSDT 30min ROWJOW · AI v1 current best"], i % 3 ? 2 : -1)),
+      ...many(2, () => T("ETHUSDT", ["ETHUSDT 30min ROWJOW · AI v3"], 3)),
+    ];
+    const tl = versionTimeline(trades).ROWJOW!;
+    expect(tl.map((v) => [v.version, v.trend])).toEqual([["v1", "first"], ["v2", "worse"], ["AI v1", "better"], ["AI v3", "too_early"]]);
+    expect(tl.find((v) => v.bestSoFar)!.version).toBe("AI v1");
+    expect(buildPlaybook(trades, new Date()).timeline!.ROWJOW).toHaveLength(4);
   });
 });

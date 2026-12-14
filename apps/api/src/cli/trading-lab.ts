@@ -51,6 +51,14 @@ if (cmd === "check") {
       const perCoin = [...r.playbook.keep, ...r.playbook.testing, ...r.playbook.dump];
       for (const f of r.playbook.families ?? []) {
         console.log(line(f));
+        const tl = r.playbook.timeline?.[f.indicators];
+        if (tl?.length) {
+          console.log("    version timeline (oldest first):");
+          for (const v of tl) {
+            const d = v.vsPrevious === null ? "" : ` (${v.vsPrevious >= 0 ? "+" : ""}${v.vsPrevious.toFixed(2)} vs previous)`;
+            console.log(`      ${v.firstTradeAt.slice(0, 10)}  ${v.version.padEnd(14)} ${String(v.trades).padStart(4)} trades  ${v.expectancy.toFixed(2)} ${v.unit}/trade  ${v.trend.toUpperCase()}${d}${v.bestSoFar ? "  <- best so far" : ""}`);
+          }
+        }
         for (const v of (r.playbook.versions ?? []).filter((v) => v.indicators.startsWith(`${f.indicators} `))) console.log(`    version ${line(v)}`);
         const coins = perCoin.filter((s) => s.indicators === f.indicators).sort((x, y) => y.expectancy - x.expectancy);
         for (const s of coins.slice(0, 12)) console.log(`      ${line(s)}`);

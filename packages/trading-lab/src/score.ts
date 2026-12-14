@@ -140,6 +140,7 @@ export function buildPlaybook(trades: readonly Trade[], now: Date, rules: LabRul
     avoid: lossMemory(trades, rules),
     families: scoreSetups(trades, rules, "family"),
     versions: scoreSetups(trades, rules, "version"),
+    timeline: versionTimeline(trades, rules),
   };
 }
 
@@ -160,5 +161,63 @@ export function diffPlaybooks(prev: Playbook | null, next: Playbook): Array<{ as
       const from = was.get(`${s.asset}|${s.indicators}`) ?? "new";
       if (from !== v) out.push({ asset: s.asset, indicators: s.indicators, from, to: v });
     }
+  return out;
+}
+
+export interface VersionStep {
+  version: string;
+  firstTradeAt: string;
+  trades: number;
+  expectancy: number;
+  unit: "R" | "pnl";
+  /** Change in result per trade against the version before it (null for the first). */
+  vsPrevious: number | null;
+  /** better / worse than the previous version, or too_early while either has too few trades. */
+  trend: "first" | "better" | "worse" | "same" | "too_early";
+  bestSoFar: boolean;
+}
+
+/**
+ * Each indicator's versions in the order they started trading, each compared
+ * with the one before. joe expects every version to beat the last; a "worse"
+ * step is a regression worth rolling back.
+ */
+export function versionTimeline(trades: readonly Trade[], rules: LabRules = DEFAULT_RULES): Record<string, VersionStep[]> {
+  const byFam = new Map<string, Map<string, Trade[]>>();
+  for (const t of [...trades].sort(byClose)) {
+    for (const ind of new Set(t.indicators)) {
+      const fam = indicatorFamily(ind, t.asset);
+      if (fam === NO_INDICATOR) continue;
+      const ver = indicatorVersion(ind) ?? "(no version)";
+      const m = byFam.get(fam) ?? byFam.set(fam, new Map()).get(fam)!;
+      (m.get(ver) ?? m.set(ver, []).get(ver)!).push(t);
+    }
+  }
+  const minForTrend = Math.max(5, Math.round(rules.minTrades / 2));
+  const out: Record<string, VersionStep[]> = {};
+  for (const [fam, vers] of byFam) {
+    const ordered = [...vers.entries()].sort((a, b) => Date.parse(a[1][0]!.openedAt || a[1][0]!.closedAt) - Date.parse(b[1][0]!.openedAt || b[1][0]!.closedAt));
+    const steps: VersionStep[] = [];
+    let best = -Infinity;
+    for (const [version, list] of ordered) {
+      const useR = list.every((t) => t.r !== null);
+      const expectancy = list.reduce((s, t) => s + (useR ? t.r! : t.pnl), 0) / list.length;
+      const prev = steps.at(-1);
+      const vsPrevious = prev && prev.unit === (useR ? "R" : "pnl") ? expectancy - prev.expectancy : null;
+      let trend: VersionStep["trend"] = "first";
+      if (prev) {
+        if (list.length < minForTrend || prev.trades < minForTrend || vsPrevious === null) trend = "too_early";
+        else trend = Math.abs(vsPrevious) < 0.05 ? "same" : vsPrevious > 0 ? "better" : "worse";
+      }
+      const enough = list.length >= minForTrend;
+      const bestSoFar = enough && expectancy > best;
+      if (enough && expectancy > best) best = expectancy;
+      steps.push({ version, firstTradeAt: list[0]!.openedAt || list[0]!.closedAt, trades: list.length, expectancy, unit: useR ? "R" : "pnl", vsPrevious, trend, bestSoFar });
+    }
+    // Only the latest best keeps the flag.
+    const lastBest = steps.map((x) => x.bestSoFar).lastIndexOf(true);
+    steps.forEach((x, i) => (x.bestSoFar = i === lastBest));
+    out[fam] = steps;
+  }
   return out;
 }

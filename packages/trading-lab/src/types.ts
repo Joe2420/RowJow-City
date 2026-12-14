@@ -63,4 +63,6 @@ export interface Playbook {
   families?: SetupScore[];
   /** Each family version scored across all coins, to compare versions. */
   versions?: SetupScore[];
+  /** Per indicator: its versions in order, each compared with the one before. */
+  timeline?: Record<string, import("./score.js").VersionStep[]>;
 }
