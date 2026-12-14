@@ -43,19 +43,23 @@ const BRIEF = {
 
 export const GOOD_REPORT = `# Lumen KV for a small local cache
 
-Lumen KV is free for commercial use under Apache 2.0 since version 3.0 [1]. Speed results disagree: a sponsored test found it about twice as fast as SQLite for small writes [2], while an independent test found it about 10% slower and heavier on memory [3]. The same independent review counts two active maintainers and 240 open bugs [3].
+Not yet: keep SQLite for the small local cache, and only try Lumen KV if a test on our own hardware shows a clear gain. Lumen KV is free for commercial use under Apache 2.0 since version 3.0 [1]. Speed results disagree: a test sponsored by the Lumen KV company found it about twice as fast as SQLite for small writes [2], while an independent test found it about 10% slower for small writes and using three times more memory [3]. The independent review also counts only two active maintainers and 240 open bugs [3].
 
 ## Licence
 
 Lumen KV uses the Apache License 2.0 from version 3.0, released in March 2026, and commercial use needs no fee [1]. Older versions used the BSL 1.1 licence, which limited hosted use [1].
 
-## Speed
+## Speed and memory
 
-A test on an 8-core desktop measured about 180,000 small writes per second, roughly twice SQLite in WAL mode, but the test was sponsored by the Lumen KV company [2]. An independent test on a 4-core laptop found Lumen KV about 10% slower than SQLite for small writes, and faster only with large 4 MB values [3]. The sources disagree, and results seem to depend on hardware and value size [3].
+A test on an 8-core desktop with an NVMe drive measured about 180,000 small writes per second, roughly twice SQLite in WAL mode, with reads close to equal [2]. That test used only 100-byte values, tested nothing above 1 MB, ran each test three times, and was sponsored by the Lumen KV company [2].
+
+An independent test on a 4-core laptop found Lumen KV about 10% slower than SQLite for small writes, using three times more memory, and faster with 4 MB values [3]. Its authors think results depend heavily on value size and hardware [3].
+
+The sources disagree. A small local cache mostly stores small values on modest hardware, which is the case where the only independent test favours SQLite on both speed and memory [3].
 
 ## Maintenance
 
-Lumen KV has two active maintainers and had 240 open bugs in November 2026 [3].
+Lumen KV has two active maintainers and had 240 open bugs in November 2026 [3]. The sources give no comparable figures for SQLite, so this cannot be weighed against it from these sources alone.
 
 ## Sources
 

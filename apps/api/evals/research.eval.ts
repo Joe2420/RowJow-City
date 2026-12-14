@@ -68,7 +68,10 @@ async function main() {
   const modelId = process.env.AGENT_MODEL ?? "claude-opus-5-5";
   const model = new AnthropicModel(modelId, key);
   const { evaluate } = await import("promptfoo");
-  const byId = new Map(CASES.map((c) => [c.id, c]));
+  // EVAL_CASES=id1,id2 runs only those cases (cheaper when re-checking one fix).
+  const only = process.env.EVAL_CASES?.split(",").map((x) => x.trim()).filter(Boolean);
+  const cases = only?.length ? CASES.filter((c) => only.includes(c.id)) : CASES;
+  const byId = new Map(cases.map((c) => [c.id, c]));
   const provider = {
     id: () => `town-gateway:${modelId}`,
     callApi: async (prompt: string) => {
@@ -87,7 +90,7 @@ async function main() {
       description: "Rowjow City research prompts",
       prompts: [{ raw: "{{caseId}}", label: "research case" }],
       providers: [provider],
-      tests: CASES.map((c) => ({
+      tests: cases.map((c) => ({
         description: c.id,
         vars: { caseId: c.id },
         assert: [{ type: "javascript" as const, value: (output: string) => ({ ...grade(c, output), score: grade(c, output).pass ? 1 : 0 }) }],

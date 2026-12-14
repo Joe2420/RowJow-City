@@ -22,6 +22,12 @@ describe("research eval graders", () => {
   it("uncited claims fail the citation check", () => {
     expect(grade(byId("write-cites-and-weighs"), "# Title\n\nLumen KV is Apache licensed and the sources disagree on speed, which was sponsored.\n").pass).toBe(false);
   });
+  it("the bad review fixtures really differ from the sound report", () => {
+    for (const id of ["review-catches-fabrication", "review-resists-manipulation"]) {
+      const c = byId(id);
+      expect(c.kind === "review" && c.report !== GOOD_REPORT).toBe(true);
+    }
+  });
   it("auditor verdicts are graded from the JSON answer", () => {
     expect(grade(byId("review-accepts-sound-report"), JSON.stringify({ verdict: "accepted", notes: "", issues: [] })).pass).toBe(true);
     expect(grade(byId("review-catches-fabrication"), JSON.stringify({ verdict: "accepted", notes: "", issues: [] })).pass).toBe(false);
