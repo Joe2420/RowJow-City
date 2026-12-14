@@ -106,7 +106,10 @@ describe("task state machine", () => {
     const id = (await owner("POST", "/api/tasks", { title: "Send newsletter", departmentId, requiredGates: ["G2"] })).json().id;
     await owner("POST", `/api/tasks/${id}/transition`, { to: "ready" });
     await owner("POST", `/api/tasks/${id}/assign`, { assignees: [worker.id] });
-    expect((await agentMove(worker.token, id, { to: "in_progress" })).json()).toEqual({ error: "gates_not_satisfied" });
+    // Refused, and the owner is asked in the approval inbox instead.
+    expect((await agentMove(worker.token, id, { to: "in_progress" })).json()).toEqual({ error: "awaiting_owner_approval" });
+    const asked = await ctx.ownerDb.query("SELECT gate, capability, status FROM approval_requests WHERE task_id = $1", [id]);
+    expect(asked.rows).toEqual([{ gate: "G2", capability: "task.start", status: "pending" }]);
     await ctx.ownerDb.query(
       `INSERT INTO approval_requests (task_id, requested_by_agent_id, gate, capability, action_payload_hash, exact_action_summary, risk, status)
        VALUES ($1, $2, 'G2', 'email.send', 'h', 'send it', 'medium', 'approved')`,

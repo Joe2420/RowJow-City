@@ -202,6 +202,25 @@ describe("Phase 7: Software and Engineering", () => {
       expect((await owner("GET", `/api/tasks/${id}`)).json().task.status).not.toBe("blocked");
     });
 
+    it("a task that needs approval gates waits for the owner instead of being parked", async () => {
+      const id = (await owner("POST", "/api/tasks", { title: "Gated change", departmentId: staff.engineeringId, requiredGates: ["G4", "G7"] })).json().id as string;
+      await owner("POST", `/api/tasks/${id}/transition`, { to: "ready" });
+      await owner("POST", `/api/tasks/${id}/assign`, { assignees: [staff.agents.engineer.id] });
+      const waited: string[] = [];
+      await workPass(researcher(), auditor(), () => {}, { engineer: engineer(), onWait: (x) => waited.push(x) });
+      expect(waited).toEqual([id]);
+      expect((await owner("GET", `/api/tasks/${id}`)).json().task.status).toBe("assigned");
+      let pending = (await owner("GET", "/api/approvals?status=pending")).json().filter((a: { task_id: string }) => a.task_id === id);
+      expect(pending.map((a: { gate: string }) => a.gate).sort()).toEqual(["G4", "G7"]);
+      // Asking again files nothing new.
+      await workPass(researcher(), auditor(), () => {}, { engineer: engineer(), onWait: () => {} });
+      pending = (await owner("GET", "/api/approvals?status=pending")).json().filter((a: { task_id: string }) => a.task_id === id);
+      expect(pending).toHaveLength(2);
+      for (const a of pending) expect((await owner("POST", `/api/approvals/${a.id}/decide`, { decision: "approve" })).statusCode).toBe(200);
+      await workPass(researcher(), auditor(), () => {}, { engineer: engineer() });
+      expect((await owner("GET", `/api/tasks/${id}`)).json().task.status).toBe("approved");
+    });
+
     it("no capability, role or route lets an engineer trade", async () => {
       const g = await ctx.ownerDb.query("SELECT capability FROM permission_grants WHERE agent_id = $1 AND revoked_at IS NULL", [staff.agents.engineer.id]);
       const caps = g.rows.map((r) => r.capability as string);
