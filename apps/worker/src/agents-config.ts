@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-export interface AgentsConfig { apiUrl: string; researcher: { token: string }; auditor: { token: string }; chief?: { token: string }; engineer?: { token: string } }
+export interface AgentsConfig { apiUrl: string; researcher: { token: string }; auditor: { token: string }; chief?: { token: string }; engineer?: { token: string }; producer?: { token: string } }
 
 /** The repository root, found from the current folder. */
 export function repoRoot(): string {

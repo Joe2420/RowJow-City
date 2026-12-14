@@ -23,7 +23,7 @@ export interface TownEvent {
   target_type: string | null; target_id: string | null; outcome: string; args_summary: Record<string, unknown> | null;
 }
 
-export interface Citations { ok: boolean; cited?: number[]; problems: string[]; citedParagraphShare?: number; kind?: "code"; files?: string[]; protected?: string[] }
+export interface Citations { ok: boolean; cited?: number[]; problems: string[]; citedParagraphShare?: number; kind?: "code" | "media"; files?: string[]; protected?: string[]; renderVersion?: number; format?: "vertical" | "landscape" }
 export interface CodeInfo { workspace: { branch: string; base_sha: string; pushed_sha: string | null; push_url: string | null; pushed_at: string | null } }
 export interface TaskDetail {
   task: Task & { purpose?: string | null; reviewed_by?: string | null };
@@ -134,6 +134,9 @@ export const api = {
   assign: (id: string, agentId: string) => call("POST", `/api/tasks/${id}/assign`, { assignees: [agentId] }),
   createTask: (title: string, departmentId: string) => call<Task>("POST", "/api/tasks", { title, departmentId }),
   code: (id: string) => call<CodeInfo>("GET", `/api/tasks/${id}/code`),
+  styleGuide: () => call<{ current: { taskId: string; title: string } | null; latest: { task_id: string; title: string; status: string } | null }>("GET", "/api/media/style-guide"),
+  useAsStyleGuide: (taskId: string) => call<{ ok: true }>("POST", "/api/media/style-guide", { taskId }),
+  researchStyleGuide: () => call<{ taskId: string; assigned: boolean }>("POST", "/api/media/style-guide/research", {}),
   pushCode: (id: string) => call<{ branch: string; sha: string; url: string | null }>("POST", `/api/tasks/${id}/code/push`, {}),
   meetings: () => call<MeetingSummary[]>("GET", "/api/townhall"),
   meeting: (id: string) => call<MeetingDetail>("GET", `/api/townhall/${id}`),

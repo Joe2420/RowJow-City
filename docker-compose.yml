@@ -32,5 +32,11 @@ services:
       - ./infra/searxng/settings.yml:/etc/searxng/settings.yml:ro
     cap_drop: [ALL]
     cap_add: [CHOWN, SETGID, SETUID]
+  # Narration for Video and Media (Phase 7): Kokoro-82M (Apache-2.0) on the CPU. Only the Town API calls it.
+  voice:
+    image: ghcr.io/remsky/kokoro-fastapi-cpu:v0.9.2
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8880:8880"
 volumes:
   rowjow-pg:
