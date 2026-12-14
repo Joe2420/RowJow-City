@@ -35,6 +35,7 @@ Rules the code keeps:
 | `apps/api/src/gateway`, `routes/gateway.ts` | Tool gateway (Phase 5): model calls, web search, page fetch, task sources and reports, for agents with a bearer token. |
 | `apps/worker` | LangGraph JS research worker and the Audit & Review step. Talks only to the Town API; holds no keys. |
 | `apps/api/src/routes/townhall.ts`, `apps/worker/src/townhall.ts` | Townhall (Phase 6): agenda from records, Chief of Staff proposals, Auditor stance and dissent, owner decisions that create department tasks. |
+| `apps/api/src/engineering`, `routes/code.ts`, `apps/worker/src/engineer.ts` | Software and Engineering (Phase 7): per-task repository workspaces, the no-network Docker sandbox, the Engineer and the owner's branch push. See [DECISIONS/0005](DECISIONS/0005-engineering-department.md). |
 | `apps/api/evals` | Promptfoo checks for the research prompts (run by hand). |
 | `docker-compose.yml` | Postgres 16 and SearXNG, both bound to 127.0.0.1. |
 | `scripts/check-env.ps1` | Read-only environment inventory for joe's PC. |
@@ -62,6 +63,18 @@ owner: approve / reject / defer each proposal
   approved "implement", no gates -> task in that department, assigned to its agent, starts on its own
   approved "decide" or gated      -> proposed task for the owner to move on
 owner: close -> minutes
+```
+
+## Engineering flow (Phase 7)
+
+```
+owner (or a Townhall decision): task in Software and Engineering -> assign to Engineer
+Engineer, through the Town API only:
+  workspace (clone at origin/main, branch agent/...) -> plan -> read files -> write
+  -> checks in the sandbox (no network) --fail--> fix (at most twice)
+  -> hand in: the Town builds the report from the real diff and check results -> review
+Auditor: checks must have passed on this exact patch, then a code review
+  accepted -> approved -> owner: "Push branch to GitHub" (agent/... only) -> owner opens and merges the PR
 ```
 
 ## Data model in the database (0001_foundation.sql)

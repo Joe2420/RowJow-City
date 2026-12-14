@@ -52,6 +52,17 @@ Each research task:
 
 Prompt checks: `pnpm eval:research` (uses the API key directly, well under USD 1).
 
+## Software and Engineering (Phase 7)
+
+One-time: run `pnpm agents:setup` again (it hires the Engineering Lead and the Engineer), then restart `pnpm dev`. Docker Desktop must be running: the Engineer's checks run in containers. The first task downloads the `node:24-bookworm-slim` image and the packages once (a minute or two); later tasks reuse them.
+
+Each engineering task:
+
+1. Add a task for Software and Engineering (or approve a Townhall proposal sent there), press "Mark ready", then "Assign" to the Engineer. Keep it small and concrete, for example "Show the task count on the Townhall label".
+2. The Engineer starts on its own. The `[agents]` lines show the files it reads and each check (typecheck and tests) passing or failing. Its copy of the code lives in `.rowjow/work/<task id>`, never in your own checkout.
+3. The Auditor reviews the patch. Open the task to read the summary, the checks and the full patch. Files marked "changes the Town's own controls" deserve a careful look.
+4. If you like it, press **Push branch to GitHub**. That creates the `agent/...` branch on GitHub and gives you a link to open a pull request. Nothing is merged until you merge it yourself.
+
 ## Townhall (Phase 6)
 
 One-time: run `pnpm agents:setup` again after updating. It hires the Chief of Staff and gives the Auditor the right to record dissent at the Townhall. It keeps the other agents and issues new keys; restart `pnpm dev` afterwards.

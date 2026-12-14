@@ -15,6 +15,11 @@ import { AnthropicModel, disabledModel, type ModelClient } from "./gateway/model
 import { SearxngSearch, disabledSearch, safeFetch, type SearchClient } from "./gateway/web.js";
 import { gatewayRoutes } from "./routes/gateway.js";
 import { townhallRoutes, agentTownhallRoutes } from "./routes/townhall.js";
+import { agentCodeRoutes, ownerCodeRoutes } from "./routes/code.js";
+import { DockerSandbox, disabledSandbox, type Sandbox } from "./engineering/sandbox.js";
+import { Workspaces } from "./engineering/workspace.js";
+import { existsSync } from "node:fs";
+import path from "node:path";
 
 export interface AppDeps {
   config: Config;
@@ -24,17 +29,41 @@ export interface AppDeps {
   model: ModelClient;
   search: SearchClient;
   fetchPage: typeof safeFetch;
+  /** Software and Engineering: per-task repository workspaces, or null when there is no repository. */
+  workspaces: Workspaces | null;
+  sandbox: Sandbox;
+}
+
+/** The repository this API runs from, found by walking up from the working folder. */
+function findRepo(): string | null {
+  let dir = process.cwd();
+  while (path.dirname(dir) !== dir) {
+    if (existsSync(path.join(dir, "pnpm-workspace.yaml")) && existsSync(path.join(dir, ".git"))) return dir;
+    dir = path.dirname(dir);
+  }
+  return null;
 }
 
 export async function buildApp(input: {
   config: Config; db: Db; runtime?: AgentRuntime; events?: EventHub; model?: ModelClient; search?: SearchClient; fetchPage?: typeof safeFetch;
+  workspaces?: Workspaces | null; sandbox?: Sandbox;
 }): Promise<FastifyInstance> {
   const { config, db } = input;
   const runtime = input.runtime ?? runtimeFromConfig(config);
   const events = input.events ?? new EventHub(config.APP_DATABASE_URL, db);
   const model = input.model ?? (config.ANTHROPIC_API_KEY ? new AnthropicModel(config.AGENT_MODEL, config.ANTHROPIC_API_KEY) : disabledModel);
   const search = input.search ?? (config.SEARXNG_URL ? new SearxngSearch(config.SEARXNG_URL) : disabledSearch);
-  const deps: AppDeps = { config, db, runtime, events, model, search, fetchPage: input.fetchPage ?? safeFetch };
+  const repo = config.ENGINEERING_REPO ?? findRepo();
+  const workspaces = input.workspaces !== undefined ? input.workspaces
+    : repo ? new Workspaces(repo, config.WORKSPACES_DIR ?? path.join(repo, ".rowjow", "work"), config.ENGINEERING_BASE) : null;
+  const sandbox = input.sandbox ?? (config.SANDBOX === "docker"
+    ? new DockerSandbox(config.SANDBOX_IMAGE, config.STOP_FILE, {
+      network: config.SANDBOX_PREPARE_NETWORK,
+      env: config.SANDBOX_PREPARE_PROXY ? { HTTPS_PROXY: config.SANDBOX_PREPARE_PROXY, https_proxy: config.SANDBOX_PREPARE_PROXY } : {},
+      caFile: config.SANDBOX_CA_FILE,
+    })
+    : disabledSandbox);
+  const deps: AppDeps = { config, db, runtime, events, model, search, fetchPage: input.fetchPage ?? safeFetch, workspaces, sandbox };
   const app = Fastify({
     logger: config.NODE_ENV === "test" ? false : { level: "info", redact: ["req.headers.authorization", "req.headers.cookie"] },
     bodyLimit: 256 * 1024,
@@ -90,6 +119,8 @@ export async function buildApp(input: {
   await app.register(gatewayRoutes(deps), { prefix: "/agent" });
   await app.register(townhallRoutes(deps), { prefix: "/api" });
   await app.register(agentTownhallRoutes(deps), { prefix: "/agent" });
+  await app.register(agentCodeRoutes(deps), { prefix: "/agent" });
+  await app.register(ownerCodeRoutes(deps), { prefix: "/api" });
 
   app.addHook("onClose", async () => {
     await events.close();

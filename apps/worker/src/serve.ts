@@ -47,6 +47,7 @@ export async function serve(opts: { once?: boolean } = {}): Promise<void> {
         skip: new Set(retryAt.keys()),
         onFail: (id) => retryAt.set(id, Date.now() + RETRY_MS),
         chief: cfg.chief ? townClient(apiUrl, cfg.chief.token) : null,
+        engineer: cfg.engineer ? townClient(apiUrl, cfg.engineer.token) : null,
       });
       if (r.did) {
         log(`Finished. Model cost: $${r.costUsd.toFixed(4)}.`);

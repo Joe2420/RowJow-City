@@ -61,3 +61,28 @@ describe("console task view", () => {
     expect(screen.getByText("Findings")).toBeTruthy();
   });
 });
+
+describe("code changes", () => {
+  it("shows the patch as text, flags protected files, and pushes only on the owner's click", async () => {
+    const task = { id: "c1", title: "Greet by name", status: "approved", department_id: "e", lead_agent_id: null, assignees: ["a1"], priority: 3, risk_level: "low", required_gates: [], reviewer_outcome: { verdict: "accepted", notes: "Fine." }, updated_at: "x" };
+    useTown.setState({ tasks: [task], agents: [] });
+    const posted: string[] = [];
+    let pushed = false;
+    const body = "# Greet\n\n## Patch\n```diff\n+export const greet = (n: string) => 1;\n-export const greet = () => 0;\n<script>alert(1)</script>\n```";
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") { posted.push(url); pushed = true; return new Response(JSON.stringify({ branch: "agent/greet", sha: "a", url: "https://github.com/o/r/compare/agent/greet?expand=1" })); }
+      if (url === "/api/tasks/c1") return new Response(JSON.stringify({ task, report: { id: "r", version: 1, author_id: "a1", body_md: body, checks: { kind: "code", ok: true, problems: [], files: ["packages/policy/src/check.ts"], protected: ["packages/policy/src/check.ts"] }, created_at: "x" }, sources: [], cost: { usd: 0.2, modelCalls: 4 } }));
+      if (url === "/api/tasks/c1/code") return new Response(JSON.stringify({ workspace: { branch: "agent/greet", base_sha: "b", pushed_sha: pushed ? "a" : null, push_url: pushed ? "https://github.com/o/r/compare/agent/greet?expand=1" : null, pushed_at: null } }));
+      return new Response("[]");
+    }));
+    const { container } = render(<TaskDetailView id="c1" />);
+    await screen.findByText("Report v1");
+    expect(container.querySelector("pre.code .add")?.textContent).toContain("+export const greet");
+    expect(container.querySelector("script")).toBeNull();
+    expect(screen.getByText(/Changes the Town's own controls/)).toBeTruthy();
+    expect(posted).toEqual([]);
+    fireEvent.click(await screen.findByText("Push branch to GitHub"));
+    await screen.findByText("Open a pull request on GitHub");
+    expect(posted).toEqual(["/api/tasks/c1/code/push"]);
+  });
+});
