@@ -98,16 +98,20 @@ export class DockerSandbox implements Sandbox {
     // The store volume starts owned by root; hand it to the unprivileged node user once.
     const own = await this.docker([
       "--network", "none", "--cap-drop", "ALL", "--cap-add", "CHOWN", "--security-opt", "no-new-privileges",
-      "-v", `${this.store}:/store`, this.image, "sh", "-c", "mkdir -p /store/pnpm /store/corepack && chown -R node:node /store",
+      "-v", `${this.store}:/store`, this.image, "sh", "-c", "mkdir -p /store/pnpm /store/corepack /store/prepared && if [ \"$(stat -c %U /store/pnpm)\" != node ]; then chown -R node:node /store; fi && chown node:node /store /store/pnpm /store/corepack /store/prepared",
     ], `rowjow-own-${Date.now()}`);
     if (own.exitCode !== 0) return own;
     // Only the manifests are copied in: no code from the workspace runs while the network is on.
     const script = [
       "set -e",
       "cd /work",
+      // Skip the download when this exact lockfile was already fetched into the store.
+      "key=$(sha256sum /src/pnpm-lock.yaml /src/package.json | sha256sum | cut -c1-32)",
+      "if [ -f /store/prepared/$key ]; then echo already prepared; exit 0; fi",
       "cp /src/package.json /src/pnpm-lock.yaml /src/pnpm-workspace.yaml .",
       "corepack install",
       "corepack pnpm fetch --frozen-lockfile --reporter=silent",
+      "touch /store/prepared/$key",
       "echo prepared",
     ].join(" && ");
     return this.docker([...this.base(true), "-v", `${dir}:/src:ro`, "-w", "/work", this.image, "sh", "-c", script], `rowjow-prep-${Date.now()}`);

@@ -38,6 +38,7 @@ function fakeTown(writes: string[], reviewing = false) {
     runCheck: async () => { throw new Error("no sandbox"); },
     codeDiff: async () => ({ patch: "", files: [], stat: "", hash: "", protected: [] }),
     submitCode: async () => { throw new Error("no workspace"); },
+    progress: async () => {},
     meetings: async () => [],
     meeting: async () => { throw new Error("no meetings"); },
     propose: async () => {},

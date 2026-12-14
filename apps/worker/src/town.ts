@@ -48,6 +48,8 @@ export interface Town {
   runCheck(taskId: string, check: CheckName): Promise<CheckRun>;
   codeDiff(taskId: string): Promise<CodeDiff>;
   submitCode(taskId: string, summaryMd: string): Promise<StoredReport>;
+  /** Shows the current step on the task while it runs. */
+  progress(taskId: string, step: string): Promise<void>;
   /** A model call for a task, or for a Townhall meeting (exactly one of the two). */
   model(req: { taskId?: string; meetingId?: string; purpose: string; system: string; user: string; maxTokens: number; effort: "low" | "medium" | "high"; jsonSchema?: Record<string, unknown> }): Promise<{ text: string; costUsd: number }>;
   search(taskId: string, query: string, max?: number): Promise<SearchHit[]>;
@@ -87,6 +89,7 @@ export function townClient(baseUrl: string, token: string, f: typeof fetch = fet
     runCheck: (id, check) => call("POST", `/agent/code/${id}/check`, { check }),
     codeDiff: (id) => call("GET", `/agent/code/${id}/diff`),
     submitCode: (id, summaryMd) => call("POST", `/agent/code/${id}/submit`, { summaryMd }),
+    progress: async (id, step) => { await call("POST", `/agent/code/${id}/progress`, { step }).catch(() => undefined); },
     meetings: () => call("GET", "/agent/townhall"),
     meeting: (id) => call("GET", `/agent/townhall/${id}`),
     propose: async (id, body) => {

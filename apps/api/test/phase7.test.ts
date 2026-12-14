@@ -140,6 +140,11 @@ describe("Phase 7: Software and Engineering", () => {
 
     const acts = (await ctx.ownerDb.query("SELECT action, outcome FROM audit_events WHERE target_id = $1 AND action LIKE 'code.%' OR (target_id = $1 AND action = 'repo.branch.push') ORDER BY seq_no", [id])).rows.map((x) => x.action);
     expect(acts).toEqual(expect.arrayContaining(["code.workspace", "code.write", "code.check", "repo.branch.push"]));
+    // Each step showed on the task while it ran; the note is cleared once the work moves on.
+    const steps = (await ctx.ownerDb.query("SELECT args_summary->>'step' AS step FROM audit_events WHERE target_id = $1 AND action = 'task.progress' ORDER BY seq_no", [id])).rows.map((x) => x.step);
+    expect(steps[0]).toMatch(/Setting up the workspace/);
+    expect(steps).toEqual(expect.arrayContaining(["Planning the change", "Writing the code", "Running the typecheck check in the sandbox", "Fixing a failed check (attempt 1 of 2)", "Handing in for review"]));
+    expect((await owner("GET", `/api/tasks/${id}`)).json().task.status_note ?? "").toBe("");
     expect((await ctx.ownerDb.query("SELECT * FROM audit_verify()")).rowCount).toBe(0);
   });
 

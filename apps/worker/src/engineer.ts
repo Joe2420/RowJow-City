@@ -93,6 +93,7 @@ export async function runEngineering(town: Town, taskId: string): Promise<Engine
   const current = before.patch ? `\n\nYour changes so far (diff against the base):\n${before.patch.slice(0, 40_000)}` : "";
 
   // 1. Plan.
+  await town.progress(taskId, "Planning the change");
   const plan = await town.model({
     taskId, purpose: "plan code change", system: ENG_PLAN_SYSTEM, maxTokens: 3000, effort: "medium",
     user: `${brief}${notes}${current}\n\nFiles in the repository:\n${ws.files.join("\n")}`,
@@ -102,6 +103,7 @@ export async function runEngineering(town: Town, taskId: string): Promise<Engine
   const p = JSON.parse(plan.text) as { approach: string; read: string[] };
 
   // 2. Read.
+  await town.progress(taskId, `Reading ${Math.min(p.read.length, 15)} file(s)`);
   const known = new Set(ws.files);
   const files: Array<{ path: string; content: string }> = [];
   let used = 0;
@@ -119,6 +121,7 @@ export async function runEngineering(town: Town, taskId: string): Promise<Engine
   let feedback = "";
   let runs: CheckRun[] = [];
   for (let round = 0; round <= MAX_FIXES; round++) {
+    await town.progress(taskId, round === 0 ? "Writing the code" : `Fixing a failed check (attempt ${round} of ${MAX_FIXES})`);
     const shown = round === 0 ? files : await Promise.all([...changed].filter((x) => !x.endsWith("/")).map(async (path) => ({ path, content: (await town.readFile(taskId, path).catch(() => "(deleted)")) })));
     const w = await town.model({
       taskId, purpose: round === 0 ? "write code change" : "fix code change", system: ENG_WRITE_SYSTEM, maxTokens: 16_000, effort: "medium",
@@ -149,6 +152,7 @@ export async function runEngineering(town: Town, taskId: string): Promise<Engine
   }
 
   // 4. Hand in. The Town attaches the real diff and check results.
+  await town.progress(taskId, "Handing in for review");
   const rep = await town.submitCode(taskId, summary || `# ${task.title}\n\nChange for this task; see the patch below.`);
   await town.move(taskId, "review");
   const ok = rep.checks.ok;

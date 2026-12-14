@@ -24,6 +24,7 @@ const ReadBody = z.object({ path: z.string().min(1).max(300) });
 const WriteBody = z.object({ path: z.string().min(1).max(300), content: z.string().max(200_000).nullable() });
 const CheckBody = z.object({ check: z.enum(CHECK_NAMES as [CheckName, ...CheckName[]]) });
 const SubmitBody = z.object({ summaryMd: z.string().min(20).max(20_000) });
+const ProgressBody = z.object({ step: z.string().min(1).max(200) });
 const PATCH_CHARS = 150_000;
 
 interface WsRow { task_id: string; branch: string; base_sha: string; pushed_sha: string | null; push_url: string | null; pushed_at: Date | null }
@@ -76,6 +77,11 @@ export function agentCodeRoutes({ config, db, workspaces, sandbox }: AppDeps): F
     }
     const audit = (agentId: string, taskId: string, action: string, args: Record<string, unknown>, outcome: "succeeded" | "failed" = "succeeded") =>
       recordAudit(db, { actorType: "agent", actorId: agentId, action, targetType: "task", targetId: taskId, args, outcome });
+    /** Shows what the Engineer is doing right now on the task (only while it is in progress). The audit event also refreshes the town live. */
+    async function progress(agentId: string, taskId: string, step: string) {
+      const r = await db.query("UPDATE tasks SET status_note = $2, updated_at = now() WHERE id = $1 AND status = 'in_progress'", [taskId, step.slice(0, 200)]);
+      if (r.rowCount) await audit(agentId, taskId, "task.progress", { step: step.slice(0, 200) });
+    }
 
     app.setErrorHandler(async (err, _req, reply) => {
       if (err instanceof WorkspaceError) return reply.code(err.code === "not_found" ? 404 : 400).send({ error: err.code, detail: err.message });
@@ -91,6 +97,7 @@ export function agentCodeRoutes({ config, db, workspaces, sandbox }: AppDeps): F
       if (!ok.ok) return refuse(reply, ok.reason);
       let ws = ok.ws;
       if (!ws || !workspaces.exists(id)) {
+        await progress(agentId, id, "Setting up the workspace and sandbox (the first time can take a few minutes)");
         const info = await workspaces.create(id, ok.task.title);
         await db.query(
           `INSERT INTO task_workspaces (task_id, repo, branch, base_sha, created_by) VALUES ($1, $2, $3, $4, $5)
@@ -103,6 +110,16 @@ export function agentCodeRoutes({ config, db, workspaces, sandbox }: AppDeps): F
         if (prep && prep.exitCode !== 0) return reply.code(502).send({ error: "sandbox_prepare_failed", detail: prep.output.slice(-2000) });
       }
       return { branch: ws.branch, baseSha: ws.base_sha, files: await workspaces.files(id), checks: CHECK_NAMES, sandbox: sandbox.enabled };
+    });
+
+    app.post("/code/:id/progress", async (req, reply) => {
+      const agentId = me(req);
+      const { id } = Uuid.parse(req.params);
+      const b = ProgressBody.parse(req.body);
+      const on = await taskFor(db, agentId, id);
+      if (!on || on.reviewing) return refuse(reply, "task_not_found_or_not_yours");
+      await progress(agentId, id, b.step);
+      return { ok: true };
     });
 
     app.get("/code/:id/files", async (req, reply) => {
@@ -155,6 +172,7 @@ export function agentCodeRoutes({ config, db, workspaces, sandbox }: AppDeps): F
       if (!ok.ws || !workspaces) return reply.code(404).send({ error: "no_workspace" });
       if (!sandbox.enabled) return reply.code(503).send({ error: "sandbox_off" });
       const d = await workspaces.diff(id, ok.ws.base_sha);
+      await progress(agentId, id, `Running the ${b.check} check in the sandbox`);
       const r = await sandbox.check(workspaces.dirFor(id), b.check);
       await db.query(
         "INSERT INTO task_code_runs (task_id, agent_id, check_name, diff_hash, exit_code, timed_out, output_tail, runtime_ms) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
