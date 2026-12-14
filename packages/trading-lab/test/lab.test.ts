@@ -121,6 +121,7 @@ describe("indicator families", () => {
     expect(indicatorFamily("BTCUSDT 15min BTC Rowjow2 · v3", "BTCUSDT")).toBe("BTC Rowjow2");
     expect(indicatorFamily("(none)", "BTC")).toBe("no indicator (manual)");
     expect(indicatorVersion("MSTRUSDT 30min ROWJOW (copy) · AI v1 current best · v4 rejected")).toBe("AI v1");
+    expect(indicatorVersion("APTUSDT 30min ROWJOW · v3 rejected")).toBe("v3");
   });
 
   it("scores families and versions across coins, and blocks a family that loses everywhere", () => {
@@ -135,7 +136,9 @@ describe("indicator families", () => {
     expect(fam["BTC Rowjow2"]!.verdict).toBe("dump");
     expect(pb.versions!.map((v) => v.indicators).sort()).toEqual(["BTC Rowjow2 v3", "ROWJOW AI v1", "ROWJOW AI v3"]);
     expect(pb.testing.every((s) => s.asset !== "ALL")).toBe(true);
-    expect(checkSignal({ asset: "TRUMPUSDT", indicators: ["TRUMPUSDT 15min BTC Rowjow2 · v4"], direction: "long" }, pb)).toEqual({ allow: false, reason: "indicator family is losing across all coins" });
+    expect(checkSignal({ asset: "TRUMPUSDT", indicators: ["TRUMPUSDT 15min BTC Rowjow2 · v3 current best"], direction: "long" }, pb)).toEqual({ allow: false, reason: "this indicator version is losing across all coins" });
+    // A new version of a losing family is not blocked just because older versions lost.
+    expect(checkSignal({ asset: "TRUMPUSDT", indicators: ["TRUMPUSDT 15min BTC Rowjow2 · v4"], direction: "long" }, pb).allow).toBe(true);
     expect(diffPlaybooks(null, pb).filter((c) => c.asset === "ALL")).toHaveLength(2);
   });
 });

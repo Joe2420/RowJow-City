@@ -36,7 +36,8 @@ export function indicatorFamily(name: string, asset: string): string {
 
 /** The version note after the family, e.g. "AI v1" from "... · AI v1 current best · v4 rejected". */
 export function indicatorVersion(name: string): string | null {
-  const v = name.split("·")[1]?.replace(/current best|\(copy\)/gi, "").replace(/\s+/g, " ").trim();
+  // Status words ("current best", "rejected", "testing") describe the version, they are not part of its name.
+  const v = name.split("·")[1]?.replace(/current best|rejected|testing|\(copy\)/gi, "").replace(/\s+/g, " ").trim();
   return v || null;
 }
 
@@ -121,7 +122,10 @@ export function checkSignal(signal: Signal, playbook: Playbook): { allow: boolea
   if (playbook.avoid.some((p) => patternKey(p) === k)) return { allow: false, reason: "matches a remembered losing pattern" };
   if (playbook.dump.some((s) => s.asset === asset && s.indicators === indicators)) return { allow: false, reason: "setup was dumped" };
   if (playbook.keep.some((s) => s.asset === asset && s.indicators === indicators)) return { allow: true, reason: "kept setup" };
-  if ((playbook.families ?? []).some((s) => s.verdict === "dump" && s.indicators === indicators)) return { allow: false, reason: "indicator family is losing across all coins" };
+  // Judge a signal by the version it comes from, not the whole family: old rejected
+  // versions must not drag down the current one.
+  const withVersion = [...new Set((signal.indicators.length ? signal.indicators : ["(none)"]).map((i) => { const v = indicatorVersion(i); const f = indicatorFamily(i, asset); return v ? `${f} ${v}` : f; }))].sort().join(" + ");
+  if (withVersion !== indicators && (playbook.versions ?? []).some((s) => s.verdict === "dump" && s.indicators === withVersion)) return { allow: false, reason: "this indicator version is losing across all coins" };
   return { allow: true, reason: "still testing" };
 }
 
