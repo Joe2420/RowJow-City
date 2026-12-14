@@ -1,0 +1,77 @@
+/**
+ * Narration for Video and Media (Phase 7): Kokoro-82M (Apache-2.0), served on
+ * the owner's PC by Kokoro-FastAPI on 127.0.0.1 (`pnpm media:up`). Runs on
+ * the CPU; no audio leaves the machine.
+ */
+
+/** Voices the Producer may pick from (Kokoro's English voices). */
+export const VOICES = ["af_heart", "af_bella", "am_michael", "am_adam", "bf_emma", "bm_george"] as const;
+export type VoiceName = (typeof VOICES)[number];
+export const VOICE_LICENCE = "Kokoro-82M voice model, Apache-2.0";
+
+export class MediaError extends Error {
+  constructor(readonly code: string, message: string) { super(message); }
+}
+
+export interface Voice {
+  readonly enabled: boolean;
+  /** Speech for one scene as a WAV file. */
+  speak(text: string, voice: VoiceName): Promise<Buffer>;
+}
+
+export class KokoroVoice implements Voice {
+  readonly enabled = true;
+  constructor(private readonly url: string, private readonly timeoutMs = 180_000) {}
+  async speak(text: string, voice: VoiceName): Promise<Buffer> {
+    let r: Response;
+    try {
+      r = await fetch(`${this.url.replace(/\/$/, "")}/v1/audio/speech`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ model: "kokoro", input: text, voice, response_format: "wav", speed: 1, stream: false }),
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+    } catch (e) {
+      throw new MediaError("voice_unavailable", `The voice service at ${this.url} did not answer (${(e as Error).message}). Start it with: corepack pnpm media:up`);
+    }
+    if (!r.ok) throw new MediaError("voice_failed", `The voice service answered ${r.status}: ${(await r.text()).slice(0, 300)}`);
+    const buf = Buffer.from(await r.arrayBuffer());
+    wavDurationMs(buf); // throws if this is not a usable WAV
+    return buf;
+  }
+}
+
+export const disabledVoice: Voice = {
+  enabled: false,
+  speak: async () => { throw new MediaError("voice_off", "No voice service configured (MEDIA=off)."); },
+};
+
+/** Length of a PCM WAV file, from its header. Tolerates streamed files whose data size is left open. */
+export function wavDurationMs(buf: Buffer): number {
+  if (buf.length < 44 || buf.toString("ascii", 0, 4) !== "RIFF" || buf.toString("ascii", 8, 12) !== "WAVE") throw new MediaError("bad_audio", "The voice service did not return a WAV file.");
+  let off = 12;
+  let byteRate = 0;
+  while (off + 8 <= buf.length) {
+    const id = buf.toString("ascii", off, off + 4);
+    const size = buf.readUInt32LE(off + 4);
+    if (id === "fmt ") byteRate = buf.readUInt32LE(off + 16);
+    if (id === "data") {
+      if (!byteRate) break;
+      const bytes = Math.min(size, buf.length - off - 8);
+      return Math.round((bytes / byteRate) * 1000);
+    }
+    off += 8 + size + (size % 2);
+  }
+  throw new MediaError("bad_audio", "The WAV file has no audio data.");
+}
+
+/** A silent WAV (16-bit mono, 24 kHz): for tests and the scripted voice. */
+export function silentWav(ms: number, rate = 24_000): Buffer {
+  const samples = Math.round((ms / 1000) * rate);
+  const h = Buffer.alloc(44);
+  h.write("RIFF", 0, "ascii"); h.writeUInt32LE(36 + samples * 2, 4); h.write("WAVE", 8, "ascii");
+  h.write("fmt ", 12, "ascii"); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22);
+  h.writeUInt32LE(rate, 24); h.writeUInt32LE(rate * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34);
+  h.write("data", 36, "ascii"); h.writeUInt32LE(samples * 2, 40);
+  return Buffer.concat([h, Buffer.alloc(samples * 2)]);
+}

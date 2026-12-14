@@ -35,6 +35,7 @@ Rules the code keeps:
 | `apps/api/src/gateway`, `routes/gateway.ts` | Tool gateway (Phase 5): model calls, web search, page fetch, task sources and reports, for agents with a bearer token. |
 | `apps/worker` | LangGraph JS research worker and the Audit & Review step. Talks only to the Town API; holds no keys. |
 | `apps/api/src/routes/townhall.ts`, `apps/worker/src/townhall.ts` | Townhall (Phase 6): agenda from records, Chief of Staff proposals, Auditor stance and dissent, owner decisions that create department tasks. |
+| `apps/api/src/media`, `routes/media.ts`, `apps/worker/src/producer.ts` | Video and Media (Phase 7): Kokoro narration, the FFmpeg renderer container, the Producer and the owner-only video player. See [DECISIONS/0006](DECISIONS/0006-video-and-media.md). |
 | `apps/api/src/engineering`, `routes/code.ts`, `apps/worker/src/engineer.ts` | Software and Engineering (Phase 7): per-task repository workspaces, the no-network Docker sandbox, the Engineer and the owner's branch push. See [DECISIONS/0005](DECISIONS/0005-engineering-department.md). |
 | `apps/api/evals` | Promptfoo checks for the research prompts (run by hand). |
 | `docker-compose.yml` | Postgres 16 and SearXNG, both bound to 127.0.0.1. |
@@ -63,6 +64,18 @@ owner: approve / reject / defer each proposal
   approved "implement", no gates -> task in that department, assigned to its agent, starts on its own
   approved "decide" or gated      -> proposed task for the owner to move on
 owner: close -> minutes
+```
+
+## Video and Media flow (Phase 7)
+
+```
+Townhall sends an approved report to Video and Media (or the owner adds a task) -> assign to Producer
+Producer, through the Town API only:
+  brief (task + source report) -> script (3-7 scenes) -> render:
+    the Town voices each scene (Kokoro, 127.0.0.1) and renders slides + captions with FFmpeg (no network)
+  -> hand in: the Town builds the report from the render record -> review
+Auditor: the script is checked against the source report
+  accepted -> owner watches and downloads in the console (never published by the Town)
 ```
 
 ## Engineering flow (Phase 7)

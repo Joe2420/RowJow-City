@@ -52,6 +52,19 @@ Each research task:
 
 Prompt checks: `pnpm eval:research` (uses the API key directly, well under USD 1).
 
+## Video and Media (Phase 7)
+
+One-time, after updating: `pnpm db:migrate`, `pnpm agents:setup` (hires the Media Lead and the Producer), then `pnpm media:up`. That starts the voice service (Kokoro, about 2 GB to download the first time) and builds the small FFmpeg image. Restart `pnpm dev`. Docker Desktop must be running.
+
+Each video:
+
+1. Approve a Townhall proposal sent to Video and Media, or add a task there yourself ("Make a 90-second video explaining the backtesting report"). A task made from a report gets that report as its source. Mark it ready and assign it to the Producer.
+2. The task shows each step: writing the script, recording each scene, rendering. A one-minute video takes a few minutes on the CPU.
+3. The Auditor checks the script against the report. Then open the task to watch the video, read the script, and download the MP4 and captions.
+4. Nothing is published. If you post it somewhere, that is your own step.
+
+If a task is blocked with "voice service did not answer", run `pnpm media:up` and send the task back to ready.
+
 ## Software and Engineering (Phase 7)
 
 One-time: run `pnpm agents:setup` again (it hires the Engineering Lead and the Engineer), then restart `pnpm dev`. Docker Desktop must be running: the Engineer's checks run in containers. The first task downloads the `node:24-bookworm-slim` image and the packages once (a minute or two); later tasks reuse them.

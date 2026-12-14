@@ -38,6 +38,33 @@ export interface Sandbox {
 const OUTPUT_TAIL = 12_000;
 const tail = (s: string) => (s.length > OUTPUT_TAIL ? `[…]\n${s.slice(-OUTPUT_TAIL)}` : s);
 
+/** Runs one throwaway container, honouring the emergency stop file and a time limit. */
+export function runDocker(args: string[], name: string, stopFile: string, timeoutMs: number): Promise<CheckResult> {
+  const started = Date.now();
+  return new Promise((resolve) => {
+    if (existsSync(stopFile)) {
+      resolve({ exitCode: 75, timedOut: false, output: "Emergency stop is on; the sandbox did not start.", runtimeMs: 0 });
+      return;
+    }
+    const p = spawn("docker", ["run", "--rm", "--name", name, ...args], { windowsHide: true });
+    let out = "";
+    const add = (b: Buffer) => { out = tail(out + b.toString("utf8")); };
+    p.stdout.on("data", add);
+    p.stderr.on("data", add);
+    let timedOut = false;
+    const kill = () => spawn("docker", ["kill", name], { windowsHide: true }).on("error", () => {});
+    const timer = setTimeout(() => { timedOut = true; kill(); }, timeoutMs);
+    // The out-of-band stop file halts a running check within about a second.
+    const watch = setInterval(() => { if (existsSync(stopFile)) { out += "\nEmergency stop: sandbox stopped."; kill(); } }, 1000);
+    p.on("error", (e) => { out += `\n${e.message}`; });
+    p.on("close", (code) => {
+      clearTimeout(timer);
+      clearInterval(watch);
+      resolve({ exitCode: code ?? 1, timedOut, output: tail(out), runtimeMs: Date.now() - started });
+    });
+  });
+}
+
 export class DockerSandbox implements Sandbox {
   readonly enabled = true;
   constructor(
@@ -50,29 +77,7 @@ export class DockerSandbox implements Sandbox {
   ) {}
 
   private docker(args: string[], name: string): Promise<CheckResult> {
-    const started = Date.now();
-    return new Promise((resolve) => {
-      if (existsSync(this.stopFile)) {
-        resolve({ exitCode: 75, timedOut: false, output: "Emergency stop is on; the sandbox did not start.", runtimeMs: 0 });
-        return;
-      }
-      const p = spawn("docker", ["run", "--rm", "--name", name, ...args], { windowsHide: true });
-      let out = "";
-      const add = (b: Buffer) => { out = tail(out + b.toString("utf8")); };
-      p.stdout.on("data", add);
-      p.stderr.on("data", add);
-      let timedOut = false;
-      const kill = () => spawn("docker", ["kill", name], { windowsHide: true }).on("error", () => {});
-      const timer = setTimeout(() => { timedOut = true; kill(); }, this.timeoutMs);
-      // The out-of-band stop file halts a running check within about a second.
-      const watch = setInterval(() => { if (existsSync(this.stopFile)) { out += "\nEmergency stop: sandbox stopped."; kill(); } }, 1000);
-      p.on("error", (e) => { out += `\n${e.message}`; });
-      p.on("close", (code) => {
-        clearTimeout(timer);
-        clearInterval(watch);
-        resolve({ exitCode: code ?? 1, timedOut, output: tail(out), runtimeMs: Date.now() - started });
-      });
-    });
+    return runDocker(args, name, this.stopFile, this.timeoutMs);
   }
 
   private base(network: boolean): string[] {

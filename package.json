@@ -12,6 +12,7 @@
     "test": "pnpm --filter @rowjow/policy --filter @rowjow/trading-lab run build && pnpm -r run test",
     "db:up": "docker compose up -d db",
     "search:up": "docker compose up -d search",
+    "media:up": "docker compose up -d voice && docker build -t rowjow-media:1 sandbox/media",
     "db:down": "docker compose down",
     "db:migrate": "pnpm --filter @rowjow/api run migrate",
     "db:backup": "pnpm --filter @rowjow/api run backup",

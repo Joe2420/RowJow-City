@@ -11,7 +11,7 @@ Last updated: 14 Dec 2026.
 | 4. 3D Town and 2D console | Done, merged 14 Dec 2026 (PR 1) | `apps/web`: isometric pixel-art town drawn from real data, plus a 2D console. See "Phase 4 acceptance" below. The Trading village (PR 2) is in main too. |
 | 5. Research and Strategy | Done, merged 14 Dec 2026 (PR 3) | Tool gateway, a LangGraph research worker and the Audit & Review step. First real task run on joe's PC. See "Phase 5 acceptance" below. Since then agents start on their own when a task is assigned (PR 5). |
 | 6. Townhall and audit | Done, merged 14 Dec 2026 (PR 5) | joe ran a real Townhall on his PC: it created follow-up tasks from completed reports. See "Phase 6 acceptance" below. |
-| 7. More departments | **In progress**: Software and Engineering in review | joe chose Engineering first (14 Dec 2026). See "Phase 7 acceptance" and [DECISIONS/0005](DECISIONS/0005-engineering-department.md). Next: Media, Trading OS (paper only), Finance and Ops, one at a time. |
+| 7. More departments | **In progress**: Software and Engineering done (PR 6 merged); Video and Media in review | joe chose Engineering first, then narrated videos from reports (14 Dec 2026). See "Phase 7 acceptance", [DECISIONS/0005](DECISIONS/0005-engineering-department.md) and [DECISIONS/0006](DECISIONS/0006-video-and-media.md). Next: Trading OS (paper only), Finance and Ops. |
 | 8 to 9 | Not started | |
 
 ## Phase 2 acceptance (from the build plan)
@@ -70,7 +70,7 @@ Build plan: "Agenda, department reports, auditor review with dissent, financial 
 | Traceable | Every step is an audit event (`townhall.call`, `.propose`, `.audit`, `.decide`, `.close`), model calls are booked to the meeting, and the minutes list each decision with its dissent and task. Test: `apps/api/test/phase6.test.ts` runs a whole meeting end to end with a scripted model, and checks the audit chain. |
 | Stop and budget still apply | The Chief of Staff and Auditor call the model through the same gateway (policy, stop and USD 15 cap). Test: the emergency stop halts the Townhall. |
 
-## Phase 7 acceptance (so far: Software and Engineering)
+## Phase 7 acceptance (so far: Software and Engineering, Video and Media)
 
 Build plan: "Engineering, Media, Trading OS (paper only), Finance and Ops, one at a time. Each passes its own permission tests; no live trading path exists."
 
@@ -80,6 +80,9 @@ Build plan: "Engineering, Media, Trading OS (paper only), Finance and Ops, one a
 | Its own permission tests | Paths cannot leave the workspace or reach `.env`, `.git`, `.rowjow` or keys; agents not on the task get nothing; the Researcher has no repo or sandbox rights; no writes after hand-in; a push only of exactly the reviewed patch; a rejected change can never be pushed; the emergency stop halts the Engineer before any check runs; the Engineer holds no trading, spending, merge, deploy or send capability. |
 | The sandbox is locked down | `apps/api/src/engineering/sandbox.ts`: checks run with no network, no capabilities, read-only root, limits, and offline installs. Checked by hand in Docker on 14 Dec 2026: typecheck, policy, web and worker tests all pass inside it with the network off. |
 | No live trading path | Unchanged: G6 is blocked for everyone; no Engineering capability touches trading. |
+| Video and Media works | `apps/api/test/media.test.ts`: a task made from an approved report runs end to end: the Producer gets the report, writes a script, the Town voices and renders it, the Auditor accepts it, the owner plays and downloads it (with byte ranges). A sent-back script is rewritten with the Auditor's notes. A missing voice service parks the task with the fix. |
+| Its own permission tests | Only the Producer on the task can render; nothing after hand-in; scripts are validated (scenes, length, voices); scene text never reaches the render script; videos are owner-only; the emergency stop refuses a render before any voice is made; the Producer holds no publish, post, repository, sandbox or trading capability. |
+| The renderer is locked down | FFmpeg runs in `rowjow-media:1` with no network, no capabilities and a read-only root. Checked by hand in Docker on 14 Dec 2026: a two-scene video rendered with slides and captions. |
 
 ## What Phase 2 deliberately does not include
 
@@ -87,5 +90,5 @@ No agent runs, no model calls, no tool executors, no 3D client, no Paperclip. Th
 
 ## Open questions for joe
 
-- Phase 7: give the Engineer a first small task, check the patch and push it if you like it, then review the PR.
+- Phase 7: try the Producer on an approved report, watch the video, then review the PR.
 - The GitHub repository showed as public on 14 Dec 2026; the plan said private.

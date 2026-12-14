@@ -1,4 +1,5 @@
 import { runEngineering } from "./engineer.js";
+import { runMedia } from "./producer.js";
 import { runResearch } from "./research.js";
 import { runReview } from "./review.js";
 import { TownError, type Town } from "./town.js";
@@ -50,22 +51,24 @@ export async function workPass(
   researcher: Town,
   auditor: Town,
   log: (line: string) => void,
-  opts: { only?: string; skip?: ReadonlySet<string>; onFail?: (taskId: string) => void; onWait?: (taskId: string) => void; chief?: Town | null; engineer?: Town | null } = {},
+  opts: { only?: string; skip?: ReadonlySet<string>; onFail?: (taskId: string) => void; onWait?: (taskId: string) => void; chief?: Town | null; engineer?: Town | null; producer?: Town | null } = {},
 ): Promise<PassResult> {
   const out: PassResult = { costUsd: 0, did: 0, halted: null };
-  if (opts.engineer) {
-    for (const t of await opts.engineer.myTasks()) {
+  type Job = (town: Town, id: string) => Promise<{ costUsd: number; log: string[]; outcome: string }>;
+  /** One worker's open tasks. Returns the halt reason if the whole pass must stop. */
+  async function workAs(name: string, town: Town, run: Job): Promise<string | null> {
+    for (const t of await town.myTasks()) {
       if ((opts.only && t.id !== opts.only) || opts.skip?.has(t.id)) continue;
-      log(`Engineer: working on "${t.title}"...`);
+      log(`${name}: working on "${t.title}"...`);
       try {
-        const r = await runEngineering(opts.engineer, t.id);
+        const r = await run(town, t.id);
         out.costUsd += r.costUsd;
         out.did++;
         for (const line of r.log) log(`  ${line}`);
         log(`  ${r.outcome} Cost: $${r.costUsd.toFixed(4)}`);
       } catch (e) {
         log(`  ${explain(e)}`);
-        if (isHalt(e)) return { ...out, halted: explain(e) };
+        if (isHalt(e)) return explain(e);
         if (isWaitingForOwner(e)) {
           (opts.onWait ?? opts.onFail)?.(t.id);
           continue;
@@ -74,44 +77,27 @@ export async function workPass(
           opts.onFail?.(t.id);
           continue;
         }
+        // A task that cannot be done as asked is parked with the reason, so it shows in the console
+        // and is not retried forever. The owner can send it back to "ready".
         try {
-          await opts.engineer.block(t.id, `The Engineer could not finish: ${explain(e)}`);
+          await town.block(t.id, `The ${name} could not finish: ${explain(e)}`);
           log("  Task parked as blocked; the reason is shown in the console.");
         } catch {
           opts.onFail?.(t.id);
         }
       }
     }
+    return null;
   }
-  for (const t of await researcher.myTasks()) {
-    if ((opts.only && t.id !== opts.only) || opts.skip?.has(t.id)) continue;
-    log(`Researcher: working on "${t.title}"...`);
-    try {
-      const r = await runResearch(researcher, t.id);
-      out.costUsd += r.costUsd;
-      out.did++;
-      for (const line of r.log) log(`  ${line}`);
-      log(`  ${r.outcome} Cost: $${r.costUsd.toFixed(4)}`);
-    } catch (e) {
-      log(`  ${explain(e)}`);
-      if (isHalt(e)) return { ...out, halted: explain(e) };
-      if (isWaitingForOwner(e)) {
-        (opts.onWait ?? opts.onFail)?.(t.id);
-        continue;
-      }
-      if (isTransient(e)) {
-        opts.onFail?.(t.id);
-        continue;
-      }
-      // A task that cannot be done as asked is parked with the reason, so it shows in the console
-      // and is not retried forever. The owner can send it back to "ready".
-      try {
-        await researcher.block(t.id, `The Researcher could not finish: ${explain(e)}`);
-        log("  Task parked as blocked; the reason is shown in the console.");
-      } catch {
-        opts.onFail?.(t.id);
-      }
-    }
+  const workers: Array<[string, Town | null | undefined, Job]> = [
+    ["Engineer", opts.engineer, runEngineering],
+    ["Producer", opts.producer, runMedia],
+    ["Researcher", researcher, runResearch],
+  ];
+  for (const [name, town, run] of workers) {
+    if (!town) continue;
+    const halted = await workAs(name, town, run);
+    if (halted) return { ...out, halted };
   }
   for (const t of await auditor.myTasks()) {
     if ((opts.only && t.id !== opts.only) || opts.skip?.has(t.id)) continue;

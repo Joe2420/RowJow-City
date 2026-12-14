@@ -266,6 +266,8 @@ export function TaskDetailView({ id }: { id: string }) {
               {c.protected?.length ? <p className="error">Changes the Town's own controls: {c.protected.join(", ")}</p> : null}
               <PushControl t={t} />
             </>
+          ) : c?.kind === "media" ? (
+            <VideoPlayer taskId={t.id} version={c.renderVersion ?? 1} ok={c.ok} problems={c.problems} />
           ) : c ? <p className={c.ok ? "muted" : "error"}>Citation check {c.ok ? "passed" : "failed"}: {Math.round((c.citedParagraphShare ?? 0) * 100)}% of paragraphs cite a source{c.problems.length ? `; ${c.problems.join("; ")}` : ""}.</p> : null}
           <ReportBody md={d.report.body_md} />
         </>
@@ -277,6 +279,18 @@ export function TaskDetailView({ id }: { id: string }) {
         </>
       ) : null}
     </>
+  );
+}
+
+/** A drafted video: watch it here, or download it with its captions. Nothing is published from the Town. */
+export function VideoPlayer({ taskId, version, ok, problems }: { taskId: string; version: number; ok: boolean; problems: string[] }) {
+  if (!ok) return <p className="error">The video did not render{problems.length ? `: ${problems.join(" ")}` : "."}</p>;
+  const base = `/api/tasks/${encodeURIComponent(taskId)}/media/${version}`;
+  return (
+    <div className="video">
+      <video controls preload="metadata" src={`${base}/video`} aria-label={`Draft video v${version}`} />
+      <p className="muted">Draft v{version}, not published. <a href={`${base}/video?download=1`} download>Download MP4</a> · <a href={`${base}/captions`} download>Captions (.srt)</a></p>
+    </div>
   );
 }
 

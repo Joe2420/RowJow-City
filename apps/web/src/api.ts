@@ -23,7 +23,7 @@ export interface TownEvent {
   target_type: string | null; target_id: string | null; outcome: string; args_summary: Record<string, unknown> | null;
 }
 
-export interface Citations { ok: boolean; cited?: number[]; problems: string[]; citedParagraphShare?: number; kind?: "code"; files?: string[]; protected?: string[] }
+export interface Citations { ok: boolean; cited?: number[]; problems: string[]; citedParagraphShare?: number; kind?: "code" | "media"; files?: string[]; protected?: string[]; renderVersion?: number }
 export interface CodeInfo { workspace: { branch: string; base_sha: string; pushed_sha: string | null; push_url: string | null; pushed_at: string | null } }
 export interface TaskDetail {
   task: Task & { purpose?: string | null; reviewed_by?: string | null };

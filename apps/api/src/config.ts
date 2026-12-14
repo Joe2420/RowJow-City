@@ -40,6 +40,12 @@ const Env = z.object({
   SANDBOX_PREPARE_NETWORK: z.string().optional().or(z.literal("").transform(() => undefined)),
   SANDBOX_PREPARE_PROXY: z.string().optional().or(z.literal("").transform(() => undefined)),
   SANDBOX_CA_FILE: z.string().optional().or(z.literal("").transform(() => undefined)),
+  /** Video and Media (Phase 7): "docker" voices with Kokoro and renders with FFmpeg in a container; "off" disables it. */
+  MEDIA: z.enum(["docker", "off"]).default("docker"),
+  VOICE_URL: z.string().url().default("http://127.0.0.1:8880"),
+  MEDIA_IMAGE: z.string().default("rowjow-media:1"),
+  /** Where renders are kept. Empty = .rowjow/media inside the repository (git-ignored). */
+  MEDIA_DIR: z.string().optional().or(z.literal("").transform(() => undefined)),
 });
 
 export type Config = z.infer<typeof Env> & { allowedOrigins: string[] };
