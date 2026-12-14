@@ -70,3 +70,7 @@ Status: **approved by the owner, 13 Dec 2026.** Versions from PyPI and npm on 13
 | Infisical | Ops: secrets manager | MIT core | SDK 5.3.1 | Adopt | Decide in Phase 2 |
 | LiteLLM | Ops: multi-provider model API | MIT | 1.113.4, 13 Dec 2026 | Defer | Only if non-Claude models are added |
 | n8n | Ops: no-code automation | Sustainable Use Licence | 2.50.9 | Reject | Overlaps LangGraph; not open source |
+
+## Per-agent toolkit
+
+The approved per-agent free toolkit (14 Dec 2026) is in [AGENT_TOOLKIT.md](AGENT_TOOLKIT.md). Add each tool to the tables above with an exact version when it is installed.
