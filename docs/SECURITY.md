@@ -19,9 +19,22 @@ Threat model: see "The Town: data model, permissions and threat model (v0.1)" (t
 | Out-of-band emergency stop file | `pnpm stop on "reason"` | T10 |
 | Exact dependency versions, lockfile, `pnpm audit` in CI, install scripts blocked except esbuild | `.npmrc`, `pnpm-workspace.yaml`, CI | T7 |
 
+## Added in Phase 5
+
+| Control | Where | Threats |
+| --- | --- | --- |
+| Tool gateway: agents call models, search and fetch only through the Town API, with policy, stop and budget checks on every call; the API key stays in the API process | `routes/gateway.ts` | T1, T2, T4 |
+| Budget hold before each model call (worst case), so parallel calls cannot overshoot the cap | `routes/gateway.ts` | T4 |
+| Page fetch guard: http/https on ports 80 and 443 only, DNS resolved and private, loopback and link-local addresses refused (also after each redirect), 2 MB limit, timeouts | `gateway/web.ts` | T2, T8 |
+| Web pages are untrusted: stored apart, passed to the model inside `<untrusted_text>` fences, and the prompts tell the model to ignore instructions in them; Promptfoo checks it | `worker/src/prompts.ts`, `evals/` | T11 |
+| Reports must cite pages that were actually fetched; the auditor's deterministic check runs before any model verdict | `policy/src/citations.ts`, `worker/src/review.ts` | T6 |
+| An agent can only work on tasks it is assigned to; the author cannot review its own report | `routes/gateway.ts`, task state machine | T3 |
+| Report Markdown is shown as text, never as HTML; only http(s) links are clickable | `web/src/console/Panels.tsx` | T8 |
+| Agent tokens are written to `.rowjow/agents.json` (mode 600, git-ignored); re-running setup revokes the old ones | `cli/setup-research.ts` | T2 |
+
 ## Not yet implemented (planned)
 
-- Tool gateway, secret injection at call time, sandbox network allow-lists (Phase 3).
+- The worker runs as a local process for now (it holds only agent tokens, no keys). Running it inside the Docker sandbox with a network allow-list comes with the Paperclip runtime on joe's PC.
 - 10-second grace then kill for running jobs on emergency stop (Phase 3, with the runner).
 - Confirming results from the target system before success is recorded (Phase 3).
 - Secret rotation runbook (Phase 3, when the first real secret exists).

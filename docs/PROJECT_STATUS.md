@@ -6,10 +6,11 @@ Last updated: 14 Dec 2026.
 | --- | --- | --- |
 | 0. Discovery | Done | joe's PC: Windows 10 Pro 19045, i7-4790, 16 GB RAM, GTX 960, Node 26. Docker Desktop and WSL 3.0.5 installed 13 Dec 2026 (restart pending). The separate Headquarters app stays out of scope (joe, 13 Dec 2026). |
 | 1. Research and architecture | Approved 13 Dec 2026 | Build plan, data/permission/threat model, open-source register and RD-001..RD-007 all approved by joe. Docs: [ARCHITECTURE](ARCHITECTURE.md), [SECURITY](SECURITY.md). |
-| 2. Foundation | **In review** (this PR) | See "Phase 2 acceptance" below. Gate: joe reviews and merges. |
-| 3. Control plane | **In review** (this PR) | Paperclip adopted under five conditions (joe, 14 Dec 2026; [DECISIONS/0003](DECISIONS/0003-paperclip-pilot-result.md)). Town side built: see "Phase 3 acceptance" below. Gate: joe reviews; a live Paperclip on his PC comes after Docker is running. |
-| 4. 3D Town and 2D console | **In review** (this PR) | Started 14 Dec 2026 on joe's "continue". `apps/web`: isometric pixel-art town drawn from real data, plus a 2D console. See "Phase 4 acceptance" below. |
-| 5 to 9 | Not started | |
+| 2. Foundation | Done, merged 14 Dec 2026 (PR 1) | See "Phase 2 acceptance" below. |
+| 3. Control plane | Done, merged 14 Dec 2026 (PR 1) | Paperclip adopted under five conditions (joe, 14 Dec 2026; [DECISIONS/0003](DECISIONS/0003-paperclip-pilot-result.md)). Town side built: see "Phase 3 acceptance" below. Gate: joe reviews; a live Paperclip on his PC comes after Docker is running. |
+| 4. 3D Town and 2D console | Done, merged 14 Dec 2026 (PR 1) | `apps/web`: isometric pixel-art town drawn from real data, plus a 2D console. See "Phase 4 acceptance" below. The Trading village (PR 2) is in main too. |
+| 5. Research and Strategy | **In review** (this PR) | Started 14 Dec 2026 on joe's "all working good continue". Tool gateway, a LangGraph research worker and the Audit & Review step. See "Phase 5 acceptance" below. Gate: joe reviews, then one real run on his PC with his API key. |
+| 6 to 9 | Not started | |
 
 ## Phase 2 acceptance (from the build plan)
 
@@ -42,10 +43,22 @@ Last updated: 14 Dec 2026.
 | Works without 3D | Without WebGL the app opens the 2D console (approvals, tasks, agents). Tested in jsdom. |
 | Runs on joe's GTX 960 | Pixel-ratio 1, low-resolution render target (the pixel-art look also keeps it cheap), Lambert materials only, the 3D code loads only after login. |
 
+## Phase 5 acceptance
+
+Build plan: "one real research task from brief to approved, cited report. Accepted when the task runs through assign, work, review, approve, store; costs recorded; Promptfoo checks pass."
+
+| Criterion | How it is shown |
+| --- | --- |
+| Assign, work, review, approve, store | `apps/api/test/phase5.test.ts` runs the real worker and auditor code against the real API and database (with a scripted model): owner assigns, the researcher plans, searches, reads and writes, the auditor sends it back once, the researcher revises, the auditor accepts, the owner completes. Reports are stored as versions in `task_reports`; every page read is in `task_sources`. The researcher cannot review its own work. |
+| Costs recorded | Every model call books an `actual` cost row against the task and the USD 15 cap (`routes/gateway.ts`). The console shows cost per task and spending against each budget. Tests: cost booking, cap reached (call refused, nothing spent), monthly rollover. |
+| Promptfoo checks pass | `apps/api/evals/research.eval.ts` (six cases: the writer cites only its sources, ignores instructions planted in a page, says "unknown" instead of inventing a price; the auditor accepts a sound report and sends back made-up claims and a report that tries to talk it into approval). Runs by hand with a real model: `pnpm eval:research`, well under USD 1. CI tests the graders and prompts on fixtures (`test/evals.test.ts`). **Still to do:** joe's first real run. |
+| Real web research | SearXNG in Docker (`pnpm search:up`); page fetches go through an SSRF guard. Checked here: SearXNG answers JSON searches. |
+
 ## What Phase 2 deliberately does not include
 
 No agent runs, no model calls, no tool executors, no 3D client, no Paperclip. The `/agent/actions` endpoint is the single policy door future tools will go through; today it decides and logs, and executes nothing.
 
 ## Open questions for joe
 
-None right now. (14 Dec 2026: joe confirmed the model cap stays at USD 15, in USD.)
+- To finish Phase 5: put an Anthropic API key in `.env` on your PC (never in chat), set a USD 15 monthly limit in the Anthropic Console too, then run `pnpm eval:research` and one real research task (see [OPERATIONS](OPERATIONS.md)).
+- The GitHub repository showed as public on 14 Dec 2026; the plan said private.

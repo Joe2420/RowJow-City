@@ -16,13 +16,15 @@
     "restore": "tsx src/cli/restore.ts",
     "stop": "tsx src/cli/stop-file.ts",
     "agents:setup": "tsx src/cli/setup-research.ts",
-    "eval:research": "tsx --env-file-if-exists=../../.env evals/research.eval.ts"
+    "eval:research": "tsx --env-file-if-exists=../../.env evals/research.eval.ts",
+    "lab": "tsx src/cli/trading-lab.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.20.0",
     "@fastify/cookie": "11.1.5",
     "@node-rs/argon2": "2.2.2",
     "@rowjow/policy": "workspace:*",
+    "@rowjow/trading-lab": "workspace:*",
     "fastify": "5.12.9",
     "pg": "8.23.1",
     "zod": "4.6.7"

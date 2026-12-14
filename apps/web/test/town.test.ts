@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Agent, Task, TownEvent } from "../src/api";
-import { AUDIT, AUDIT_AVENUE, HALL, avenueAngle, crowd, departmentSpots, walkPath } from "../src/town/layout";
+import { AUDIT, AUDIT_AVENUE, HALL, ISLAND_RADIUS, avenueAngle, crowd, departmentSpots, townPlan, walkPath } from "../src/town/layout";
 import { agentViews, describe as describeEvent, resourcesFor } from "../src/town/sim";
 
 const agent = (id: string, over: Partial<Agent> = {}): Agent => ({
@@ -84,5 +84,50 @@ describe("live events", () => {
     expect(describeEvent(ev("system.stop.set"), names)).toBe("You pressed the emergency stop");
     expect(describeEvent(ev("task.transition", "refused", { actor_type: "agent", actor_id: "ag1", args_summary: { to: "in_progress" } }), names)).toBe("Scout moved a task to in progress (refused)");
     expect(describeEvent(ev("runtime.halt", "failed"), names)).toContain("only partly");
+  });
+});
+
+describe("villages", () => {
+  const base = ["a", "b", "c", "t", "e"].map((id) => ({ id, parent_id: null }));
+  const kids = ["j", "d", "ac", "lab", "bt", "mi"].map((id) => ({ id, parent_id: "t" }));
+
+  it("keeps top-level plots where they were when a department gains sub-departments", () => {
+    const before = townPlan(base);
+    const after = townPlan([...base, ...kids]);
+    expect(after.spots).toEqual(before.spots);
+  });
+
+  it("puts sub-departments in a village on its own islet, outside the main island and away from Audit", () => {
+    const plan = townPlan([...base, ...kids]);
+    expect(plan.villages).toHaveLength(1);
+    const v = plan.villages[0]!;
+    expect(v.parentId).toBe("t");
+    expect(v.houses.map((h) => h.id)).toEqual(kids.map((k) => k.id));
+    expect(Math.hypot(...v.center)).toBeGreaterThan(ISLAND_RADIUS + 10);
+    expect(v.avenue).not.toBe(AUDIT_AVENUE);
+    expect(plan.home.get("t")).toEqual(v.center);
+    for (const h of v.houses) {
+      expect(plan.home.get(h.id)).toEqual(h.pos);
+      expect(Math.hypot(h.pos[0] - v.center[0], h.pos[1] - v.center[1])).toBeLessThan(v.radius - 2);
+      expect(plan.accentIndex.get(h.id)).toBe(plan.accentIndex.get("t"));
+    }
+  });
+
+  it("gives houses distinct spots clear of the hall, and never moves a house when another is added", () => {
+    const many = [...Array(14).keys()].map((i) => ({ id: `k${i}`, parent_id: "t" }));
+    const v = townPlan([...base, ...many]).villages[0]!;
+    expect(v.houses).toHaveLength(14);
+    for (const h of v.houses) expect(Math.hypot(h.pos[0] - v.center[0], h.pos[1] - v.center[1])).toBeGreaterThan(6);
+    for (let i = 0; i < v.houses.length; i++)
+      for (let j = i + 1; j < v.houses.length; j++)
+        expect(Math.hypot(v.houses[i]!.pos[0] - v.houses[j]!.pos[0], v.houses[i]!.pos[1] - v.houses[j]!.pos[1])).toBeGreaterThan(4.9);
+    const fewer = townPlan([...base, ...many.slice(0, 5)]).villages[0]!;
+    expect(v.houses.slice(0, 5)).toEqual(fewer.houses);
+  });
+
+  it("treats a department whose parent is missing as top-level", () => {
+    const plan = townPlan([...base, { id: "orphan", parent_id: "gone" }]);
+    expect(plan.spots.map((s) => s.id)).toContain("orphan");
+    expect(plan.villages).toHaveLength(0);
   });
 });

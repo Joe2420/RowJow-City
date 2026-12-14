@@ -1,6 +1,6 @@
 /** Typed client for the Town API. Same-origin only; the session is an httpOnly cookie. */
 
-export interface Department { id: string; name: string; purpose?: string; status?: string }
+export interface Department { id: string; name: string; purpose?: string; status?: string; parent_id?: string | null }
 export interface Agent {
   id: string; display_name: string; role: string; department_id: string; status: string;
   mission: string; parent_agent_id: string | null; runtime_agent_id: string | null;

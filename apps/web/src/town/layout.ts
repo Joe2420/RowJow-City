@@ -78,3 +78,82 @@ export function walkPath(from: Vec2, to: Vec2): Vec2[] {
   pts.push(to);
   return pts;
 }
+
+/**
+ * Villages (joe, 14 Dec 2026): a department with sub-departments is drawn as
+ * a village of small houses on its own islet at the outer end of its avenue,
+ * joined to the town by a bridge. The parent department's hall stands in the
+ * middle of the village square; its old plot in town keeps a gateway arch.
+ */
+export const VILLAGE_DISTANCE = 68;
+export const BRIDGE: readonly [number, number] = [ISLAND_RADIUS - 5, VILLAGE_DISTANCE - 15];
+
+export interface VillageHouse { id: string; pos: Vec2; facing: number }
+export interface Village {
+  parentId: string;
+  avenue: number;
+  angle: number;
+  center: Vec2;
+  radius: number;
+  gate: Vec2;
+  houses: VillageHouse[];
+}
+
+/** Houses ring the square, leaving the side that faces the bridge open. Stable: a new house never moves an older one. */
+export function villageLayout(parent: BuildingSpot, childIds: readonly string[]): Village {
+  const angle = avenueAngle(parent.avenue);
+  const center = along(angle, VILLAGE_DISTANCE, 0);
+  const inward = angle + Math.PI; // direction from the village back to the Townhall
+  const perRing = [7, 11];
+  const radii = [12, 18];
+  const houses: VillageHouse[] = [];
+  let k = 0;
+  for (let ring = 0; ring < perRing.length && k < childIds.length; ring++) {
+    const n = perRing[ring]!;
+    for (let j = 0; j < n && k < childIds.length; j++, k++) {
+      // Spread over 300 degrees, starting next to the bridge.
+      const a = inward + (Math.PI / 6) + ((j + 0.5) / n) * (Math.PI * 2 - Math.PI / 3);
+      const pos: Vec2 = [center[0] + Math.cos(a) * radii[ring]!, center[1] + Math.sin(a) * radii[ring]!];
+      // Door faces the square.
+      houses.push({ id: childIds[k]!, pos, facing: -a - Math.PI / 2 });
+    }
+  }
+  const radius = houses.some((h) => Math.hypot(h.pos[0] - center[0], h.pos[1] - center[1]) > 14) ? 22 : 17;
+  return { parentId: parent.id, avenue: parent.avenue, angle, center, radius, gate: parent.pos, houses };
+}
+
+export interface DeptRow { id: string; parent_id?: string | null }
+
+export interface TownPlan {
+  /** Top-level plots in town, in creation order (same rule as departmentSpots). */
+  spots: BuildingSpot[];
+  villages: Village[];
+  /** Where each department's people gather: its plot, its village hall or its house. */
+  home: Map<string, Vec2>;
+  /** Index of each top-level department, for its accent colour; sub-departments share their parent's. */
+  accentIndex: Map<string, number>;
+}
+
+export function townPlan(departments: readonly DeptRow[]): TownPlan {
+  const ids = new Set(departments.map((d) => d.id));
+  const top = departments.filter((d) => !d.parent_id || !ids.has(d.parent_id));
+  const spots = departmentSpots(top.map((d) => d.id));
+  const home = new Map<string, Vec2>();
+  const accentIndex = new Map<string, number>();
+  const villages: Village[] = [];
+  top.forEach((d, i) => accentIndex.set(d.id, i));
+  for (const s of spots) {
+    // Sub-departments of sub-departments live in the same village as their top parent.
+    const kids: string[] = [];
+    const walk = (pid: string) => {
+      for (const c of departments) if (c.parent_id === pid && c.id !== pid && !kids.includes(c.id)) { kids.push(c.id); walk(c.id); }
+    };
+    walk(s.id);
+    if (!kids.length) { home.set(s.id, s.pos); continue; }
+    const v = villageLayout(s, kids);
+    villages.push(v);
+    home.set(s.id, v.center);
+    for (const h of v.houses) { home.set(h.id, h.pos); accentIndex.set(h.id, accentIndex.get(s.id) ?? 0); }
+  }
+  return { spots, villages, home, accentIndex };
+}
