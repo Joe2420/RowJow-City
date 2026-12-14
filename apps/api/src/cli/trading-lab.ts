@@ -47,12 +47,15 @@ if (cmd === "check") {
       console.log(`Trading Lab: ${r.newTrades} new trades, ${r.tradesSeen} in total. Keep ${r.playbook.keep.length}, testing ${r.playbook.testing.length}, dump ${r.playbook.dump.length}, avoid ${r.playbook.avoid.length}.`);
       const line = (s: { asset: string; indicators: string; trades: number; winRate: number; expectancy: number; unit: string; verdict: string; reason: string }) =>
         `${s.verdict.padEnd(7)} ${s.asset === "ALL" ? "" : `${s.asset} `}${s.indicators}: ${s.trades} trades, win ${pct(s.winRate)}, ${s.expectancy.toFixed(2)} ${s.unit}/trade (${s.reason})`;
-      console.log("Indicator families, all coins:");
-      for (const s of r.playbook.families ?? []) console.log(`  ${line(s)}`);
-      console.log("Versions, all coins:");
-      for (const s of (r.playbook.versions ?? []).slice(0, 15)) console.log(`  ${line(s)}`);
-      console.log("Per coin, kept and dumped:");
-      for (const s of [...r.playbook.keep, ...r.playbook.dump].slice(0, 15)) console.log(`  ${line(s)}`);
+      // Grouped the way joe reads it: each indicator, then the coins it trades.
+      const perCoin = [...r.playbook.keep, ...r.playbook.testing, ...r.playbook.dump];
+      for (const f of r.playbook.families ?? []) {
+        console.log(line(f));
+        for (const v of (r.playbook.versions ?? []).filter((v) => v.indicators.startsWith(`${f.indicators} `))) console.log(`    version ${line(v)}`);
+        const coins = perCoin.filter((s) => s.indicators === f.indicators).sort((x, y) => y.expectancy - x.expectancy);
+        for (const s of coins.slice(0, 12)) console.log(`      ${line(s)}`);
+        if (coins.length > 12) console.log(`      ...and ${coins.length - 12} more coins`);
+      }
       console.log(`${r.changes.length} change(s) since the last run, logged in the audit log.`);
     }
   } finally {
