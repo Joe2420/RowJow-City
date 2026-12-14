@@ -109,3 +109,8 @@ select.small { font-size: 0.85em; padding: 1px 4px; }
 .report pre.code { background: #0b0f1f; border: 1px solid var(--line); padding: 8px; overflow: auto; max-height: 480px; font-size: 12px; line-height: 1.35; white-space: pre; }
 .report pre.code .add { color: #7cff9b; }
 .report pre.code .del { color: #ff7a8a; }
+
+/* Townhall autopilot */
+.autopilot .row { flex-wrap: wrap; gap: 14px; }
+.autopilot input[type="number"] { width: 3.5em; }
+.autopilot ul.waiting { list-style: none; padding: 0; }

@@ -53,6 +53,16 @@ Threat model: see "The Town: data model, permissions and threat model (v0.1)" (t
 | Only the owner can book money; agents cannot write income for themselves | `routes/money.ts` (owner-only, refusals audited) | T3, T5 |
 | Every booking, internal payment and reversal is an audit event | `routes/money.ts` | T6 |
 
+## Added with the Townhall autopilot
+
+| Control | Where | Threats |
+| --- | --- | --- |
+| The autopilot approves only "implement" proposals with no gate that the Auditor agreed with; everything gated, disputed or needing a decision waits for the owner | `autopilot.ts` (`waitReason`) | T3, T5 |
+| Gates are never passed: gated follow-ups stay proposed, and starting one still asks the owner per gate (state machine unchanged at start) | `packages/policy/src/tasks.ts`, `routes/tasks.ts` | T3 |
+| Halts on the emergency stop and the owner's off switch; budget pace and a daily cap limit what it can start | `autopilot.ts` | T4, T10 |
+| Every automatic decision is audited and marked "by the Townhall" in the minutes | `routes/townhall.ts` | T6 |
+| Settings and the waiting list are owner-only | `routes/autopilot.ts`, `routes/townhall.ts` | T5 |
+
 ## Added in Phase 7 (Software and Engineering)
 
 | Control | Where | Threats |

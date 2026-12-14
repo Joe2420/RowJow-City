@@ -145,8 +145,8 @@ describe("Phase 6: the Townhall", () => {
     // Close: minutes record every decision and the dissent.
     const closed = (await owner("POST", `/api/townhall/${id}/close`)).json();
     expect(closed.meeting.status).toBe("closed");
-    expect(closed.meeting.minutes_md).toMatch(/\*\*approved\*\*: Compare the two cheapest backtesting tools/);
-    expect(closed.meeting.minutes_md).toMatch(/\*\*rejected\*\*: Buy a paid market data feed.*Agree with the auditor/);
+    expect(closed.meeting.minutes_md).toMatch(/\*\*approved\*\* by joe: Compare the two cheapest backtesting tools/);
+    expect(closed.meeting.minutes_md).toMatch(/\*\*rejected\*\* by joe: Buy a paid market data feed.*Agree with the auditor/);
     expect(closed.meeting.minutes_md).toMatch(/Dissent: Spending money needs gate G1/);
 
     // Traceable: every step is in the audit log, and the chain still verifies.
