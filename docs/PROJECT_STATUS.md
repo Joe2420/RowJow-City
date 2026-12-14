@@ -13,7 +13,20 @@ Last updated: 14 Dec 2026.
 | 6. Townhall and audit | Done, merged 14 Dec 2026 (PR 5) | joe ran a real Townhall on his PC: it created follow-up tasks from completed reports. See "Phase 6 acceptance" below. |
 | 7. More departments | **In progress**: Software and Engineering done (PR 6 merged); Video and Media in review | joe chose Engineering first, then narrated videos from reports (14 Dec 2026). See "Phase 7 acceptance", [DECISIONS/0005](DECISIONS/0005-engineering-department.md) and [DECISIONS/0006](DECISIONS/0006-video-and-media.md). Next: Trading OS (paper only), Finance and Ops. |
 | 8 to 9 | Not started | |
-| Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8); bot paper results in review | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
+| Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8, PR 9: bots' demo trades as paper results and evidence) | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
+
+## Townhall autopilot (in review)
+
+joe (14 Dec 2026): finished work goes to the Townhall, which answers by itself; only what really needs him waits for him; every agent always has something to do. See [DECISIONS/0007](DECISIONS/0007-townhall-autopilot.md).
+
+| Criterion | How it is shown |
+| --- | --- |
+| Calls a Townhall by itself when approved work waits | `apps/api/test/autopilot.test.ts` |
+| Approves only ungated "implement" work the Auditor agreed with; gated, disputed and "decide" items wait for joe with a reason | Same test; the minutes say who decided each item |
+| joe can decide what was left for him after the meeting closed; gated work stays proposed | Same test |
+| Stop and the off switch halt it; budget pace and the daily limit pause new work | Same test |
+| Idle departments with an agent get one improvement task | Same test |
+| Console: switch, daily limit, pace and "Waiting for you" list | `apps/web/test/console.test.tsx` |
 
 ## Income stage E1 acceptance (department ledger)
 

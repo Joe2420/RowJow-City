@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, type MeetingDetail, type Proposal } from "../api";
 import { useTown } from "../store";
 import { ReportBody } from "./Panels";
+import { AutopilotBox } from "./Autopilot";
 
 const STATUS: Record<string, string> = {
   preparing: "The Chief of Staff is reading the reports and writing proposals.",
@@ -58,6 +59,7 @@ export function TownhallSection() {
   return (
     <section className="wide townhall" aria-label="Townhall">
       <h2>Townhall</h2>
+      <AutopilotBox />
       {!live ? (
         <div className="row">
           <button disabled={busy} onClick={() => act(async () => { const x = await api.callMeeting(); setOpenId(x.meeting.id); })}>Call a Townhall</button>

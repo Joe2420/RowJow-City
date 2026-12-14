@@ -161,7 +161,7 @@ async function meetingView(db: pg.PoolClient | AppDeps["db"], id: string, owner:
   const items = await db.query("SELECT id, position, kind, department_id, source_task_id, title, body_md FROM townhall_items WHERE meeting_id = $1 ORDER BY position", [id]);
   const proposals = await db.query(
     `SELECT p.id, p.item_id, p.department_id, d.name AS department_name, p.kind, p.title, p.purpose, p.required_gates, p.auditor_stance,
-            p.decision, p.decision_note, p.decided_at, p.follow_up_task_id, p.proposed_by
+            p.decision, p.decision_note, p.decided_at, p.follow_up_task_id, p.proposed_by, p.decided_by, p.waiting_reason
        FROM townhall_proposals p JOIN departments d ON d.id = p.department_id WHERE p.meeting_id = $1 ORDER BY p.created_at`, [id],
   );
   const dissent = await db.query("SELECT id, proposal_id, agent_id, body, created_at FROM townhall_dissent WHERE meeting_id = $1 ORDER BY created_at", [id]);
@@ -191,12 +191,112 @@ function minutes(view: Row): string {
     "## Decisions",
     ...props.map((p) => {
       const d = dissent.filter((x) => x.proposal_id === p.id).map((x) => `  - Dissent: ${String(x.body)}`);
-      return [`- **${String(p.decision)}**: ${String(p.title)} (${String(p.department_name)}, ${String(p.kind)})${p.decision_note ? `. Note: ${String(p.decision_note)}` : ""}${p.follow_up_task_id ? `. Task ${String(p.follow_up_task_id)}` : ""}`, ...d].join("\n");
+      const who = p.decided_by === "townhall" ? " by the Townhall" : p.decided_by === "owner" ? " by joe" : p.decision === "pending" ? ` (waiting for joe${p.waiting_reason ? `: ${String(p.waiting_reason)}` : ""})` : "";
+      return [`- **${String(p.decision)}**${who}: ${String(p.title)} (${String(p.department_name)}, ${String(p.kind)})${p.decision_note ? `. Note: ${String(p.decision_note)}` : ""}${p.follow_up_task_id ? `. Task ${String(p.follow_up_task_id)}` : ""}`, ...d].join("\n");
     }),
   ];
   const general = dissent.filter((x) => !x.proposal_id);
   if (general.length) lines.push("", "## Other dissent", ...general.map((x) => `- ${String(x.body)}`));
   return lines.join("\n");
+}
+
+/** Who acts: joe, or the Townhall autopilot (the Town itself). */
+export type TownhallActor = { kind: "owner"; id: string } | { kind: "townhall" };
+export const AUTOPILOT = "system:townhall-autopilot";
+const auditActor = (by: TownhallActor) => (by.kind === "owner" ? { actorType: "owner" as const, actorId: by.id } : { actorType: "system" as const, actorId: null });
+
+type Fail = { ok: false; status: number; reason: string };
+
+/** Calls a Townhall: agenda from records only. Only one meeting can be live at a time. */
+export async function callMeeting(tx: pg.PoolClient, usdPerEur: number, by: TownhallActor, title?: string): Promise<{ ok: true; id: string } | Fail> {
+  const live = await tx.query("SELECT id FROM townhall_meetings WHERE status IN ('preparing','auditing','open')");
+  if (live.rowCount) return { ok: false, status: 409, reason: "townhall_already_in_progress" };
+  const last = await tx.query<{ period_end: Date }>("SELECT period_end FROM townhall_meetings WHERE status = 'closed' ORDER BY closed_at DESC LIMIT 1");
+  const since = last.rows[0]?.period_end ?? new Date(Date.now() - DEFAULT_PERIOD_DAYS * 86_400_000);
+  const t = title ?? `${by.kind === "townhall" ? "Townhall (autopilot)" : "Townhall"} ${new Date().toISOString().slice(0, 16).replace("T", " ")}`;
+  const m = await tx.query<{ id: string }>("INSERT INTO townhall_meetings (title, period_start, called_by) VALUES ($1, $2, $3) RETURNING id",
+    [t, since, by.kind === "owner" ? `owner:${by.id}` : AUTOPILOT]);
+  const id = m.rows[0]!.id;
+  const agenda = await buildAgenda(tx, id, since, usdPerEur);
+  await tx.query("UPDATE townhall_meetings SET finance = $2 WHERE id = $1", [id, JSON.stringify(agenda.finance)]);
+  await recordAudit(tx, { ...auditActor(by), action: "townhall.call", targetType: "townhall", targetId: id, args: { title: t, items: agenda.items }, outcome: "succeeded" });
+  return { ok: true, id };
+}
+
+/**
+ * Decides one proposal. An approval creates the follow-up task; "implement"
+ * work with no gates goes straight to the department's agent. joe can decide
+ * in an open meeting, or a proposal the autopilot left for him in a closed one.
+ */
+export async function decideProposal(
+  tx: pg.PoolClient, stopFile: string, meetingId: string, pid: string,
+  decision: "approved" | "rejected" | "deferred", note: string, by: TownhallActor,
+): Promise<{ ok: true; taskId: string | null; assignedTo: string | null } | Fail> {
+  const m = await tx.query<{ status: string; called_by: string }>("SELECT status, called_by FROM townhall_meetings WHERE id = $1 FOR UPDATE", [meetingId]);
+  const meeting = m.rows[0];
+  const leftForOwner = meeting?.status === "closed" && meeting.called_by === AUTOPILOT && by.kind === "owner";
+  if (meeting?.status !== "open" && !leftForOwner && !(by.kind === "townhall" && meeting?.status === "closed" && meeting.called_by === AUTOPILOT)) {
+    return { ok: false, status: 409, reason: "townhall_not_open_for_decisions" };
+  }
+  const p = await tx.query<{ id: string; item_id: string | null; department_id: string; title: string; purpose: string; kind: string; required_gates: string[]; decision: string }>(
+    "SELECT id, item_id, department_id, title, purpose, kind, required_gates, decision FROM townhall_proposals WHERE id = $1 AND meeting_id = $2 FOR UPDATE", [pid, meetingId],
+  );
+  const prop = p.rows[0];
+  if (!prop) return { ok: false, status: 404, reason: "proposal_not_found" };
+  if (prop.decision !== "pending") return { ok: false, status: 409, reason: "already_decided" };
+  const actor = auditActor(by);
+  let taskId: string | null = null;
+  let assignedTo: string | null = null;
+  if (decision === "approved") {
+    const src = prop.item_id ? (await tx.query<{ source_task_id: string | null }>("SELECT source_task_id FROM townhall_items WHERE id = $1", [prop.item_id])).rows[0]?.source_task_id ?? null : null;
+    const agreed = by.kind === "owner" ? `Agreed at the Townhall (proposal ${prop.id}).` : `Agreed by the Townhall itself: the Chief of Staff proposed it and the Auditor agreed (proposal ${prop.id}).`;
+    const purpose = [prop.purpose, prop.kind === "decide" ? "This needs a decision from the owner before any work is done." : "", agreed].filter(Boolean).join("\n\n");
+    const t = await tx.query<{ id: string }>(
+      `INSERT INTO tasks (title, purpose, requested_by, department_id, parent_task_id, required_gates) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+      [prop.title, purpose, by.kind === "owner" ? `owner:${by.id}` : AUTOPILOT, prop.department_id, src, prop.required_gates],
+    );
+    taskId = t.rows[0]!.id;
+    await recordAudit(tx, { ...actor, action: "task.create", targetType: "task", targetId: taskId, args: { title: prop.title, via: "townhall", proposalId: prop.id }, outcome: "succeeded" });
+    // "Implement" work with no approval gates goes straight to the department and its agent.
+    // A "decide" item, or work behind a gate, stays proposed: the owner moves it on by hand.
+    if (prop.kind === "implement" && prop.required_gates.length === 0) {
+      assignedTo = await startTask(tx, stopFile, taskId, prop.department_id, by);
+    }
+  }
+  await tx.query("UPDATE townhall_proposals SET decision = $2, decision_note = $3, decided_at = now(), follow_up_task_id = $4, decided_by = $5 WHERE id = $1",
+    [pid, decision, note, taskId, by.kind]);
+  await recordAudit(tx, { ...actor, action: "townhall.decide", targetType: "townhall", targetId: meetingId, args: { proposalId: pid, decision, taskId, assignedTo, by: by.kind }, outcome: "succeeded" });
+  return { ok: true, taskId, assignedTo };
+}
+
+/** Moves a new ungated task to ready and assigns it to the department's specialist, if it has one. */
+export async function startTask(tx: pg.PoolClient, stopFile: string, taskId: string, departmentId: string, by: TownhallActor): Promise<string | null> {
+  const who = by.kind === "owner" ? { kind: "owner" as const } : { kind: "system" as const };
+  const ready = await transitionTask(tx, stopFile, taskId, "ready", who, auditActor(by));
+  const worker = await tx.query<{ id: string }>(
+    "SELECT id FROM agents WHERE department_id = $1 AND status = 'active' AND role = 'specialist' ORDER BY created_at LIMIT 1", [departmentId],
+  );
+  if (!ready.ok || !worker.rows[0]) return null;
+  const assignedTo = worker.rows[0].id;
+  await tx.query("UPDATE tasks SET assignees = $2 WHERE id = $1", [taskId, [assignedTo]]);
+  const assigned = await transitionTask(tx, stopFile, taskId, "assigned", who, auditActor(by));
+  return assigned.ok ? assignedTo : null;
+}
+
+/** Closes an open meeting. joe must decide everything first; the autopilot may leave items for him. */
+export async function closeMeeting(tx: pg.PoolClient, id: string, by: TownhallActor): Promise<{ ok: true } | Fail> {
+  const m = await tx.query<{ status: string }>("SELECT status FROM townhall_meetings WHERE id = $1 FOR UPDATE", [id]);
+  const status = m.rows[0]?.status;
+  if (!status) return { ok: false, status: 404, reason: "townhall_not_found" };
+  if (status !== "open") return { ok: false, status: 409, reason: "townhall_not_open" };
+  if (by.kind === "owner") {
+    const pending = await tx.query("SELECT 1 FROM townhall_proposals WHERE meeting_id = $1 AND decision = 'pending'", [id]);
+    if (pending.rowCount) return { ok: false, status: 409, reason: "decide_every_proposal_first" };
+  }
+  const view = await meetingView(tx, id, false);
+  await tx.query("UPDATE townhall_meetings SET status = 'closed', closed_at = now(), period_end = now(), minutes_md = $2 WHERE id = $1", [id, minutes(view!)]);
+  await recordAudit(tx, { ...auditActor(by), action: "townhall.close", targetType: "townhall", targetId: id, args: {}, outcome: "succeeded" });
+  return { ok: true };
 }
 
 /** Owner routes: call, read, decide, close. */
@@ -217,19 +317,7 @@ export function townhallRoutes({ config, db }: AppDeps): FastifyPluginAsync {
 
     app.post("/townhall", async (req, reply) => {
       const b = z.object({ title: z.string().trim().min(3).max(120).optional() }).parse(req.body ?? {});
-      const out = await withTransaction(db, async (tx) => {
-        const live = await tx.query("SELECT id FROM townhall_meetings WHERE status IN ('preparing','auditing','open')");
-        if (live.rowCount) return { ok: false as const, status: 409, reason: "townhall_already_in_progress" };
-        const last = await tx.query<{ period_end: Date }>("SELECT period_end FROM townhall_meetings WHERE status = 'closed' ORDER BY closed_at DESC LIMIT 1");
-        const since = last.rows[0]?.period_end ?? new Date(Date.now() - DEFAULT_PERIOD_DAYS * 86_400_000);
-        const title = b.title ?? `Townhall ${new Date().toISOString().slice(0, 10)}`;
-        const m = await tx.query<{ id: string }>("INSERT INTO townhall_meetings (title, period_start, called_by) VALUES ($1, $2, $3) RETURNING id", [title, since, `owner:${owner(req)}`]);
-        const id = m.rows[0]!.id;
-        const agenda = await buildAgenda(tx, id, since, config.USD_PER_EUR);
-        await tx.query("UPDATE townhall_meetings SET finance = $2 WHERE id = $1", [id, JSON.stringify(agenda.finance)]);
-        await recordAudit(tx, { actorType: "owner", actorId: owner(req), action: "townhall.call", targetType: "townhall", targetId: id, args: { title, items: agenda.items }, outcome: "succeeded" });
-        return { ok: true as const, id };
-      });
+      const out = await withTransaction(db, (tx) => callMeeting(tx, config.USD_PER_EUR, { kind: "owner", id: owner(req) }, b.title));
       if (!out.ok) return reply.code(out.status).send({ error: out.reason });
       return reply.code(201).send(await meetingView(db, out.id, true));
     });
@@ -244,62 +332,25 @@ export function townhallRoutes({ config, db }: AppDeps): FastifyPluginAsync {
       const { id } = Uuid.parse(req.params);
       const { pid } = z.object({ pid: z.string().uuid() }).parse(req.params);
       const b = Decide.parse(req.body);
-      const out = await withTransaction(db, async (tx) => {
-        const m = await tx.query<{ status: string }>("SELECT status FROM townhall_meetings WHERE id = $1 FOR UPDATE", [id]);
-        if (m.rows[0]?.status !== "open") return { ok: false as const, status: 409, reason: "townhall_not_open_for_decisions" };
-        const p = await tx.query<{ id: string; item_id: string | null; department_id: string; title: string; purpose: string; kind: string; required_gates: string[]; decision: string }>(
-          "SELECT id, item_id, department_id, title, purpose, kind, required_gates, decision FROM townhall_proposals WHERE id = $1 AND meeting_id = $2 FOR UPDATE", [pid, id],
-        );
-        const prop = p.rows[0];
-        if (!prop) return { ok: false as const, status: 404, reason: "proposal_not_found" };
-        if (prop.decision !== "pending") return { ok: false as const, status: 409, reason: "already_decided" };
-        let taskId: string | null = null;
-        let assignedTo: string | null = null;
-        if (b.decision === "approved") {
-          const src = prop.item_id ? (await tx.query<{ source_task_id: string | null }>("SELECT source_task_id FROM townhall_items WHERE id = $1", [prop.item_id])).rows[0]?.source_task_id ?? null : null;
-          const purpose = [prop.purpose, prop.kind === "decide" ? "This needs a decision from the owner before any work is done." : "", `Agreed at the Townhall (proposal ${prop.id}).`].filter(Boolean).join("\n\n");
-          const t = await tx.query<{ id: string }>(
-            `INSERT INTO tasks (title, purpose, requested_by, department_id, parent_task_id, required_gates) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-            [prop.title, purpose, `owner:${owner(req)}`, prop.department_id, src, prop.required_gates],
-          );
-          taskId = t.rows[0]!.id;
-          await recordAudit(tx, { actorType: "owner", actorId: owner(req), action: "task.create", targetType: "task", targetId: taskId, args: { title: prop.title, via: "townhall", proposalId: prop.id }, outcome: "succeeded" });
-          // "Implement" work with no approval gates goes straight to the department and its agent.
-          // A "decide" item, or work behind a gate, stays proposed: the owner moves it on by hand.
-          if (prop.kind === "implement" && prop.required_gates.length === 0) {
-            const ready = await transitionTask(tx, config.STOP_FILE, taskId, "ready", { kind: "owner" }, { actorType: "owner", actorId: owner(req) });
-            const worker = await tx.query<{ id: string }>(
-              "SELECT id FROM agents WHERE department_id = $1 AND status = 'active' AND role = 'specialist' ORDER BY created_at LIMIT 1", [prop.department_id],
-            );
-            if (ready.ok && worker.rows[0]) {
-              assignedTo = worker.rows[0].id;
-              await tx.query("UPDATE tasks SET assignees = $2 WHERE id = $1", [taskId, [assignedTo]]);
-              await transitionTask(tx, config.STOP_FILE, taskId, "assigned", { kind: "owner" }, { actorType: "owner", actorId: owner(req) });
-            }
-          }
-        }
-        await tx.query("UPDATE townhall_proposals SET decision = $2, decision_note = $3, decided_at = now(), follow_up_task_id = $4 WHERE id = $1", [pid, b.decision, b.note, taskId]);
-        await recordAudit(tx, { actorType: "owner", actorId: owner(req), action: "townhall.decide", targetType: "townhall", targetId: id, args: { proposalId: pid, decision: b.decision, taskId, assignedTo }, outcome: "succeeded" });
-        return { ok: true as const, taskId, assignedTo };
-      });
+      const out = await withTransaction(db, (tx) => decideProposal(tx, config.STOP_FILE, id, pid, b.decision, b.note, { kind: "owner", id: owner(req) }));
       if (!out.ok) return reply.code(out.status).send({ error: out.reason });
-      return out;
+      return { taskId: out.taskId, assignedTo: out.assignedTo };
+    });
+
+    // Everything the Townhall left for joe: undecided proposals in the open meeting or in a closed autopilot meeting.
+    app.get("/townhall-waiting", async () => {
+      return (await db.query(
+        `SELECT p.id, p.meeting_id, m.title AS meeting_title, m.status AS meeting_status, p.department_id, d.name AS department_name,
+                p.kind, p.title, p.purpose, p.required_gates, p.auditor_stance, p.waiting_reason, p.created_at
+           FROM townhall_proposals p JOIN townhall_meetings m ON m.id = p.meeting_id JOIN departments d ON d.id = p.department_id
+          WHERE p.decision = 'pending' AND (m.status = 'open' OR (m.status = 'closed' AND m.called_by = $1))
+          ORDER BY p.created_at`, [AUTOPILOT],
+      )).rows;
     });
 
     app.post("/townhall/:id/close", async (req, reply) => {
       const { id } = Uuid.parse(req.params);
-      const out = await withTransaction(db, async (tx) => {
-        const m = await tx.query<{ status: string }>("SELECT status FROM townhall_meetings WHERE id = $1 FOR UPDATE", [id]);
-        const status = m.rows[0]?.status;
-        if (!status) return { ok: false as const, status: 404, reason: "townhall_not_found" };
-        if (status !== "open") return { ok: false as const, status: 409, reason: "townhall_not_open" };
-        const pending = await tx.query("SELECT 1 FROM townhall_proposals WHERE meeting_id = $1 AND decision = 'pending'", [id]);
-        if (pending.rowCount) return { ok: false as const, status: 409, reason: "decide_every_proposal_first" };
-        const view = await meetingView(tx, id, false);
-        await tx.query("UPDATE townhall_meetings SET status = 'closed', closed_at = now(), period_end = now(), minutes_md = $2 WHERE id = $1", [id, minutes(view!)]);
-        await recordAudit(tx, { actorType: "owner", actorId: owner(req), action: "townhall.close", targetType: "townhall", targetId: id, args: {}, outcome: "succeeded" });
-        return { ok: true as const };
-      });
+      const out = await withTransaction(db, (tx) => closeMeeting(tx, id, { kind: "owner", id: owner(req) }));
       if (!out.ok) return reply.code(out.status).send({ error: out.reason });
       return meetingView(db, id, true);
     });

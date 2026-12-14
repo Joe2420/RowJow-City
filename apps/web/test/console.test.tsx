@@ -169,4 +169,22 @@ describe("townhall", () => {
     expect(screen.getByText("+0.42 R")).toBeTruthy();
     expect(screen.getByText(/ETHUSDT · RSI\(14\) · short · 5m: lost 4 of 4/)).toBeTruthy();
   });
+  it("shows the Townhall autopilot and lets joe decide what it left for him", async () => {
+    let decided: unknown = null;
+    let set: unknown = null;
+    routes = {
+      ...loggedIn,
+      "/api/townhall-autopilot": (m, b) => { if (m === "POST") set = b; return [200, { autopilot: true, idleWork: true, maxAutoTasksPerDay: 4, autoTasksToday: 1, pace: { ok: true, spent: 2.29, allowedByToday: 7.2, cap: 15 } }]; },
+      "/api/townhall-waiting": () => [200, [{ id: "p1", meeting_id: "m1", meeting_title: "Townhall (autopilot)", meeting_status: "closed", department_id: "d1", department_name: "Research and Strategy", kind: "implement", title: "Post the findings on X", purpose: "", required_gates: ["G2"], auditor_stance: "agree", waiting_reason: "needs your approval (G2)", created_at: "" }]],
+      "POST /api/townhall/m1/proposals/p1/decide": (_m, b) => { decided = b; return [200, { taskId: "t9", assignedTo: null }]; },
+    };
+    render(<App />);
+    expect(await screen.findByText("Post the findings on X")).toBeTruthy();
+    expect(screen.getByText("Why you: needs your approval (G2).")).toBeTruthy();
+    expect(screen.getByText(/Today: 1 of 4 automatic tasks/)).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: "Approve" }).at(-1)!);
+    await waitFor(() => expect(decided).toEqual({ decision: "approved", note: "" }));
+    fireEvent.click(screen.getByLabelText("Townhall decides by itself"));
+    await waitFor(() => expect(set).toEqual({ autopilot: false }));
+  });
 });

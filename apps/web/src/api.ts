@@ -84,6 +84,16 @@ export interface MoneyEntryInput {
 }
 export interface InternalInput { fromDepartmentId: string; toDepartmentId: string; amount: number; note: string }
 
+/** Townhall autopilot: what the Townhall decides by itself, and what it left for joe. */
+export interface AutopilotStatus {
+  autopilot: boolean; idleWork: boolean; maxAutoTasksPerDay: number; autoTasksToday: number;
+  pace: { ok: boolean; spent: number; allowedByToday: number; cap: number | null };
+}
+export interface WaitingProposal {
+  id: string; meeting_id: string; meeting_title: string; meeting_status: string; department_id: string; department_name: string;
+  kind: "implement" | "decide"; title: string; purpose: string; required_gates: string[]; auditor_stance: "agree" | "dissent" | null; waiting_reason: string; created_at: string;
+}
+
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string) {
     super(`${status} ${code}`);
@@ -138,6 +148,9 @@ export const api = {
   pnl: (month?: string) => call<PnlReport>("GET", `/api/money/pnl${month ? `?month=${month}` : ""}`),
   recordMoney: (e: MoneyEntryInput) => call("POST", "/api/money/entries", e),
   internalMoney: (e: InternalInput) => call("POST", "/api/money/internal", e),
+  autopilot: () => call<AutopilotStatus>("GET", "/api/townhall-autopilot"),
+  setAutopilot: (b: Partial<Pick<AutopilotStatus, "autopilot" | "idleWork" | "maxAutoTasksPerDay">>) => call("POST", "/api/townhall-autopilot", b),
+  waiting: () => call<WaitingProposal[]>("GET", "/api/townhall-waiting"),
   playbook: () => call<LabPlaybook | null>("GET", "/api/lab/playbook"),
 };
 
