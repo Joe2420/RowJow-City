@@ -445,7 +445,7 @@ export function Console() {
         ))}
         {!tasks.length ? <p className="muted">No tasks yet.</p> : null}
       </section>
-      <section>
+      <section className="agents">
         <h2>Agents ({views.length})</h2>
         <table>
           <thead><tr><th>Name</th><th>Role</th><th>Department</th><th>Now</th></tr></thead>

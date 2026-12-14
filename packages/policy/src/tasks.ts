@@ -20,15 +20,17 @@ export type TaskActor =
 type Who = "owner" | "system" | "lead" | "assignee" | "reviewer";
 
 const T: Record<TaskState, Partial<Record<TaskState, readonly Who[]>>> = {
-  proposed: { ready: ["owner"], awaiting_approval: ["system"], cancelled: ["owner", "lead"] },
+  // "system": the Townhall autopilot moves ungated follow-up and idle work on (joe, 14 Dec 2026). Gates still apply at start.
+  proposed: { ready: ["owner", "system"], awaiting_approval: ["system"], cancelled: ["owner", "lead"] },
   awaiting_approval: { ready: ["system", "owner"], rejected: ["owner", "system"], cancelled: ["owner"] },
-  ready: { assigned: ["owner", "lead"], cancelled: ["owner", "lead"] },
+  ready: { assigned: ["owner", "lead", "system"], cancelled: ["owner", "lead"] },
   assigned: { in_progress: ["assignee"], blocked: ["assignee", "lead"], ready: ["owner", "lead"], cancelled: ["owner", "lead"] },
   in_progress: { blocked: ["assignee", "lead"], review: ["assignee", "lead"], awaiting_approval: ["system"], cancelled: ["owner"] },
   // The owner can send a blocked task back to "ready" to reassign or retry it.
   blocked: { in_progress: ["assignee", "lead"], ready: ["owner", "lead"], cancelled: ["owner", "lead"] },
   review: { approved: ["owner", "reviewer"], rejected: ["owner", "reviewer"], in_progress: ["owner", "reviewer"] },
-  approved: { completed: ["owner", "lead"] },
+  // The system completes approved work once the Townhall autopilot has discussed it (joe, 14 Dec 2026).
+  approved: { completed: ["owner", "lead", "system"] },
   rejected: { ready: ["owner"], archived: ["owner"] },
   completed: { archived: ["owner"] },
   cancelled: { archived: ["owner"] },
