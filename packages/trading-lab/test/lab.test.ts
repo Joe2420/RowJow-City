@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPlaybook, checkSignal, diffPlaybooks, mergeTrades, parseTrade, readTradesFeed, scoreSetups, type Trade } from "../src/index.js";
+import { buildPlaybook, checkSignal, diffPlaybooks, indicatorFamily, indicatorVersion, mergeTrades, parseTrade, readTradesFeed, scoreSetups, type Trade } from "../src/index.js";
 
 let n = 0;
 const T = (asset: string, indicators: string[], r: number, over: Partial<Trade> = {}): Trade => {
@@ -55,7 +55,7 @@ describe("loss memory", () => {
     const before = buildPlaybook(losing.slice(0, 10), new Date());
     const after = buildPlaybook(losing, new Date());
     expect(checkSignal({ asset: "XRP", indicators: ["BB"], direction: "long" }, after)).toEqual({ allow: false, reason: "setup was dumped" });
-    expect(diffPlaybooks(before, after)).toEqual([{ asset: "XRP", indicators: "BB", from: "testing", to: "dump" }]);
+    expect(diffPlaybooks(before, after)).toEqual([{ asset: "ALL", indicators: "BB", from: "testing", to: "dump" }, { asset: "XRP", indicators: "BB", from: "testing", to: "dump" }]);
     expect(diffPlaybooks(null, before)[0]!.from).toBe("new");
   });
 });
@@ -110,5 +110,32 @@ describe("skip reasons", () => {
     expect(res.trades[0]).toMatchObject({ account: "Bybit (demo)", source: "bot", indicators: ["Fib sweep"], direction: "long" });
     expect(res.trades[1]).toMatchObject({ pnl: -1, outcome: "loss" });
     expect(res.skipReasons).toEqual({ "status open": 1, "no exit time (status missing)": 1, "no pnl (outcome loss)": 1, 'direction "flat"': 1 });
+  });
+});
+
+describe("indicator families", () => {
+  it("pools the bot's per-coin indicator names into one family", () => {
+    expect(indicatorFamily("MSTRUSDT 30min ROWJOW (copy) · AI v1 current best · v4 rejected", "MSTRUSDT")).toBe("ROWJOW");
+    expect(indicatorFamily("APTUSDT 30min ROWJOW (copy) · AI v3 · v3 rejected", "APTUSDT")).toBe("ROWJOW");
+    expect(indicatorFamily("WLDUSDT 15min BTC Rowjow2 · v3", "WLDUSDT")).toBe("BTC Rowjow2");
+    expect(indicatorFamily("BTCUSDT 15min BTC Rowjow2 · v3", "BTCUSDT")).toBe("BTC Rowjow2");
+    expect(indicatorFamily("(none)", "BTC")).toBe("no indicator (manual)");
+    expect(indicatorVersion("MSTRUSDT 30min ROWJOW (copy) · AI v1 current best · v4 rejected")).toBe("AI v1");
+  });
+
+  it("scores families and versions across coins, and blocks a family that loses everywhere", () => {
+    const coins = ["MSTRUSDT", "HBARUSDT", "APTUSDT", "ENSUSDT", "WLDUSDT"];
+    const trades = [
+      ...many(30, (i) => T(coins[i % 5]!, [`${coins[i % 5]} 30min ROWJOW (copy) · AI v${i % 2 ? 1 : 3}`], i % 3 === 0 ? -1 : 2)),
+      ...many(25, (i) => T(coins[i % 5]!, [`${coins[i % 5]} 15min BTC Rowjow2 · v3`], i % 5 === 0 ? 1 : -1)),
+    ];
+    const pb = buildPlaybook(trades, new Date());
+    const fam = Object.fromEntries(pb.families!.map((f) => [f.indicators, f]));
+    expect(fam.ROWJOW).toMatchObject({ asset: "ALL", trades: 30, verdict: "keep" });
+    expect(fam["BTC Rowjow2"]!.verdict).toBe("dump");
+    expect(pb.versions!.map((v) => v.indicators).sort()).toEqual(["BTC Rowjow2 v3", "ROWJOW AI v1", "ROWJOW AI v3"]);
+    expect(pb.testing.every((s) => s.asset !== "ALL")).toBe(true);
+    expect(checkSignal({ asset: "TRUMPUSDT", indicators: ["TRUMPUSDT 15min BTC Rowjow2 · v4"], direction: "long" }, pb)).toEqual({ allow: false, reason: "indicator family is losing across all coins" });
+    expect(diffPlaybooks(null, pb).filter((c) => c.asset === "ALL")).toHaveLength(2);
   });
 });

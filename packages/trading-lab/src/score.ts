@@ -13,7 +13,41 @@ export interface LabRules {
 
 export const DEFAULT_RULES: LabRules = { minTrades: 20, recentWindow: 10, avoidAfterLosses: 3, avoidLossRate: 0.7 };
 
-export const setupIndicators = (t: Trade) => [...new Set(t.indicators)].sort().join(" + ");
+const QUOTE = /(USDT|USDC|BUSD|USD|PERP)$/i;
+const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * The indicator "family": the bot names an indicator per coin and timeframe and
+ * appends version notes ("MSTRUSDT 30min ROWJOW (copy) · AI v1 current best"),
+ * which would make every coin its own setup. The family drops the coin, the
+ * timeframe, "(copy)" and the version notes, so results pool across coins.
+ */
+export function indicatorFamily(name: string, asset: string): string {
+  if (name === "(none)") return NO_INDICATOR;
+  const first = name.split("·")[0] ?? name;
+  const base = asset.replace(QUOTE, "");
+  const tokens = [asset, base].filter((x) => x.length >= 2).map(esc);
+  let f = first;
+  // Only a leading coin name: "BTCUSDT 15min BTC Rowjow2" keeps "BTC Rowjow2" as the family.
+  if (tokens.length) f = f.replace(new RegExp(`^\\s*(${tokens.join("|")})\\b`, "i"), " ");
+  f = f.replace(/\b\d+\s?(m|min|mins|h|hr|d|w)\b/gi, " ").replace(/\(copy\)/gi, " ").replace(/\s+/g, " ").trim();
+  return f || first.trim();
+}
+
+/** The version note after the family, e.g. "AI v1" from "... · AI v1 current best · v4 rejected". */
+export function indicatorVersion(name: string): string | null {
+  const v = name.split("·")[1]?.replace(/current best|\(copy\)/gi, "").replace(/\s+/g, " ").trim();
+  return v || null;
+}
+
+export const NO_INDICATOR = "no indicator (manual)";
+
+export const setupIndicators = (t: Trade) => [...new Set(t.indicators.map((i) => indicatorFamily(i, t.asset)))].sort().join(" + ");
+const setupWithVersion = (t: Trade) =>
+  [...new Set(t.indicators.map((i) => { const v = indicatorVersion(i); return v ? `${indicatorFamily(i, t.asset)} ${v}` : indicatorFamily(i, t.asset); }))].sort().join(" + ");
+
+/** Scoring level: per coin, per indicator family across all coins, or per family version across all coins. */
+export type ScoreLevel = "asset" | "family" | "version";
 
 function byClose(a: Trade, b: Trade) {
   return Date.parse(a.closedAt) - Date.parse(b.closedAt) || a.id.localeCompare(b.id);
@@ -26,10 +60,10 @@ export function mergeTrades(old: readonly Trade[], fresh: readonly Trade[]): Tra
   return [...m.values()].sort(byClose);
 }
 
-export function scoreSetups(trades: readonly Trade[], rules: LabRules = DEFAULT_RULES): SetupScore[] {
+export function scoreSetups(trades: readonly Trade[], rules: LabRules = DEFAULT_RULES, level: ScoreLevel = "asset"): SetupScore[] {
   const groups = new Map<string, Trade[]>();
   for (const t of [...trades].sort(byClose)) {
-    const k = `${t.asset}\u0000${setupIndicators(t)}`;
+    const k = `${level === "asset" ? t.asset : "ALL"}\u0000${level === "version" ? setupWithVersion(t) : setupIndicators(t)}`;
     (groups.get(k) ?? groups.set(k, []).get(k)!).push(t);
   }
   const out: SetupScore[] = [];
@@ -81,12 +115,13 @@ export interface Signal { asset: string; indicators: string[]; direction: "long"
 
 /** What the bot should do with a new signal, given the playbook. */
 export function checkSignal(signal: Signal, playbook: Playbook): { allow: boolean; reason: string } {
-  const indicators = [...new Set(signal.indicators)].sort().join(" + ");
   const asset = signal.asset.toUpperCase();
+  const indicators = [...new Set((signal.indicators.length ? signal.indicators : ["(none)"]).map((i) => indicatorFamily(i, asset)))].sort().join(" + ");
   const k = patternKey({ asset, indicators, direction: signal.direction, timeframe: signal.timeframe ?? null, session: signal.session ?? null });
   if (playbook.avoid.some((p) => patternKey(p) === k)) return { allow: false, reason: "matches a remembered losing pattern" };
   if (playbook.dump.some((s) => s.asset === asset && s.indicators === indicators)) return { allow: false, reason: "setup was dumped" };
   if (playbook.keep.some((s) => s.asset === asset && s.indicators === indicators)) return { allow: true, reason: "kept setup" };
+  if ((playbook.families ?? []).some((s) => s.verdict === "dump" && s.indicators === indicators)) return { allow: false, reason: "indicator family is losing across all coins" };
   return { allow: true, reason: "still testing" };
 }
 
@@ -99,14 +134,23 @@ export function buildPlaybook(trades: readonly Trade[], now: Date, rules: LabRul
     testing: scores.filter((s) => s.verdict === "testing"),
     dump: scores.filter((s) => s.verdict === "dump"),
     avoid: lossMemory(trades, rules),
+    families: scoreSetups(trades, rules, "family"),
+    versions: scoreSetups(trades, rules, "version"),
   };
 }
 
 /** What changed since the last playbook, for the audit log. */
 export function diffPlaybooks(prev: Playbook | null, next: Playbook): Array<{ asset: string; indicators: string; from: Verdict | "new"; to: Verdict }> {
   const was = new Map<string, Verdict>();
-  if (prev) for (const v of ["keep", "testing", "dump"] as const) for (const s of prev[v]) was.set(`${s.asset}|${s.indicators}`, v);
+  if (prev) {
+    for (const v of ["keep", "testing", "dump"] as const) for (const s of prev[v]) was.set(`${s.asset}|${s.indicators}`, v);
+    for (const s of prev.families ?? []) was.set(`${s.asset}|${s.indicators}`, s.verdict);
+  }
   const out: Array<{ asset: string; indicators: string; from: Verdict | "new"; to: Verdict }> = [];
+  for (const s of next.families ?? []) {
+    const from = was.get(`${s.asset}|${s.indicators}`) ?? "new";
+    if (from !== s.verdict) out.push({ asset: s.asset, indicators: s.indicators, from, to: s.verdict });
+  }
   for (const v of ["keep", "testing", "dump"] as const)
     for (const s of next[v]) {
       const from = was.get(`${s.asset}|${s.indicators}`) ?? "new";

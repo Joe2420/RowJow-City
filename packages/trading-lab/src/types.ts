@@ -59,4 +59,8 @@ export interface Playbook {
   testing: SetupScore[];
   dump: SetupScore[];
   avoid: LossPattern[];
+  /** Each indicator family scored across all coins (asset "ALL"). */
+  families?: SetupScore[];
+  /** Each family version scored across all coins, to compare versions. */
+  versions?: SetupScore[];
 }

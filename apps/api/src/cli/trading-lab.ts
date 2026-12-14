@@ -45,8 +45,15 @@ if (cmd === "check") {
     if (!r.ran) console.log(`Trading Lab did not run: ${r.reason}.`);
     else {
       console.log(`Trading Lab: ${r.newTrades} new trades, ${r.tradesSeen} in total. Keep ${r.playbook.keep.length}, testing ${r.playbook.testing.length}, dump ${r.playbook.dump.length}, avoid ${r.playbook.avoid.length}.`);
-      for (const s of r.playbook.keep.slice(0, 10)) console.log(`  keep  ${s.asset} ${s.indicators}: ${s.trades} trades, win ${pct(s.winRate)}, ${s.expectancy.toFixed(2)} ${s.unit}/trade`);
-      for (const c of r.changes.slice(0, 20)) console.log(`  change ${c.asset} ${c.indicators}: ${c.from} -> ${c.to}`);
+      const line = (s: { asset: string; indicators: string; trades: number; winRate: number; expectancy: number; unit: string; verdict: string; reason: string }) =>
+        `${s.verdict.padEnd(7)} ${s.asset === "ALL" ? "" : `${s.asset} `}${s.indicators}: ${s.trades} trades, win ${pct(s.winRate)}, ${s.expectancy.toFixed(2)} ${s.unit}/trade (${s.reason})`;
+      console.log("Indicator families, all coins:");
+      for (const s of r.playbook.families ?? []) console.log(`  ${line(s)}`);
+      console.log("Versions, all coins:");
+      for (const s of (r.playbook.versions ?? []).slice(0, 15)) console.log(`  ${line(s)}`);
+      console.log("Per coin, kept and dumped:");
+      for (const s of [...r.playbook.keep, ...r.playbook.dump].slice(0, 15)) console.log(`  ${line(s)}`);
+      console.log(`${r.changes.length} change(s) since the last run, logged in the audit log.`);
     }
   } finally {
     await db.end();
