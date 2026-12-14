@@ -37,4 +37,4 @@ No agent runs, no model calls, no tool executors, no 3D client, no Paperclip. Th
 
 ## Open questions for joe
 
-1. The USD 15 monthly model cap is stored in USD (how you set it and how Anthropic bills). Every other budget is EUR. Keep it in USD, or restate it in EUR?
+None right now. (14 Dec 2026: joe confirmed the model cap stays at USD 15, in USD.)
