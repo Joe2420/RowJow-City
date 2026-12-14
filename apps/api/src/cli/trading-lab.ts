@@ -25,11 +25,15 @@ if (cmd === "check") {
   });
   const t = res.trades;
   console.log(`Trades feed OK: ${t.length} trades read, ${res.skipped} skipped.`);
-  if (res.skipped) console.log(`  A skipped row had these fields: ${res.skippedFields.join(", ")}`);
+  if (res.skipped) {
+    console.log("  Skipped because:");
+    for (const [why, k] of Object.entries(res.skipReasons).sort((a, b) => b[1] - a[1]).slice(0, 12)) console.log(`    ${k}  ${why}`);
+  }
   if (t.length) {
     const count = (f: (x: (typeof t)[number]) => string) => Object.entries(t.reduce<Record<string, number>>((m, x) => ((m[f(x)] = (m[f(x)] ?? 0) + 1), m), {})).map(([k, v]) => `${k} ${v}`).join(", ");
     console.log(`  From ${t[0]!.closedAt} to ${t.at(-1)!.closedAt}`);
     console.log(`  Accounts: ${count((x) => x.account ?? "none")}`);
+    console.log(`  Bot accounts: ${count((x) => (x.source === "bot" ? x.account ?? "none" : "manual"))}`);
     console.log(`  Bot or manual: ${count((x) => x.source)}`);
     console.log(`  Win rate: ${pct(t.filter((x) => x.outcome === "win").length / t.length)}, with R: ${t.filter((x) => x.r !== null).length}`);
   }

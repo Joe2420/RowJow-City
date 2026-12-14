@@ -92,3 +92,23 @@ describe("trades feed", () => {
     expect(parseTrade(null)).toBeNull();
   });
 });
+
+describe("skip reasons", () => {
+  it("explains skipped rows and reads rows the journal app sends", async () => {
+    const base = { id: "1", asset: "BTCUSDT", direction: "Long", exit_time: "2026-12-01T10:00:00Z", pnl: 5, account: null, account_label: "Bybit (demo)", source: "bot", indicator: { name: "Fib sweep", rules: "x" } };
+    const rows = [
+      base,
+      { ...base, id: "2", status: "open", exit_time: null, pnl: null },
+      { ...base, id: "3", exit_time: null },
+      { ...base, id: "4", pnl: null, r_multiple: -1 },
+      { ...base, id: "5", pnl: null, r_multiple: null, outcome: "loss" },
+      { ...base, id: "6", direction: "flat" },
+    ];
+    const fetchImpl = (async () => new Response(JSON.stringify(rows), { status: 200 })) as unknown as typeof fetch;
+    const res = await readTradesFeed({ url: "https://x.test/feed", token: "t", fetchImpl }, null);
+    expect(res.trades.map((t) => t.id)).toEqual(["1", "4"]);
+    expect(res.trades[0]).toMatchObject({ account: "Bybit (demo)", source: "bot", indicators: ["Fib sweep"], direction: "long" });
+    expect(res.trades[1]).toMatchObject({ pnl: -1, outcome: "loss" });
+    expect(res.skipReasons).toEqual({ "status open": 1, "no exit time (still open?)": 1, "no pnl (outcome loss)": 1, 'direction "flat"': 1 });
+  });
+});

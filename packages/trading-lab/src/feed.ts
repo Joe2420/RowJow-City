@@ -17,6 +17,8 @@ export interface FeedResult {
   skipped: number;
   /** Field names (never values) of the first skipped row, to help fix the feed. */
   skippedFields: string[];
+  /** Why rows were skipped, with counts. */
+  skipReasons: Record<string, number>;
 }
 
 export async function readTradesFeed(cfg: FeedConfig, since: string | null): Promise<FeedResult> {
@@ -32,15 +34,17 @@ export async function readTradesFeed(cfg: FeedConfig, since: string | null): Pro
   const trades: Trade[] = [];
   let skipped = 0;
   let skippedFields: string[] = [];
+  const skipReasons: Record<string, number> = {};
   for (const row of rows) {
-    const t = parseTrade(row);
-    if (t) trades.push(t);
+    const r = inspectTrade(row);
+    if ("trade" in r) trades.push(r.trade);
     else {
       if (!skipped && row && typeof row === "object") skippedFields = Object.keys(row as object).sort();
       skipped++;
+      skipReasons[r.reason] = (skipReasons[r.reason] ?? 0) + 1;
     }
   }
-  return { trades, skipped, skippedFields };
+  return { trades, skipped, skippedFields, skipReasons };
 }
 
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : typeof v === "number" ? String(v) : null);
@@ -51,32 +55,55 @@ const num = (v: unknown): number | null => {
 
 /** Accepts the field names the journal app is likely to use (snake or camel case). */
 export function parseTrade(row: unknown): Trade | null {
-  if (!row || typeof row !== "object") return null;
+  const r = inspectTrade(row);
+  return "trade" in r ? r.trade : null;
+}
+
+const OPEN_STATUS = new Set(["open", "pending", "active", "running", "cancelled", "canceled", "rejected"]);
+const LONG = new Set(["long", "buy", "bull", "bullish", "up", "l"]);
+const SHORT = new Set(["short", "sell", "bear", "bearish", "down", "s"]);
+
+/** Like parseTrade, but says why a row was skipped (reasons hold no prices or amounts). */
+export function inspectTrade(row: unknown): { trade: Trade } | { reason: string } {
+  if (!row || typeof row !== "object") return { reason: "not an object" };
   const o = row as Record<string, unknown>;
-  const pick = (...keys: string[]) => keys.map((k) => o[k]).find((v) => v !== undefined && v !== null);
+  const pick = (...keys: string[]) => keys.map((k) => o[k]).find((v) => v !== undefined && v !== null && v !== "");
+  const status = str(pick("status", "state"))?.toLowerCase();
+  if (status && OPEN_STATUS.has(status)) return { reason: `status ${status}` };
   const id = str(pick("id"));
+  if (!id) return { reason: "no id" };
   const asset = str(pick("asset", "symbol", "pair"))?.toUpperCase() ?? null;
-  const dirRaw = str(pick("direction", "side"))?.toLowerCase();
-  const direction = dirRaw === "long" || dirRaw === "buy" ? "long" : dirRaw === "short" || dirRaw === "sell" ? "short" : null;
+  if (!asset) return { reason: "no asset" };
+  const dirRaw = str(pick("direction", "side"))?.toLowerCase() ?? "";
+  const direction = LONG.has(dirRaw) ? "long" : SHORT.has(dirRaw) ? "short" : null;
+  if (!direction) return { reason: `direction "${dirRaw.slice(0, 20) || "missing"}"` };
   const closedAt = str(pick("closedAt", "closed_at", "exit_time", "exitTime", "exit_at", "exited_at"));
-  const pnl = num(pick("pnl", "profit", "PnL"));
-  if (!id || !asset || !direction || !closedAt || pnl === null || Number.isNaN(Date.parse(closedAt))) return null;
+  if (!closedAt) return { reason: "no exit time (still open?)" };
+  if (Number.isNaN(Date.parse(closedAt))) return { reason: "unreadable exit time" };
+  let pnl = num(pick("pnl", "profit", "PnL", "realized_pnl"));
   const r = num(pick("r", "r_multiple", "rMultiple"));
   const outRaw = str(pick("outcome", "result"))?.toLowerCase();
-  const outcome = outRaw === "win" || outRaw === "loss" ? outRaw : outRaw === "be" || outRaw === "breakeven" ? "breakeven" : pnl > 0 ? "win" : pnl < 0 ? "loss" : "breakeven";
+  if (pnl === null) {
+    // Some rows carry only R or only the outcome; that is still enough to learn from.
+    if (r !== null) pnl = r;
+    else return { reason: `no pnl${outRaw ? ` (outcome ${outRaw.slice(0, 12)})` : ""}` };
+  }
+  const outcome: Trade["outcome"] = outRaw === "win" || outRaw === "won" || outRaw === "tp" ? "win" : outRaw === "loss" || outRaw === "lost" || outRaw === "sl" ? "loss" : outRaw === "be" || outRaw === "breakeven" || outRaw === "break_even" ? "breakeven" : pnl > 0 ? "win" : pnl < 0 ? "loss" : "breakeven";
   const ind = pick("indicators", "indicator", "indicator_name", "indicatorName", "setup");
   const indicators = (Array.isArray(ind) ? ind : typeof ind === "string" ? ind.split(/[,+]/) : ind && typeof ind === "object" ? [ind] : [])
     .map((x) => (typeof x === "string" ? x : x && typeof x === "object" ? str((x as Record<string, unknown>).name) ?? "" : "").trim())
     .filter(Boolean);
   const src = str(pick("source", "origin"))?.toLowerCase();
   return {
-    id, asset, direction,
-    openedAt: str(pick("openedAt", "opened_at", "entry_time", "entryTime")) ?? closedAt,
-    closedAt, pnl, r, outcome,
-    indicators: indicators.length ? indicators : ["(none)"],
-    timeframe: str(pick("timeframe", "tf")),
-    session: str(pick("session")),
-    account: str(pick("account", "exchange", "account_name")),
-    source: src === "bot" || o.is_bot === true || o.bot === true ? "bot" : "manual",
+    trade: {
+      id, asset, direction,
+      openedAt: str(pick("openedAt", "opened_at", "entry_time", "entryTime")) ?? closedAt,
+      closedAt, pnl, r, outcome,
+      indicators: indicators.length ? indicators : ["(none)"],
+      timeframe: str(pick("timeframe", "tf")),
+      session: str(pick("session")),
+      account: str(pick("account_label", "account", "exchange", "account_name")),
+      source: src === "bot" || o.is_bot === true || o.bot === true ? "bot" : "manual",
+    },
   };
 }
