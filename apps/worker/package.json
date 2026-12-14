@@ -1,0 +1,21 @@
+{
+  "name": "@rowjow/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Agent workers. They hold only an agent token and reach everything through the Town API's tool gateway.",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "run-once": "tsx src/cli.ts"
+  },
+  "dependencies": {
+    "@langchain/core": "1.5.4",
+    "@langchain/langgraph": "1.8.0",
+    "@rowjow/policy": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "tsx": "4.23.16"
+  }
+}

@@ -22,6 +22,19 @@ export interface TownEvent {
   target_type: string | null; target_id: string | null; outcome: string; args_summary: Record<string, unknown> | null;
 }
 
+export interface Citations { ok: boolean; cited: number[]; problems: string[]; citedParagraphShare: number }
+export interface TaskDetail {
+  task: Task & { purpose?: string | null; reviewed_by?: string | null };
+  report: { id: string; version: number; author_id: string; body_md: string; checks: Citations; created_at: string } | null;
+  sources: { id: string; url: string; final_url: string; title: string | null; chars: number; fetched_at: string }[];
+  cost: { usd: number; modelCalls: number };
+}
+export interface Budget {
+  scope_type: string; scope_id: string; period: string; currency: string; limit_amount: string;
+  spent_actual: string; committed: string; warn_at_pct: number; hard_stop: boolean;
+}
+export interface Costs { budgets: Budget[]; topTasks: { id: string; title: string; usd: string; calls: string }[] }
+
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string) {
     super(`${status} ${code}`);
@@ -57,6 +70,9 @@ export const api = {
   killSwitches: () => call<KillSwitch[]>("GET", "/api/kill-switches"),
   setAgentStatus: (id: string, status: "active" | "paused" | "retired") => call("POST", `/api/agents/${id}/status`, { status }),
   moveTask: (id: string, to: string) => call("POST", `/api/tasks/${id}/transition`, { to }),
+  task: (id: string) => call<TaskDetail>("GET", `/api/tasks/${id}`),
+  costs: () => call<Costs>("GET", "/api/costs"),
+  assign: (id: string, agentId: string) => call("POST", `/api/tasks/${id}/assign`, { assignees: [agentId] }),
   createTask: (title: string, departmentId: string) => call<Task>("POST", "/api/tasks", { title, departmentId }),
 };
 
