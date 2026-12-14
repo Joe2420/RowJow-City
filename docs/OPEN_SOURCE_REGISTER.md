@@ -8,7 +8,7 @@ Source document: [The Town: open-source register and recommendation record](http
 
 | Tool | Role in the Town | Licence | Latest release checked | Decision | Notes |
 | --- | --- | --- | --- | --- | --- |
-| [Paperclip](https://github.com/paperclipai/paperclip) | Control plane: org, tasks, budgets, approvals | MIT | 2026.1207.0, 8 Dec 2026 | Adapt | Harden first; CVE-2026-41679 (CVSS 10) fixed in 2026.416.0; frequent breaking changes. See RD-001. |
+| [Paperclip](https://github.com/paperclipai/paperclip) | Control plane: org, tasks, budgets, approvals | MIT | 2026.1207.0, 8 Dec 2026 | Adapt (adopted 14 Dec 2026) | Pilot passed on 2026.1207.0 with Town-side fixes. Unsafe defaults overridden; Node 24+; ~3 GB install; 62 migrations in 3 weeks. See RD-001 and spikes/paperclip. |
 | Claude Agent SDK | Agent runtime inside the app | Anthropic commercial terms (not open source) | 0.3.346, 11 Dec 2026 | Adopt | Billed through an API key. See RD-003. |
 | Claude Code | Development tool and Paperclip adapter | Anthropic commercial terms | 2.1.346, 11 Dec 2026 | Adopt | Development use, not a product dependency. |
 | Official Claude plugins | Skills and plugins for agents | Not checked | Not checked | Reference | Review each plugin before enabling. |
