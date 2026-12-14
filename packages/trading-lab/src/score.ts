@@ -39,11 +39,29 @@ export function indicatorFamily(name: string, asset: string): string {
   return tf ? `${f} ${tf}` : f;
 }
 
-/** The version note after the family, e.g. "AI v1" from "... · AI v1 current best · v4 rejected". */
+/**
+ * The version that actually took the trade. joe's names carry the indicator's
+ * history after "·": "30min ROWJOW (copy) · AI v1 current best · v3 rejected"
+ * means ROWJOW was improved to AI v1 (saved as current best) and a later AI
+ * attempt, v3, was rejected, so AI v1 traded. Order of preference: the part
+ * marked "current best", then one marked "testing", then the last plain part;
+ * rejected parts never trade. No usable part means the original indicator.
+ */
 export function indicatorVersion(name: string): string | null {
-  // Status words ("current best", "rejected", "testing") describe the version, they are not part of its name.
-  const v = name.split("·")[1]?.replace(/current best|rejected|testing|\(copy\)/gi, "").replace(/\s+/g, " ").trim();
-  return v || null;
+  const parts = name.split("·").slice(1).map((p) => p.replace(/\(copy\)/gi, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
+  if (!parts.length) return null;
+  const clean = (p: string) => p.replace(/current best|rejected|testing/gi, " ").replace(/\s+/g, " ").trim();
+  const best = parts.find((p) => /current best/i.test(p));
+  if (best) return clean(best) || null;
+  const testing = [...parts].reverse().find((p) => /testing/i.test(p));
+  if (testing) return clean(testing) || null;
+  const plain = [...parts].reverse().find((p) => !/rejected/i.test(p));
+  return plain ? clean(plain) || null : null;
+}
+
+/** Rejected attempts named in an indicator's history, e.g. ["v3"] (they never traded). */
+export function rejectedVersions(name: string): string[] {
+  return name.split("·").slice(1).filter((p) => /rejected/i.test(p)).map((p) => p.replace(/rejected|\(copy\)/gi, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
 }
 
 export const NO_INDICATOR = "no indicator (manual)";
@@ -214,7 +232,7 @@ export function versionTimeline(trades: readonly Trade[], rules: LabRules = DEFA
     for (const ind of new Set(t.indicators)) {
       const fam = indicatorFamily(ind, t.asset);
       if (fam === NO_INDICATOR) continue;
-      const ver = indicatorVersion(ind) ?? "(no version)";
+      const ver = indicatorVersion(ind) ?? "original";
       const m = byFam.get(fam) ?? byFam.set(fam, new Map()).get(fam)!;
       (m.get(ver) ?? m.set(ver, []).get(ver)!).push(t);
     }

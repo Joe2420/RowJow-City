@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPlaybook, checkSignal, diffPlaybooks, indicatorFamily, indicatorVersion, versionTimeline, mergeTrades, parseTrade, readTradesFeed, scoreSetups, type Trade } from "../src/index.js";
+import { buildPlaybook, checkSignal, diffPlaybooks, indicatorFamily, indicatorVersion, rejectedVersions, versionTimeline, mergeTrades, parseTrade, readTradesFeed, scoreSetups, type Trade } from "../src/index.js";
 
 let n = 0;
 const T = (asset: string, indicators: string[], r: number, over: Partial<Trade> = {}): Trade => {
@@ -122,7 +122,14 @@ describe("indicator families", () => {
     expect(indicatorFamily("BTCUSDT 15m BTC Rowjow2 · v3", "BTCUSDT")).toBe("BTC Rowjow2 15min");
     expect(indicatorFamily("(none)", "BTC")).toBe("no indicator (manual)");
     expect(indicatorVersion("MSTRUSDT 30min ROWJOW (copy) · AI v1 current best · v4 rejected")).toBe("AI v1");
-    expect(indicatorVersion("APTUSDT 30min ROWJOW · v3 rejected")).toBe("v3");
+    // joe: ROWJOW -> AI v1 (saved as current best) -> AI tried v3, rejected. AI v1 took the trade.
+    expect(indicatorVersion("APTUSDT 30min ROWJOW (copy) · AI v1 current best · v3 rejected")).toBe("AI v1");
+    expect(indicatorVersion("APTUSDT 30min ROWJOW (copy) · AI v3 · v3 rejected")).toBe("AI v3");
+    expect(indicatorVersion("APTUSDT 5min ROWJOW · v3 rejected")).toBeNull();
+    expect(indicatorVersion("APTUSDT 30min ROWJOW (copy) · v2 testing")).toBe("v2");
+    expect(indicatorVersion("APTUSDT 5min ROWJOW · v3")).toBe("v3");
+    expect(indicatorVersion("APTUSDT 5min ROWJOW")).toBeNull();
+    expect(rejectedVersions("X 30min ROWJOW (copy) · AI v1 current best · v4 rejected")).toEqual(["v4"]);
   });
 
   it("scores families and versions across coins, and blocks a family that loses everywhere", () => {
@@ -148,7 +155,7 @@ describe("version timeline", () => {
   it("orders versions by when they started and flags a worse version", () => {
     const trades = [
       ...many(12, (i) => T("SOLUSDT", ["SOLUSDT 30min ROWJOW · v1"], i % 2 ? 1 : -1)),
-      ...many(12, (i) => T("SOLUSDT", ["SOLUSDT 30min ROWJOW · v2 rejected"], i % 4 ? -1 : 1)),
+      ...many(12, (i) => T("SOLUSDT", ["SOLUSDT 30min ROWJOW · v2"], i % 4 ? -1 : 1)),
       ...many(12, (i) => T("ETHUSDT", ["ETHUSDT 30min ROWJOW · AI v1 current best"], i % 3 ? 2 : -1)),
       ...many(2, () => T("ETHUSDT", ["ETHUSDT 30min ROWJOW · AI v3"], 3)),
     ];
