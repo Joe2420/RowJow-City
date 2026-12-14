@@ -30,6 +30,8 @@ const model: ModelClient = {
       text = JSON.stringify({
         title: "Free backtesting tools",
         voice: "am_michael",
+        format: "vertical",
+        posts: { youtubeTitle: "3 free backtesting tools", youtubeDescription: "What our research found.", tiktok: "Free backtesting tools #trading #backtesting", instagram: "Backtest before you trade #trading", x: "x".repeat(400) },
         summary: "# Free backtesting tools\n\nA one-minute explainer for the owner.",
         scenes: [
           { heading: "Free backtesting tools", bullets: ["What the research found"], narration: "Here is what our research team found about free tools for backtesting [1] https://example.com." },
@@ -125,11 +127,16 @@ describe("Phase 7: Video and Media", () => {
     expect(d.report.body_md).toMatch(/## Script/);
     expect(d.report.body_md).toMatch(/voice am_michael/);
     expect(d.report.body_md).toMatch(/Not published/);
+    expect(d.report.checks.format).toBe("vertical");
+    expect(d.report.body_md).toMatch(/vertical 9:16 for Reels, Shorts, TikTok and X \(1080x1920\)/);
+    expect(d.report.body_md).toMatch(/## Post drafts \(not posted\)/);
+    expect(d.report.body_md).toMatch(/\*\*TikTok\*\*: Free backtesting tools #trading/);
+    expect(d.report.body_md).toContain(`**X**: ${"x".repeat(280)}\n`);
     expect(d.report.body_md).toMatch(/Kokoro-82M/);
 
     const list = (await owner("GET", `/api/tasks/${id}/media`)).json();
     expect(list).toHaveLength(1);
-    expect(list[0]).toMatchObject({ version: 1, ok: true, voice: "am_michael" });
+    expect(list[0]).toMatchObject({ version: 1, ok: true, voice: "am_michael", format: "vertical" });
     expect(list[0].duration_ms).toBeGreaterThan(2000);
 
     const v = await owner("GET", `/api/tasks/${id}/media/1/video`);
@@ -186,7 +193,9 @@ describe("Phase 7: Video and Media", () => {
       expect(await status(researcher().renderMedia(id, body))).toBe(404);
       expect(await status(auditor().renderMedia(id, body))).toBe(404);
       await producer().move(id, "in_progress");
-      expect((await producer().renderMedia(id, body)).ok).toBe(true);
+      expect((await producer().renderMedia(id, { ...body, format: "landscape" })).ok).toBe(true);
+      expect((await owner("GET", `/api/tasks/${id}/media`)).json()[0].format).toBe("landscape");
+      expect(await status(producer().renderMedia(id, { ...body, format: "square" as never }))).toBe(400);
       await producer().submitMedia(id, "# A video\n\nFor the permission test.");
       await producer().move(id, "review");
       expect(await status(producer().renderMedia(id, body))).toBe(404);
@@ -241,6 +250,7 @@ describe("Phase 7: Video and Media", () => {
       const s = slideText({ heading: "A very long heading that goes on and on and on and on and on and on", bullets: Array.from({ length: 8 }, () => "a bullet point that is long enough to wrap onto a second line here"), narration: "" });
       expect(s.title.length).toBeLessThanOrEqual(2);
       expect(s.body.length).toBeLessThanOrEqual(9);
+      expect(captions("Always include fees and slippage.", 2000, 0, 24).map((x) => x.text)).toEqual(["Always include fees and slippage."]);
       const c = captions("First sentence. Second one is here!", 4000, 1000);
       expect(c[0]!.start).toBe(1000);
       expect(c.at(-1)!.end).toBe(5000);
@@ -253,6 +263,19 @@ describe("Phase 7: Video and Media", () => {
       expect(f[0]!.heading).toBe("Untitled");
       expect(f[0]!.bullets[0]!.length).toBeLessThanOrEqual(160);
       expect(f[0]!.narration).toBe("See for more on this topic today.");
+    });
+
+    it("renders vertical shorts at 1080x1920 and landscape at 1280x720", () => {
+      for (const [format, size] of [["vertical", "1080x1920"], ["landscape", "1280x720"]] as const) {
+        const dir = mkdtempSync(path.join(tmpdir(), "rowjow-job-"));
+        try {
+          writeFileSync(path.join(dir, "scene_1.wav"), silentWav(500));
+          writeJob(dir, [scene()], format);
+          expect(readFileSync(path.join(dir, "render.sh"), "utf8")).toContain(`s=${size}`);
+        } finally {
+          rmSync(dir, { recursive: true, force: true });
+        }
+      }
     });
 
     it("never puts scene text into the render script", () => {

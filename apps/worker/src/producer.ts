@@ -1,4 +1,4 @@
-import type { MediaScene, Town } from "./town.js";
+import type { MediaPosts, MediaScene, Town } from "./town.js";
 
 /**
  * The Producer (Video and Media, Phase 7). Turns a task, usually an approved
@@ -8,13 +8,16 @@ import type { MediaScene, Town } from "./town.js";
  * nothing is ever published from here.
  */
 
-export const PRODUCER_SYSTEM = `You are the Producer in the Video and Media department of Rowjow City, a small AI-run company owned by one person. You write the script for a short narrated explainer video (slides with a voice-over and captions). The owner watches it; nothing is published without the owner's approval.
+export const PRODUCER_SYSTEM = `You are the Producer in the Video and Media department of Rowjow City, a small AI-run company owned by one person. You write the script for a short narrated video (text slides with a voice-over and big captions). The owner watches it and decides whether to post it; nothing is ever posted from here.
 
-Write 3 to 7 scenes, about 60 to 120 seconds in total (roughly 150 spoken words per minute).
+Format:
+- "vertical" (the default): a 9:16 short for Instagram Reels, YouTube Shorts, TikTok and X. 3 to 5 scenes, 20 to 60 seconds in total (about 50 to 150 spoken words). Scene 1 is a hook: one punchy line that makes people stay, said in under 3 seconds. Headings under 30 characters, 0 to 3 bullets under 40 characters each. End with a clear takeaway or a question.
+- "landscape": a 16:9 explainer for watching on a computer, only when the task asks for a longer or internal video. 3 to 7 scenes, 60 to 120 seconds. Headings under 60 characters, 0 to 4 bullets under 70 characters.
 Each scene has:
-- heading: a short slide title (under 60 characters).
-- bullets: 0 to 4 short on-screen points (under 70 characters each). They support the narration; they do not repeat it word for word.
+- heading: the slide title.
+- bullets: short on-screen points that support the narration; they do not repeat it word for word.
 - narration: what the voice says, in plain spoken English. Short sentences. No Markdown, no URLs, no emoji, no citation marks like [1]. Write numbers as they are spoken.
+Also write post drafts for each platform (the owner may use or change them): youtubeTitle (under 90 characters), youtubeDescription (2 to 3 sentences), tiktok, instagram (a caption with 3 to 6 relevant hashtags each), x (under 260 characters). No hashtags that promise money.
 
 Rules:
 - Stick to what the source report and the task say. Never add facts, figures, names or claims that are not in them. If the report is unsure about something, say so.
@@ -26,10 +29,17 @@ Rules:
 export const PRODUCER_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["title", "voice", "scenes", "summary"],
+  required: ["title", "voice", "format", "scenes", "summary", "posts"],
   properties: {
     title: { type: "string" },
     voice: { type: "string", description: "One of the voices offered." },
+    format: { type: "string", enum: ["vertical", "landscape"] },
+    posts: {
+      type: "object",
+      additionalProperties: false,
+      required: ["youtubeTitle", "youtubeDescription", "tiktok", "instagram", "x"],
+      properties: { youtubeTitle: { type: "string" }, youtubeDescription: { type: "string" }, tiktok: { type: "string" }, instagram: { type: "string" }, x: { type: "string" } },
+    },
     scenes: {
       type: "array",
       items: {
@@ -60,6 +70,13 @@ export function hint(output: string): string {
   return output.slice(-300);
 }
 
+/** Post drafts trimmed to each platform's limit. */
+export function fitPosts(p: MediaPosts | undefined): MediaPosts | undefined {
+  if (!p) return undefined;
+  const cut = (s: string | undefined, n: number) => (s ?? "").trim().slice(0, n);
+  return { youtubeTitle: cut(p.youtubeTitle, 100), youtubeDescription: cut(p.youtubeDescription, 1000), tiktok: cut(p.tiktok, 500), instagram: cut(p.instagram, 500), x: cut(p.x, 280) };
+}
+
 export interface MediaResult { costUsd: number; log: string[]; outcome: string }
 
 export async function runMedia(town: Town, taskId: string): Promise<MediaResult> {
@@ -83,18 +100,19 @@ export async function runMedia(town: Town, taskId: string): Promise<MediaResult>
     jsonSchema: PRODUCER_SCHEMA as unknown as Record<string, unknown>,
   });
   costUsd += w.costUsd;
-  const out = JSON.parse(w.text) as { title: string; voice: string; scenes: MediaScene[]; summary: string };
+  const out = JSON.parse(w.text) as { title: string; voice: string; format?: string; scenes: MediaScene[]; summary: string; posts?: MediaPosts };
+  const format = out.format === "landscape" ? "landscape" : "vertical";
   const scenes = fitScript(out.scenes);
   if (!scenes.length) throw new Error("The script came back empty.");
   const voice = brief.voices.includes(out.voice) ? out.voice : brief.voices[0]!;
-  log.push(`Script: "${out.title}", ${scenes.length} scene(s), voice ${voice}.`);
+  log.push(`Script: "${out.title}", ${format}, ${scenes.length} scene(s), voice ${voice}.`);
 
-  const r = await town.renderMedia(taskId, { title: out.title.slice(0, 200) || task.title, voice, scenes });
+  const r = await town.renderMedia(taskId, { title: out.title.slice(0, 200) || task.title, voice, format, scenes });
   if (!r.ok) throw new Error(`The video render failed (v${r.version}). ${hint(r.output)}`);
   log.push(`Rendered v${r.version}: ${Math.round(r.durationMs / 1000)} s, ${(r.bytes / 1_048_576).toFixed(1)} MB.`);
 
   await town.progress(taskId, "Handing in for review");
-  const rep = await town.submitMedia(taskId, out.summary || `# ${out.title}\n\nA short narrated video for this task.`);
+  const rep = await town.submitMedia(taskId, out.summary || `# ${out.title}\n\nA short narrated video for this task.`, fitPosts(out.posts));
   await town.move(taskId, "review");
   return { costUsd, log, outcome: rep.checks.ok ? "Handed in for review." : `Handed in for review, but the render failed: ${rep.checks.problems.join(" ")}` };
 }

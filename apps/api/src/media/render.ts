@@ -18,11 +18,40 @@ export interface RenderResult extends CheckResult { durationMs: number; file: st
 export interface Renderer {
   readonly enabled: boolean;
   /** Renders scene_<n>.wav + text into video.mp4 inside jobDir. */
-  render(jobDir: string, scenes: Scene[]): Promise<RenderResult>;
+  render(jobDir: string, scenes: Scene[], format?: FormatName): Promise<RenderResult>;
 }
 
-export const W = 1280;
-export const H = 720;
+/**
+ * Two layouts. "vertical" is 9:16 for Instagram Reels, YouTube Shorts, TikTok
+ * and X: text stays clear of the top bar, the right-hand buttons and the
+ * bottom caption area those apps draw over the video. "landscape" is 16:9
+ * for watching on a computer.
+ */
+export interface Layout {
+  w: number; h: number; x: number;
+  titleWrap: number; titleLines: number; titleSize: number; titleY: number; titleStep: number;
+  bodyWrap: number; bodyLines: number; bodySize: number; bodyGap: number; bodySpacing: number;
+  brand: string; brandSize: number; bar: string; ruleW: number;
+  capWrap: number; capStyle: string;
+}
+export const FORMATS = {
+  landscape: {
+    w: 1280, h: 720, x: 80,
+    titleWrap: 36, titleLines: 2, titleSize: 52, titleY: 70, titleStep: 66,
+    bodyWrap: 50, bodyLines: 9, bodySize: 34, bodyGap: 44, bodySpacing: 16,
+    brand: "x=w-tw-48:y=28", brandSize: 20, bar: "drawbox=x=0:y=0:w=14:h=ih", ruleW: 220,
+    capWrap: 62, capStyle: "FontSize=15,PrimaryColour=&H00FFFFFF,BackColour=&H99000000,BorderStyle=4,Outline=0,Shadow=0,MarginV=24",
+  },
+  vertical: {
+    w: 1080, h: 1920, x: 72,
+    titleWrap: 20, titleLines: 3, titleSize: 80, titleY: 330, titleStep: 98,
+    bodyWrap: 26, bodyLines: 9, bodySize: 50, bodyGap: 64, bodySpacing: 22,
+    brand: "x=72:y=250", brandSize: 32, bar: "drawbox=x=0:y=0:w=iw:h=16", ruleW: 260,
+    capWrap: 24, capStyle: "FontSize=12,Bold=1,PrimaryColour=&H00FFFFFF,BackColour=&HAA000000,BorderStyle=4,Outline=0,Shadow=0,MarginL=12,MarginR=24,MarginV=72",
+  },
+} satisfies Record<string, Layout>;
+export type FormatName = keyof typeof FORMATS;
+export const FORMAT_NAMES = Object.keys(FORMATS) as FormatName[];
 const PAD_MS = 700; // a short pause after each scene's narration
 const FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
 const FONT_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf";
@@ -47,14 +76,14 @@ export function wrap(text: string, width: number): string[] {
 }
 
 /** Text drawn on screen is plain text from a file (drawtext expansion off), never part of a filter string. */
-export function slideText(scene: Scene): { title: string[]; body: string[] } {
-  const title = wrap(scene.heading, 36).slice(0, 2);
+export function slideText(scene: Scene, f: Layout = FORMATS.landscape): { title: string[]; body: string[] } {
+  const title = wrap(scene.heading, f.titleWrap).slice(0, f.titleLines);
   const body: string[] = [];
   for (const b of scene.bullets.slice(0, 5)) {
-    const lines = wrap(b, 50);
+    const lines = wrap(b, f.bodyWrap);
     lines.forEach((l, i) => body.push(`${i === 0 ? "• " : "  "}${l}`));
   }
-  return { title, body: body.slice(0, 9) };
+  return { title, body: body.slice(0, f.bodyLines) };
 }
 
 const ts = (ms: number) => {
@@ -63,10 +92,17 @@ const ts = (ms: number) => {
 };
 
 /** Caption chunks for one scene, timed in proportion to their length across the narration. */
-export function captions(narration: string, durationMs: number, offsetMs = 0): Array<{ start: number; end: number; text: string }> {
+export function captions(narration: string, durationMs: number, offsetMs = 0, width = 62): Array<{ start: number; end: number; text: string }> {
   const chunks: string[] = [];
   for (const sentence of narration.replace(/\s+/g, " ").trim().split(/(?<=[.!?])\s+/)) {
-    for (const l of wrap(sentence, 62)) chunks.push(l);
+    for (const l of wrap(sentence, width)) chunks.push(l);
+  }
+  // No lonely last word on screen: fold a very short tail into the chunk before it.
+  for (let i = chunks.length - 1; i > 0; i--) {
+    if (chunks[i]!.length < 12 && chunks[i - 1]!.length + chunks[i]!.length < width + 12 && !/[.!?]$/.test(chunks[i - 1]!)) {
+      chunks[i - 1] = `${chunks[i - 1]} ${chunks[i]}`;
+      chunks.splice(i, 1);
+    }
   }
   const total = chunks.reduce((n, c) => n + c.length, 0) || 1;
   let t = 0;
@@ -85,7 +121,7 @@ export function srt(cues: Array<{ start: number; end: number; text: string }>): 
  * Writes the job's inputs (text files, captions, render script) next to the
  * scene_<n>.wav files already in jobDir, and returns the total length.
  */
-export function writeJob(jobDir: string, scenes: Scene[]): { durationMs: number; timings: SceneTiming[]; allCaptions: string } {
+export function writeJob(jobDir: string, scenes: Scene[], format: FormatName = "landscape"): { durationMs: number; timings: SceneTiming[]; allCaptions: string } {
   mkdirSync(jobDir, { recursive: true });
   const timings: SceneTiming[] = [];
   const lines = ["set -e", "cd /job"];
@@ -98,25 +134,26 @@ export function writeJob(jobDir: string, scenes: Scene[]): { durationMs: number;
     const speech = wavDurationMs(readFileSync(wav));
     const dur = speech + PAD_MS;
     timings.push({ index: n, durationMs: dur });
-    const { title, body } = slideText(scene);
+    const f: Layout = FORMATS[format];
+    const { title, body } = slideText(scene, f);
     writeFileSync(path.join(jobDir, `scene_${n}_title.txt`), title.join("\n"));
     writeFileSync(path.join(jobDir, `scene_${n}_body.txt`), body.join("\n") || " ");
-    writeFileSync(path.join(jobDir, `scene_${n}_footer.txt`), `Rowjow City · Video and Media · ${n}/${scenes.length}`);
-    const cues = captions(scene.narration, speech);
+    writeFileSync(path.join(jobDir, `scene_${n}_footer.txt`), format === "vertical" ? "ROWJOW CITY" : `Rowjow City · Video and Media · ${n}/${scenes.length}`);
+    const cues = captions(scene.narration, speech, 0, f.capWrap);
     writeFileSync(path.join(jobDir, `scene_${n}.srt`), srt(cues));
     all.push(...cues.map((c) => ({ ...c, start: c.start + offset, end: c.end + offset })));
     offset += dur;
-    const bodyY = 70 + title.length * 66 + 44;
+    const bodyY = f.titleY + title.length * f.titleStep + f.bodyGap;
     const vf = [
-      "drawbox=x=0:y=0:w=14:h=ih:color=0xffd36b:t=fill",
-      `drawbox=x=80:y=${bodyY - 22}:w=220:h=4:color=0x6b7cff:t=fill`,
-      `drawtext=fontfile=${FONT_BOLD}:textfile=scene_${n}_title.txt:expansion=none:fontcolor=0xffd36b:fontsize=52:line_spacing=12:x=80:y=70`,
-      `drawtext=fontfile=${FONT}:textfile=scene_${n}_body.txt:expansion=none:fontcolor=0xe8e6f0:fontsize=34:line_spacing=16:x=80:y=${bodyY}`,
-      `drawtext=fontfile=${FONT}:textfile=scene_${n}_footer.txt:expansion=none:fontcolor=0x9aa0b8:fontsize=20:x=w-tw-48:y=28`,
-      `subtitles=scene_${n}.srt:force_style='FontName=DejaVu Sans,FontSize=15,PrimaryColour=&H00FFFFFF,BackColour=&H99000000,BorderStyle=4,Outline=0,Shadow=0,MarginV=24'`,
+      `${f.bar}:color=0xffd36b:t=fill`,
+      `drawbox=x=${f.x}:y=${bodyY - Math.round(f.bodyGap / 2)}:w=${f.ruleW}:h=${format === "vertical" ? 6 : 4}:color=0x6b7cff:t=fill`,
+      `drawtext=fontfile=${FONT_BOLD}:textfile=scene_${n}_title.txt:expansion=none:fontcolor=0xffd36b:fontsize=${f.titleSize}:line_spacing=12:x=${f.x}:y=${f.titleY}`,
+      `drawtext=fontfile=${FONT}:textfile=scene_${n}_body.txt:expansion=none:fontcolor=0xe8e6f0:fontsize=${f.bodySize}:line_spacing=${f.bodySpacing}:x=${f.x}:y=${bodyY}`,
+      `drawtext=fontfile=${FONT}:textfile=scene_${n}_footer.txt:expansion=none:fontcolor=0x9aa0b8:fontsize=${f.brandSize}:${f.brand}`,
+      `subtitles=scene_${n}.srt:force_style='FontName=DejaVu Sans,${f.capStyle}'`,
     ].join(",");
     lines.push(
-      `ffmpeg -nostdin -y -v error -f lavfi -i color=c=0x0b0d1c:s=${W}x${H}:r=25 -i scene_${n}.wav -t ${(dur / 1000).toFixed(3)} ` +
+      `ffmpeg -nostdin -y -v error -f lavfi -i color=c=0x0b0d1c:s=${f.w}x${f.h}:r=30 -i scene_${n}.wav -t ${(dur / 1000).toFixed(3)} ` +
       `-vf "${vf}" -af apad -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -c:a aac -b:a 128k -ar 48000 -ac 2 part_${n}.mp4`,
     );
     list.push(`file 'part_${n}.mp4'`);
@@ -131,8 +168,8 @@ export function writeJob(jobDir: string, scenes: Scene[]): { durationMs: number;
 export class DockerRenderer implements Renderer {
   readonly enabled = true;
   constructor(private readonly image: string, private readonly stopFile: string, private readonly timeoutMs = 15 * 60_000) {}
-  async render(jobDir: string, scenes: Scene[]): Promise<RenderResult> {
-    const job = writeJob(jobDir, scenes);
+  async render(jobDir: string, scenes: Scene[], format: FormatName = "landscape"): Promise<RenderResult> {
+    const job = writeJob(jobDir, scenes, format);
     // On Linux, run as the owner of the job folder so the container can write to it. Docker Desktop (Windows) maps this itself.
     const user = typeof process.getuid === "function" && process.platform === "linux" ? ["--user", `${process.getuid()}:${process.getgid?.() ?? process.getuid()}`] : [];
     const r = await runDocker([

@@ -93,14 +93,15 @@ describe("videos", () => {
     useTown.setState({ tasks: [task], agents: [] });
     let ok = true;
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {
-      if (url === "/api/tasks/m1") return new Response(JSON.stringify({ task, report: { id: "r", version: 1, author_id: "a1", body_md: "# Video\n\n## Script", checks: { kind: "media", ok, problems: ok ? [] : ["Render v2 failed: no image"], renderVersion: 2 }, created_at: "x" }, sources: [], cost: { usd: 0.1, modelCalls: 2 } }));
+      if (url === "/api/tasks/m1") return new Response(JSON.stringify({ task, report: { id: "r", version: 1, author_id: "a1", body_md: "# Video\n\n## Script", checks: { kind: "media", ok, problems: ok ? [] : ["Render v2 failed: no image"], renderVersion: 2, format: "vertical" }, created_at: "x" }, sources: [], cost: { usd: 0.1, modelCalls: 2 } }));
       return new Response("[]");
     }));
     const { container, unmount } = render(<TaskDetailView id="m1" />);
     await screen.findByText("Report v1");
     expect(container.querySelector("video")?.getAttribute("src")).toBe("/api/tasks/m1/media/2/video");
     expect(screen.getByText("Download MP4").getAttribute("href")).toBe("/api/tasks/m1/media/2/video?download=1");
-    expect(screen.getByText(/not published/)).toBeTruthy();
+    expect(screen.getByText(/not published/).textContent).toContain("9:16 for Reels, Shorts, TikTok and X");
+    expect(container.querySelector(".video.vertical")).toBeTruthy();
     unmount();
     ok = false;
     const again = render(<TaskDetailView id="m1" />);

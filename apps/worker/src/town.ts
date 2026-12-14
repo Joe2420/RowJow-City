@@ -13,14 +13,16 @@ export interface SearchHit { title: string; url: string; snippet: string }
 export interface FetchedSource { sourceId: string; url: string; finalUrl: string; title: string; truncated: boolean; untrustedText: string }
 export interface TaskInfo { id: string; title: string; purpose: string; acceptanceCriteria: string; status: string; reviewing: boolean; reviewerOutcome: { verdict: string; notes: string } | null }
 export interface StoredSource { id: string; url: string; final_url: string; title: string; untrusted_text: string }
-export interface StoredReport { id: string; version: number; body_md: string; checks: { ok: boolean; problems: string[]; kind?: "code" | "media"; protected?: string[]; files?: string[]; renderVersion?: number } }
+export interface StoredReport { id: string; version: number; body_md: string; checks: { ok: boolean; problems: string[]; kind?: "code" | "media"; protected?: string[]; files?: string[]; renderVersion?: number; format?: string } }
 export interface MediaScene { heading: string; bullets: string[]; narration: string }
 export interface MediaBrief {
   source: { taskId: string; title: string; bodyMd: string } | null;
   voices: string[];
+  formats: string[];
   enabled: boolean;
-  last: { version: number; title: string; voice: string; scenes: MediaScene[]; ok: boolean } | null;
+  last: { version: number; title: string; voice: string; format: string; scenes: MediaScene[]; ok: boolean } | null;
 }
+export interface MediaPosts { youtubeTitle?: string; youtubeDescription?: string; tiktok?: string; instagram?: string; x?: string }
 export interface MediaRender { version: number; ok: boolean; durationMs: number; bytes: number; output: string }
 
 export interface MeetingItem { id: string; position: number; kind: "department_report" | "finance" | "report"; department_id: string | null; source_task_id: string | null; title: string; body_md: string }
@@ -58,8 +60,8 @@ export interface Town {
   submitCode(taskId: string, summaryMd: string): Promise<StoredReport>;
   /** Video and Media: the brief (with the report it is based on), render a script, hand in. */
   mediaBrief(taskId: string): Promise<MediaBrief>;
-  renderMedia(taskId: string, body: { title: string; voice: string; scenes: MediaScene[] }): Promise<MediaRender>;
-  submitMedia(taskId: string, summaryMd: string): Promise<StoredReport>;
+  renderMedia(taskId: string, body: { title: string; voice: string; format?: "vertical" | "landscape"; scenes: MediaScene[] }): Promise<MediaRender>;
+  submitMedia(taskId: string, summaryMd: string, posts?: MediaPosts): Promise<StoredReport>;
   /** Shows the current step on the task while it runs. */
   progress(taskId: string, step: string): Promise<void>;
   /** A model call for a task, or for a Townhall meeting (exactly one of the two). */
@@ -103,7 +105,7 @@ export function townClient(baseUrl: string, token: string, f: typeof fetch = fet
     submitCode: (id, summaryMd) => call("POST", `/agent/code/${id}/submit`, { summaryMd }),
     mediaBrief: (id) => call("GET", `/agent/media/${id}/brief`),
     renderMedia: (id, body) => call("POST", `/agent/media/${id}/render`, body),
-    submitMedia: (id, summaryMd) => call("POST", `/agent/media/${id}/submit`, { summaryMd }),
+    submitMedia: (id, summaryMd, posts) => call("POST", `/agent/media/${id}/submit`, { summaryMd, ...(posts ? { posts } : {}) }),
     progress: async (id, step) => { await call("POST", `/agent/code/${id}/progress`, { step }).catch(() => undefined); },
     meetings: () => call("GET", "/agent/townhall"),
     meeting: (id) => call("GET", `/agent/townhall/${id}`),

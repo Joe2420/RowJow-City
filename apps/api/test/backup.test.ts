@@ -25,7 +25,9 @@ run("backup and restore (Phase 2 acceptance: backup restored once)", () => {
     execFileSync(tsx, ["src/cli/backup.ts"], { env, stdio: "pipe" });
     const file = path.join(dir, readdirSync(dir)[0]!);
     const out = execFileSync(tsx, ["src/cli/restore.ts", file, "rowjow_restore_check"], { env, encoding: "utf8" });
-    expect(out).toMatch(/11 migrations, \d+ audit events/);
+    // Every migration file is applied (counted, so new migrations from any thread do not break this test).
+    const migrations = readdirSync(path.join(import.meta.dirname, "..", "migrations")).filter((f) => f.endsWith(".sql")).length;
+    expect(out).toMatch(new RegExp(`${migrations} migrations, \\d+ audit events`));
     expect(out).toContain("Audit chain check passed.");
   });
 

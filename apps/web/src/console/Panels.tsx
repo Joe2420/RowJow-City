@@ -267,7 +267,7 @@ export function TaskDetailView({ id }: { id: string }) {
               <PushControl t={t} />
             </>
           ) : c?.kind === "media" ? (
-            <VideoPlayer taskId={t.id} version={c.renderVersion ?? 1} ok={c.ok} problems={c.problems} />
+            <VideoPlayer taskId={t.id} version={c.renderVersion ?? 1} ok={c.ok} problems={c.problems} vertical={c.format === "vertical"} />
           ) : c ? <p className={c.ok ? "muted" : "error"}>Citation check {c.ok ? "passed" : "failed"}: {Math.round((c.citedParagraphShare ?? 0) * 100)}% of paragraphs cite a source{c.problems.length ? `; ${c.problems.join("; ")}` : ""}.</p> : null}
           <ReportBody md={d.report.body_md} />
         </>
@@ -283,13 +283,13 @@ export function TaskDetailView({ id }: { id: string }) {
 }
 
 /** A drafted video: watch it here, or download it with its captions. Nothing is published from the Town. */
-export function VideoPlayer({ taskId, version, ok, problems }: { taskId: string; version: number; ok: boolean; problems: string[] }) {
+export function VideoPlayer({ taskId, version, ok, problems, vertical = false }: { taskId: string; version: number; ok: boolean; problems: string[]; vertical?: boolean }) {
   if (!ok) return <p className="error">The video did not render{problems.length ? `: ${problems.join(" ")}` : "."}</p>;
   const base = `/api/tasks/${encodeURIComponent(taskId)}/media/${version}`;
   return (
-    <div className="video">
+    <div className={vertical ? "video vertical" : "video"}>
       <video controls preload="metadata" src={`${base}/video`} aria-label={`Draft video v${version}`} />
-      <p className="muted">Draft v{version}, not published. <a href={`${base}/video?download=1`} download>Download MP4</a> · <a href={`${base}/captions`} download>Captions (.srt)</a></p>
+      <p className="muted">Draft v{version}{vertical ? ", 9:16 for Reels, Shorts, TikTok and X" : ""}, not published. <a href={`${base}/video?download=1`} download>Download MP4</a> · <a href={`${base}/captions`} download>Captions (.srt)</a></p>
     </div>
   );
 }
