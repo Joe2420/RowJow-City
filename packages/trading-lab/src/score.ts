@@ -19,8 +19,9 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /**
  * The indicator "family": the bot names an indicator per coin and timeframe and
  * appends version notes ("MSTRUSDT 30min ROWJOW (copy) · AI v1 current best"),
- * which would make every coin its own setup. The family drops the coin, the
- * timeframe, "(copy)" and the version notes, so results pool across coins.
+ * which would make every coin its own setup. The family drops the coin,
+ * "(copy)" and the version notes but keeps the timeframe ("ROWJOW 30min"),
+ * so results pool across coins.
  */
 export function indicatorFamily(name: string, asset: string): string {
   if (name === "(none)") return NO_INDICATOR;
@@ -30,8 +31,12 @@ export function indicatorFamily(name: string, asset: string): string {
   let f = first;
   // Only a leading coin name: "BTCUSDT 15min BTC Rowjow2" keeps "BTC Rowjow2" as the family.
   if (tokens.length) f = f.replace(new RegExp(`^\\s*(${tokens.join("|")})\\b`, "i"), " ");
+  // The timeframe is part of the indicator (joe: 5, 15 and 30 min indicators each have their own versions).
+  const tfMatch = /\b(\d+)\s?(m|min|mins|h|hr|d|w)\b/i.exec(f);
+  const tf = tfMatch ? `${tfMatch[1]}${/^m/i.test(tfMatch[2]!) ? "min" : tfMatch[2]!.toLowerCase().replace("hr", "h")}` : null;
   f = f.replace(/\b\d+\s?(m|min|mins|h|hr|d|w)\b/gi, " ").replace(/\(copy\)/gi, " ").replace(/\s+/g, " ").trim();
-  return f || first.trim();
+  if (!f) return first.trim();
+  return tf ? `${f} ${tf}` : f;
 }
 
 /** The version note after the family, e.g. "AI v1" from "... · AI v1 current best · v4 rejected". */

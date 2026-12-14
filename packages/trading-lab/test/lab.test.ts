@@ -115,10 +115,11 @@ describe("skip reasons", () => {
 
 describe("indicator families", () => {
   it("pools the bot's per-coin indicator names into one family", () => {
-    expect(indicatorFamily("MSTRUSDT 30min ROWJOW (copy) · AI v1 current best · v4 rejected", "MSTRUSDT")).toBe("ROWJOW");
-    expect(indicatorFamily("APTUSDT 30min ROWJOW (copy) · AI v3 · v3 rejected", "APTUSDT")).toBe("ROWJOW");
-    expect(indicatorFamily("WLDUSDT 15min BTC Rowjow2 · v3", "WLDUSDT")).toBe("BTC Rowjow2");
-    expect(indicatorFamily("BTCUSDT 15min BTC Rowjow2 · v3", "BTCUSDT")).toBe("BTC Rowjow2");
+    expect(indicatorFamily("MSTRUSDT 30min ROWJOW (copy) · AI v1 current best · v4 rejected", "MSTRUSDT")).toBe("ROWJOW 30min");
+    expect(indicatorFamily("APTUSDT 30min ROWJOW (copy) · AI v3 · v3 rejected", "APTUSDT")).toBe("ROWJOW 30min");
+    expect(indicatorFamily("APTUSDT 15min ROWJOW · v1", "APTUSDT")).toBe("ROWJOW 15min");
+    expect(indicatorFamily("WLDUSDT 15min BTC Rowjow2 · v3", "WLDUSDT")).toBe("BTC Rowjow2 15min");
+    expect(indicatorFamily("BTCUSDT 15m BTC Rowjow2 · v3", "BTCUSDT")).toBe("BTC Rowjow2 15min");
     expect(indicatorFamily("(none)", "BTC")).toBe("no indicator (manual)");
     expect(indicatorVersion("MSTRUSDT 30min ROWJOW (copy) · AI v1 current best · v4 rejected")).toBe("AI v1");
     expect(indicatorVersion("APTUSDT 30min ROWJOW · v3 rejected")).toBe("v3");
@@ -132,9 +133,9 @@ describe("indicator families", () => {
     ];
     const pb = buildPlaybook(trades, new Date());
     const fam = Object.fromEntries(pb.families!.map((f) => [f.indicators, f]));
-    expect(fam.ROWJOW).toMatchObject({ asset: "ALL", trades: 30, verdict: "keep" });
-    expect(fam["BTC Rowjow2"]!.verdict).toBe("dump");
-    expect(pb.versions!.map((v) => v.indicators).sort()).toEqual(["BTC Rowjow2 v3", "ROWJOW AI v1", "ROWJOW AI v3"]);
+    expect(fam["ROWJOW 30min"]).toMatchObject({ asset: "ALL", trades: 30, verdict: "keep" });
+    expect(fam["BTC Rowjow2 15min"]!.verdict).toBe("dump");
+    expect(pb.versions!.map((v) => v.indicators).sort()).toEqual(["BTC Rowjow2 15min v3", "ROWJOW 30min AI v1", "ROWJOW 30min AI v3"]);
     expect(pb.testing.every((s) => s.asset !== "ALL")).toBe(true);
     expect(checkSignal({ asset: "TRUMPUSDT", indicators: ["TRUMPUSDT 15min BTC Rowjow2 · v3 current best"], direction: "long" }, pb)).toEqual({ allow: false, reason: "this indicator version is losing across all coins" });
     // A new version of a losing family is not blocked just because older versions lost.
@@ -151,12 +152,12 @@ describe("version timeline", () => {
       ...many(12, (i) => T("ETHUSDT", ["ETHUSDT 30min ROWJOW · AI v1 current best"], i % 3 ? 2 : -1)),
       ...many(2, () => T("ETHUSDT", ["ETHUSDT 30min ROWJOW · AI v3"], 3)),
     ];
-    const tl = versionTimeline(trades).ROWJOW!;
+    const tl = versionTimeline(trades)["ROWJOW 30min"]!;
     expect(tl.map((v) => [v.version, v.trend])).toEqual([["v1", "first"], ["v2", "worse"], ["AI v1", "better"], ["AI v3", "too_early"]]);
     // Version number decides the order within a series, even when a later number started trading first.
     const mixed = versionTimeline([T("XRPUSDT", ["XRPUSDT ROWJOW · v3"], 1), T("XRPUSDT", ["XRPUSDT ROWJOW · v2"], 1), T("XRPUSDT", ["XRPUSDT ROWJOW · AI v1"], 1)]).ROWJOW!;
     expect(mixed.map((v) => v.version)).toEqual(["v2", "v3", "AI v1"]);
     expect(tl.find((v) => v.bestSoFar)!.version).toBe("AI v1");
-    expect(buildPlaybook(trades, new Date()).timeline!.ROWJOW).toHaveLength(4);
+    expect(buildPlaybook(trades, new Date()).timeline!["ROWJOW 30min"]).toHaveLength(4);
   });
 });
