@@ -19,8 +19,9 @@ const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /**
  * The indicator "family": the bot names an indicator per coin and timeframe and
  * appends version notes ("MSTRUSDT 30min ROWJOW (copy) · AI v1 current best"),
- * which would make every coin its own setup. The family drops the coin, the
- * timeframe, "(copy)" and the version notes, so results pool across coins.
+ * which would make every coin its own setup. The family drops the coin,
+ * "(copy)" and the version notes but keeps the timeframe ("ROWJOW 30min"),
+ * so results pool across coins.
  */
 export function indicatorFamily(name: string, asset: string): string {
   if (name === "(none)") return NO_INDICATOR;
@@ -30,15 +31,32 @@ export function indicatorFamily(name: string, asset: string): string {
   let f = first;
   // Only a leading coin name: "BTCUSDT 15min BTC Rowjow2" keeps "BTC Rowjow2" as the family.
   if (tokens.length) f = f.replace(new RegExp(`^\\s*(${tokens.join("|")})\\b`, "i"), " ");
+  // The timeframe is part of the indicator (joe: 5, 15 and 30 min indicators each have their own versions).
+  const tfMatch = /\b(\d+)\s?(m|min|mins|h|hr|d|w)\b/i.exec(f);
+  const tf = tfMatch ? `${tfMatch[1]}${/^m/i.test(tfMatch[2]!) ? "min" : tfMatch[2]!.toLowerCase().replace("hr", "h")}` : null;
   f = f.replace(/\b\d+\s?(m|min|mins|h|hr|d|w)\b/gi, " ").replace(/\(copy\)/gi, " ").replace(/\s+/g, " ").trim();
-  return f || first.trim();
+  if (!f) return first.trim();
+  return tf ? `${f} ${tf}` : f;
 }
 
-/** The version note after the family, e.g. "AI v1" from "... · AI v1 current best · v4 rejected". */
+/**
+ * Which bot took the trade. joe runs one bot per name, and every name is its
+ * own bot: "30min ROWJOW (copy) · AI v1 current best · v4 rejected" and
+ * "· AI v1 current best · v5 testing" are two bots built on AI v1, and a bot
+ * marked "rejected" can still be switched on and trading. So the version is
+ * everything after the indicator, minus "(copy)" and the "current best" note
+ * (which marks the parent, not a different bot). No parts = the original bot.
+ */
 export function indicatorVersion(name: string): string | null {
-  // Status words ("current best", "rejected", "testing") describe the version, they are not part of its name.
-  const v = name.split("·")[1]?.replace(/current best|rejected|testing|\(copy\)/gi, "").replace(/\s+/g, " ").trim();
-  return v || null;
+  const parts = name.split("·").slice(1)
+    .map((p) => p.replace(/\(copy\)|current best/gi, " ").replace(/\s+/g, " ").trim())
+    .filter((p) => p && !/^v$/i.test(p));
+  return parts.length ? parts.join(" · ") : null;
+}
+
+/** Rejected attempts named in an indicator's history, e.g. ["v3"] (they never traded). */
+export function rejectedVersions(name: string): string[] {
+  return name.split("·").slice(1).filter((p) => /rejected/i.test(p)).map((p) => p.replace(/rejected|\(copy\)/gi, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
 }
 
 export const NO_INDICATOR = "no indicator (manual)";
@@ -165,23 +183,32 @@ export function diffPlaybooks(prev: Playbook | null, next: Playbook): Array<{ as
 }
 
 const started = (list: Trade[]) => Math.min(...list.map((t) => Date.parse(t.openedAt || t.closedAt)));
-const parseVersion = (v: string) => {
-  const m = /^(.*?)\s*v(\d+(?:\.\d+)?)\s*$/i.exec(v);
-  return m ? { series: m[1]!.trim().toLowerCase(), n: Number(m[2]) } : null;
+const parsePart = (v: string) => {
+  const m = /^(.*?)\s*v(\d+(?:\.\d+)?)\b(.*)$/i.exec(v.trim());
+  return m ? { series: m[1]!.trim().toLowerCase(), n: Number(m[2]), rest: m[3]!.trim().toLowerCase() } : null;
 };
 
 /**
- * Version order: by version number within a series ("v2" before "v3"; "AI v1"
- * before "AI v3"), series in the order they started trading, unnamed versions first.
+ * Version order: the original first, then by the parent version ("v2" before
+ * "v3", "AI v1" before "AI v3"; series in the order they started trading),
+ * then by the attempt built on it ("AI v1" before "AI v1 · v4 rejected" before
+ * "AI v1 · v5 testing").
  */
 function versionOrder(a: [string, Trade[]], b: [string, Trade[]], all: Map<string, Trade[]>): number {
-  const pa = parseVersion(a[0]), pb = parseVersion(b[0]);
-  if (!pa || !pb) return pa ? 1 : pb ? -1 : started(a[1]) - started(b[1]);
-  if (pa.series !== pb.series) {
-    const seriesStart = (series: string) => Math.min(...[...all.entries()].filter(([v]) => parseVersion(v)?.series === series).map(([, l]) => started(l)));
-    return seriesStart(pa.series) - seriesStart(pb.series);
+  if (a[0] === "original" || b[0] === "original") return a[0] === "original" ? (b[0] === "original" ? 0 : -1) : 1;
+  const pa = a[0].split(" · "), pb = b[0].split(" · ");
+  const seriesStart = (series: string) => Math.min(...[...all.entries()].filter(([v]) => parsePart(v.split(" · ")[0]!)?.series === series).map(([, l]) => started(l)));
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const xa = pa[i], xb = pb[i];
+    if (xa === undefined || xb === undefined) return xa === undefined ? -1 : 1;
+    if (xa === xb) continue;
+    const qa = parsePart(xa), qb = parsePart(xb);
+    if (!qa || !qb) return qa ? 1 : qb ? -1 : xa.localeCompare(xb);
+    if (i === 0 && qa.series !== qb.series) return seriesStart(qa.series) - seriesStart(qb.series) || qa.series.localeCompare(qb.series);
+    if (qa.n !== qb.n) return qa.n - qb.n;
+    return qa.rest.localeCompare(qb.rest);
   }
-  return pa.n - pb.n;
+  return started(a[1]) - started(b[1]);
 }
 
 export interface VersionStep {
@@ -209,7 +236,7 @@ export function versionTimeline(trades: readonly Trade[], rules: LabRules = DEFA
     for (const ind of new Set(t.indicators)) {
       const fam = indicatorFamily(ind, t.asset);
       if (fam === NO_INDICATOR) continue;
-      const ver = indicatorVersion(ind) ?? "(no version)";
+      const ver = indicatorVersion(ind) ?? "original";
       const m = byFam.get(fam) ?? byFam.set(fam, new Map()).get(fam)!;
       (m.get(ver) ?? m.set(ver, []).get(ver)!).push(t);
     }
