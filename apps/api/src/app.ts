@@ -8,6 +8,7 @@ import type { Db } from "./db.js";
 import { agentRoutes } from "./routes/agent.js";
 import { authRoutes } from "./routes/auth.js";
 import { ownerRoutes } from "./routes/owner.js";
+import { moneyRoutes } from "./routes/money.js";
 import { taskRoutes, agentTaskRoutes } from "./routes/tasks.js";
 import { eventRoutes, EventHub } from "./routes/events.js";
 import { runtimeFromConfig, type AgentRuntime } from "./runtime/index.js";
@@ -16,7 +17,6 @@ import { SearxngSearch, disabledSearch, safeFetch, type SearchClient } from "./g
 import { gatewayRoutes } from "./routes/gateway.js";
 import { townhallRoutes, agentTownhallRoutes } from "./routes/townhall.js";
 import { agentCodeRoutes, ownerCodeRoutes } from "./routes/code.js";
-import { moneyRoutes } from "./routes/money.js";
 import { DockerSandbox, disabledSandbox, type Sandbox } from "./engineering/sandbox.js";
 import { Workspaces } from "./engineering/workspace.js";
 import { existsSync } from "node:fs";
@@ -113,6 +113,7 @@ export async function buildApp(input: {
 
   await app.register(authRoutes(deps), { prefix: "/auth" });
   await app.register(ownerRoutes(deps), { prefix: "/api" });
+  await app.register(moneyRoutes(deps), { prefix: "/api" });
   await app.register(taskRoutes(deps), { prefix: "/api" });
   await app.register(eventRoutes(deps), { prefix: "/api" });
   await app.register(agentRoutes(deps), { prefix: "/agent" });
@@ -122,7 +123,6 @@ export async function buildApp(input: {
   await app.register(agentTownhallRoutes(deps), { prefix: "/agent" });
   await app.register(agentCodeRoutes(deps), { prefix: "/agent" });
   await app.register(ownerCodeRoutes(deps), { prefix: "/api" });
-  await app.register(moneyRoutes(deps), { prefix: "/api" });
 
   app.addHook("onClose", async () => {
     await events.close();
