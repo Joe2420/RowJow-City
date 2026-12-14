@@ -36,3 +36,20 @@ describe("report view", () => {
     await waitFor(() => expect(posted[0]).toContain('/api/tasks/t1/transition {"to":"completed"}'));
   });
 });
+
+describe("console task view", () => {
+  it("opens the report inside the 2D console when a task title is clicked", async () => {
+    const { Console } = await import("../src/console/Panels");
+    const task = { id: "t9", title: "Backtesting tools", status: "approved", department_id: "d", lead_agent_id: null, assignees: [], priority: 3, risk_level: "low", required_gates: [], reviewer_outcome: { verdict: "accepted" }, updated_at: "x" };
+    useTown.setState({ tasks: [task], agents: [], departments: [{ id: "d", name: "Research and Strategy" }], approvals: [], stop: null, selection: null });
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url === "/api/tasks/t9") return new Response(JSON.stringify({ task, report: { id: "r", version: 1, author_id: "a", body_md: "# Findings\n\nText [1].", checks: { ok: true, cited: [1], problems: [], citedParagraphShare: 1 }, created_at: "x" }, sources: [], cost: { usd: 0.36, modelCalls: 4 } }));
+      if (url === "/api/costs") return new Response(JSON.stringify({ budgets: [], topTasks: [] }));
+      return new Response("[]");
+    }));
+    render(<Console />);
+    fireEvent.click(screen.getByText("Backtesting tools"));
+    await screen.findByText("Report v1");
+    expect(screen.getByText("Findings")).toBeTruthy();
+  });
+});

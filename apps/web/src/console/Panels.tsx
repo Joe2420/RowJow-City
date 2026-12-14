@@ -271,7 +271,7 @@ export function CostsPanel() {
 
 /** The 2D console: everything the town shows, as plain lists. */
 export function Console() {
-  const { tasks, approvals, departments, agents, stop } = useTown();
+  const { tasks, approvals, departments, agents, stop, selection, select } = useTown();
   const views = useMemo(() => agentViews(agents, tasks, stop), [agents, tasks, stop]);
   const act = useAct();
   const [title, setTitle] = useState("");
@@ -322,6 +322,12 @@ export function Console() {
         {!views.length ? <p className="muted">No agents yet. Run <code>pnpm agents:setup</code> to staff Research &amp; Strategy.</p> : null}
       </section>
       <CostsPanel />
+      {selection?.kind === "task" ? (
+        <section className="wide" aria-label="Task details">
+          <button className="close" aria-label="Close" onClick={() => select(null)}>×</button>
+          <TaskDetailView id={selection.id} />
+        </section>
+      ) : null}
     </main>
   );
 }

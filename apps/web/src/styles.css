@@ -46,7 +46,7 @@ input, select { background: #0f1324; border: 2px solid var(--line); padding: 6px
 .town-label small { font-size: 9px; opacity: .85; }
 .panel { position: absolute; top: 10px; right: 10px; bottom: 10px; width: min(360px, 92vw); overflow: auto; background: var(--panel); border: 3px solid var(--line); box-shadow: 6px 6px 0 #000; padding: 14px; }
 .panel h2 { margin-top: 0; }
-.panel .close { position: absolute; top: 6px; right: 6px; padding: 0 8px; }
+.panel .close, .console section.wide .close { position: absolute; top: 6px; right: 6px; padding: 0 8px; }
 .panel ul { padding-left: 18px; }
 
 .card { border: 2px solid var(--line); background: #10152a; padding: 10px; margin: 8px 0; }
@@ -79,3 +79,5 @@ ol.sources { padding-left: 1.4em; font-size: 0.9em; word-break: break-all; }
 .budget .bar { height: 8px; background: rgba(255, 255, 255, 0.1); border-radius: 4px; overflow: hidden; margin-top: 3px; }
 .budget .bar i { display: block; height: 100%; }
 select.small { font-size: 0.85em; padding: 1px 4px; }
+.console section.wide { grid-column: 1 / -1; position: relative; }
+.console section.wide .report { max-height: none; }
