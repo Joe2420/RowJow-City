@@ -13,6 +13,12 @@ const Env = z.object({
   /** Out-of-band emergency stop: if this file exists, every agent action is refused. */
   STOP_FILE: z.string().default(".rowjow-stop"),
   SESSION_HOURS: z.coerce.number().int().min(1).max(24 * 30).default(12),
+  /** Paperclip agent runtime (RD-001). Leave PAPERCLIP_URL empty to run without it. */
+  PAPERCLIP_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)),
+  PAPERCLIP_BOARD_KEY: z.string().optional(),
+  PAPERCLIP_COMPANY_ID: z.string().uuid().optional().or(z.literal("").transform(() => undefined)),
+  /** The Town sandbox launcher, as a path on the machine Paperclip runs on. */
+  PAPERCLIP_SANDBOX_COMMAND: z.string().default("/opt/rowjow/sandbox/run-in-sandbox.sh"),
 });
 
 export type Config = z.infer<typeof Env> & { allowedOrigins: string[] };

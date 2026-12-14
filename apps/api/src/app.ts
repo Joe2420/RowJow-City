@@ -8,13 +8,22 @@ import type { Db } from "./db.js";
 import { agentRoutes } from "./routes/agent.js";
 import { authRoutes } from "./routes/auth.js";
 import { ownerRoutes } from "./routes/owner.js";
+import { taskRoutes, agentTaskRoutes } from "./routes/tasks.js";
+import { eventRoutes, EventHub } from "./routes/events.js";
+import { runtimeFromConfig, type AgentRuntime } from "./runtime/index.js";
 
 export interface AppDeps {
   config: Config;
   db: Db;
+  runtime: AgentRuntime;
+  events: EventHub;
 }
 
-export async function buildApp({ config, db }: AppDeps): Promise<FastifyInstance> {
+export async function buildApp(input: { config: Config; db: Db; runtime?: AgentRuntime; events?: EventHub }): Promise<FastifyInstance> {
+  const { config, db } = input;
+  const runtime = input.runtime ?? runtimeFromConfig(config);
+  const events = input.events ?? new EventHub(config.APP_DATABASE_URL, db);
+  const deps: AppDeps = { config, db, runtime, events };
   const app = Fastify({
     logger: config.NODE_ENV === "test" ? false : { level: "info", redact: ["req.headers.authorization", "req.headers.cookie"] },
     bodyLimit: 256 * 1024,
@@ -61,9 +70,16 @@ export async function buildApp({ config, db }: AppDeps): Promise<FastifyInstance
 
   app.get("/health", async () => ({ ok: true }));
 
-  await app.register(authRoutes({ config, db }), { prefix: "/auth" });
-  await app.register(ownerRoutes({ config, db }), { prefix: "/api" });
-  await app.register(agentRoutes({ config, db }), { prefix: "/agent" });
+  await app.register(authRoutes(deps), { prefix: "/auth" });
+  await app.register(ownerRoutes(deps), { prefix: "/api" });
+  await app.register(taskRoutes(deps), { prefix: "/api" });
+  await app.register(eventRoutes(deps), { prefix: "/api" });
+  await app.register(agentRoutes(deps), { prefix: "/agent" });
+  await app.register(agentTaskRoutes(deps), { prefix: "/agent" });
+
+  app.addHook("onClose", async () => {
+    await events.close();
+  });
 
   return app;
 }

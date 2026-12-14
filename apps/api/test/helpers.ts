@@ -5,6 +5,7 @@ import { hashPassword } from "../src/auth.js";
 import { loadConfig, type Config } from "../src/config.js";
 import { createPool, type Db } from "../src/db.js";
 import { migrate } from "../src/migrate.js";
+import type { AgentRuntime } from "../src/runtime/index.js";
 
 export const OWNER_URL = process.env.TEST_DATABASE_URL ?? "postgres://rowjow:test@127.0.0.1:5433/rowjow_test";
 export const APP_URL = process.env.TEST_APP_DATABASE_URL ?? "postgres://rowjow_app:test-app-password@127.0.0.1:5433/rowjow_test";
@@ -19,7 +20,7 @@ export interface TestCtx {
 }
 
 /** Fresh schema, all migrations, one owner, and an app connected as the least-privilege role. */
-export async function setup(stopFile = `/tmp/rowjow-test-stop-${process.pid}`): Promise<TestCtx> {
+export async function setup(stopFile = `/tmp/rowjow-test-stop-${process.pid}`, opts: { runtime?: AgentRuntime } = {}): Promise<TestCtx> {
   const ownerDb = new pg.Client({ connectionString: OWNER_URL });
   await ownerDb.connect();
   await ownerDb.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
@@ -33,7 +34,7 @@ export async function setup(stopFile = `/tmp/rowjow-test-stop-${process.pid}`): 
     STOP_FILE: stopFile,
   });
   const db = createPool(APP_URL);
-  const app = await buildApp({ config, db });
+  const app = await buildApp({ config, db, ...(opts.runtime ? { runtime: opts.runtime } : {}) });
   return {
     app,
     db,

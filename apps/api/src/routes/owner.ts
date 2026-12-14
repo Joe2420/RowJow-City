@@ -6,6 +6,7 @@ import { recordAudit } from "../audit.js";
 import { newToken, requireOwner, sha256Hex } from "../auth.js";
 import { withTransaction } from "../db.js";
 import { readStop } from "../stop.js";
+import { linkedRuntimeAgentIds, mirrorToRuntime } from "../runtime/mirror.js";
 
 const Reason = z.object({ reason: z.string().trim().min(3).max(1000) });
 const Uuid = z.object({ id: z.string().uuid() });
@@ -30,7 +31,15 @@ const NewGrant = z.object({
 const Decide = z.object({ decision: z.enum(["approve", "reject"]), note: z.string().max(2000).default("") });
 
 /** Routes only the authenticated owner can call. Every refusal is audited by requireOwner. */
-export function ownerRoutes({ config, db }: AppDeps): FastifyPluginAsync {
+const KillSwitch = z.object({
+  scopeType: z.enum(["agent", "project", "department", "provider"]),
+  scopeId: z.string().min(1).max(200),
+  reason: z.string().trim().min(3).max(1000),
+});
+
+const Clone = z.object({ displayName: z.string().trim().min(1).max(100), mission: z.string().max(4000).optional() });
+
+export function ownerRoutes({ config, db, runtime }: AppDeps): FastifyPluginAsync {
   return async (app) => {
     app.addHook("preHandler", requireOwner(db));
     const owner = (req: { principal: { id: string } | null }) => req.principal!.id;
@@ -67,7 +76,10 @@ export function ownerRoutes({ config, db }: AppDeps): FastifyPluginAsync {
         await tx.query("UPDATE system_control SET global_stop = true, set_by = $1, set_at = now(), reason = $2", [`owner:${owner(req)}`, reason]);
         await recordAudit(tx, { actorType: "owner", actorId: owner(req), action: "system.stop.set", args: { reason }, outcome: "succeeded" });
       });
-      return readStop(db, config.STOP_FILE);
+      // The Town flag is already set and refuses every action. Now halt the runtime too.
+      const ids = await linkedRuntimeAgentIds(db);
+      const halt = await mirrorToRuntime(db, { actorType: "owner", actorId: owner(req) }, "runtime.halt", { type: "runtime", id: "paperclip" }, () => runtime.haltAll(ids));
+      return { ...(await readStop(db, config.STOP_FILE)), runtime: runtime.enabled ? halt : { ok: true, value: "no runtime configured" } };
     });
 
     app.post("/system/stop/clear", async (req) => {
@@ -76,8 +88,10 @@ export function ownerRoutes({ config, db }: AppDeps): FastifyPluginAsync {
         await tx.query("UPDATE system_control SET global_stop = false, set_by = $1, set_at = now(), reason = $2", [`owner:${owner(req)}`, reason]);
         await recordAudit(tx, { actorType: "owner", actorId: owner(req), action: "system.stop.clear", args: { reason }, outcome: "succeeded" });
       });
-      // Clearing never resumes paused work: each task is resumed on purpose.
-      return readStop(db, config.STOP_FILE);
+      // Clearing never resumes paused work: the company reopens, but every agent
+      // stays paused until the owner resumes it, and each task is resumed on purpose.
+      const reopen = await mirrorToRuntime(db, { actorType: "owner", actorId: owner(req) }, "runtime.reopen", { type: "runtime", id: "paperclip" }, () => runtime.reopenCompany());
+      return { ...(await readStop(db, config.STOP_FILE)), runtime: runtime.enabled ? reopen : { ok: true, value: "no runtime configured" } };
     });
 
     // ---- Organisation ------------------------------------------------------
@@ -102,16 +116,31 @@ export function ownerRoutes({ config, db }: AppDeps): FastifyPluginAsync {
     app.post("/agents/:id/status", async (req, reply) => {
       const { id } = Uuid.parse(req.params);
       const { status } = AgentStatus.parse(req.body);
+      if (status === "active") {
+        const stop = await readStop(db, config.STOP_FILE);
+        if (stop.globalStop || stop.stopFile) return reply.code(409).send({ error: "emergency_stop_active" });
+      }
       const updated = await withTransaction(db, async (tx) => {
         // Retired is final: agents are retired, never revived or deleted.
-        const res = await tx.query(
-          "UPDATE agents SET status = $2, updated_at = now() WHERE id = $1 AND status <> 'retired' RETURNING id, status",
+        const res = await tx.query<{ id: string; status: string; runtime_agent_id: string | null }>(
+          "UPDATE agents SET status = $2, updated_at = now() WHERE id = $1 AND status <> 'retired' RETURNING id, status, runtime_agent_id",
           [id, status],
         );
+        if (res.rowCount && status === "retired") {
+          await tx.query("UPDATE agent_tokens SET revoked_at = now() WHERE agent_id = $1 AND revoked_at IS NULL", [id]);
+          await tx.query("UPDATE permission_grants SET revoked_at = now() WHERE agent_id = $1 AND revoked_at IS NULL", [id]);
+        }
         await recordAudit(tx, { actorType: "owner", actorId: owner(req), action: "agent.status", targetType: "agent", targetId: id, args: { status }, outcome: res.rowCount ? "succeeded" : "refused" });
         return res.rows[0];
       });
-      return updated ?? reply.code(409).send({ error: "agent_missing_or_retired" });
+      if (!updated) return reply.code(409).send({ error: "agent_missing_or_retired" });
+      let runtimeResult: unknown = null;
+      if (updated.runtime_agent_id) {
+        const rid = updated.runtime_agent_id;
+        const op = status === "active" ? () => runtime.resumeAgent(rid) : status === "paused" ? () => runtime.pauseAgent(rid) : () => runtime.terminateAgent(rid);
+        runtimeResult = await mirrorToRuntime(db, { actorType: "owner", actorId: owner(req) }, `runtime.agent.${status}`, { type: "agent", id }, op);
+      }
+      return { id: updated.id, status: updated.status, runtime: runtimeResult };
     });
 
     app.post("/agents/:id/tokens", async (req, reply) => {
@@ -127,6 +156,95 @@ export function ownerRoutes({ config, db }: AppDeps): FastifyPluginAsync {
       if (!ok) return reply.code(404).send({ error: "agent_not_found" });
       // Shown once. Only the hash is stored.
       return reply.code(201).send({ token });
+    });
+
+    // Clone: same role, department and manager; a new id and lineage; grants copied
+    // at or below the parent's (only live ones). Starts as a draft with no token.
+    app.post("/agents/:id/clone", async (req, reply) => {
+      const { id } = Uuid.parse(req.params);
+      const body = Clone.parse(req.body);
+      const clone = await withTransaction(db, async (tx) => {
+        const p = await tx.query<{ id: string; department_id: string; role: string; manager_agent_id: string | null; mission: string; data_scope: unknown }>(
+          "SELECT id, department_id, role, manager_agent_id, mission, data_scope FROM agents WHERE id = $1 AND status <> 'retired'",
+          [id],
+        );
+        const parent = p.rows[0];
+        if (!parent) return null;
+        const c = await tx.query<{ id: string }>(
+          `INSERT INTO agents (display_name, department_id, role, manager_agent_id, mission, data_scope, parent_agent_id, status, created_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, 'draft', $8) RETURNING *`,
+          [body.displayName, parent.department_id, parent.role, parent.manager_agent_id, body.mission ?? parent.mission, JSON.stringify(parent.data_scope), parent.id, `owner:${owner(req)}`],
+        );
+        const cloneRow = c.rows[0]!;
+        const copied = await tx.query(
+          `INSERT INTO permission_grants (agent_id, capability, scope_type, scope_id, expires_at, granted_by)
+           SELECT $1, capability, scope_type, scope_id, expires_at, $3 FROM permission_grants
+            WHERE agent_id = $2 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())`,
+          [cloneRow.id, parent.id, `clone-of:${parent.id}`],
+        );
+        await tx.query(
+          `INSERT INTO budgets (scope_type, scope_id, period, currency, limit_amount, warn_at_pct, hard_stop)
+           SELECT 'agent', $1, period, currency, limit_amount, warn_at_pct, hard_stop FROM budgets
+            WHERE scope_type = 'agent' AND scope_id = $2 AND status = 'active'`,
+          [cloneRow.id, parent.id],
+        );
+        await recordAudit(tx, { actorType: "owner", actorId: owner(req), action: "agent.clone", targetType: "agent", targetId: cloneRow.id, args: { parentAgentId: parent.id, grantsCopied: copied.rowCount }, outcome: "succeeded" });
+        return cloneRow;
+      });
+      return clone ? reply.code(201).send(clone) : reply.code(404).send({ error: "agent_not_found" });
+    });
+
+    // Create the agent's worker in the runtime (Paperclip), paused, with the Town's safe defaults.
+    app.post("/agents/:id/runtime", async (req, reply) => {
+      const { id } = Uuid.parse(req.params);
+      const a = await db.query<{ display_name: string; role: string; status: string; runtime_agent_id: string | null }>(
+        "SELECT display_name, role, status, runtime_agent_id FROM agents WHERE id = $1",
+        [id],
+      );
+      const agent = a.rows[0];
+      if (!agent || agent.status === "retired") return reply.code(404).send({ error: "agent_not_found" });
+      if (agent.runtime_agent_id) return reply.code(409).send({ error: "already_provisioned", runtimeAgentId: agent.runtime_agent_id });
+      if (!isRole(agent.role)) return reply.code(400).send({ error: "unknown_role" });
+      const role = agent.role;
+      // Paperclip's own per-agent cap, in USD cents, mirrors the provider cap as a second line of defence.
+      const cap = await db.query<{ limit_amount: string }>("SELECT limit_amount FROM budgets WHERE scope_type = 'provider' AND scope_id = 'anthropic' AND currency = 'USD' AND status = 'active'");
+      const cents = Math.round(Number(cap.rows[0]?.limit_amount ?? 0) * 100);
+      const r = await mirrorToRuntime(db, { actorType: "owner", actorId: owner(req) }, "runtime.agent.provision", { type: "agent", id }, () =>
+        runtime.provisionAgent({ name: agent.display_name, role, title: agent.display_name, monthlyBudgetCents: cents }),
+      );
+      if (!r.ok) return reply.code(502).send({ error: "runtime_failed", detail: r.error });
+      await db.query("UPDATE agents SET runtime_agent_id = $2, updated_at = now() WHERE id = $1", [id, r.value.runtimeAgentId]);
+      return reply.code(201).send({ runtimeAgentId: r.value.runtimeAgentId, status: "paused" });
+    });
+
+    // ---- Kill switches -----------------------------------------------------
+    app.get("/kill-switches", async () => (await db.query("SELECT * FROM kill_switches WHERE active ORDER BY set_at")).rows);
+
+    app.post("/kill-switches", async (req, reply) => {
+      const body = KillSwitch.parse(req.body);
+      const row = await withTransaction(db, async (tx) => {
+        const r = await tx.query("INSERT INTO kill_switches (scope_type, scope_id, reason, set_by) VALUES ($1, $2, $3, $4) RETURNING *", [body.scopeType, body.scopeId, body.reason, `owner:${owner(req)}`]);
+        await recordAudit(tx, { actorType: "owner", actorId: owner(req), action: "kill_switch.set", targetType: body.scopeType, targetId: body.scopeId, args: { reason: body.reason }, outcome: "succeeded" });
+        return r.rows[0];
+      });
+      // An agent kill switch also pauses its runtime worker.
+      if (body.scopeType === "agent") {
+        const a = await db.query<{ runtime_agent_id: string | null }>("SELECT runtime_agent_id FROM agents WHERE id::text = $1", [body.scopeId]);
+        const rid = a.rows[0]?.runtime_agent_id;
+        if (rid) await mirrorToRuntime(db, { actorType: "owner", actorId: owner(req) }, "runtime.agent.paused", { type: "agent", id: body.scopeId }, () => runtime.pauseAgent(rid));
+      }
+      return reply.code(201).send(row);
+    });
+
+    app.post("/kill-switches/:id/clear", async (req, reply) => {
+      const { id } = Uuid.parse(req.params);
+      const { reason } = Reason.parse(req.body);
+      const r = await withTransaction(db, async (tx) => {
+        const u = await tx.query("UPDATE kill_switches SET active = false, cleared_at = now() WHERE id = $1 AND active RETURNING *", [id]);
+        await recordAudit(tx, { actorType: "owner", actorId: owner(req), action: "kill_switch.clear", targetType: "kill_switch", targetId: id, args: { reason }, outcome: u.rowCount ? "succeeded" : "refused" });
+        return u.rows[0];
+      });
+      return r ?? reply.code(404).send({ error: "kill_switch_not_found_or_cleared" });
     });
 
     // ---- Permission grants ------------------------------------------------
