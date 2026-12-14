@@ -9,6 +9,7 @@ export interface Task {
   id: string; title: string; status: string; department_id: string; lead_agent_id: string | null;
   assignees: string[]; priority: number; risk_level: string; required_gates: string[];
   reviewer_outcome: { verdict: string; notes?: string } | null; updated_at: string;
+  status_note?: string;
 }
 export interface Approval {
   id: string; task_id: string | null; requested_by_agent_id: string; gate: string; capability: string;

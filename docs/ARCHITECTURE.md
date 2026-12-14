@@ -42,7 +42,7 @@ Rules the code keeps:
 
 ```
 owner: create task -> ready -> assign to Researcher
-worker (pnpm agents:run), every step through the Town API:
+worker (agents:serve, started by pnpm dev; or pnpm agents:run once), every step through the Town API:
   plan -> search (SearXNG) -> pick -> read (safe fetch, stored as task_sources)
        -> write -> citation check --fail--> revise (at most twice)
        -> submit report (task_reports, versioned) -> review

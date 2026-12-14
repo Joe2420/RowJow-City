@@ -66,11 +66,12 @@ function TaskRow({ t }: { t: Task }) {
   const select = useTown((s) => s.select);
   const next: Record<string, string[]> = {
     proposed: ["ready", "cancelled"], awaiting_approval: ["ready", "rejected"], ready: ["cancelled"], assigned: ["ready", "cancelled"],
-    in_progress: ["cancelled"], blocked: ["cancelled"], rejected: ["ready", "archived"], approved: ["completed"], completed: ["archived"], cancelled: ["archived"],
+    in_progress: ["cancelled"], blocked: ["ready", "cancelled"], rejected: ["ready", "archived"], approved: ["completed"], completed: ["archived"], cancelled: ["archived"],
   };
   return (
     <li className="task">
       <button className="link" onClick={() => select({ kind: "task", id: t.id })}>{t.title}</button>
+      {t.status === "blocked" && t.status_note ? <small className="error"> {t.status_note}</small> : null}
       {t.reviewer_outcome ? <small className="muted"> review: {t.reviewer_outcome.verdict.replace("_", " ")}</small> : null}
       {t.required_gates.length ? <small className="muted"> needs {t.required_gates.join(", ")}</small> : null}
       <span className="row">
@@ -233,6 +234,7 @@ export function TaskDetailView({ id }: { id: string }) {
       <h2>{t.title}</h2>
       <p>Status: <strong>{t.status.replace("_", " ")}</strong>{t.assignees.length ? ` · ${t.assignees.map(name).join(", ")}` : ""}</p>
       {t.purpose ? <p className="muted">Why: {t.purpose}</p> : null}
+      {t.status === "blocked" && t.status_note ? <p className="error">Blocked: {t.status_note}</p> : null}
       <p>Cost so far: <strong>{money(d.cost.usd)}</strong> over {d.cost.modelCalls} model call{d.cost.modelCalls === 1 ? "" : "s"}.</p>
       <div className="row"><AssignControl t={t} /></div>
       {t.status === "approved" ? <button className="ok" onClick={() => act(() => api.moveTask(t.id, "completed"), ["tasks"])}>Accept and complete</button> : null}

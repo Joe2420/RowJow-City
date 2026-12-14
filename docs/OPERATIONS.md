@@ -45,7 +45,9 @@ One-time:
 Each research task:
 
 1. In the console, add a task for Research and Strategy, press "Mark ready", then "Assign" to the Researcher.
-2. `pnpm agents:run` does the research and the review, and prints what it did and what it cost.
+2. That's all: `pnpm dev` also runs the agent watcher, so the Researcher starts within a few seconds and the Auditor reviews as soon as the report is in. The `[agents]` lines in the `pnpm dev` window show what they do and what it costs. (With `AGENTS_AUTO=off` in `.env`, run `pnpm agents:run` by hand instead.)
+   - If a task cannot be done (for example no usable sources), it is parked as **blocked** with the reason shown in the console. Press "Mark ready" to send it back and assign it again.
+   - During an emergency stop, a kill switch or when the monthly cap is reached, the watcher waits and checks again every minute; nothing is parked.
 3. Click the task to read the report, the auditor's verdict, the pages read and the cost. If it was accepted, press "Accept and complete".
 
 Prompt checks: `pnpm eval:research` (uses the API key directly, well under USD 1).

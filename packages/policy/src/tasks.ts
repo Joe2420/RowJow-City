@@ -25,7 +25,8 @@ const T: Record<TaskState, Partial<Record<TaskState, readonly Who[]>>> = {
   ready: { assigned: ["owner", "lead"], cancelled: ["owner", "lead"] },
   assigned: { in_progress: ["assignee"], blocked: ["assignee", "lead"], ready: ["owner", "lead"], cancelled: ["owner", "lead"] },
   in_progress: { blocked: ["assignee", "lead"], review: ["assignee", "lead"], awaiting_approval: ["system"], cancelled: ["owner"] },
-  blocked: { in_progress: ["assignee", "lead"], cancelled: ["owner", "lead"] },
+  // The owner can send a blocked task back to "ready" to reassign or retry it.
+  blocked: { in_progress: ["assignee", "lead"], ready: ["owner", "lead"], cancelled: ["owner", "lead"] },
   review: { approved: ["owner", "reviewer"], rejected: ["owner", "reviewer"], in_progress: ["owner", "reviewer"] },
   approved: { completed: ["owner", "lead"] },
   rejected: { ready: ["owner"], archived: ["owner"] },

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { runResearch } from "../src/research.js";
 import { runReview } from "../src/review.js";
-import type { StoredReport, StoredSource, TaskInfo, Town } from "../src/town.js";
+import { TownError, type StoredReport, type StoredSource, type TaskInfo, type Town } from "../src/town.js";
+import { workPass } from "../src/work.js";
 
 /** A fake Town that records what the worker does; the model answers from a script. */
 function fakeTown(writes: string[], reviewing = false) {
@@ -14,6 +15,7 @@ function fakeTown(writes: string[], reviewing = false) {
     myTasks: async () => [task],
     task: async () => task,
     move: async (_id, to, ro) => { moves.push(ro ? `${to}:${ro.verdict}` : to); },
+    block: async (_id, note) => { moves.push(`blocked:${note}`); },
     model: async (r) => {
       prompts.push(r.purpose);
       if (r.purpose === "plan") return { text: JSON.stringify({ questions: ["Q?"], queries: ["q"] }), costUsd: 0.01 };
@@ -74,5 +76,44 @@ describe("audit review", () => {
     expect(r.verdict).toBe("accepted");
     expect(f.prompts).toEqual(["audit review"]);
     expect(f.moves).toEqual(["approved:accepted"]);
+  });
+});
+
+describe("work pass (auto-start)", () => {
+  const idleAuditor = (): Town => ({ ...fakeTown([]).town, myTasks: async () => [] });
+
+  it("parks a task it cannot do as blocked, with the reason, instead of retrying forever", async () => {
+    const f = fakeTown([GOOD]);
+    f.town.search = async () => [];
+    const r = await workPass(f.town, idleAuditor(), () => {});
+    expect(r.halted).toBeNull();
+    expect(f.moves.at(-1)).toMatch(/^blocked:The Researcher could not finish: No search results/);
+  });
+
+  it("stops the pass on an emergency stop or the budget cap, without blocking the task", async () => {
+    for (const code of ["emergency_stop", "budget_exhausted"]) {
+      const f = fakeTown([GOOD]);
+      f.town.model = async () => { throw new TownError(409, code, code); };
+      const r = await workPass(f.town, idleAuditor(), () => {});
+      expect(r.halted).toMatch(/Stopped/);
+      expect(f.moves.some((m) => m.startsWith("blocked"))).toBe(false);
+    }
+  });
+
+  it("leaves a model hiccup for a later retry", async () => {
+    const f = fakeTown([GOOD]);
+    f.town.model = async () => { throw new TownError(502, "model_failed", "overloaded"); };
+    const failed: string[] = [];
+    const r = await workPass(f.town, idleAuditor(), () => {}, { onFail: (id) => failed.push(id) });
+    expect(failed).toEqual(["t"]);
+    expect(r.halted).toBeNull();
+    expect(f.moves.some((m) => m.startsWith("blocked"))).toBe(false);
+  });
+
+  it("skips tasks waiting for a retry", async () => {
+    const f = fakeTown([GOOD]);
+    const r = await workPass(f.town, idleAuditor(), () => {}, { skip: new Set(["t"]) });
+    expect(r.did).toBe(0);
+    expect(f.prompts).toEqual([]);
   });
 });

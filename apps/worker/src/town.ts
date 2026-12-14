@@ -19,6 +19,8 @@ export interface Town {
   myTasks(): Promise<Array<{ id: string; title: string; status: string }>>;
   task(id: string): Promise<TaskInfo>;
   move(id: string, to: string, reviewerOutcome?: { verdict: "accepted" | "changes_requested" | "rejected"; notes: string }): Promise<void>;
+  /** Park a task with a plain-language reason the owner can read. */
+  block(id: string, note: string): Promise<void>;
   model(req: { taskId: string; purpose: string; system: string; user: string; maxTokens: number; effort: "low" | "medium" | "high"; jsonSchema?: Record<string, unknown> }): Promise<{ text: string; costUsd: number }>;
   search(taskId: string, query: string, max?: number): Promise<SearchHit[]>;
   fetch(taskId: string, url: string): Promise<FetchedSource>;
@@ -45,6 +47,9 @@ export function townClient(baseUrl: string, token: string, f: typeof fetch = fet
     task: (id) => call("GET", `/agent/tasks/${id}`),
     move: async (id, to, reviewerOutcome) => {
       await call("POST", `/agent/tasks/${id}/transition`, { to, ...(reviewerOutcome ? { reviewerOutcome } : {}) });
+    },
+    block: async (id, note) => {
+      await call("POST", `/agent/tasks/${id}/transition`, { to: "blocked", note: note.slice(0, 500) });
     },
     model: (r) => call("POST", "/agent/model", {
       taskId: r.taskId, purpose: r.purpose, system: r.system, messages: [{ role: "user", content: r.user }],
