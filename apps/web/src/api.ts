@@ -61,7 +61,23 @@ export interface MoneyFigures {
   avoidedCost: number; ownerTransfers: number; forecastRevenue: number; forecastCosts: number;
 }
 export interface DepartmentPnl { departmentId: string | null; name: string; parentId: string | null; own: MoneyFigures; total: MoneyFigures; trailing30Net: number; sign: "green" | "grey" | "red" }
-export interface PnlReport { currency: "EUR"; usdPerEur: number; from: string; to: string; departments: DepartmentPnl[]; town: MoneyFigures }
+/** The bots' demo trades: evidence, never income. Sum of pnl in each account's own currency. */
+export interface PaperResults {
+  departmentId: string | null; label: "paper"; trades: number; wins: number; losses: number; winRate: number; pnl: number; markedReal: number;
+  byAsset: { asset: string; trades: number; winRate: number; pnl: number }[];
+}
+export interface PnlReport { currency: "EUR"; usdPerEur: number; from: string; to: string; departments: DepartmentPnl[]; town: MoneyFigures; paper?: PaperResults }
+
+/** Trading Lab playbook (packages/trading-lab): what works per pair, what was dropped, what to avoid. */
+export interface SetupScore {
+  asset: string; indicators: string; trades: number; wins: number; losses: number; winRate: number;
+  expectancy: number; recentExpectancy: number; unit: "R" | "pnl"; verdict: "keep" | "testing" | "dump"; reason: string;
+}
+export interface LossPattern { asset: string; indicators: string; direction: "long" | "short"; timeframe: string | null; session: string | null; trades: number; losses: number; lastLossAt: string }
+export interface LabPlaybook {
+  id: string; created_at: string; trades_seen: number;
+  playbook: { generatedAt: string; tradesSeen: number; keep: SetupScore[]; testing: SetupScore[]; dump: SetupScore[]; avoid: LossPattern[] };
+}
 export interface MoneyEntryInput {
   departmentId: string | null; kind: "revenue" | "cost" | "avoided_cost" | "owner_transfer"; status: "forecast" | "pending" | "actual";
   amount: number; currency?: "EUR" | "USD"; source?: string; externalRef?: string; product?: string; note?: string;
@@ -122,6 +138,7 @@ export const api = {
   pnl: (month?: string) => call<PnlReport>("GET", `/api/money/pnl${month ? `?month=${month}` : ""}`),
   recordMoney: (e: MoneyEntryInput) => call("POST", "/api/money/entries", e),
   internalMoney: (e: InternalInput) => call("POST", "/api/money/internal", e),
+  playbook: () => call<LabPlaybook | null>("GET", "/api/lab/playbook"),
 };
 
 /**

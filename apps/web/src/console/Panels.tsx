@@ -4,6 +4,7 @@ import { useTown } from "../store";
 import { MOOD_COLOR, MOOD_LABEL, agentViews, describe } from "../town/sim";
 import { TownhallSection } from "./Townhall";
 import { MoneyPanel, signText } from "./Money";
+import { LabEvidence } from "./Lab";
 
 const ROLE: Record<string, string> = {
   chief_of_staff: "Chief of Staff", department_head: "Department head", project_lead: "Project lead", specialist: "Specialist", auditor: "Auditor",
@@ -141,6 +142,7 @@ export function SidePanel() {
         })()}
         {d?.purpose ? <p className="muted">{d.purpose}</p> : null}
         {d?.name === "Video and Media" ? <StyleGuideControl /> : null}
+        {d?.name === "Trading Lab" ? <LabEvidence /> : null}
         {subs.length ? (
           <>
             <h3>Village houses ({subs.length})</h3>
@@ -457,6 +459,7 @@ export function Console() {
       <TownhallSection />
       <CostsPanel />
       <MoneyPanel />
+      <LabEvidence />
       {selection?.kind === "task" ? (
         <section className="wide" aria-label="Task details">
           <button className="close" aria-label="Close" onClick={() => select(null)}>×</button>

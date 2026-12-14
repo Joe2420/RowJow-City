@@ -105,6 +105,13 @@ async function buildAgenda(tx: pg.PoolClient, meetingId: string, since: Date, us
   finLines.push(`Town total: net ${eur(pnl.town.net)}, earned ${eur(pnl.town.revenue)}.`);
   const losing = pnl.departments.filter((d) => d.departmentId && d.trailing30Net < 0 && d.total.revenue === 0 && d.total.costs > 0);
   if (losing.length) finLines.push(`Spending with no income yet over the last 30 days: ${losing.map((d) => d.name).join(", ")}.`);
+  const pp = pnl.paper;
+  (finance as Row).paper = pp;
+  if (pp.trades) {
+    finLines.push("", `Bot paper results (demo accounts, sum in each account's currency, **not income**): ${pp.trades} trades, ${pp.winRate.toFixed(0)}% won, ${pp.pnl >= 0 ? "+" : ""}${pp.pnl.toFixed(2)}.`,
+      ...(pp.markedReal ? [`(${pp.markedReal} of these say "real" or "live" in the account name; still not counted until the feed marks accounts reliably.)`] : []),
+      ...pp.byAsset.slice(0, 8).map((a) => `- ${a.asset}: ${a.trades} trades, ${a.winRate.toFixed(0)}% won, ${a.pnl >= 0 ? "+" : ""}${a.pnl.toFixed(2)}`));
+  }
   if (pnl.town.ownerTransfers || pnl.town.avoidedCost) finLines.push(`Not income: money put in by you ${eur(pnl.town.ownerTransfers)}, savings found ${eur(pnl.town.avoidedCost)}.`);
   await add("finance", "Money", finLines.join("\n"));
 
