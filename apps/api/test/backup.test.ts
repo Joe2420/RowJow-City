@@ -25,7 +25,7 @@ run("backup and restore (Phase 2 acceptance: backup restored once)", () => {
     execFileSync(tsx, ["src/cli/backup.ts"], { env, stdio: "pipe" });
     const file = path.join(dir, readdirSync(dir)[0]!);
     const out = execFileSync(tsx, ["src/cli/restore.ts", file, "rowjow_restore_check"], { env, encoding: "utf8" });
-    expect(out).toMatch(/4 migrations, \d+ audit events/);
+    expect(out).toMatch(/6 migrations, \d+ audit events/);
     expect(out).toContain("Audit chain check passed.");
   });
 

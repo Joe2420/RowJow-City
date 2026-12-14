@@ -14,12 +14,14 @@
     "owner:create": "tsx src/cli/create-owner.ts",
     "backup": "tsx src/cli/backup.ts",
     "restore": "tsx src/cli/restore.ts",
-    "stop": "tsx src/cli/stop-file.ts"
+    "stop": "tsx src/cli/stop-file.ts",
+    "lab": "tsx src/cli/trading-lab.ts"
   },
   "dependencies": {
     "@fastify/cookie": "11.1.5",
     "@node-rs/argon2": "2.2.2",
     "@rowjow/policy": "workspace:*",
+    "@rowjow/trading-lab": "workspace:*",
     "fastify": "5.12.9",
     "pg": "8.23.1",
     "zod": "4.6.7"

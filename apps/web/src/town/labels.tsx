@@ -2,7 +2,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useMemo } from "react";
 import * as THREE from "three";
 import { useTown, type Selection } from "../store";
-import { AUDIT, HALL, departmentSpots } from "./layout";
+import { AUDIT, HALL, townPlan } from "./layout";
 import { agentViews } from "./sim";
 
 export const DEPT_ACCENTS = ["#5cc8ff", "#ff5cf0", "#ffd23f", "#7cff9b", "#ff9f43", "#c78bff", "#ff5470", "#9fe8ff", "#f4ff5c", "#5cffd9"];
@@ -14,20 +14,28 @@ export function useLabelSpecs(): LabelSpec[] {
   const { departments, agents, tasks, stop, approvals } = useTown();
   return useMemo(() => {
     const views = agentViews(agents, tasks, stop);
-    const spots = departmentSpots(departments.map((d) => d.id));
+    const plan = townPlan(departments);
+    const villages = new Map(plan.villages.map((v) => [v.parentId, v]));
+    const name = new Map(departments.map((d) => [d.id, d.name]));
+    const count = (id: string) => views.filter((v) => v.departmentId === id).length;
+    const sub = (n: number) => (n ? `${n} agent${n === 1 ? "" : "s"}` : "no agents yet");
+    const color = (id: string) => `${DEPT_ACCENTS[(plan.accentIndex.get(id) ?? 0) % DEPT_ACCENTS.length]}cc`;
     const out: LabelSpec[] = [
       { id: "hall", at: [HALL[0], 13, HALL[1]], text: "Townhall", sub: approvals.length ? `${approvals.length} waiting for you` : "Chief of Staff", color: approvals.length ? "#8a6d12" : "#4b4f63", select: { kind: "hall" } },
       { id: "audit", at: [AUDIT[0], 11, AUDIT[1]], text: "Audit & Review", sub: "independent", color: "#6b4c9a", select: { kind: "audit" } },
     ];
-    departments.forEach((d, i) => {
-      const s = spots[i];
-      if (!s) return;
-      const n = views.filter((v) => v.departmentId === d.id).length;
-      out.push({
-        id: d.id, at: [s.pos[0], buildingHeight(n) + 3, s.pos[1]], text: d.name,
-        sub: n ? `${n} agent${n === 1 ? "" : "s"}` : "no agents yet", color: `${DEPT_ACCENTS[i % DEPT_ACCENTS.length]}cc`, select: { kind: "department", id: d.id },
-      });
-    });
+    for (const s of plan.spots) {
+      const v = villages.get(s.id);
+      if (v) {
+        const n = count(s.id) + v.houses.reduce((t, h) => t + count(h.id), 0);
+        out.push({ id: `gate:${s.id}`, at: [s.pos[0], 8, s.pos[1]], text: `${name.get(s.id)} village`, sub: "follow the avenue out", color: color(s.id), select: { kind: "department", id: s.id } });
+        out.push({ id: s.id, at: [v.center[0], 11.5, v.center[1]], text: name.get(s.id) ?? "", sub: `village · ${v.houses.length} houses · ${sub(n)}`, color: color(s.id), select: { kind: "department", id: s.id } });
+        for (const h of v.houses) out.push({ id: h.id, at: [h.pos[0], 7, h.pos[1]], text: name.get(h.id) ?? "", sub: sub(count(h.id)), color: color(h.id), select: { kind: "department", id: h.id } });
+      } else {
+        const n = count(s.id);
+        out.push({ id: s.id, at: [s.pos[0], buildingHeight(n) + 3, s.pos[1]], text: name.get(s.id) ?? "", sub: sub(n), color: color(s.id), select: { kind: "department", id: s.id } });
+      }
+    }
     return out;
   }, [departments, agents, tasks, stop, approvals]);
 }
