@@ -16,6 +16,14 @@ describe("report view", () => {
     expect(container.textContent).toContain("<img src=x onerror=alert(1)>");
   });
 
+  it("renders bold, star bullets and nested lists like the real reports", () => {
+    const { container } = render(<ReportBody md={"**Summary:** short [1].\n\n* **Freqtrade:** bot [1].\n* QuantConnect:\n  * one view [2]\n  * another [3]\n\n## Sources\n\n* [1] A - https://a.example/"} />);
+    expect(container.querySelector("strong")!.textContent).toBe("Summary:");
+    expect(container.querySelectorAll("li")).toHaveLength(5);
+    expect(container.textContent).not.toContain("**");
+    expect((container.querySelectorAll("li")[2] as HTMLElement).style.marginLeft).toBe("1.2em");
+  });
+
   it("shows checks, verdict, sources and cost, and lets the owner complete an approved task", async () => {
     const task = { id: "t1", title: "AI Act brief", status: "approved", department_id: "d", lead_agent_id: null, assignees: ["a1"], priority: 3, risk_level: "low", required_gates: [], reviewer_outcome: { verdict: "accepted", notes: "Claims match the sources." }, reviewed_by: "agent:a2", updated_at: "x" };
     useTown.setState({ tasks: [task], agents: [{ id: "a1", display_name: "Researcher", role: "specialist", department_id: "d", status: "active", mission: "", parent_agent_id: null, runtime_agent_id: null }, { id: "a2", display_name: "Auditor", role: "auditor", department_id: "d", status: "active", mission: "", parent_agent_id: null, runtime_agent_id: null }] });

@@ -170,19 +170,39 @@ const safeHref = (u: string) => (/^https?:\/\//i.test(u) ? u : undefined);
  * Minimal Markdown for agent reports: headings, bullets and paragraphs, all as
  * text nodes. Reports are model output, so nothing is ever injected as HTML.
  */
+/** **bold** spans as React elements; everything else stays plain text. */
+function inline(text: string): ReactElement {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return <>{parts.map((p, k) => (/^\*\*[^*]+\*\*$/.test(p) ? <strong key={k}>{p.slice(2, -2)}</strong> : p))}</>;
+}
+
 export function ReportBody({ md }: { md: string }) {
-  const blocks = md.replace(/\r/g, "").split(/\n{2,}/).filter((b) => b.trim());
-  return (
-    <div className="report">
-      {blocks.map((b, i) => {
-        const h = /^(#{1,4})\s+(.*)$/.exec(b.trim());
-        if (h && !b.trim().includes("\n")) return h[1]!.length <= 1 ? <h3 key={i}>{h[2]}</h3> : <h4 key={i}>{h[2]}</h4>;
-        const lines = b.split("\n");
-        if (lines.every((l) => /^\s*([-*]|\[\d+\])\s/.test(l))) return <ul key={i}>{lines.map((l, j) => <li key={j}>{l.replace(/^\s*[-*]\s/, "")}</li>)}</ul>;
-        return <p key={i}>{b}</p>;
-      })}
-    </div>
-  );
+  const out: ReactElement[] = [];
+  let para: string[] = [];
+  let items: { depth: number; text: string }[] = [];
+  const flush = () => {
+    if (para.length) out.push(<p key={out.length}>{inline(para.join(" "))}</p>);
+    if (items.length) out.push(<ul key={out.length}>{items.map((it, k) => <li key={k} style={{ marginLeft: `${it.depth * 1.2}em` }}>{inline(it.text)}</li>)}</ul>);
+    para = [];
+    items = [];
+  };
+  for (const raw of md.replace(/\r/g, "").split("\n")) {
+    const line = raw.replace(/\s+$/, "");
+    const h = /^(#{1,4})\s+(.*)$/.exec(line.trim());
+    const li = /^(\s*)(?:[-*]|\d+\.)\s+(.*)$/.exec(line);
+    const src = /^\s*(\[\d+\]\s.*)$/.exec(line);
+    if (!line.trim()) flush();
+    else if (h) { flush(); out.push(h[1]!.length <= 1 ? <h3 key={out.length}>{inline(h[2]!)}</h3> : <h4 key={out.length}>{inline(h[2]!)}</h4>); }
+    else if (li || src) {
+      if (para.length) { const keep = items; items = []; flush(); items = keep; }
+      items.push(li ? { depth: Math.min(3, Math.floor(li[1]!.replace(/\t/g, "  ").length / 2)), text: li[2]! } : { depth: 0, text: src![1]! });
+    } else {
+      if (items.length) flush();
+      para.push(line.trim());
+    }
+  }
+  flush();
+  return <div className="report">{out}</div>;
 }
 
 const money = (n: number) => `$${n.toFixed(n < 1 ? 3 : 2)}`;
