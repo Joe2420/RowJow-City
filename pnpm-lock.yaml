@@ -91,6 +91,8 @@ importers:
 
   packages/policy: {}
 
+  packages/trading-lab: {}
+
 packages:
 
   '@babel/code-frame@7.29.17':

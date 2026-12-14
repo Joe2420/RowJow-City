@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+import { buildPlaybook, checkSignal, diffPlaybooks, mergeTrades, parseTrade, readTradesFeed, scoreSetups, type Trade } from "../src/index.js";
+
+let n = 0;
+const T = (asset: string, indicators: string[], r: number, over: Partial<Trade> = {}): Trade => {
+  n++;
+  return {
+    id: `t${n}`, asset, direction: "long", openedAt: "", closedAt: new Date(Date.UTC(2026, 0, 1) + n * 3600_000).toISOString(),
+    pnl: r * 10, r, outcome: r > 0 ? "win" : r < 0 ? "loss" : "breakeven", indicators, timeframe: "15m", session: "London", account: "Bybit", source: "bot", ...over,
+  };
+};
+const many = (k: number, f: (i: number) => Trade) => [...Array(k).keys()].map(f);
+
+describe("scoring setups by indicator and asset", () => {
+  it("keeps winners, dumps losers and keeps small samples in testing", () => {
+    const trades = [
+      ...many(25, (i) => T("BTC", ["RSI(14)", "EMA(50)"], i % 3 === 0 ? -1 : 1.5)),
+      ...many(25, (i) => T("SOL", ["RSI(14)"], i % 3 === 0 ? 1 : -1)),
+      ...many(5, () => T("ETH", ["MACD"], 3)),
+    ];
+    const s = Object.fromEntries(scoreSetups(trades).map((x) => [x.asset, x]));
+    expect(s.BTC).toMatchObject({ indicators: "EMA(50) + RSI(14)", verdict: "keep", unit: "R", trades: 25 });
+    expect(s.SOL!.verdict).toBe("dump");
+    expect(s.ETH).toMatchObject({ verdict: "testing", reason: "5 of 20 trades needed" });
+  });
+
+  it("puts a setup back in testing when it starts losing recently", () => {
+    const trades = [...many(20, () => T("BTC", ["RSI"], 2)), ...many(10, () => T("BTC", ["RSI"], -1))];
+    const [s] = scoreSetups(trades);
+    expect(s!.expectancy).toBeGreaterThan(0);
+    expect(s!.verdict).toBe("testing");
+  });
+
+  it("treats the same indicators in any order as one setup, separately per asset", () => {
+    const s = scoreSetups([T("BTC", ["A", "B"], 1), T("BTC", ["B", "A"], 1), T("ETH", ["A", "B"], 1)]);
+    expect(s).toHaveLength(2);
+  });
+});
+
+describe("loss memory", () => {
+  it("remembers conditions that keep losing and blocks the same signal", () => {
+    const trades = [
+      ...many(4, () => T("SOL", ["RSI"], -1, { session: "Asia" })),
+      T("SOL", ["RSI"], 2, { session: "London" }),
+    ];
+    const pb = buildPlaybook(trades, new Date("2026-12-14T00:00:00Z"));
+    expect(pb.avoid).toHaveLength(1);
+    expect(pb.avoid[0]).toMatchObject({ asset: "SOL", session: "Asia", losses: 4 });
+    expect(checkSignal({ asset: "sol", indicators: ["RSI"], direction: "long", timeframe: "15m", session: "Asia" }, pb).allow).toBe(false);
+    expect(checkSignal({ asset: "SOL", indicators: ["RSI"], direction: "long", timeframe: "15m", session: "London" }, pb)).toEqual({ allow: true, reason: "still testing" });
+  });
+
+  it("blocks dumped setups and reports what changed between playbooks", () => {
+    const losing = many(20, (i) => T("XRP", ["BB"], i % 4 === 0 ? 1 : -1, { session: `s${i}` }));
+    const before = buildPlaybook(losing.slice(0, 10), new Date());
+    const after = buildPlaybook(losing, new Date());
+    expect(checkSignal({ asset: "XRP", indicators: ["BB"], direction: "long" }, after)).toEqual({ allow: false, reason: "setup was dumped" });
+    expect(diffPlaybooks(before, after)).toEqual([{ asset: "XRP", indicators: "BB", from: "testing", to: "dump" }]);
+    expect(diffPlaybooks(null, before)[0]!.from).toBe("new");
+  });
+});
+
+describe("trades feed", () => {
+  it("parses the app's rows, skips bad ones and sends the token as a header", async () => {
+    let seen: { url: string; token: string | null } | null = null;
+    const fetchImpl = (async (url: URL, init: RequestInit) => {
+      seen = { url: String(url), token: new Headers(init.headers).get("x-feed-token") };
+      return new Response(JSON.stringify({ trades: [
+        { id: 1, symbol: "btcusdt", side: "Buy", closed_at: "2026-12-01T10:00:00Z", pnl: "12.5", r_multiple: 1.2, indicators: [{ name: "RSI(14)" }], is_bot: true },
+        { id: 2, symbol: "ETH", side: "sell", closed_at: "2026-12-01T11:00:00Z", pnl: -4, setup: "MACD + EMA" },
+        { id: 3, symbol: "ETH" },
+      ] }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const res = await readTradesFeed({ url: "https://x.supabase.co/functions/v1/trades-feed", token: "secret", fetchImpl }, "2026-12-01T00:00:00Z");
+    expect(seen).toEqual({ url: "https://x.supabase.co/functions/v1/trades-feed?since=2026-12-01T00%3A00%3A00Z", token: "secret" });
+    expect(res.skipped).toBe(1);
+    expect(res.trades[0]).toMatchObject({ id: "1", asset: "BTCUSDT", direction: "long", pnl: 12.5, r: 1.2, outcome: "win", indicators: ["RSI(14)"], source: "bot" });
+    expect(res.trades[1]).toMatchObject({ direction: "short", outcome: "loss", indicators: ["MACD", "EMA"], source: "manual", r: null });
+  });
+
+  it("refuses plain http to a remote host and reports a failing feed", async () => {
+    await expect(readTradesFeed({ url: "http://example.com/feed", token: "x" }, null)).rejects.toThrow(/https/);
+    const fetchImpl = (async () => new Response("no", { status: 401 })) as unknown as typeof fetch;
+    await expect(readTradesFeed({ url: "https://x.test/feed", token: "x", fetchImpl }, null)).rejects.toThrow(/401/);
+  });
+
+  it("merges re-sent trades by id, latest copy wins", () => {
+    const a = T("BTC", ["A"], 1);
+    const merged = mergeTrades([a], [{ ...a, r: -1, outcome: "loss" }, T("BTC", ["A"], 2)]);
+    expect(merged).toHaveLength(2);
+    expect(merged.find((t) => t.id === a.id)!.r).toBe(-1);
+    expect(parseTrade(null)).toBeNull();
+  });
+});
