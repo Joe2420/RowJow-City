@@ -49,7 +49,12 @@ input, select { background: #0f1324; border: 2px solid var(--line); padding: 6px
 .town-money.grey { background: #b8bccb; }
 .town-money.red { background: #ff7a7a; }
 /* Income stage E1: money panel */
-.pnl td.num, .pnl th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.console section.pnl { grid-column: 1 / -1; }
+.pnl { overflow-x: auto; }
+.pnl table { width: 100%; border-collapse: collapse; }
+.pnl th, .pnl td { padding: 3px 8px; vertical-align: top; }
+.pnl td.num, .pnl th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pnl tbody tr { border-top: 1px solid rgba(255, 255, 255, 0.08); }
 .pnl tr.sub td:first-child { padding-left: 1.2em; }
 .pnl .neg { color: #ff8a8a; }
 .pnl .pos { color: #8affa8; }
