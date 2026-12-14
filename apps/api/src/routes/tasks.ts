@@ -1,4 +1,4 @@
-import { actionPayloadHash, checkPolicy, checkTransition, TASK_STATES, type TaskActor, type TaskState } from "@rowjow/policy";
+import { actionPayloadHash, checkPolicy, checkTransition, GATES, TASK_STATES, type GateId, type TaskActor, type TaskState } from "@rowjow/policy";
 import type { FastifyPluginAsync } from "fastify";
 import type pg from "pg";
 import { z } from "zod";
@@ -57,6 +57,36 @@ async function isStopped(tx: pg.PoolClient, stopFile: string, t: TaskRow): Promi
   return Number(k.rows[0]!.n) > 0;
 }
 
+/**
+ * Files one pending "start work" approval per missing gate, unless one is
+ * already pending or approved. The owner sees them in the approval inbox; once
+ * approved, the gate counts as satisfied and the agent can start.
+ */
+async function requestStartApprovals(tx: pg.PoolClient, taskId: string, agentId: string, missing: string[]): Promise<number> {
+  const t = await tx.query<{ title: string }>("SELECT title FROM tasks WHERE id = $1", [taskId]);
+  let filed = 0;
+  for (const gate of missing) {
+    if (gate === "G6") continue; // never approvable
+    const open = await tx.query(
+      "SELECT 1 FROM approval_requests WHERE task_id = $1 AND gate = $2 AND capability = 'task.start' AND status IN ('pending','approved') AND expires_at > now()",
+      [taskId, gate],
+    );
+    if (open.rowCount) continue;
+    const name = GATES[gate as GateId] ?? gate;
+    const ap = await tx.query<{ id: string }>(
+      `INSERT INTO approval_requests (task_id, requested_by_agent_id, gate, capability, action_payload_hash, exact_action_summary, reason, risk, consequences)
+       VALUES ($1, $2, $3, 'task.start', $4, $5, $6, 'high', $7) RETURNING id`,
+      [taskId, agentId, gate, actionPayloadHash("task.start", { taskId, gate }),
+       `Start work on "${t.rows[0]?.title ?? taskId}"`,
+       `This task is marked as needing gate ${gate} (${name}) before any work starts.`,
+       `The assigned agent starts work. Anything it then does that is itself gated still asks you again.`],
+    );
+    await recordAudit(tx, { actorType: "agent", actorId: agentId, action: "approval.request", targetType: "task", targetId: taskId, approvalId: ap.rows[0]!.id, args: { gate, capability: "task.start" }, outcome: "needs_approval" });
+    filed++;
+  }
+  return filed;
+}
+
 /** The single place a task changes state. Runs inside the caller's transaction. */
 async function transition(
   tx: pg.PoolClient,
@@ -91,6 +121,12 @@ async function transition(
   });
   if (!decision.ok) {
     await recordAudit(tx, { ...actorAudit, action: "task.transition", targetType: "task", targetId: taskId, args: { from: task.status, to, reason: decision.reason }, outcome: "refused" });
+    // An agent that wants to start gated work asks the owner, once per gate, in the approval inbox.
+    if (decision.reason === "gates_not_satisfied" && who.kind === "agent" && actorAudit.actorId) {
+      const filed = await requestStartApprovals(tx, taskId, actorAudit.actorId, task.required_gates.filter((g) => !gates.rows.some((s) => s.gate === g)));
+      void filed;
+      return { ok: false, status: 409, reason: "awaiting_owner_approval" };
+    }
     return { ok: false, status: 409, reason: decision.reason };
   }
   if (recordsReview) {

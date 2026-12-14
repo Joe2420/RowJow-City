@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactElement } from "react";
-import { api, type Approval, type Costs, type Task, type TaskDetail } from "../api";
+import { api, type Approval, type CodeInfo, type Costs, type Task, type TaskDetail } from "../api";
 import { useTown } from "../store";
 import { MOOD_COLOR, MOOD_LABEL, agentViews, describe } from "../town/sim";
 import { TownhallSection } from "./Townhall";
@@ -73,6 +73,7 @@ function TaskRow({ t }: { t: Task }) {
     <li className="task">
       <button className="link" onClick={() => select({ kind: "task", id: t.id })}>{t.title}</button>
       {t.status === "blocked" && t.status_note ? <small className="error"> {t.status_note}</small> : null}
+      {t.status === "in_progress" && t.status_note ? <small className="muted"> {t.status_note}…</small> : null}
       {t.reviewer_outcome ? <small className="muted"> review: {t.reviewer_outcome.verdict.replace("_", " ")}</small> : null}
       {t.required_gates.length ? <small className="muted"> needs {t.required_gates.join(", ")}</small> : null}
       <span className="row">
@@ -189,7 +190,15 @@ export function ReportBody({ md }: { md: string }) {
     para = [];
     items = [];
   };
+  let code: string[] | null = null;
   for (const raw of md.replace(/\r/g, "").split("\n")) {
+    // Fenced blocks (patches, logs) are shown as plain preformatted text.
+    if (/^\s*```/.test(raw)) {
+      if (code) { out.push(<pre key={out.length} className="code">{code.map((l, k) => <span key={k} className={l.startsWith("+") && !l.startsWith("+++") ? "add" : l.startsWith("-") && !l.startsWith("---") ? "del" : undefined}>{l}{"\n"}</span>)}</pre>); code = null; }
+      else { flush(); code = []; }
+      continue;
+    }
+    if (code) { code.push(raw); continue; }
     const line = raw.replace(/\s+$/, "");
     const h = /^(#{1,4})\s+(.*)$/.exec(line.trim());
     const li = /^(\s*)(?:[-*]|\d+\.)\s+(.*)$/.exec(line);
@@ -204,6 +213,7 @@ export function ReportBody({ md }: { md: string }) {
       para.push(line.trim());
     }
   }
+  if (code) out.push(<pre key={out.length} className="code">{code.join("\n")}</pre>);
   flush();
   return <div className="report">{out}</div>;
 }
@@ -237,6 +247,7 @@ export function TaskDetailView({ id }: { id: string }) {
       <p>Status: <strong>{t.status.replace("_", " ")}</strong>{t.assignees.length ? ` · ${t.assignees.map(name).join(", ")}` : ""}</p>
       {t.purpose ? <p className="muted">Why: {t.purpose}</p> : null}
       {t.status === "blocked" && t.status_note ? <p className="error">Blocked: {t.status_note}</p> : null}
+      {t.status === "in_progress" && t.status_note ? <p className="muted">Now: {t.status_note}…</p> : null}
       <p>Cost so far: <strong>{money(d.cost.usd)}</strong> over {d.cost.modelCalls} model call{d.cost.modelCalls === 1 ? "" : "s"}.</p>
       <div className="row"><AssignControl t={t} /></div>
       {t.status === "approved" ? <button className="ok" onClick={() => act(() => api.moveTask(t.id, "completed"), ["tasks"])}>Accept and complete</button> : null}
@@ -249,7 +260,13 @@ export function TaskDetailView({ id }: { id: string }) {
       {d.report ? (
         <>
           <h3>Report v{d.report.version}</h3>
-          {c ? <p className={c.ok ? "muted" : "error"}>Citation check {c.ok ? "passed" : "failed"}: {Math.round(c.citedParagraphShare * 100)}% of paragraphs cite a source{c.problems.length ? `; ${c.problems.join("; ")}` : ""}.</p> : null}
+          {c?.kind === "code" ? (
+            <>
+              <p className={c.ok ? "muted" : "error"}>Checks {c.ok ? "passed" : "failed"} on exactly this patch{c.problems.length ? `: ${c.problems.join(" ")}` : "."}</p>
+              {c.protected?.length ? <p className="error">Changes the Town's own controls: {c.protected.join(", ")}</p> : null}
+              <PushControl t={t} />
+            </>
+          ) : c ? <p className={c.ok ? "muted" : "error"}>Citation check {c.ok ? "passed" : "failed"}: {Math.round((c.citedParagraphShare ?? 0) * 100)}% of paragraphs cite a source{c.problems.length ? `; ${c.problems.join("; ")}` : ""}.</p> : null}
           <ReportBody md={d.report.body_md} />
         </>
       ) : <p className="muted">No report yet.</p>}
@@ -260,6 +277,33 @@ export function TaskDetailView({ id }: { id: string }) {
         </>
       ) : null}
     </>
+  );
+}
+
+/** An approved code change: push its branch to GitHub (never to main), then open the pull request there. */
+function PushControl({ t }: { t: Task }) {
+  const [info, setInfo] = useState<CodeInfo | null>(null);
+  const [busy, setBusy] = useState(false);
+  const setError = useTown((s) => s.setError);
+  useEffect(() => {
+    let live = true;
+    api.code(t.id).then((x) => { if (live) setInfo(x); }, () => undefined);
+    return () => { live = false; };
+  }, [t.id, t.status]);
+  if (!info) return null;
+  const w = info.workspace;
+  if (w.pushed_sha) {
+    return <p>Pushed to branch <code>{w.branch}</code>. {w.push_url ? <a href={safeHref(w.push_url)} target="_blank" rel="noopener noreferrer">Open a pull request on GitHub</a> : null}</p>;
+  }
+  if (!["approved", "completed"].includes(t.status) || t.reviewer_outcome?.verdict !== "accepted") return <p className="muted">Branch <code>{w.branch}</code> stays on your PC until the Auditor accepts it and you push it.</p>;
+  return (
+    <div className="row">
+      <button className="ok" disabled={busy} onClick={async () => {
+        setBusy(true);
+        try { await api.pushCode(t.id); setInfo(await api.code(t.id)); } catch (e) { setError((e as Error).message.replace(/_/g, " ")); } finally { setBusy(false); }
+      }}>Push branch to GitHub</button>
+      <small className="muted">Creates <code>{w.branch}</code> on GitHub. Nothing is merged; you open and merge the pull request yourself.</small>
+    </div>
   );
 }
 

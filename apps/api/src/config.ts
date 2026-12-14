@@ -27,6 +27,19 @@ const Env = z.object({
   USD_PER_EUR: z.coerce.number().min(0.5).max(2).default(1.1),
   /** The Town sandbox launcher, as a path on the machine Paperclip runs on. */
   PAPERCLIP_SANDBOX_COMMAND: z.string().default("/opt/rowjow/sandbox/run-in-sandbox.sh"),
+  /** Software and Engineering (Phase 7): the repository the Engineer works on. Empty = this checkout. */
+  ENGINEERING_REPO: z.string().optional().or(z.literal("").transform(() => undefined)),
+  /** The commit every new workspace starts from. */
+  ENGINEERING_BASE: z.string().default("origin/main"),
+  /** Where workspaces live. Empty = .rowjow/work inside the repository (git-ignored). */
+  WORKSPACES_DIR: z.string().optional().or(z.literal("").transform(() => undefined)),
+  /** "docker" runs the Engineer's checks in a locked-down container; "off" disables checks. */
+  SANDBOX: z.enum(["docker", "off"]).default("docker"),
+  SANDBOX_IMAGE: z.string().default("node:24-bookworm-slim"),
+  /** Only for the package download step on machines behind a local proxy (not needed on joe's PC). */
+  SANDBOX_PREPARE_NETWORK: z.string().optional().or(z.literal("").transform(() => undefined)),
+  SANDBOX_PREPARE_PROXY: z.string().optional().or(z.literal("").transform(() => undefined)),
+  SANDBOX_CA_FILE: z.string().optional().or(z.literal("").transform(() => undefined)),
 });
 
 export type Config = z.infer<typeof Env> & { allowedOrigins: string[] };

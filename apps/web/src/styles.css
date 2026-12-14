@@ -88,3 +88,8 @@ select.small { font-size: 0.85em; padding: 1px 4px; }
 .townhall summary { cursor: pointer; }
 .proposal.dissent { border-color: #ff5470; }
 .proposal .gate { background: #2a3150; padding: 0 6px; }
+
+/* Phase 7: code reports */
+.report pre.code { background: #0b0f1f; border: 1px solid var(--line); padding: 8px; overflow: auto; max-height: 480px; font-size: 12px; line-height: 1.35; white-space: pre; }
+.report pre.code .add { color: #7cff9b; }
+.report pre.code .del { color: #ff7a8a; }

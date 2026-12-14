@@ -42,6 +42,18 @@ Threat model: see "The Town: data model, permissions and threat model (v0.1)" (t
 | Dissent cannot be edited or deleted (database trigger) | migration 0009 | T6 |
 | Reports are passed to the agents as fenced, untrusted text; the prompts tell them to ignore instructions inside | `worker/src/townhall.ts` | T11 |
 
+## Added in Phase 7 (Software and Engineering)
+
+| Control | Where | Threats |
+| --- | --- | --- |
+| The Engineer works only in a per-task clone outside joe's checkout; paths are confined to it and secrets (`.env*`, `.rowjow`, `.git`, keys) are refused | `engineering/workspace.ts` | T2, T3 |
+| Agent code runs only in a container with no network, no capabilities, a read-only root and limits; packages are downloaded before any agent change exists, from the base lockfile | `engineering/sandbox.ts` | T1, T2, T7 |
+| Only named checks, never a command string from the agent | `engineering/sandbox.ts` | T1 |
+| A check result counts only for the exact diff it ran on; the report is built by the Town, not the agent | `routes/code.ts` | T6 |
+| No writes once handed in; the owner can push only an accepted, unchanged patch, only to an `agent/...` branch; nothing merges or deploys | `routes/code.ts`, `workspace.ts` | T3, T5 |
+| Changes to the Town's own controls are marked protected for the Auditor and owner | `workspace.ts` (`PROTECTED`) | T3 |
+| The emergency stop file stops a running check within about a second and refuses new ones | `engineering/sandbox.ts` | T10 |
+
 ## Not yet implemented (planned)
 
 - The worker runs as a local process for now (it holds only agent tokens, no keys). Running it inside the Docker sandbox with a network allow-list comes with the Paperclip runtime on joe's PC.

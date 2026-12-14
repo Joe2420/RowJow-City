@@ -13,6 +13,7 @@ import { explain, workPass } from "./work.js";
 const POLL_MS = Math.max(3, Number(process.env.AGENT_POLL_SECONDS ?? 5)) * 1000;
 const HALT_MS = 60_000; // after a stop or the budget cap: check again once a minute
 const RETRY_MS = 10 * 60_000; // a review or model hiccup: try that task again after 10 minutes
+const WAIT_MS = 30_000; // waiting for the owner's approval: look again every 30 seconds
 
 const stamp = () => new Date().toLocaleTimeString("en-GB", { hour12: false });
 const log = (line: string) => console.log(`[agents ${stamp()}] ${line}`);
@@ -46,7 +47,9 @@ export async function serve(opts: { once?: boolean } = {}): Promise<void> {
       const r = await workPass(townClient(apiUrl, cfg.researcher.token), townClient(apiUrl, cfg.auditor.token), log, {
         skip: new Set(retryAt.keys()),
         onFail: (id) => retryAt.set(id, Date.now() + RETRY_MS),
+        onWait: (id) => retryAt.set(id, Date.now() + WAIT_MS),
         chief: cfg.chief ? townClient(apiUrl, cfg.chief.token) : null,
+        engineer: cfg.engineer ? townClient(apiUrl, cfg.engineer.token) : null,
       });
       if (r.did) {
         log(`Finished. Model cost: $${r.costUsd.toFixed(4)}.`);

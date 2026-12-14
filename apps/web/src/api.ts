@@ -23,7 +23,8 @@ export interface TownEvent {
   target_type: string | null; target_id: string | null; outcome: string; args_summary: Record<string, unknown> | null;
 }
 
-export interface Citations { ok: boolean; cited: number[]; problems: string[]; citedParagraphShare: number }
+export interface Citations { ok: boolean; cited?: number[]; problems: string[]; citedParagraphShare?: number; kind?: "code"; files?: string[]; protected?: string[] }
+export interface CodeInfo { workspace: { branch: string; base_sha: string; pushed_sha: string | null; push_url: string | null; pushed_at: string | null } }
 export interface TaskDetail {
   task: Task & { purpose?: string | null; reviewed_by?: string | null };
   report: { id: string; version: number; author_id: string; body_md: string; checks: Citations; created_at: string } | null;
@@ -93,6 +94,8 @@ export const api = {
   costs: () => call<Costs>("GET", "/api/costs"),
   assign: (id: string, agentId: string) => call("POST", `/api/tasks/${id}/assign`, { assignees: [agentId] }),
   createTask: (title: string, departmentId: string) => call<Task>("POST", "/api/tasks", { title, departmentId }),
+  code: (id: string) => call<CodeInfo>("GET", `/api/tasks/${id}/code`),
+  pushCode: (id: string) => call<{ branch: string; sha: string; url: string | null }>("POST", `/api/tasks/${id}/code/push`, {}),
   meetings: () => call<MeetingSummary[]>("GET", "/api/townhall"),
   meeting: (id: string) => call<MeetingDetail>("GET", `/api/townhall/${id}`),
   callMeeting: () => call<MeetingDetail>("POST", "/api/townhall", {}),

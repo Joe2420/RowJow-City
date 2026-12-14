@@ -35,10 +35,10 @@ const FetchBody = TaskRef.extend({ url: z.string().url().max(2000) });
 const ReportBody = z.object({ bodyMd: z.string().min(50).max(200_000) });
 const Uuid = z.object({ id: z.string().uuid() });
 
-interface TaskRow { id: string; title: string; purpose: string; acceptance_criteria: string; status: string; department_id: string; project_id: string | null; lead_agent_id: string | null; assignees: string[] }
+export interface TaskRow { id: string; title: string; purpose: string; acceptance_criteria: string; status: string; department_id: string; project_id: string | null; lead_agent_id: string | null; assignees: string[] }
 
 /** May this agent work on this task? Lead and assignees while it is open; auditors while it is in review. */
-async function taskFor(db: pg.PoolClient | Db, agentId: string, taskId: string): Promise<{ task: TaskRow; reviewing: boolean } | null> {
+export async function taskFor(db: pg.PoolClient | Db, agentId: string, taskId: string): Promise<{ task: TaskRow; reviewing: boolean } | null> {
   const t = await db.query<TaskRow>("SELECT id, title, purpose, acceptance_criteria, status, department_id, project_id, lead_agent_id, assignees FROM tasks WHERE id = $1", [taskId]);
   const task = t.rows[0];
   if (!task) return null;
@@ -49,8 +49,8 @@ async function taskFor(db: pg.PoolClient | Db, agentId: string, taskId: string):
 }
 
 /** What a gateway call is for: a task, or a Townhall meeting being prepared or audited. */
-interface Target { type: "task" | "townhall"; id: string; projectId: string | null }
-const taskTarget = (t: TaskRow): Target => ({ type: "task", id: t.id, projectId: t.project_id });
+export interface Target { type: "task" | "townhall"; id: string; projectId: string | null }
+export const taskTarget = (t: TaskRow): Target => ({ type: "task", id: t.id, projectId: t.project_id });
 
 /** The Chief of Staff while a meeting is being prepared; an auditor while it is being audited. */
 async function meetingFor(db: pg.PoolClient | Db, agentId: string, meetingId: string): Promise<Target | null> {
@@ -68,7 +68,7 @@ interface Authorised { budgets: Array<BudgetFacts & { currency: string }> }
  * Runs the policy check for one gateway call and audits a refusal.
  * EUR budgets on the chain are compared after converting the USD estimate.
  */
-async function authorise(
+export async function authorise(
   tx: pg.PoolClient, agentId: string, stopFile: string, usdPerEur: number,
   req: { capability: string; scope: { type: ScopeType; id: string }; payload: unknown; target: Target; provider?: string; costUsd?: number },
 ): Promise<{ ok: true; value: Authorised } | { ok: false; reason: string }> {
@@ -98,7 +98,7 @@ async function authorise(
   return { ok: true, value: { budgets } };
 }
 
-function refuse(reply: FastifyReply, reason: string) {
+export function refuse(reply: FastifyReply, reason: string) {
   const status = reason === "task_not_found_or_not_yours" ? 404 : reason === "budget_exhausted" || reason === "emergency_stop" ? 409 : 403;
   return reply.code(status).send({ error: reason });
 }

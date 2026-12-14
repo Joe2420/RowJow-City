@@ -32,6 +32,13 @@ function fakeTown(writes: string[], reviewing = false) {
     sources: async () => sources,
     submitReport: async (_t, body) => (stored = { id: "r", version: 1, body_md: body, checks: { ok: true, problems: [] } }),
     report: async () => stored!,
+    codeWorkspace: async () => { throw new Error("no workspace"); },
+    readFile: async () => "",
+    writeFile: async () => {},
+    runCheck: async () => { throw new Error("no sandbox"); },
+    codeDiff: async () => ({ patch: "", files: [], stat: "", hash: "", protected: [] }),
+    submitCode: async () => { throw new Error("no workspace"); },
+    progress: async () => {},
     meetings: async () => [],
     meeting: async () => { throw new Error("no meetings"); },
     propose: async () => {},
@@ -184,5 +191,78 @@ describe("townhall (Chief of Staff and Auditor)", () => {
       notes: "Mostly fine.",
       positions: [{ proposalId: "p1", stance: "agree", reason: "" }, { proposalId: "p2", stance: "dissent", reason: "Spending needs G1." }],
     });
+  });
+});
+
+describe("engineer", () => {
+  /** A fake workspace: files in a map, a typecheck that fails until "fixed" appears in the code. */
+  function engTown(writes: unknown[]) {
+    const f = fakeTown([]);
+    const files = new Map<string, string>([["apps/worker/src/a.ts", "export const a = 1;\n"], ["apps/worker/test/a.test.ts", "test"]]);
+    const base = new Map(files);
+    const calls: string[] = [];
+    let report: StoredReport | null = null;
+    const task: TaskInfo = { id: "e", title: "Add b", purpose: "", acceptanceCriteria: "", status: "assigned", reviewing: false, reviewerOutcome: null };
+    const changed = () => [...files.keys(), ...base.keys()].filter((k, i, all) => all.indexOf(k) === i && files.get(k) !== base.get(k));
+    const town: Town = {
+      ...f.town,
+      task: async () => task,
+      move: async (_id, to) => { calls.push(`move:${to}`); task.status = to; },
+      codeWorkspace: async () => ({ branch: "agent/add-b", baseSha: "0".repeat(40), files: [...files.keys()], checks: ["typecheck", "test:worker", "test:web"], sandbox: true }),
+      readFile: async (_t, p) => { if (!files.has(p)) throw new Error("nope"); return files.get(p)!; },
+      writeFile: async (_t, p, c) => { calls.push(`write:${p}`); if (c === null) files.delete(p); else files.set(p, c); },
+      codeDiff: async () => ({ patch: changed().map((p) => `+++ ${p}`).join("\n"), files: changed(), stat: "", hash: String(files.get("apps/worker/src/a.ts")), protected: [] }),
+      runCheck: async (_t, check) => {
+        calls.push(`check:${check}`);
+        const ok = check !== "typecheck" || (files.get("apps/worker/src/a.ts") ?? "").includes("fixed");
+        return { check, exitCode: ok ? 0 : 2, timedOut: false, output: ok ? "ok" : "error TS2322", runtimeMs: 1000, diffHash: "h" };
+      },
+      submitCode: async (_t, md) => { calls.push("submit"); report = { id: "r", version: 1, body_md: md, checks: { ok: true, problems: [], kind: "code" } }; return report; },
+      model: async (r) => {
+        calls.push(`model:${r.purpose}`);
+        if (r.purpose === "plan code change") return { text: JSON.stringify({ approach: "Add b.", read: ["apps/worker/src/a.ts", "not/there.ts"] }), costUsd: 0.01 };
+        return { text: JSON.stringify(writes.shift()), costUsd: 0.05 };
+      },
+    };
+    return { town, calls, files };
+  }
+
+  it("plans, writes, runs the right checks, fixes a failing typecheck once, and hands in for review", async () => {
+    const { runEngineering, testsFor } = await import("../src/engineer.js");
+    const e = engTown([
+      { summary: "# Add b", changes: [{ path: "apps/worker/src/a.ts", action: "write", content: "export const a = 1;\nexport const b: number = 'x';\n" }] },
+      { summary: "", changes: [{ path: "apps/worker/src/a.ts", action: "write", content: "export const a = 1;\nexport const b = 2; // fixed\n" }] },
+    ]);
+    const r = await runEngineering(e.town, "e");
+    expect(e.calls).toEqual([
+      "move:in_progress", "model:plan code change", "model:write code change", "write:apps/worker/src/a.ts", "check:typecheck",
+      "model:fix code change", "write:apps/worker/src/a.ts", "check:typecheck", "check:test:worker", "submit", "move:review",
+    ]);
+    expect(r.outcome).toMatch(/all checks passed/);
+    expect(r.costUsd).toBeCloseTo(0.11);
+    expect(testsFor(["packages/policy/src/x.ts"], ["typecheck", "test:policy", "test:worker", "test:web"])).toEqual(["typecheck", "test:policy", "test:worker", "test:web"]);
+  });
+
+  it("the auditor sends back code whose checks failed without asking the model", async () => {
+    const f = fakeTown([], true);
+    f.setReport("# Change\n\n## Patch");
+    const town: Town = { ...f.town, report: async () => ({ id: "r", version: 1, body_md: "x", checks: { ok: false, problems: ["The typecheck has not passed on the final changes."], kind: "code" } }) };
+    const r = await runReview(town, "t");
+    expect(r.verdict).toBe("changes_requested");
+    expect(f.prompts).toEqual([]);
+    expect(f.moves.at(-1)).toBe("in_progress:changes_requested");
+  });
+
+  it("the auditor reviews passing code with the code-review prompt", async () => {
+    const f = fakeTown([], true);
+    let system = "";
+    const town: Town = {
+      ...f.town,
+      report: async () => ({ id: "r", version: 1, body_md: "# Change", checks: { ok: true, problems: [], kind: "code", protected: ["packages/policy/src/check.ts"] } }),
+      model: async (r) => { system = r.system; return { text: JSON.stringify({ verdict: "rejected", notes: "Weakens the policy check.", issues: [] }), costUsd: 0.02 }; },
+    };
+    const r = await runReview(town, "t");
+    expect(system).toMatch(/code change written by the company's Engineer/);
+    expect(r.verdict).toBe("rejected");
   });
 });

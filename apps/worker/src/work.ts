@@ -1,3 +1,4 @@
+import { runEngineering } from "./engineer.js";
 import { runResearch } from "./research.js";
 import { runReview } from "./review.js";
 import { TownError, type Town } from "./town.js";
@@ -25,6 +26,11 @@ export function isHalt(e: unknown): boolean {
   return e instanceof TypeError && /fetch failed/i.test(e.message);
 }
 
+/** The task needs the owner's approval before work can start: wait for it, never park the task. */
+export function isWaitingForOwner(e: unknown): boolean {
+  return e instanceof TownError && e.code === "awaiting_owner_approval";
+}
+
 /** Worth another try later (model or network hiccup), rather than parking the task. */
 function isTransient(e: unknown): boolean {
   return e instanceof TownError && (e.code === "model_failed" || e.status >= 500 || e.status === 429);
@@ -35,6 +41,7 @@ export function explain(e: unknown): string {
     if (e.code === "budget_exhausted") return "Stopped: the monthly model budget (USD 15) would be exceeded.";
     if (e.code === "emergency_stop") return "Stopped: the emergency stop or a kill switch is on.";
     if (e.code === "model_failed") return `The model call failed: ${e.message}`;
+    if (e.code === "awaiting_owner_approval") return "Waiting for your approval in the inbox before starting (the task needs an approval gate).";
   }
   return (e as Error).message;
 }
@@ -43,9 +50,39 @@ export async function workPass(
   researcher: Town,
   auditor: Town,
   log: (line: string) => void,
-  opts: { only?: string; skip?: ReadonlySet<string>; onFail?: (taskId: string) => void; chief?: Town | null } = {},
+  opts: { only?: string; skip?: ReadonlySet<string>; onFail?: (taskId: string) => void; onWait?: (taskId: string) => void; chief?: Town | null; engineer?: Town | null } = {},
 ): Promise<PassResult> {
   const out: PassResult = { costUsd: 0, did: 0, halted: null };
+  if (opts.engineer) {
+    for (const t of await opts.engineer.myTasks()) {
+      if ((opts.only && t.id !== opts.only) || opts.skip?.has(t.id)) continue;
+      log(`Engineer: working on "${t.title}"...`);
+      try {
+        const r = await runEngineering(opts.engineer, t.id);
+        out.costUsd += r.costUsd;
+        out.did++;
+        for (const line of r.log) log(`  ${line}`);
+        log(`  ${r.outcome} Cost: $${r.costUsd.toFixed(4)}`);
+      } catch (e) {
+        log(`  ${explain(e)}`);
+        if (isHalt(e)) return { ...out, halted: explain(e) };
+        if (isWaitingForOwner(e)) {
+          (opts.onWait ?? opts.onFail)?.(t.id);
+          continue;
+        }
+        if (isTransient(e)) {
+          opts.onFail?.(t.id);
+          continue;
+        }
+        try {
+          await opts.engineer.block(t.id, `The Engineer could not finish: ${explain(e)}`);
+          log("  Task parked as blocked; the reason is shown in the console.");
+        } catch {
+          opts.onFail?.(t.id);
+        }
+      }
+    }
+  }
   for (const t of await researcher.myTasks()) {
     if ((opts.only && t.id !== opts.only) || opts.skip?.has(t.id)) continue;
     log(`Researcher: working on "${t.title}"...`);
@@ -58,6 +95,10 @@ export async function workPass(
     } catch (e) {
       log(`  ${explain(e)}`);
       if (isHalt(e)) return { ...out, halted: explain(e) };
+      if (isWaitingForOwner(e)) {
+        (opts.onWait ?? opts.onFail)?.(t.id);
+        continue;
+      }
       if (isTransient(e)) {
         opts.onFail?.(t.id);
         continue;

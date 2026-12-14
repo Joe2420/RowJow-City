@@ -13,7 +13,7 @@ export interface SearchHit { title: string; url: string; snippet: string }
 export interface FetchedSource { sourceId: string; url: string; finalUrl: string; title: string; truncated: boolean; untrustedText: string }
 export interface TaskInfo { id: string; title: string; purpose: string; acceptanceCriteria: string; status: string; reviewing: boolean; reviewerOutcome: { verdict: string; notes: string } | null }
 export interface StoredSource { id: string; url: string; final_url: string; title: string; untrusted_text: string }
-export interface StoredReport { id: string; version: number; body_md: string; checks: { ok: boolean; problems: string[] } }
+export interface StoredReport { id: string; version: number; body_md: string; checks: { ok: boolean; problems: string[]; kind?: "code"; protected?: string[]; files?: string[] } }
 
 export interface MeetingItem { id: string; position: number; kind: "department_report" | "finance" | "report"; department_id: string | null; source_task_id: string | null; title: string; body_md: string }
 export interface MeetingProposal { id: string; item_id: string | null; department_id: string; department_name: string; kind: "implement" | "decide"; title: string; purpose: string; required_gates: string[]; auditor_stance: string | null; decision: string }
@@ -24,6 +24,11 @@ export interface MeetingView {
   departments: Array<{ id: string; name: string; purpose: string; parent: string | null; staffed: boolean }>;
 }
 export interface ProposalInput { itemId: string | null; departmentId: string; kind: "implement" | "decide"; title: string; purpose: string; gates: string[] }
+
+export type CheckName = "typecheck" | "test:policy" | "test:worker" | "test:web" | "test:trading-lab";
+export interface CodeWorkspace { branch: string; baseSha: string; files: string[]; checks: CheckName[]; sandbox: boolean }
+export interface CheckRun { check: CheckName; exitCode: number; timedOut: boolean; output: string; runtimeMs: number; diffHash: string }
+export interface CodeDiff { patch: string; files: string[]; stat: string; hash: string; protected: string[] }
 
 export interface Town {
   myTasks(): Promise<Array<{ id: string; title: string; status: string }>>;
@@ -36,6 +41,15 @@ export interface Town {
   meeting(id: string): Promise<MeetingView>;
   propose(id: string, body: { summary: string; proposals: ProposalInput[] }): Promise<void>;
   auditMeeting(id: string, body: { notes: string; positions: Array<{ proposalId: string; stance: "agree" | "dissent"; reason: string }> }): Promise<void>;
+  /** Software and Engineering: the task's private workspace and the tools inside it. */
+  codeWorkspace(taskId: string): Promise<CodeWorkspace>;
+  readFile(taskId: string, path: string): Promise<string>;
+  writeFile(taskId: string, path: string, content: string | null): Promise<void>;
+  runCheck(taskId: string, check: CheckName): Promise<CheckRun>;
+  codeDiff(taskId: string): Promise<CodeDiff>;
+  submitCode(taskId: string, summaryMd: string): Promise<StoredReport>;
+  /** Shows the current step on the task while it runs. */
+  progress(taskId: string, step: string): Promise<void>;
   /** A model call for a task, or for a Townhall meeting (exactly one of the two). */
   model(req: { taskId?: string; meetingId?: string; purpose: string; system: string; user: string; maxTokens: number; effort: "low" | "medium" | "high"; jsonSchema?: Record<string, unknown> }): Promise<{ text: string; costUsd: number }>;
   search(taskId: string, query: string, max?: number): Promise<SearchHit[]>;
@@ -67,6 +81,15 @@ export function townClient(baseUrl: string, token: string, f: typeof fetch = fet
     block: async (id, note) => {
       await call("POST", `/agent/tasks/${id}/transition`, { to: "blocked", note: note.slice(0, 500) });
     },
+    codeWorkspace: (id) => call("POST", `/agent/code/${id}/workspace`, {}),
+    readFile: async (id, path) => (await call<{ content: string }>("POST", `/agent/code/${id}/read`, { path })).content,
+    writeFile: async (id, path, content) => {
+      await call("POST", `/agent/code/${id}/write`, { path, content });
+    },
+    runCheck: (id, check) => call("POST", `/agent/code/${id}/check`, { check }),
+    codeDiff: (id) => call("GET", `/agent/code/${id}/diff`),
+    submitCode: (id, summaryMd) => call("POST", `/agent/code/${id}/submit`, { summaryMd }),
+    progress: async (id, step) => { await call("POST", `/agent/code/${id}/progress`, { step }).catch(() => undefined); },
     meetings: () => call("GET", "/agent/townhall"),
     meeting: (id) => call("GET", `/agent/townhall/${id}`),
     propose: async (id, body) => {

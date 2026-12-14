@@ -8,19 +8,24 @@ import type { Queryable } from "./db.js";
  * Lead, a Researcher and an independent Auditor, each with the narrowest
  * grants that let them do one research task. Phase 6 adds the Chief of Staff,
  * who works from the Townhall for the whole Town (no department), and lets the
- * Auditor record dissent at the Townhall. Re-running is safe: agents and
- * grants are reused, and only the tokens are replaced.
+ * Auditor record dissent at the Townhall. Phase 7 staffs Software and
+ * Engineering: an Engineering Lead and an Engineer who works in a private
+ * repository workspace and a no-network sandbox. Re-running is safe: agents
+ * and grants are reused, and only the tokens are replaced.
  */
 const DEPARTMENT = "Research and Strategy";
+const ENGINEERING = "Software and Engineering";
 
 interface Spec {
-  key: "lead" | "researcher" | "auditor" | "chief";
+  key: "lead" | "researcher" | "auditor" | "chief" | "engineeringLead" | "engineer";
+  /** Department by name; Research and Strategy when not given. */
+  department?: string;
   name: string;
   role: Role;
   mission: string;
   /** "town": works for the whole Town from the Townhall, outside any department. */
   home?: "town";
-  grants: Array<{ capability: string; scope: "department" | "anthropic" | "global" | null }>;
+  grants: Array<{ capability: string; scope: "department" | "anthropic" | "global" | "repo" | null }>;
 }
 
 const STAFF: Spec[] = [
@@ -51,18 +56,38 @@ const STAFF: Spec[] = [
     mission: "Prepares the Townhall: reads approved reports and routes each useful finding to the department that should act on it.",
     grants: [{ capability: "model.invoke", scope: "anthropic" }, { capability: "townhall.draft", scope: "global" }],
   },
+  {
+    key: "engineeringLead", name: "Engineering Lead", role: "department_head", department: ENGINEERING,
+    mission: "Runs Software and Engineering: turns requests into small, testable engineering tasks and assigns them.",
+    grants: [{ capability: "task.update", scope: "department" }, { capability: "task.assign", scope: "department" }, { capability: "repo.read", scope: "repo" }],
+  },
+  {
+    key: "engineer", name: "Engineer", role: "specialist", department: ENGINEERING,
+    mission: "Makes small, tested code changes in a private copy of the Town's code. Hands in a patch; never merges or deploys.",
+    grants: [
+      { capability: "model.invoke", scope: "anthropic" }, { capability: "repo.read", scope: "repo" }, { capability: "repo.branch.push", scope: "repo" },
+      { capability: "sandbox.exec", scope: "repo" }, { capability: "task.update", scope: "department" }, { capability: "doc.draft", scope: "department" },
+    ],
+  },
 ];
 
-export interface StaffResult { departmentId: string; agents: Record<Spec["key"], { id: string; name: string; token: string; created: boolean }> }
+/** The one repository agents work on in v1: this Town's own code. */
+export const TOWN_REPO = "town";
+
+export interface StaffResult { departmentId: string; engineeringId: string; agents: Record<Spec["key"], { id: string; name: string; token: string; created: boolean }> }
 
 export async function setupResearchDepartment(db: Queryable): Promise<StaffResult> {
   const d = await db.query<{ id: string }>("SELECT id FROM departments WHERE name = $1", [DEPARTMENT]);
   const departmentId = d.rows[0]?.id;
   if (!departmentId) throw new Error(`Department "${DEPARTMENT}" not found. Run db:migrate first.`);
+  const e = await db.query<{ id: string }>("SELECT id FROM departments WHERE name = $1", [ENGINEERING]);
+  const engineeringId = e.rows[0]?.id;
+  if (!engineeringId) throw new Error(`Department "${ENGINEERING}" not found. Run db:migrate first.`);
+  const deptOf = (s: Spec) => (s.department === ENGINEERING ? engineeringId : departmentId);
   const agents = {} as StaffResult["agents"];
 
   for (const s of STAFF) {
-    const home = s.home === "town" ? null : departmentId;
+    const home = s.home === "town" ? null : deptOf(s);
     const existing = await db.query<{ id: string }>(
       "SELECT id FROM agents WHERE department_id IS NOT DISTINCT FROM $1 AND display_name = $2 AND status <> 'retired' ORDER BY created_at LIMIT 1",
       [home, s.name],
@@ -80,8 +105,8 @@ export async function setupResearchDepartment(db: Queryable): Promise<StaffResul
       await db.query("UPDATE agents SET status = 'active', updated_at = now() WHERE id = $1 AND status IN ('draft','paused')", [id]);
     }
     for (const g of s.grants) {
-      const scopeType = g.scope === "department" ? "department" : g.scope === "anthropic" ? "provider" : g.scope === "global" ? "global" : null;
-      const scopeId = g.scope === "department" ? departmentId : g.scope === "anthropic" ? "anthropic" : g.scope === "global" ? "*" : null;
+      const scopeType = g.scope === "department" ? "department" : g.scope === "anthropic" ? "provider" : g.scope === "global" ? "global" : g.scope === "repo" ? "repo" : null;
+      const scopeId = g.scope === "department" ? deptOf(s) : g.scope === "anthropic" ? "anthropic" : g.scope === "global" ? "*" : g.scope === "repo" ? TOWN_REPO : null;
       const has = await db.query(
         `SELECT 1 FROM permission_grants WHERE agent_id = $1 AND capability = $2 AND scope_type IS NOT DISTINCT FROM $3 AND scope_id IS NOT DISTINCT FROM $4
             AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())`,
@@ -98,5 +123,5 @@ export async function setupResearchDepartment(db: Queryable): Promise<StaffResul
     await recordAudit(db, { actorType: "system", action: "agent.token.issue", targetType: "agent", targetId: id, args: { via: "agents:setup" }, outcome: "succeeded" });
     agents[s.key] = { id, name: s.name, token, created };
   }
-  return { departmentId, agents };
+  return { departmentId, engineeringId, agents };
 }

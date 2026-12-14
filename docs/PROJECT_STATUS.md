@@ -10,8 +10,9 @@ Last updated: 14 Dec 2026.
 | 3. Control plane | Done, merged 14 Dec 2026 (PR 1) | Paperclip adopted under five conditions (joe, 14 Dec 2026; [DECISIONS/0003](DECISIONS/0003-paperclip-pilot-result.md)). Town side built: see "Phase 3 acceptance" below. Gate: joe reviews; a live Paperclip on his PC comes after Docker is running. |
 | 4. 3D Town and 2D console | Done, merged 14 Dec 2026 (PR 1) | `apps/web`: isometric pixel-art town drawn from real data, plus a 2D console. See "Phase 4 acceptance" below. The Trading village (PR 2) is in main too. |
 | 5. Research and Strategy | Done, merged 14 Dec 2026 (PR 3) | Tool gateway, a LangGraph research worker and the Audit & Review step. First real task run on joe's PC. See "Phase 5 acceptance" below. Since then agents start on their own when a task is assigned (PR 5). |
-| 6. Townhall and audit | **In review** (PR 5) | Asked by joe 14 Dec 2026, with "feed approved reports to the corresponding department for either implementation or approval". See "Phase 6 acceptance" below. Gate: joe reviews, then one real Townhall on his PC. |
-| 7 to 9 | Not started | |
+| 6. Townhall and audit | Done, merged 14 Dec 2026 (PR 5) | joe ran a real Townhall on his PC: it created follow-up tasks from completed reports. See "Phase 6 acceptance" below. |
+| 7. More departments | **In progress**: Software and Engineering in review | joe chose Engineering first (14 Dec 2026). See "Phase 7 acceptance" and [DECISIONS/0005](DECISIONS/0005-engineering-department.md). Next: Media, Trading OS (paper only), Finance and Ops, one at a time. |
+| 8 to 9 | Not started | |
 
 ## Phase 2 acceptance (from the build plan)
 
@@ -69,11 +70,22 @@ Build plan: "Agenda, department reports, auditor review with dissent, financial 
 | Traceable | Every step is an audit event (`townhall.call`, `.propose`, `.audit`, `.decide`, `.close`), model calls are booked to the meeting, and the minutes list each decision with its dissent and task. Test: `apps/api/test/phase6.test.ts` runs a whole meeting end to end with a scripted model, and checks the audit chain. |
 | Stop and budget still apply | The Chief of Staff and Auditor call the model through the same gateway (policy, stop and USD 15 cap). Test: the emergency stop halts the Townhall. |
 
+## Phase 7 acceptance (so far: Software and Engineering)
+
+Build plan: "Engineering, Media, Trading OS (paper only), Finance and Ops, one at a time. Each passes its own permission tests; no live trading path exists."
+
+| Criterion | How it is shown |
+| --- | --- |
+| The department works | `apps/api/test/phase7.test.ts`: a task runs end to end with a real git repository: workspace, the Engineer writes, the typecheck fails, it fixes it, checks pass, the Town builds the report from the real diff, the Auditor accepts, the owner pushes the `agent/...` branch; `main` is untouched. |
+| Its own permission tests | Paths cannot leave the workspace or reach `.env`, `.git`, `.rowjow` or keys; agents not on the task get nothing; the Researcher has no repo or sandbox rights; no writes after hand-in; a push only of exactly the reviewed patch; a rejected change can never be pushed; the emergency stop halts the Engineer before any check runs; the Engineer holds no trading, spending, merge, deploy or send capability. |
+| The sandbox is locked down | `apps/api/src/engineering/sandbox.ts`: checks run with no network, no capabilities, read-only root, limits, and offline installs. Checked by hand in Docker on 14 Dec 2026: typecheck, policy, web and worker tests all pass inside it with the network off. |
+| No live trading path | Unchanged: G6 is blocked for everyone; no Engineering capability touches trading. |
+
 ## What Phase 2 deliberately does not include
 
 No agent runs, no model calls, no tool executors, no 3D client, no Paperclip. The `/agent/actions` endpoint is the single policy door future tools will go through; today it decides and logs, and executes nothing.
 
 ## Open questions for joe
 
-- Phase 6: call a first Townhall from the console and decide its proposals, then review PR 5.
+- Phase 7: give the Engineer a first small task, check the patch and push it if you like it, then review the PR.
 - The GitHub repository showed as public on 14 Dec 2026; the plan said private.
