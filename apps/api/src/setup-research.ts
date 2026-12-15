@@ -10,6 +10,8 @@ import type { Queryable } from "./db.js";
  * who works from the Townhall for the whole Town (no department), and lets the
  * Auditor record dissent at the Townhall. Phase 7 staffs Software and
  * Video and Media: a Media Lead and a Producer who drafts narrated videos.
+ * Finance and Operations: a Finance Lead and a Finance Analyst who read the
+ * money records and report on them (read only: no ledger writes, no spending).
  * Trading OS: a Desk Lead and a Paper Trader who tests the Trading Lab's
  * setups with paper trades only (no broker, no key; trade.place stays blocked).
  * Engineering: an Engineering Lead and an Engineer who works in a private
@@ -20,9 +22,10 @@ const DEPARTMENT = "Research and Strategy";
 const ENGINEERING = "Software and Engineering";
 const MEDIA = "Video and Media";
 const TRADING = "Trading OS";
+const FINANCE = "Finance and Operations";
 
 interface Spec {
-  key: "lead" | "researcher" | "auditor" | "chief" | "engineeringLead" | "engineer" | "mediaLead" | "producer" | "deskLead" | "paperTrader";
+  key: "lead" | "researcher" | "auditor" | "chief" | "engineeringLead" | "engineer" | "mediaLead" | "producer" | "deskLead" | "paperTrader" | "financeLead" | "analyst";
   /** Department by name; Research and Strategy when not given. */
   department?: string;
   name: string;
@@ -100,12 +103,25 @@ const STAFF: Spec[] = [
       { capability: "task.update", scope: "department" }, { capability: "doc.draft", scope: "department" },
     ],
   },
+  {
+    key: "financeLead", name: "Finance Lead", role: "department_head", department: FINANCE,
+    mission: "Runs Finance and Operations: keeps the Town's money picture honest, with actual, forecast and paper kept apart.",
+    grants: [{ capability: "task.update", scope: "department" }, { capability: "task.assign", scope: "department" }, { capability: "cost.read", scope: "global" }],
+  },
+  {
+    key: "analyst", name: "Finance Analyst", role: "specialist", department: FINANCE,
+    mission: "Reads the ledger and model costs and writes plain finance reports for the owner. Never books, spends or moves money.",
+    grants: [
+      { capability: "model.invoke", scope: "anthropic" }, { capability: "cost.read", scope: "global" },
+      { capability: "task.update", scope: "department" }, { capability: "doc.draft", scope: "department" },
+    ],
+  },
 ];
 
 /** The one repository agents work on in v1: this Town's own code. */
 export const TOWN_REPO = "town";
 
-export interface StaffResult { departmentId: string; engineeringId: string; mediaId: string; tradingId: string; agents: Record<Spec["key"], { id: string; name: string; token: string; created: boolean }> }
+export interface StaffResult { departmentId: string; engineeringId: string; mediaId: string; tradingId: string; financeId: string; agents: Record<Spec["key"], { id: string; name: string; token: string; created: boolean }> }
 
 export async function setupResearchDepartment(db: Queryable): Promise<StaffResult> {
   const d = await db.query<{ id: string }>("SELECT id FROM departments WHERE name = $1", [DEPARTMENT]);
@@ -120,7 +136,10 @@ export async function setupResearchDepartment(db: Queryable): Promise<StaffResul
   const t = await db.query<{ id: string }>("SELECT id FROM departments WHERE name = $1", [TRADING]);
   const tradingId = t.rows[0]?.id;
   if (!tradingId) throw new Error(`Department "${TRADING}" not found. Run db:migrate first.`);
-  const deptOf = (s: Spec) => (s.department === ENGINEERING ? engineeringId : s.department === MEDIA ? mediaId : s.department === TRADING ? tradingId : departmentId);
+  const f = await db.query<{ id: string }>("SELECT id FROM departments WHERE name = $1", [FINANCE]);
+  const financeId = f.rows[0]?.id;
+  if (!financeId) throw new Error(`Department "${FINANCE}" not found. Run db:migrate first.`);
+  const deptOf = (s: Spec) => (s.department === ENGINEERING ? engineeringId : s.department === MEDIA ? mediaId : s.department === TRADING ? tradingId : s.department === FINANCE ? financeId : departmentId);
   const agents = {} as StaffResult["agents"];
 
   for (const s of STAFF) {
@@ -160,5 +179,5 @@ export async function setupResearchDepartment(db: Queryable): Promise<StaffResul
     await recordAudit(db, { actorType: "system", action: "agent.token.issue", targetType: "agent", targetId: id, args: { via: "agents:setup" }, outcome: "succeeded" });
     agents[s.key] = { id, name: s.name, token, created };
   }
-  return { departmentId, engineeringId, mediaId, tradingId, agents };
+  return { departmentId, engineeringId, mediaId, tradingId, financeId, agents };
 }

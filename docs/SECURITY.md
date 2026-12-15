@@ -94,6 +94,14 @@ Threat model: see "The Town: data model, permissions and threat model (v0.1)" (t
 | Positions and closes are append-only and every open, refusal and close is audited | `0015_paper_desk.sql`, `paper/desk.ts` | T6 |
 | The emergency stop refuses new paper trades and pauses closing (it catches up from candle history) | `routes/paper.ts`, `paper/desk.ts` | T10 |
 
+## Added in Phase 7 (Finance and Operations)
+
+| Control | Where | Threats |
+| --- | --- | --- |
+| The Finance Analyst only reads: figures come from a Town route limited to Finance tasks; the ledger stays owner-only and agents cannot reach `/api/money` | `routes/finance.ts`, `routes/money.ts` | T5 |
+| The report's figures are written by the Town and checked by the Auditor; the model cannot change them | `routes/finance.ts`, `worker/src/review.ts` | T1, T6 |
+| No agent holds spend, budget, funds or trade capabilities (tested) | `setup-research.ts`, `test/finance.test.ts` | T5 |
+
 ## Not yet implemented (planned)
 
 - The worker runs as a local process for now (it holds only agent tokens, no keys). Running it inside the Docker sandbox with a network allow-list comes with the Paperclip runtime on joe's PC.

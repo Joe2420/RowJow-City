@@ -13,7 +13,7 @@ export interface SearchHit { title: string; url: string; snippet: string }
 export interface FetchedSource { sourceId: string; url: string; finalUrl: string; title: string; truncated: boolean; untrustedText: string }
 export interface TaskInfo { id: string; title: string; purpose: string; acceptanceCriteria: string; status: string; reviewing: boolean; reviewerOutcome: { verdict: string; notes: string } | null }
 export interface StoredSource { id: string; url: string; final_url: string; title: string; untrusted_text: string }
-export interface StoredReport { id: string; version: number; body_md: string; checks: { ok: boolean; problems: string[]; kind?: "code" | "media" | "paper"; protected?: string[]; files?: string[]; renderVersion?: number; format?: string } }
+export interface StoredReport { id: string; version: number; body_md: string; checks: { ok: boolean; problems: string[]; kind?: "code" | "media" | "paper" | "finance"; protected?: string[]; files?: string[]; renderVersion?: number; format?: string } }
 export interface MediaScene { heading: string; bullets: string[]; narration: string }
 export interface MediaBrief {
   source: { taskId: string; title: string; bodyMd: string } | null;
@@ -83,6 +83,9 @@ export interface Town {
   paperBrief(taskId: string): Promise<PaperBrief>;
   openPaper(taskId: string, ideas: PaperIdea[]): Promise<{ opened: PaperPosition[]; refused: Array<{ asset: string; direction: string; problems: string[] }> }>;
   submitPaper(taskId: string, summaryMd: string): Promise<StoredReport>;
+  /** Finance and Operations: the Town's money figures (read only), hand in. */
+  financeBrief(taskId: string): Promise<Record<string, unknown>>;
+  submitFinance(taskId: string, summaryMd: string): Promise<StoredReport>;
   /** Shows the current step on the task while it runs. */
   progress(taskId: string, step: string): Promise<void>;
   /** A model call for a task, or for a Townhall meeting (exactly one of the two). */
@@ -130,6 +133,8 @@ export function townClient(baseUrl: string, token: string, f: typeof fetch = fet
     paperBrief: (id) => call("GET", `/agent/paper/${id}/brief`),
     openPaper: (id, ideas) => call("POST", `/agent/paper/${id}/open`, { ideas }),
     submitPaper: (id, summaryMd) => call("POST", `/agent/paper/${id}/submit`, { summaryMd }),
+    financeBrief: (id) => call("GET", `/agent/finance/${id}/brief`),
+    submitFinance: (id, summaryMd) => call("POST", `/agent/finance/${id}/submit`, { summaryMd }),
     progress: async (id, step) => { await call("POST", `/agent/code/${id}/progress`, { step }).catch(() => undefined); },
     meetings: () => call("GET", "/agent/townhall"),
     meeting: (id) => call("GET", `/agent/townhall/${id}`),

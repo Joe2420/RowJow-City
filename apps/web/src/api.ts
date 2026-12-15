@@ -23,7 +23,7 @@ export interface TownEvent {
   target_type: string | null; target_id: string | null; outcome: string; args_summary: Record<string, unknown> | null;
 }
 
-export interface Citations { ok: boolean; cited?: number[]; problems: string[]; citedParagraphShare?: number; kind?: "code" | "media" | "paper"; files?: string[]; protected?: string[]; renderVersion?: number; format?: "vertical" | "landscape" }
+export interface Citations { ok: boolean; cited?: number[]; problems: string[]; citedParagraphShare?: number; kind?: "code" | "media" | "paper" | "finance"; files?: string[]; protected?: string[]; renderVersion?: number; format?: "vertical" | "landscape" }
 export interface CodeInfo { workspace: { branch: string; base_sha: string; pushed_sha: string | null; push_url: string | null; pushed_at: string | null } }
 export interface TaskDetail {
   task: Task & { purpose?: string | null; reviewed_by?: string | null };
@@ -137,6 +137,7 @@ export const api = {
   styleGuide: () => call<{ current: { taskId: string; title: string } | null; latest: { task_id: string; title: string; status: string } | null }>("GET", "/api/media/style-guide"),
   useAsStyleGuide: (taskId: string) => call<{ ok: true }>("POST", "/api/media/style-guide", { taskId }),
   researchStyleGuide: () => call<{ taskId: string; assigned: boolean }>("POST", "/api/media/style-guide/research", {}),
+  financeReport: () => call<{ taskId: string; assigned: boolean }>("POST", "/api/finance/report", {}),
   paperDesk: () => call<PaperDeskView>("GET", "/api/paper/desk"),
   runPaperDesk: () => call<{ taskId: string; assigned: boolean }>("POST", "/api/paper/desk/run", {}),
   closePaper: (id: string) => call<{ ok: true; exitPrice: number; r: number }>("POST", `/api/paper/positions/${id}/close`, {}),

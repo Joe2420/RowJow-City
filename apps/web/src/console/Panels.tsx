@@ -171,6 +171,7 @@ export function SidePanel() {
         {d?.name === "Video and Media" ? <StyleGuideControl /> : null}
         {d?.name === "Trading Lab" ? <LabEvidence /> : null}
         {d?.name === "Trading OS" ? <PaperDesk /> : null}
+        {d?.name === "Finance and Operations" ? <FinanceControl /> : null}
         {subs.length ? (
           <>
             <h3>Village houses ({subs.length})</h3>
@@ -310,6 +311,8 @@ export function TaskDetailView({ id }: { id: string }) {
               {c.protected?.length ? <p className="error">Changes the Town's own controls: {c.protected.join(", ")}</p> : null}
               <PushControl t={t} />
             </>
+          ) : c?.kind === "finance" ? (
+            <p className="muted">Figures at the end come straight from the Town's records.</p>
           ) : c?.kind === "paper" ? (
             <p className="muted">Paper trades only. Follow them on the paper desk in the Trading OS panel.</p>
           ) : c?.kind === "media" ? (
@@ -354,6 +357,23 @@ function StyleGuideControl() {
         setBusy(true);
         try { await api.researchStyleGuide(); await load(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
       }}>Research what goes viral now</button>
+    </div>
+  );
+}
+
+/** Finance and Operations: ask the Finance Analyst for this month's report. Read only; nothing is booked or paid. */
+function FinanceControl() {
+  const [busy, setBusy] = useState(false);
+  const setError = useTown((s) => s.setError);
+  const select = useTown((s) => s.select);
+  return (
+    <div className="card">
+      <strong>Finance report</strong>
+      <p className="muted">The Finance Analyst reads the money records and model costs and explains them, with actual, forecast and paper kept apart. It never books, spends or moves money.</p>
+      <button disabled={busy} onClick={async () => {
+        setBusy(true);
+        try { const out = await api.financeReport(); select({ kind: "task", id: out.taskId }); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+      }}>Write this month's finance report</button>
     </div>
   );
 }

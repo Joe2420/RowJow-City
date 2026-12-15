@@ -173,3 +173,18 @@ describe("paper desk", () => {
     await waitFor(() => expect(posted).toEqual(["/api/paper/desk/run"]));
   });
 });
+
+describe("finance report", () => {
+  it("shows a finance hand-in without the citation check", async () => {
+    const task = { id: "f1", title: "Finance report: this month so far", status: "approved", department_id: "f", lead_agent_id: null, assignees: ["a1"], priority: 3, risk_level: "low", required_gates: [], reviewer_outcome: { verdict: "accepted", notes: "Matches." }, updated_at: "x" };
+    useTown.setState({ tasks: [task], agents: [] });
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url === "/api/tasks/f1") return new Response(JSON.stringify({ task, report: { id: "r", version: 1, author_id: "a1", body_md: "# Finance\n\n## Figures from the Town's records (2026-12)\n- Town, actual: net EUR 0.00.", checks: { kind: "finance", ok: true, problems: [] }, created_at: "x" }, sources: [], cost: { usd: 0.1, modelCalls: 2 } }));
+      return new Response("[]");
+    }));
+    const { container } = render(<TaskDetailView id="f1" />);
+    await screen.findByText("Report v1");
+    expect(screen.getByText(/come straight from the Town's records/)).toBeTruthy();
+    expect(container.textContent).not.toContain("Citation check");
+  });
+});
