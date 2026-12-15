@@ -70,6 +70,12 @@ Every video is also saved on your PC in the `videos` folder inside RowjowCIty (`
 
 If a task is blocked with "voice service did not answer", run `pnpm media:up` and send the task back to ready.
 
+## Finance and Operations (Phase 7)
+
+One-time, after updating: `pnpm agents:setup` (hires the Finance Lead and the Finance Analyst), then restart `pnpm dev`. No migration.
+
+Open Finance and Operations in the town and press **Write this month's finance report**. The Finance Analyst explains the month in plain words: money per department (actual and forecast kept apart), model spend against the USD cap and its pace, the costliest tasks, and paper results (never income). The Auditor checks the numbers against the Town's own figures, which are added at the end of the report. Nothing is booked, spent or moved.
+
 ## Trading OS paper desk (Phase 7)
 
 One-time, after updating: `pnpm db:migrate`, `pnpm agents:setup` (hires the Desk Lead and the Paper Trader), then restart `pnpm dev`.

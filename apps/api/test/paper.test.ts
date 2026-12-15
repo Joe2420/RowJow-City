@@ -86,7 +86,7 @@ const idea = (asset: string, direction: "long" | "short", stop: number, target: 
 
 async function deskTask(): Promise<string> {
   const r = await owner("POST", "/api/paper/desk/run");
-  expect(r.statusCode).toBe(201);
+  expect([200, 201]).toContain(r.statusCode);
   expect(r.json().assigned).toBe(true);
   return r.json().taskId as string;
 }
@@ -224,6 +224,47 @@ describe("Phase 7: Trading OS paper desk", () => {
     expect(s.closed).toBe(0);
     expect(s.errors[0]).toMatch(/market data down/);
     pricesUp = true;
+  });
+
+  it("waits for free while trades are open, and looks again only after one closes", async () => {
+    const open = (await owner("GET", "/api/paper/desk")).json().open;
+    expect(open).toHaveLength(1);
+    // The desk's last look, after every close so far.
+    const first = await deskTask();
+    await ctx.ownerDb.query("UPDATE tasks SET status = 'in_progress' WHERE id = $1", [first]);
+    await trader().submitPaper(first, "# Paper desk\n\nLooked; nothing new.");
+    await ctx.ownerDb.query("UPDATE tasks SET status = 'completed', reviewer_outcome = '{\"verdict\":\"accepted\",\"notes\":\"\"}' WHERE id = $1", [first]);
+    // A desk task the Town made by itself (not the owner) while a trade is open: no fresh look, no prices fetched.
+    const id = await deskTask();
+    await ctx.ownerDb.query("UPDATE tasks SET requested_by = 'system', status = 'in_progress' WHERE id = $1", [id]);
+    const b = await trader().paperBrief(id);
+    expect(b).toMatchObject({ look: false, closedSinceLastLook: 0, markets: [] });
+    await trader().submitPaper(id, "# Waiting on open paper trades\n\nNothing new.");
+    await ctx.ownerDb.query("UPDATE tasks SET status = 'completed', reviewer_outcome = '{\"verdict\":\"accepted\",\"notes\":\"\"}' WHERE id = $1", [id]);
+
+    // The stop is hit: the Town closes it and asks the desk to look again.
+    const opened = new Date(open[0].openedAt).getTime();
+    later = [{ t: opened + 1, o: 100, h: 100.5, l: 97, c: 97.5 }];
+    const s = await settleOpen(ctx.db, prices, ctx.config.STOP_FILE, new Date(opened + 3_600_000));
+    expect(s).toMatchObject({ closed: 1 });
+    const next = await ctx.ownerDb.query("SELECT id, requested_by, status, assignees FROM tasks WHERE title LIKE 'Paper desk:%' ORDER BY created_at DESC LIMIT 1");
+    expect(next.rows[0]).toMatchObject({ requested_by: "system", status: "assigned", assignees: [staff.agents.paperTrader.id] });
+    const again = await trader().paperBrief(next.rows[0].id);
+    expect(again).toMatchObject({ look: true, closedSinceLastLook: 1 });
+    // Never two desk tasks waiting at once.
+    const dup = await owner("POST", "/api/paper/desk/run");
+    expect(dup.statusCode).toBe(200);
+    expect(dup.json()).toMatchObject({ taskId: next.rows[0].id, existing: true });
+  });
+
+  it("serves candles so the owner can watch a paper trade live", async () => {
+    const p = (await owner("GET", "/api/paper/desk")).json().closed[0];
+    const c = await owner("GET", `/api/paper/positions/${p.id}/candles`);
+    expect(c.statusCode).toBe(200);
+    expect(c.json().symbol).toBe("BTCUSDT");
+    expect(Array.isArray(c.json().candles)).toBe(true);
+    const asAgent = await ctx.app.inject({ method: "GET", url: `/api/paper/positions/${p.id}/candles`, headers: { authorization: `Bearer ${staff.agents.paperTrader.token}` } });
+    expect([401, 403]).toContain(asAgent.statusCode);
   });
 
   it("is switched off cleanly without market data", async () => {

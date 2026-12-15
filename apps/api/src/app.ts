@@ -21,6 +21,7 @@ import { townhallRoutes, agentTownhallRoutes } from "./routes/townhall.js";
 import { agentCodeRoutes, ownerCodeRoutes } from "./routes/code.js";
 import { agentMediaRoutes, ownerMediaRoutes } from "./routes/media.js";
 import { agentPaperRoutes, ownerPaperRoutes } from "./routes/paper.js";
+import { agentFinanceRoutes, ownerFinanceRoutes } from "./routes/finance.js";
 import { BybitPrices, disabledPrices, type PriceSource } from "./paper/prices.js";
 import { DockerRenderer, disabledRenderer, type Renderer } from "./media/render.js";
 import { KokoroVoice, disabledVoice, type Voice } from "./media/voice.js";
@@ -147,6 +148,8 @@ export async function buildApp(input: {
   await app.register(ownerMediaRoutes(deps), { prefix: "/api" });
   await app.register(agentPaperRoutes(deps), { prefix: "/agent" });
   await app.register(ownerPaperRoutes(deps), { prefix: "/api" });
+  await app.register(agentFinanceRoutes(deps), { prefix: "/agent" });
+  await app.register(ownerFinanceRoutes(deps), { prefix: "/api" });
 
   app.addHook("onClose", async () => {
     await events.close();

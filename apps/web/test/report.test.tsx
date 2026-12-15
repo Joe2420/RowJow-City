@@ -160,6 +160,7 @@ describe("paper desk", () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
       if (init?.method === "POST") { posted.push(url); return new Response(JSON.stringify({ taskId: "t9", assigned: true })); }
       if (url === "/api/paper/desk") return new Response(JSON.stringify(desk));
+      if (url === "/api/paper/positions/p1/candles") return new Response(JSON.stringify({ symbol: "BTCUSDT", candles: [[Date.parse("2026-12-14T19:55:00Z"), 99, 101, 98.5, 100], [Date.parse("2026-12-14T20:00:00Z"), 100, 101.5, 99.5, 101]] }));
       return new Response("[]");
     }));
     const { container } = render(<PaperDesk />);
@@ -167,9 +168,28 @@ describe("paper desk", () => {
     expect(container.textContent).toContain("1 closed, 100% won, total +2.00 R");
     expect(container.textContent).toContain("+0.50 R");
     expect(screen.getByText("hit target")).toBeTruthy();
+    // The open trade is drawn live with its entry, stop and target.
+    await waitFor(() => expect(container.querySelectorAll(".paper-chart rect")).toHaveLength(2));
+    expect(container.querySelector(".paper-chart .stop")).toBeTruthy();
+    expect(container.querySelector(".paper-chart .target")).toBeTruthy();
     expect(container.textContent).toContain("would have allowed 2 (+2.5 R) and skipped 1 (-1 R)");
     expect(posted).toEqual([]);
     fireEvent.click(screen.getByText("Ask the desk for paper trades"));
     await waitFor(() => expect(posted).toEqual(["/api/paper/desk/run"]));
+  });
+});
+
+describe("finance report", () => {
+  it("shows a finance hand-in without the citation check", async () => {
+    const task = { id: "f1", title: "Finance report: this month so far", status: "approved", department_id: "f", lead_agent_id: null, assignees: ["a1"], priority: 3, risk_level: "low", required_gates: [], reviewer_outcome: { verdict: "accepted", notes: "Matches." }, updated_at: "x" };
+    useTown.setState({ tasks: [task], agents: [] });
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url === "/api/tasks/f1") return new Response(JSON.stringify({ task, report: { id: "r", version: 1, author_id: "a1", body_md: "# Finance\n\n## Figures from the Town's records (2026-12)\n- Town, actual: net EUR 0.00.", checks: { kind: "finance", ok: true, problems: [] }, created_at: "x" }, sources: [], cost: { usd: 0.1, modelCalls: 2 } }));
+      return new Response("[]");
+    }));
+    const { container } = render(<TaskDetailView id="f1" />);
+    await screen.findByText("Report v1");
+    expect(screen.getByText(/come straight from the Town's records/)).toBeTruthy();
+    expect(container.textContent).not.toContain("Citation check");
   });
 });

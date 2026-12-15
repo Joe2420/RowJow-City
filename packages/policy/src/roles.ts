@@ -37,7 +37,7 @@ export const ROLE_CEILINGS: Record<Role, readonly Capability[]> = {
     "repo.read", "repo.branch.push", "repo.pr.open",
   ],
   specialist: [
-    "knowledge.read", "knowledge.write", "model.invoke", "web.search", "web.fetch", "task.update",
+    "cost.read", "knowledge.read", "knowledge.write", "model.invoke", "web.search", "web.fetch", "task.update",
     "doc.draft", "email.draft", "social.draft", "media.draft", "repo.read", "repo.branch.push",
     "repo.pr.open", "sandbox.exec", "deploy.preview", "paper.trade",
     "email.send", "social.post", "media.publish", "repo.merge.main", "deploy.production",
