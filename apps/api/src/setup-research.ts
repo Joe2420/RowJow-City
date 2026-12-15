@@ -10,6 +10,8 @@ import type { Queryable } from "./db.js";
  * who works from the Townhall for the whole Town (no department), and lets the
  * Auditor record dissent at the Townhall. Phase 7 staffs Software and
  * Video and Media: a Media Lead and a Producer who drafts narrated videos.
+ * Trading OS: a Desk Lead and a Paper Trader who tests the Trading Lab's
+ * setups with paper trades only (no broker, no key; trade.place stays blocked).
  * Engineering: an Engineering Lead and an Engineer who works in a private
  * repository workspace and a no-network sandbox. Re-running is safe: agents
  * and grants are reused, and only the tokens are replaced.
@@ -17,9 +19,10 @@ import type { Queryable } from "./db.js";
 const DEPARTMENT = "Research and Strategy";
 const ENGINEERING = "Software and Engineering";
 const MEDIA = "Video and Media";
+const TRADING = "Trading OS";
 
 interface Spec {
-  key: "lead" | "researcher" | "auditor" | "chief" | "engineeringLead" | "engineer" | "mediaLead" | "producer";
+  key: "lead" | "researcher" | "auditor" | "chief" | "engineeringLead" | "engineer" | "mediaLead" | "producer" | "deskLead" | "paperTrader";
   /** Department by name; Research and Strategy when not given. */
   department?: string;
   name: string;
@@ -84,12 +87,25 @@ const STAFF: Spec[] = [
       { capability: "task.update", scope: "department" }, { capability: "doc.draft", scope: "department" },
     ],
   },
+  {
+    key: "deskLead", name: "Desk Lead", role: "department_head", department: TRADING,
+    mission: "Runs the Trading OS paper desk: decides which of the Lab's setups to test next and assigns the work. Paper only.",
+    grants: [{ capability: "task.update", scope: "department" }, { capability: "task.assign", scope: "department" }],
+  },
+  {
+    key: "paperTrader", name: "Paper Trader", role: "specialist", department: TRADING,
+    mission: "Tests the Trading Lab's kept setups with paper trades on live public prices, each with a stop, a target and a reason. Never places a real order.",
+    grants: [
+      { capability: "model.invoke", scope: "anthropic" }, { capability: "paper.trade", scope: "department" },
+      { capability: "task.update", scope: "department" }, { capability: "doc.draft", scope: "department" },
+    ],
+  },
 ];
 
 /** The one repository agents work on in v1: this Town's own code. */
 export const TOWN_REPO = "town";
 
-export interface StaffResult { departmentId: string; engineeringId: string; mediaId: string; agents: Record<Spec["key"], { id: string; name: string; token: string; created: boolean }> }
+export interface StaffResult { departmentId: string; engineeringId: string; mediaId: string; tradingId: string; agents: Record<Spec["key"], { id: string; name: string; token: string; created: boolean }> }
 
 export async function setupResearchDepartment(db: Queryable): Promise<StaffResult> {
   const d = await db.query<{ id: string }>("SELECT id FROM departments WHERE name = $1", [DEPARTMENT]);
@@ -101,7 +117,10 @@ export async function setupResearchDepartment(db: Queryable): Promise<StaffResul
   const m = await db.query<{ id: string }>("SELECT id FROM departments WHERE name = $1", [MEDIA]);
   const mediaId = m.rows[0]?.id;
   if (!mediaId) throw new Error(`Department "${MEDIA}" not found. Run db:migrate first.`);
-  const deptOf = (s: Spec) => (s.department === ENGINEERING ? engineeringId : s.department === MEDIA ? mediaId : departmentId);
+  const t = await db.query<{ id: string }>("SELECT id FROM departments WHERE name = $1", [TRADING]);
+  const tradingId = t.rows[0]?.id;
+  if (!tradingId) throw new Error(`Department "${TRADING}" not found. Run db:migrate first.`);
+  const deptOf = (s: Spec) => (s.department === ENGINEERING ? engineeringId : s.department === MEDIA ? mediaId : s.department === TRADING ? tradingId : departmentId);
   const agents = {} as StaffResult["agents"];
 
   for (const s of STAFF) {
@@ -141,5 +160,5 @@ export async function setupResearchDepartment(db: Queryable): Promise<StaffResul
     await recordAudit(db, { actorType: "system", action: "agent.token.issue", targetType: "agent", targetId: id, args: { via: "agents:setup" }, outcome: "succeeded" });
     agents[s.key] = { id, name: s.name, token, created };
   }
-  return { departmentId, engineeringId, mediaId, agents };
+  return { departmentId, engineeringId, mediaId, tradingId, agents };
 }

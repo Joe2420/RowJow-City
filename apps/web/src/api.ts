@@ -23,7 +23,7 @@ export interface TownEvent {
   target_type: string | null; target_id: string | null; outcome: string; args_summary: Record<string, unknown> | null;
 }
 
-export interface Citations { ok: boolean; cited?: number[]; problems: string[]; citedParagraphShare?: number; kind?: "code" | "media"; files?: string[]; protected?: string[]; renderVersion?: number; format?: "vertical" | "landscape" }
+export interface Citations { ok: boolean; cited?: number[]; problems: string[]; citedParagraphShare?: number; kind?: "code" | "media" | "paper"; files?: string[]; protected?: string[]; renderVersion?: number; format?: "vertical" | "landscape" }
 export interface CodeInfo { workspace: { branch: string; base_sha: string; pushed_sha: string | null; push_url: string | null; pushed_at: string | null } }
 export interface TaskDetail {
   task: Task & { purpose?: string | null; reviewed_by?: string | null };
@@ -137,6 +137,9 @@ export const api = {
   styleGuide: () => call<{ current: { taskId: string; title: string } | null; latest: { task_id: string; title: string; status: string } | null }>("GET", "/api/media/style-guide"),
   useAsStyleGuide: (taskId: string) => call<{ ok: true }>("POST", "/api/media/style-guide", { taskId }),
   researchStyleGuide: () => call<{ taskId: string; assigned: boolean }>("POST", "/api/media/style-guide/research", {}),
+  paperDesk: () => call<PaperDeskView>("GET", "/api/paper/desk"),
+  runPaperDesk: () => call<{ taskId: string; assigned: boolean }>("POST", "/api/paper/desk/run", {}),
+  closePaper: (id: string) => call<{ ok: true; exitPrice: number; r: number }>("POST", `/api/paper/positions/${id}/close`, {}),
   pushCode: (id: string) => call<{ branch: string; sha: string; url: string | null }>("POST", `/api/tasks/${id}/code/push`, {}),
   meetings: () => call<MeetingSummary[]>("GET", "/api/townhall"),
   meeting: (id: string) => call<MeetingDetail>("GET", `/api/townhall/${id}`),
@@ -185,4 +188,20 @@ export function subscribeEvents(afterSeq: number, onEvent: (e: TownEvent) => voi
     clearTimeout(retry);
     es?.close();
   };
+}
+
+/** Trading OS paper desk (paper only). */
+export interface PaperPosition {
+  id: string; taskId: string; asset: string; symbol: string; direction: "long" | "short"; indicators: string;
+  entry: number; stop: number; target: number; riskUsd: number; thesis: string; openedAt: string; holdUntil: string;
+  closedAt: string | null; exitPrice: number | null; reason: string | null; r: number | null; pnlUsd: number | null;
+  mark?: number | null; openR?: number | null;
+}
+export interface PaperDeskView {
+  enabled: boolean;
+  rules: { riskUsd: number; maxOpen: number; maxHoldHours: number };
+  open: PaperPosition[];
+  closed: PaperPosition[];
+  stats: { trades: number; wins: number; losses: number; winRate: number; totalR: number; avgR: number; pnlUsd: number };
+  shadow: { trades: number; followed: number; skipped: number; unit: "R" | "pnl"; allResult: number; followedResult: number; skippedResult: number };
 }

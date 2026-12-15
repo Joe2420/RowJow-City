@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ReportBody, TaskDetailView } from "../src/console/Panels";
 import { useTown } from "../src/store";
+import { PaperDesk } from "../src/console/PaperDesk";
 
 afterEach(() => {
   cleanup();
@@ -143,5 +144,32 @@ describe("video style guide", () => {
     fireEvent.click(btn);
     await screen.findByText("Now the video style guide.");
     expect(posted).toEqual([["/api/media/style-guide", JSON.stringify({ taskId: "s1" })]]);
+  });
+});
+
+describe("paper desk", () => {
+  it("shows open and closed paper trades and the playbook test, and asks the desk only on the owner's click", async () => {
+    const pos = { id: "p1", taskId: "t1", asset: "BTCUSDT", symbol: "BTCUSDT", direction: "long", indicators: "ROWJOW 30min", entry: 100, stop: 98, target: 104, riskUsd: 100, thesis: "Range low.", openedAt: "2026-12-14T20:00:00Z", holdUntil: "2026-12-16T20:00:00Z", closedAt: null, exitPrice: null, reason: null, r: null, pnlUsd: null, mark: 101, openR: 0.5 };
+    const desk = {
+      enabled: true, rules: { riskUsd: 100, maxOpen: 5, maxHoldHours: 48 },
+      open: [pos], closed: [{ ...pos, id: "p2", asset: "SOLUSDT", closedAt: "2026-12-14T21:00:00Z", reason: "target", r: 2, pnlUsd: 200 }],
+      stats: { trades: 1, wins: 1, losses: 0, winRate: 1, totalR: 2, avgR: 2, pnlUsd: 200 },
+      shadow: { trades: 3, followed: 2, skipped: 1, unit: "R", allResult: 1.5, followedResult: 2.5, skippedResult: -1 },
+    };
+    const posted: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") { posted.push(url); return new Response(JSON.stringify({ taskId: "t9", assigned: true })); }
+      if (url === "/api/paper/desk") return new Response(JSON.stringify(desk));
+      return new Response("[]");
+    }));
+    const { container } = render(<PaperDesk />);
+    await screen.findByText("Paper trading desk");
+    expect(container.textContent).toContain("1 closed, 100% won, total +2.00 R");
+    expect(container.textContent).toContain("+0.50 R");
+    expect(screen.getByText("hit target")).toBeTruthy();
+    expect(container.textContent).toContain("would have allowed 2 (+2.5 R) and skipped 1 (-1 R)");
+    expect(posted).toEqual([]);
+    fireEvent.click(screen.getByText("Ask the desk for paper trades"));
+    await waitFor(() => expect(posted).toEqual(["/api/paper/desk/run"]));
   });
 });

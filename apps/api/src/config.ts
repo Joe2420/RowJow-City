@@ -54,6 +54,10 @@ const Env = z.object({
   MEDIA_IMAGE: z.string().default("rowjow-media:1"),
   /** Where renders are kept. Empty = the videos folder inside the repository (git-ignored). */
   MEDIA_DIR: z.string().optional().or(z.literal("").transform(() => undefined)),
+  /** Trading OS paper desk: "on" prices paper trades from public market data; "off" disables it. Paper only, never a broker. */
+  PAPER: z.enum(["on", "off"]).default("on"),
+  /** Public market data (no key, read only). */
+  PAPER_PRICES_URL: z.string().url().default("https://api.bybit.com"),
 });
 
 export type Config = z.infer<typeof Env> & { allowedOrigins: string[] };

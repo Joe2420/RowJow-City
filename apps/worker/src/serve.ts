@@ -53,6 +53,7 @@ export async function serve(opts: { once?: boolean } = {}): Promise<void> {
         chief: cfg.chief ? townClient(apiUrl, cfg.chief.token) : null,
         engineer: cfg.engineer ? townClient(apiUrl, cfg.engineer.token) : null,
         producer: cfg.producer ? townClient(apiUrl, cfg.producer.token) : null,
+        paperTrader: cfg.paperTrader ? townClient(apiUrl, cfg.paperTrader.token) : null,
       });
       if (r.did) {
         log(`Finished. Model cost: $${r.costUsd.toFixed(4)}.`);

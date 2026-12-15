@@ -15,7 +15,7 @@ const apiUrl = process.env.TOWN_API ?? cfg.apiUrl;
 const only = process.argv[2]; // optional task id
 
 try {
-  const r = await workPass(townClient(apiUrl, cfg.researcher.token), townClient(apiUrl, cfg.auditor.token), (l) => console.log(l), { ...(only ? { only } : { chief: cfg.chief ? townClient(apiUrl, cfg.chief.token) : null }), engineer: cfg.engineer ? townClient(apiUrl, cfg.engineer.token) : null, producer: cfg.producer ? townClient(apiUrl, cfg.producer.token) : null });
+  const r = await workPass(townClient(apiUrl, cfg.researcher.token), townClient(apiUrl, cfg.auditor.token), (l) => console.log(l), { ...(only ? { only } : { chief: cfg.chief ? townClient(apiUrl, cfg.chief.token) : null }), engineer: cfg.engineer ? townClient(apiUrl, cfg.engineer.token) : null, producer: cfg.producer ? townClient(apiUrl, cfg.producer.token) : null, paperTrader: cfg.paperTrader ? townClient(apiUrl, cfg.paperTrader.token) : null });
   if (r.halted) process.exitCode = 1;
   console.log(r.did ? `Done. Model cost this run: $${r.costUsd.toFixed(4)}.` : "Nothing waiting.");
 } catch (e) {

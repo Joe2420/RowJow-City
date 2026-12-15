@@ -1,6 +1,7 @@
 import pg from "pg";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../src/app.js";
+import { disabledPrices } from "../src/paper/prices.js";
 import { hashPassword } from "../src/auth.js";
 import { loadConfig, type Config } from "../src/config.js";
 import { createPool, type Db } from "../src/db.js";
@@ -21,7 +22,7 @@ export interface TestCtx {
 }
 
 /** Fresh schema, all migrations, one owner, and an app connected as the least-privilege role. */
-export async function setup(stopFile = `/tmp/rowjow-test-stop-${process.pid}`, opts: { runtime?: AgentRuntime } & Partial<Pick<AppDeps, "model" | "search" | "fetchPage" | "sandbox" | "workspaces" | "voice" | "renderer" | "mediaDir">> = {}): Promise<TestCtx> {
+export async function setup(stopFile = `/tmp/rowjow-test-stop-${process.pid}`, opts: { runtime?: AgentRuntime } & Partial<Pick<AppDeps, "model" | "search" | "fetchPage" | "sandbox" | "workspaces" | "voice" | "renderer" | "mediaDir" | "prices">> = {}): Promise<TestCtx> {
   const ownerDb = new pg.Client({ connectionString: OWNER_URL });
   await ownerDb.connect();
   await ownerDb.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
@@ -35,7 +36,7 @@ export async function setup(stopFile = `/tmp/rowjow-test-stop-${process.pid}`, o
     STOP_FILE: stopFile,
   });
   const db = createPool(APP_URL);
-  const app = await buildApp({ config, db, ...opts });
+  const app = await buildApp({ config, db, prices: disabledPrices, ...opts });
   return {
     app,
     db,

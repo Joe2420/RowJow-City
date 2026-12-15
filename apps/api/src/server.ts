@@ -2,6 +2,8 @@ import { loadDotEnv } from "./env.js";
 import { buildApp } from "./app.js";
 import { loadConfig } from "./config.js";
 import { createPool } from "./db.js";
+import { settleOpen } from "./paper/desk.js";
+import { BybitPrices } from "./paper/prices.js";
 import { autopilotTick } from "./autopilot.js";
 
 loadDotEnv();
@@ -26,9 +28,25 @@ const autopilot = setInterval(() => {
     .finally(() => { ticking = false; });
 }, 60_000);
 
+// Trading OS paper desk: close paper trades that hit their stop or target. Paper only; no broker.
+let settleTimer: NodeJS.Timeout | null = null;
+if (config.PAPER === "on") {
+  const prices = new BybitPrices(config.PAPER_PRICES_URL);
+  let busy = false;
+  settleTimer = setInterval(() => {
+    if (busy) return;
+    busy = true;
+    settleOpen(db, prices, config.STOP_FILE)
+      .then((r) => { if (r.closed) app.log.info(`paper desk: closed ${r.closed} paper trade(s)`); })
+      .catch((e) => app.log.warn(`paper desk: ${(e as Error).message}`))
+      .finally(() => { busy = false; });
+  }, 60_000);
+}
+
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, async () => {
     clearInterval(autopilot);
+    if (settleTimer) clearInterval(settleTimer);
     await app.close();
     await db.end();
     process.exit(0);

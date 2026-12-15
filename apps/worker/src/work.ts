@@ -1,5 +1,6 @@
 import { runEngineering } from "./engineer.js";
 import { runMedia } from "./producer.js";
+import { runPaper } from "./paper-trader.js";
 import { runResearch } from "./research.js";
 import { runReview } from "./review.js";
 import { TownError, type Town } from "./town.js";
@@ -59,7 +60,7 @@ export async function workPass(
     only?: string; skip?: ReadonlySet<string>; onFail?: (taskId: string) => void; onWait?: (taskId: string) => void;
     /** Hiccups per task so far (kept by the caller across passes); after MAX_RETRIES the task is parked, not retried. */
     retries?: Map<string, number>;
-    chief?: Town | null; engineer?: Town | null; producer?: Town | null;
+    chief?: Town | null; engineer?: Town | null; producer?: Town | null; paperTrader?: Town | null;
   } = {},
 ): Promise<PassResult> {
   const out: PassResult = { costUsd: 0, did: 0, halted: null };
@@ -110,6 +111,7 @@ export async function workPass(
   const workers: Array<[string, Town | null | undefined, Job]> = [
     ["Engineer", opts.engineer, runEngineering],
     ["Producer", opts.producer, runMedia],
+    ["Paper Trader", opts.paperTrader, runPaper],
     ["Researcher", researcher, runResearch],
   ];
   for (const [name, town, run] of workers) {
