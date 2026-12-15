@@ -109,7 +109,14 @@ async function transition(
     "SELECT DISTINCT gate FROM approval_requests WHERE task_id = $1 AND (status = 'consumed' OR (status = 'approved' AND expires_at > now()))",
     [taskId],
   );
-  const recordsReview = task.status === "review" && reviewerOutcome !== undefined;
+  // When the owner sends an answer back to be redone, or rejects it (in review, or overruling one already accepted),
+  // their notes replace the old verdict, so the agent redoing it reads the owner's notes instead of the Auditor's "accepted".
+  const overrules = who.kind === "owner" && ["review", "approved", "completed"].includes(task.status) && (to === "in_progress" || to === "rejected");
+  if (overrules) {
+    const notes = (reviewerOutcome?.notes || note || "").trim() || "The owner was not happy with this answer and sent it back.";
+    reviewerOutcome = { verdict: to === "rejected" ? "rejected" : "changes_requested", notes: `From the owner: ${notes}` };
+  }
+  const recordsReview = (task.status === "review" || overrules) && reviewerOutcome !== undefined;
   const decision = checkTransition({
     from: task.status,
     to,

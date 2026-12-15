@@ -128,7 +128,7 @@ export const api = {
   recentEvents: (n: number) => call<TownEvent[]>("GET", `/api/audit?tail=${n}`),
   killSwitches: () => call<KillSwitch[]>("GET", "/api/kill-switches"),
   setAgentStatus: (id: string, status: "active" | "paused" | "retired") => call("POST", `/api/agents/${id}/status`, { status }),
-  moveTask: (id: string, to: string) => call("POST", `/api/tasks/${id}/transition`, { to }),
+  moveTask: (id: string, to: string, note?: string) => call("POST", `/api/tasks/${id}/transition`, note ? { to, note } : { to }),
   task: (id: string) => call<TaskDetail>("GET", `/api/tasks/${id}`),
   costs: () => call<Costs>("GET", "/api/costs"),
   assign: (id: string, agentId: string) => call("POST", `/api/tasks/${id}/assign`, { assignees: [agentId] }),

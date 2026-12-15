@@ -81,11 +81,37 @@ function TaskRow({ t }: { t: Task }) {
       {t.required_gates.length ? <small className="muted"> needs {t.required_gates.join(", ")}</small> : null}
       <span className="row">
         <AssignControl t={t} />
+        {["review", "approved", "completed"].includes(t.status) ? <button className="small" onClick={() => select({ kind: "task", id: t.id })}>Redo or reject…</button> : null}
         {(next[t.status] ?? []).map((to) => (
           <button key={to} className="small" onClick={() => act(() => api.moveTask(t.id, to), ["tasks"])}>{ACTION[to] ?? to}</button>
         ))}
       </span>
     </li>
+  );
+}
+
+/**
+ * The owner's own say on an answer: send it back to be redone with notes, or reject it.
+ * Works in review, after the Auditor accepted it, and after it was completed.
+ */
+function JudgeAnswer({ t }: { t: Task }) {
+  const act = useAct();
+  const [notes, setNotes] = useState("");
+  const [busy, setBusy] = useState(false);
+  const go = (to: "in_progress" | "rejected") => {
+    setBusy(true);
+    void act(() => api.moveTask(t.id, to, notes.trim()), ["tasks"]).finally(() => { setBusy(false); setNotes(""); });
+  };
+  return (
+    <article className="card judge">
+      <header><strong>Not happy with this answer?</strong></header>
+      <textarea aria-label="What should change" rows={3} maxLength={480} placeholder="What is wrong or missing (the agent reads this when it redoes the work)" value={notes} onChange={(e) => setNotes(e.target.value)} />
+      <div className="row">
+        <button disabled={busy} onClick={() => go("in_progress")}>Send back to redo</button>
+        <button className="danger" disabled={busy} onClick={() => go("rejected")}>Reject answer</button>
+      </div>
+      {t.status === "completed" ? <p className="muted">Follow-up work the Townhall already made from this answer is not undone.</p> : null}
+    </article>
   );
 }
 
@@ -268,6 +294,7 @@ export function TaskDetailView({ id }: { id: string }) {
       <p>Cost so far: <strong>{money(d.cost.usd)}</strong> over {d.cost.modelCalls} model call{d.cost.modelCalls === 1 ? "" : "s"}.</p>
       <div className="row"><AssignControl t={t} /></div>
       {t.status === "approved" ? <button className="ok" onClick={() => act(() => api.moveTask(t.id, "completed"), ["tasks"])}>Accept and complete</button> : null}
+      {["review", "approved", "completed"].includes(t.status) && t.assignees.length ? <JudgeAnswer t={t} /> : null}
       {t.reviewer_outcome ? (
         <article className="card">
           <header><strong>Audit &amp; Review: {t.reviewer_outcome.verdict.replace("_", " ")}</strong>{t.reviewed_by ? <small className="muted"> by {name(t.reviewed_by)}</small> : null}</header>

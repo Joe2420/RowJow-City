@@ -16,7 +16,8 @@ button.ok { border-color: var(--ok); }
 button.danger { border-color: var(--bad); background: #4a1624; }
 button.link { background: none; border: 0; box-shadow: none; padding: 0; text-decoration: underline; }
 button[aria-pressed="true"] { background: #3a4470; }
-input, select { background: #0f1324; border: 2px solid var(--line); padding: 6px 8px; }
+input, select, textarea { background: #0f1324; border: 2px solid var(--line); padding: 6px 8px; }
+.card.judge textarea { width: 100%; box-sizing: border-box; margin: 6px 0; font: inherit; color: inherit; resize: vertical; }
 .muted { color: var(--muted); }
 .center { text-align: center; margin-top: 30vh; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

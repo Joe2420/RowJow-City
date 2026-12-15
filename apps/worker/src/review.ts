@@ -1,5 +1,5 @@
 import { checkCitations } from "@rowjow/policy";
-import { REVIEW_SCHEMA, REVIEW_SYSTEM, briefText, reviewUserPrompt, sourceBlock } from "./prompts.js";
+import { REVIEW_SCHEMA, REVIEW_SYSTEM, briefText, citedSources, reviewUserPrompt, sourceBlock } from "./prompts.js";
 import type { Town } from "./town.js";
 
 export interface ReviewResult { verdict: "accepted" | "changes_requested" | "rejected"; notes: string; issues: string[]; costUsd: number }
@@ -91,13 +91,8 @@ export async function runReview(town: Town, taskId: string): Promise<ReviewResul
     result = { verdict: "changes_requested", notes: "The citation check failed, so the report goes back to the researcher.", issues: check.problems, costUsd: 0 };
   } else {
     // Number sources in the order the report lists them, so [n] lines up.
-    const order = [...report.body_md.matchAll(/^\s*[-*]?\s*\[(\d{1,3})\][^\n]*?(https?:\/\/\S+)/gm)].map((m) => ({ n: Number(m[1]), url: m[2]!.replace(/[).,;>]+$/, "") }));
-    const blocks = order
-      .map(({ n, url }) => {
-        const s = sources.find((x) => x.final_url === url || x.url === url);
-        return s ? sourceBlock(n, s.title, url, s.untrusted_text, 12_000) : null;
-      })
-      .filter(Boolean)
+    const blocks = citedSources(report.body_md, sources)
+      .map(({ n, url, source }) => sourceBlock(n, source.title, url, source.untrusted_text, 12_000))
       .join("\n\n");
     const user = reviewUserPrompt(task, report.body_md, blocks);
     const r = await town.model({ taskId, purpose: "audit review", system: REVIEW_SYSTEM, user, maxTokens: 4000, effort: "medium", jsonSchema: REVIEW_SCHEMA as unknown as Record<string, unknown> });

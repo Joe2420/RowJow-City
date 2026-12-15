@@ -14,5 +14,7 @@
 - Before a call, the worst case (input length plus the maximum output) is held as `committed` on the budget, so two calls running at once cannot both slip under the cap. After the call, the hold is released and the real cost from the token counts is booked as `spent_actual`, with a matching `actual` row in `cost_entries`.
 - Monthly budgets reset on the first of the month (`budgets.period_start`).
 - EUR budgets are compared with USD costs at `USD_PER_EUR` (default 1.1).
-- A typical research task uses 7 to 10 model calls. Effort is "low" for planning and picking sources and "medium" for writing and review.
+- Every task also has its own allowance: `TASK_MAX_CALLS` (default 40) model calls, searches and page reads, and `TASK_MAX_USD` (default USD 2) of model spend, counted since the owner last moved the task. Past either, the gateway refuses the call (`task_limit_reached`), the worker parks the task as blocked with the reason, and the owner sends it back to "ready" to give it a fresh allowance. The auditor's reviews are never refused, so a report already written still gets its verdict.
+- When the auditor sends a research report back, the next round revises it from the pages already read (one write call) instead of planning, searching and reading again. After 3 reports sent back, the task is parked for the owner instead of going round again. Model or network hiccups are retried at most 3 times per task before it is parked.
+- A typical research task uses 4 to 6 model calls and about 15 gateway calls in its first round, and 1 to 3 model calls for each revision.
 - `pnpm eval:research` calls Anthropic directly, outside the Town budget. It costs well under USD 1 per run; the Anthropic Console limit still applies.

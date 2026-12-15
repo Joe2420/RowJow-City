@@ -48,6 +48,40 @@ export async function taskFor(db: pg.PoolClient | Db, agentId: string, taskId: s
   return working || reviewing ? { task, reviewing } : null;
 }
 
+/**
+ * A task's own allowance: how many paid or outbound gateway calls it has made, and what its model
+ * calls cost, since the owner last moved it. Past either limit the call is refused, so a task that
+ * keeps going round (a review that never passes, a step that keeps failing) stops and waits for
+ * the owner instead of spending the month's budget.
+ */
+export async function taskAllowance(db: pg.PoolClient | Db, taskId: string, limits: { maxCalls: number; maxUsd: number }): Promise<{ calls: number; usd: number; over: boolean }> {
+  const r = await db.query<{ calls: number; usd: string }>(
+    `WITH since AS (
+       SELECT COALESCE(max(occurred_at), '-infinity'::timestamptz) AS at FROM audit_events
+        WHERE target_type = 'task' AND target_id = $1 AND action = 'task.transition' AND actor_type = 'owner' AND outcome = 'succeeded')
+     SELECT (SELECT count(*)::int FROM audit_events, since
+              WHERE target_type = 'task' AND target_id = $1 AND occurred_at > since.at
+                AND action IN ('gateway.model.invoke', 'gateway.web.search', 'gateway.web.fetch') AND outcome IN ('succeeded', 'failed')) AS calls,
+            (SELECT COALESCE(sum(amount), 0) FROM cost_entries, since
+              WHERE task_id = $1::uuid AND kind = 'actual' AND occurred_at > since.at) AS usd`,
+    [taskId],
+  );
+  const calls = r.rows[0]?.calls ?? 0;
+  const usd = Number(r.rows[0]?.usd ?? 0);
+  return { calls, usd, over: calls >= limits.maxCalls || usd >= limits.maxUsd };
+}
+
+/** Refuses and audits the call when the task has used its allowance. Auditors reviewing are let through. */
+async function checkAllowance(tx: pg.PoolClient, agentId: string, capability: string, taskId: string, limits: { maxCalls: number; maxUsd: number }): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const a = await taskAllowance(tx, taskId, limits);
+  if (!a.over) return { ok: true };
+  await recordAudit(tx, {
+    actorType: "agent", actorId: agentId, action: `gateway.${capability}`, targetType: "task", targetId: taskId,
+    args: { reason: "task_limit_reached", calls: a.calls, usd: Number(a.usd.toFixed(4)), maxCalls: limits.maxCalls, maxUsd: limits.maxUsd }, outcome: "refused",
+  });
+  return { ok: false, reason: "task_limit_reached" };
+}
+
 /** What a gateway call is for: a task, or a Townhall meeting being prepared or audited. */
 export interface Target { type: "task" | "townhall"; id: string; projectId: string | null }
 export const taskTarget = (t: TaskRow): Target => ({ type: "task", id: t.id, projectId: t.project_id });
@@ -99,12 +133,13 @@ export async function authorise(
 }
 
 export function refuse(reply: FastifyReply, reason: string) {
-  const status = reason === "task_not_found_or_not_yours" ? 404 : reason === "budget_exhausted" || reason === "emergency_stop" ? 409 : 403;
+  const status = reason === "task_not_found_or_not_yours" ? 404 : reason === "budget_exhausted" || reason === "emergency_stop" || reason === "task_limit_reached" ? 409 : 403;
   return reply.code(status).send({ error: reason });
 }
 
 export function gatewayRoutes({ config, db, model, search, fetchPage }: AppDeps): FastifyPluginAsync {
   const usdPerEur = config.USD_PER_EUR;
+  const limits = { maxCalls: config.TASK_MAX_CALLS, maxUsd: config.TASK_MAX_USD };
   return async (app) => {
     app.addHook("preHandler", requireAgent(db));
     const me = (req: { principal: { id: string } | null }) => req.principal!.id;
@@ -123,6 +158,10 @@ export function gatewayRoutes({ config, db, model, search, fetchPage }: AppDeps)
         if (b.taskId) {
           const on = await taskFor(tx, agentId, b.taskId);
           target = on ? taskTarget(on.task) : null;
+          if (on && !on.reviewing) {
+            const allowed = await checkAllowance(tx, agentId, "model.invoke", b.taskId, limits);
+            if (!allowed.ok) return allowed;
+          }
         } else target = await meetingFor(tx, agentId, b.meetingId!);
         if (!target) return { ok: false as const, reason: "task_not_found_or_not_yours" };
         const auth = await authorise(tx, agentId, config.STOP_FILE, usdPerEur, {
@@ -183,6 +222,8 @@ export function gatewayRoutes({ config, db, model, search, fetchPage }: AppDeps)
       const pre = await withTransaction(db, async (tx) => {
         const on = await taskFor(tx, agentId, b.taskId);
         if (!on) return { ok: false as const, reason: "task_not_found_or_not_yours" };
+        const allowed = await checkAllowance(tx, agentId, "web.search", b.taskId, limits);
+        if (!allowed.ok) return allowed;
         return authorise(tx, agentId, config.STOP_FILE, usdPerEur, { capability: "web.search", scope: { type: "global", id: "*" }, payload: { query: b.query }, target: taskTarget(on.task) });
       });
       if (!pre.ok) return refuse(reply, pre.reason);
@@ -206,6 +247,8 @@ export function gatewayRoutes({ config, db, model, search, fetchPage }: AppDeps)
       const pre = await withTransaction(db, async (tx) => {
         const on = await taskFor(tx, agentId, b.taskId);
         if (!on) return { ok: false as const, reason: "task_not_found_or_not_yours" };
+        const allowed = await checkAllowance(tx, agentId, "web.fetch", b.taskId, limits);
+        if (!allowed.ok) return allowed;
         return authorise(tx, agentId, config.STOP_FILE, usdPerEur, { capability: "web.fetch", scope: { type: "domain", id: host }, payload: { url: b.url }, target: taskTarget(on.task) });
       });
       if (!pre.ok) return refuse(reply, pre.reason);
