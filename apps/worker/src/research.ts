@@ -57,7 +57,10 @@ export function researchGraph(town: Town) {
       // Sent back by the auditor: revise the last report from the pages already read.
       const last = await town.report(s.taskId).catch(() => null);
       if (!last) return { task, log: [`Started "${task.title}".`] };
-      if (last.version >= MAX_REVIEW_ROUNDS) {
+      // The cap is on the auditor's send-backs; a redo the owner asked for always gets its round
+      // (the Town's per-task allowance, which resets on the owner's move, still bounds it).
+      const fromOwner = task.reviewerOutcome.notes?.startsWith("From the owner:") ?? false;
+      if (last.version >= MAX_REVIEW_ROUNDS && !fromOwner) {
         throw new Error(
           `The auditor sent the report back ${last.version} times, so it stopped instead of going round again. ` +
             `Report v${last.version} and the auditor's notes are on the task: accept it, edit the brief, or send the task back to "ready" for another try.`,

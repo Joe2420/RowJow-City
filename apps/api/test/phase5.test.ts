@@ -167,6 +167,13 @@ describe("Phase 5: first working department", () => {
     expect(detail.cost.modelCalls).toBe(8);
     const searches = await ctx.ownerDb.query("SELECT count(*)::int AS n FROM audit_events WHERE target_id = $1 AND action = 'gateway.web.search'", [taskId]);
     expect(searches.rows[0].n).toBe(2);
+
+    // A redo the owner asks for is not stopped by the cap: it revises once more and goes to review.
+    await ctx.ownerDb.query("UPDATE tasks SET status = 'in_progress', reviewer_outcome = $2 WHERE id = $1", [taskId, JSON.stringify({ verdict: "changes_requested", notes: "From the owner: shorter, please." })]);
+    await runResearch(researcher, taskId);
+    const after = (await owner("GET", `/api/tasks/${taskId}`)).json();
+    expect(after.task.status).toBe("review");
+    expect(after.report.version).toBe(MAX_REVIEW_ROUNDS + 1);
   });
 
   it("every task has its own call allowance; past it the task is parked and the owner can give it a fresh one", async () => {
