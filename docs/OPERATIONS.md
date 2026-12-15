@@ -49,6 +49,7 @@ Each research task:
    - If a task cannot be done (for example no usable sources), it is parked as **blocked** with the reason shown in the console. Press "Mark ready" to send it back and assign it again.
    - During an emergency stop, a kill switch or when the monthly cap is reached, the watcher waits and checks again every minute; nothing is parked.
 3. Click the task to read the report, the auditor's verdict, the pages read and the cost. If it was accepted, press "Accept and complete".
+   - Not happy with the answer (in review, accepted, or even completed)? Write what is wrong in "Not happy with this answer?" and press "Send back to redo": the same agent works on it again and reads your notes. Or press "Reject answer" to drop it; a rejected task can later be marked ready again or archived. Only you can do this. Follow-up work the Townhall already made from a completed answer is not undone.
 
 Prompt checks: `pnpm eval:research` (uses the API key directly, well under USD 1).
 
