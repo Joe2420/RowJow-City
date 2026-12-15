@@ -32,6 +32,9 @@ export function isWaitingForOwner(e: unknown): boolean {
   return e instanceof TownError && e.code === "awaiting_owner_approval";
 }
 
+/** Model or network hiccups on one task before it is parked for the owner instead of retried again. */
+export const MAX_RETRIES = 3;
+
 /** Worth another try later (model or network hiccup), rather than parking the task. */
 function isTransient(e: unknown): boolean {
   return e instanceof TownError && (e.code === "model_failed" || e.status >= 500 || e.status === 429);
@@ -42,6 +45,7 @@ export function explain(e: unknown): string {
     if (e.code === "budget_exhausted") return "Stopped: the monthly model budget (USD 15) would be exceeded.";
     if (e.code === "emergency_stop") return "Stopped: the emergency stop or a kill switch is on.";
     if (e.code === "model_failed") return `The model call failed: ${e.message}`;
+    if (e.code === "task_limit_reached") return "Stopped: this task used up its own allowance of model calls or spend (TASK_MAX_CALLS / TASK_MAX_USD), so it waits for you instead of using more of the monthly budget. Its work so far is on the task; send it back to \"ready\" to give it a fresh allowance.";
     if (e.code === "awaiting_owner_approval") return "Waiting for your approval in the inbox before starting (the task needs an approval gate).";
   }
   return (e as Error).message;
@@ -51,7 +55,12 @@ export async function workPass(
   researcher: Town,
   auditor: Town,
   log: (line: string) => void,
-  opts: { only?: string; skip?: ReadonlySet<string>; onFail?: (taskId: string) => void; onWait?: (taskId: string) => void; chief?: Town | null; engineer?: Town | null; producer?: Town | null } = {},
+  opts: {
+    only?: string; skip?: ReadonlySet<string>; onFail?: (taskId: string) => void; onWait?: (taskId: string) => void;
+    /** Hiccups per task so far (kept by the caller across passes); after MAX_RETRIES the task is parked, not retried. */
+    retries?: Map<string, number>;
+    chief?: Town | null; engineer?: Town | null; producer?: Town | null;
+  } = {},
 ): Promise<PassResult> {
   const out: PassResult = { costUsd: 0, did: 0, halted: null };
   type Job = (town: Town, id: string) => Promise<{ costUsd: number; log: string[]; outcome: string }>;
@@ -62,6 +71,7 @@ export async function workPass(
       log(`${name}: working on "${t.title}"...`);
       try {
         const r = await run(town, t.id);
+        opts.retries?.delete(t.id);
         out.costUsd += r.costUsd;
         out.did++;
         for (const line of r.log) log(`  ${line}`);
@@ -74,13 +84,21 @@ export async function workPass(
           continue;
         }
         if (isTransient(e)) {
-          opts.onFail?.(t.id);
-          continue;
+          // Each retry starts the task over and costs calls again, so a task that keeps hitting
+          // hiccups is parked after a few tries rather than retried all night.
+          const n = (opts.retries?.get(t.id) ?? 0) + 1;
+          opts.retries?.set(t.id, n);
+          if (!opts.retries || n < MAX_RETRIES) {
+            opts.onFail?.(t.id);
+            continue;
+          }
+          opts.retries.delete(t.id);
         }
         // A task that cannot be done as asked is parked with the reason, so it shows in the console
         // and is not retried forever. The owner can send it back to "ready".
         try {
-          await town.block(t.id, `The ${name} could not finish: ${explain(e)}`);
+          const why = isTransient(e) ? `it failed ${MAX_RETRIES} times in a row (last: ${explain(e)})` : explain(e);
+          await town.block(t.id, `The ${name} could not finish: ${why}`);
           log("  Task parked as blocked; the reason is shown in the console.");
         } catch {
           opts.onFail?.(t.id);

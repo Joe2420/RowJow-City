@@ -23,6 +23,14 @@ const Env = z.object({
   AGENT_MODEL: z.string().default("claude-opus-5-5"),
   /** Self-hosted SearXNG for web search, e.g. http://127.0.0.1:8888. Empty = no search. */
   SEARXNG_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)),
+  /**
+   * Per-task ceiling on paid and outbound gateway calls (model, search, fetch), counted since
+   * the owner last moved the task. A task that hits it is refused and parked for the owner,
+   * so one stuck task can never drain the monthly budget. Auditor reviews are never refused.
+   */
+  TASK_MAX_CALLS: z.coerce.number().int().min(5).max(1000).default(40),
+  /** Per-task ceiling on model spend in USD, counted the same way. */
+  TASK_MAX_USD: z.coerce.number().min(0.05).max(100).default(2),
   /** Only used to compare a USD model cost against EUR budgets. An estimate, not an exchange feed. */
   USD_PER_EUR: z.coerce.number().min(0.5).max(2).default(1.1),
   /** The Town sandbox launcher, as a path on the machine Paperclip runs on. */
