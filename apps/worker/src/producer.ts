@@ -18,6 +18,8 @@ Each scene has:
 - bullets: short on-screen points that support the narration; they do not repeat it word for word.
 - narration: what the voice says, in plain spoken English. Short sentences. No Markdown, no URLs, no emoji, no citation marks like [1]. Write numbers as they are spoken.
 Theme: pick the colour theme that suits the subject: night (default, calm), sunset (warm, energetic), ocean (fresh, tech), neon (bold, crypto), gold (money, premium).
+visual (every scene): one sentence describing a background picture for the scene, for an image model: a concrete scene, object or place with mood and lighting, e.g. "a glowing candlestick chart on a dark trading desk at night, blue light". No text, numbers, logos, brand names or real people in the picture; keep the middle calm so captions stay readable. The same visual style across scenes.
+music: the mood of the background music: calm, upbeat, inspiring, tense, playful or cinematic, or none. Prefer a mood the brief lists as available.
 If a style guide from research is given, follow its advice on hooks, pacing, wording and posts wherever it fits these rules; these rules win if they conflict.
 Also write post drafts for each platform (the owner may use or change them): youtubeTitle (under 90 characters), youtubeDescription (2 to 3 sentences), tiktok, instagram (a caption with 3 to 6 relevant hashtags each), x (under 260 characters). No hashtags that promise money.
 
@@ -31,12 +33,13 @@ Rules:
 export const PRODUCER_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["title", "voice", "format", "theme", "scenes", "summary", "posts"],
+  required: ["title", "voice", "format", "theme", "music", "scenes", "summary", "posts"],
   properties: {
     title: { type: "string" },
     voice: { type: "string", description: "One of the voices offered." },
     format: { type: "string", enum: ["vertical", "landscape"] },
     theme: { type: "string", enum: ["night", "sunset", "ocean", "neon", "gold"] },
+    music: { type: "string", enum: ["calm", "upbeat", "inspiring", "tense", "playful", "cinematic", "none"] },
     posts: {
       type: "object",
       additionalProperties: false,
@@ -48,8 +51,8 @@ export const PRODUCER_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["heading", "bullets", "narration"],
-        properties: { heading: { type: "string" }, bullets: { type: "array", items: { type: "string" } }, narration: { type: "string" } },
+        required: ["heading", "bullets", "narration", "visual"],
+        properties: { heading: { type: "string" }, bullets: { type: "array", items: { type: "string" } }, narration: { type: "string" }, visual: { type: "string" } },
       },
     },
     summary: { type: "string" },
@@ -62,6 +65,7 @@ export function fitScript(scenes: MediaScene[]): MediaScene[] {
   return scenes.slice(0, 10).map((s) => ({
     heading: cut(s.heading.trim() || "Untitled", 120),
     bullets: s.bullets.map((b) => b.trim()).filter(Boolean).slice(0, 5).map((b) => cut(b, 160)),
+    ...(s.visual?.trim() ? { visual: cut(s.visual.replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim(), 400) } : {}),
     narration: cut(s.narration.replace(/\[\d+\]/g, "").replace(/https?:\/\/\S*[^\s.,;:!?)]/g, "").replace(/\s+/g, " ").replace(/\s+([.,!?;:])/g, "$1").trim(), 900),
   })).filter((s) => s.narration.length >= 20);
 }
@@ -100,11 +104,13 @@ export async function runMedia(town: Town, taskId: string): Promise<MediaResult>
   await town.progress(taskId, "Writing the script");
   const w = await town.model({
     taskId, purpose: "write video script", system: PRODUCER_SYSTEM, maxTokens: 6000, effort: "medium",
-    user: `${ask}${source}${guide}${notes}\n\nVoices you can use: ${brief.voices.join(", ")} (af_ and bf_ are female, am_ and bm_ male; a = American, b = British).`,
+    user: `${ask}${source}${guide}${notes}\n\nVoices you can use: ${brief.voices.join(", ")} (af_ and bf_ are female, am_ and bm_ male; a = American, b = British).\nMusic moods in the library now: ${brief.music?.length ? brief.music.join(", ") : "none yet (pick a mood anyway; it is used once the library has one)"}.`,
     jsonSchema: PRODUCER_SCHEMA as unknown as Record<string, unknown>,
   });
   costUsd += w.costUsd;
-  const out = JSON.parse(w.text) as { title: string; voice: string; format?: string; theme?: string; scenes: MediaScene[]; summary: string; posts?: MediaPosts };
+  const out = JSON.parse(w.text) as { title: string; voice: string; format?: string; theme?: string; music?: string; scenes: MediaScene[]; summary: string; posts?: MediaPosts };
+  const MOODS = ["calm", "upbeat", "inspiring", "tense", "playful", "cinematic", "none"];
+  const music = out.music && MOODS.includes(out.music) ? out.music : "none";
   const theme = out.theme && (brief.themes ?? []).includes(out.theme) ? out.theme : undefined;
   const format = out.format === "landscape" ? "landscape" : "vertical";
   const scenes = fitScript(out.scenes);
@@ -112,9 +118,9 @@ export async function runMedia(town: Town, taskId: string): Promise<MediaResult>
   const voice = brief.voices.includes(out.voice) ? out.voice : brief.voices[0]!;
   log.push(`Script: "${out.title}", ${format}, ${theme ?? "night"} theme, ${scenes.length} scene(s), voice ${voice}${brief.styleGuide ? `, following the style guide "${brief.styleGuide.title}"` : ""}.`);
 
-  const r = await town.renderMedia(taskId, { title: out.title.slice(0, 200) || task.title, voice, format, ...(theme ? { theme } : {}), scenes });
+  const r = await town.renderMedia(taskId, { title: out.title.slice(0, 200) || task.title, voice, format, ...(theme ? { theme } : {}), music, scenes });
   if (!r.ok) throw new Error(`The video render failed (v${r.version}). ${hint(r.output)}`);
-  log.push(`Rendered v${r.version}: ${Math.round(r.durationMs / 1000)} s, ${(r.bytes / 1_048_576).toFixed(1)} MB.`);
+  log.push(`Rendered v${r.version}: ${Math.round(r.durationMs / 1000)} s, ${(r.bytes / 1_048_576).toFixed(1)} MB${r.pictures ? `, ${r.pictures} scene picture(s)` : ""}${r.music ? `, music ${r.music}` : music !== "none" ? `, no ${music} track in the music library yet` : ""}.`);
 
   await town.progress(taskId, "Handing in for review");
   const rep = await town.submitMedia(taskId, out.summary || `# ${out.title}\n\nA short narrated video for this task.`, fitPosts(out.posts));

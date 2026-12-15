@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { runDocker, type CheckResult } from "../engineering/sandbox.js";
 import { assCaptions, estimateWords, ff, gradientPng, groupWords, THEMES, type ThemeName, type Word } from "./style.js";
@@ -12,7 +12,11 @@ import { wavDurationMs } from "./voice.js";
  * is ever run as a command.
  */
 
-export interface Scene { heading: string; bullets: string[]; narration: string }
+export interface Scene {
+  heading: string; bullets: string[]; narration: string;
+  /** What the scene's picture shows, for the Kaggle pictures notebook. Never drawn as text. */
+  visual?: string;
+}
 export interface SceneTiming { index: number; durationMs: number }
 export interface RenderResult extends CheckResult { durationMs: number; file: string }
 
@@ -61,6 +65,33 @@ export const FORMATS = {
 export type FormatName = keyof typeof FORMATS;
 export const FORMAT_NAMES = Object.keys(FORMATS) as FormatName[];
 const PAD_MS = 700; // a short pause after each scene's narration
+/** Loudness for social video: about -14 LUFS, peaks under -1.5 dBTP (what YouTube, TikTok and Instagram normalise to). */
+export const LOUDNESS = "loudnorm=I=-14:TP=-1.5:LRA=11";
+/** Music sits well under the voice and dips further while someone speaks. */
+const MUSIC_LEVEL = 0.22;
+
+/** A staged picture for scene n (scene_<n>.png|jpg|webp in the job folder), if there is one. */
+export function stagedPicture(jobDir: string, n: number): string | null {
+  for (const ext of ["png", "jpg", "webp"]) if (existsSync(path.join(jobDir, `scene_${n}.${ext}`))) return `scene_${n}.${ext}`;
+  return null;
+}
+
+/**
+ * The last step: music under the voice (ducked while the voice speaks, faded
+ * in and out), then one loudness pass. Without music, only the loudness pass.
+ * Every number in the filter comes from the Town.
+ */
+export function finalAudioGraph(totalSec: number, music: boolean): string {
+  if (!music) return `[0:a]${LOUDNESS},aresample=48000[a]`;
+  const t = Math.max(1, totalSec);
+  const out = Math.max(0, t - 2.5).toFixed(3);
+  return [
+    `[1:a]aresample=48000,aformat=channel_layouts=stereo,atrim=0:${t.toFixed(3)},volume=${MUSIC_LEVEL},afade=t=in:st=0:d=1.5,afade=t=out:st=${out}:d=2.5[m]`,
+    `[0:a]aresample=48000,aformat=channel_layouts=stereo,asplit=2[v][key]`,
+    `[m][key]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=400[duck]`,
+    `[v][duck]amix=inputs=2:duration=first:normalize=0,${LOUDNESS},aresample=48000[a]`,
+  ].join(";\n");
+}
 const FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
 const FONT_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf";
 
@@ -192,9 +223,12 @@ export function writeJob(jobDir: string, scenes: Scene[], format: FormatName = "
     for (const g of groupWords(words, f.capWords)) all.push({ start: offset + g[0]!.start, end: offset + g.at(-1)!.end, text: g.map((w) => w.word).join(" ") });
     writeFileSync(path.join(jobDir, `scene_${n}.srt`), srt(captions(scene.narration, speech[i]!, 0, f.capWrap)));
 
-    // Background drifts slowly; a progress bar runs across the top for the whole video.
+    // Background drifts slowly (the scene's picture when there is one, slightly darkened so the
+    // text stays readable); a progress bar runs across the top for the whole video.
+    const pic = stagedPicture(jobDir, n);
+    const cover = pic ? `scale=${f.bgW}:${f.bgH}:force_original_aspect_ratio=increase,crop=${f.bgW}:${f.bgH},eq=brightness=-0.06:saturation=1.08,drawbox=x=0:y=0:w=iw:h=ih:color=black@0.30:t=fill,` : "";
     const graph = [
-      `[0:v]crop=${f.w}:${f.h}:x='(iw-ow)/2+(iw-ow)/2*sin((t+${sec})/5)':y='(ih-oh)/2+(ih-oh)/2*cos((t+${sec})/7)',setsar=1[bg]`,
+      `[0:v]${cover}crop=${f.w}:${f.h}:x='(iw-ow)/2+(iw-ow)/2*sin((t+${sec})/5)':y='(ih-oh)/2+(ih-oh)/2*cos((t+${sec})/7)',setsar=1[bg]`,
       `[2:v]format=rgba[bar]`,
       `[bg][bar]overlay=x='-w+w*(t+${sec})/${total.toFixed(3)}':y=0[base]`,
       `[base]${filters.join(",")},ass=scene_${n}.ass,fade=t=in:st=0:d=0.18,format=yuv420p[v]`,
@@ -202,7 +236,7 @@ export function writeJob(jobDir: string, scenes: Scene[], format: FormatName = "
     ].join(";\n");
     writeFileSync(path.join(jobDir, `scene_${n}.graph`), graph);
     lines.push(
-      `ffmpeg -nostdin -y -v error -loop 1 -framerate 30 -i bg.png -i scene_${n}.wav -f lavfi -i color=c=${ff(theme.accent)}:s=${f.w}x${f.barH}:r=30 ` +
+      `ffmpeg -nostdin -y -v error -loop 1 -framerate 30 -i ${pic ?? "bg.png"} -i scene_${n}.wav -f lavfi -i color=c=${ff(theme.accent)}:s=${f.w}x${f.barH}:r=30 ` +
       `-filter_complex_script scene_${n}.graph -map "[v]" -map "[a]" -t ${(dur / 1000).toFixed(3)} -r 30 -c:v libx264 -preset veryfast -crf 21 -c:a aac -b:a 160k -ar 48000 -ac 2 part_${n}.mp4`,
     );
     list.push(`file 'part_${n}.mp4'`);
@@ -210,7 +244,14 @@ export function writeJob(jobDir: string, scenes: Scene[], format: FormatName = "
   });
   writeFileSync(path.join(jobDir, "parts.txt"), `${list.join("\n")}\n`);
   writeFileSync(path.join(jobDir, "captions.srt"), srt(all));
-  lines.push("ffmpeg -nostdin -y -v error -f concat -safe 0 -i parts.txt -c copy -movflags +faststart video.mp4", "rm -f part_*.mp4", "echo rendered");
+  const music = existsSync(path.join(jobDir, "music.audio"));
+  writeFileSync(path.join(jobDir, "final.graph"), finalAudioGraph(offset / 1000, music));
+  lines.push(
+    "ffmpeg -nostdin -y -v error -f concat -safe 0 -i parts.txt -c copy joined.mp4",
+    `ffmpeg -nostdin -y -v error -i joined.mp4 ${music ? "-stream_loop -1 -i music.audio " : ""}-filter_complex_script final.graph -map 0:v -map "[a]" -c:v copy -c:a aac -b:a 160k -ar 48000 -ac 2 -t ${(offset / 1000).toFixed(3)} -movflags +faststart video.mp4`,
+    "rm -f part_*.mp4 joined.mp4",
+    "echo rendered",
+  );
   writeFileSync(path.join(jobDir, "render.sh"), `${lines.join("\n")}\n`);
   return { durationMs: offset, timings, allCaptions: srt(all) };
 }

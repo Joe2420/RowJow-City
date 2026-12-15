@@ -62,6 +62,8 @@ Status: **approved by the owner, 13 Dec 2026.** Versions from PyPI and npm on 13
 | FFmpeg, faster-whisper | Media: edit, convert, transcribe | LGPL/GPL by build; MIT | Whisper 1.2.1 | Adopt | Use an LGPL FFmpeg build |
 | Remotion | Media: videos from code | Source-available Remotion licence | 4.0.549 | Defer | Free up to 3 people; paid automation tier at company size |
 | ComfyUI | Media: image and video generation | GPL-3.0 | Not checked | Defer | Needs GPU; check model licences |
+| FLUX.2 [klein] 4B (diffusers `Flux2KleinPipeline`) | Media: scene pictures, run on Kaggle | Apache-2.0 (4B only; 9B is non-commercial) | Hugging Face, 15 Dec 2026 | Adopt | 4-step distilled; owner runs the notebook and copies the pictures in |
+| ACE-Step 1.5 | Media: instrumental music library, run once on Kaggle | MIT | GitHub, 15 Dec 2026 | Adopt | Python 3.11-3.12; owner listens before use |
 | DuckDB, Polars | Trading OS: analyse CSV and exports | MIT | 2.0.1, 2.2.0 | Adopt | Local, no server |
 | Lightweight Charts | Trading OS: price charts | Apache-2.0 | 5.4.0, 9 Dec 2026 | Adopt | TradingView attribution required |
 | vectorbt, backtesting.py | Trading OS: backtests | Apache-2.0 + Commons Clause; AGPL-3.0 | 1.2.2, 0.6.6 | Reference | Not plain open source |
