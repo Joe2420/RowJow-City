@@ -72,11 +72,30 @@ export function briefText(t: BriefInfo): string {
 /** The writer's user message. Shared by the worker and the Promptfoo evals, so the evals test the real prompt. */
 export function writeUserPrompt(t: BriefInfo, questions: string[], sourceBlocks: string, extra: { auditorNotes?: string; failedChecks?: string[]; previousDraft?: string } = {}): string {
   const fb = extra.auditorNotes ? `\n\nThe auditor sent an earlier version back with these notes; address them:\n${extra.auditorNotes}` : "";
-  const fix = extra.failedChecks?.length ? `\n\nYour previous draft failed these checks; fix them:\n- ${extra.failedChecks.join("\n- ")}\n\nPrevious draft:\n${extra.previousDraft ?? ""}` : "";
-  return `${briefText(t)}${fb}\n\nSub-questions to answer:\n- ${questions.join("\n- ")}\n\nSources:\n${sourceBlocks}${fix}\n\nWrite the report now, in Markdown.`;
+  const fix = extra.failedChecks?.length
+    ? `\n\nYour previous draft failed these checks; fix them:\n- ${extra.failedChecks.join("\n- ")}\n\nPrevious draft:\n${extra.previousDraft ?? ""}`
+    : extra.auditorNotes && extra.previousDraft
+      ? `\n\nThe version the auditor sent back (revise it; keep what was fine):\n${extra.previousDraft}`
+      : "";
+  const qs = questions.length ? `\n\nSub-questions to answer:\n- ${questions.join("\n- ")}` : "";
+  return `${briefText(t)}${fb}${qs}\n\nSources:\n${sourceBlocks}${fix}\n\nWrite the report now, in Markdown.`;
 }
 
 /** The auditor's user message. */
 export function reviewUserPrompt(t: BriefInfo, reportMd: string, sourceBlocks: string): string {
   return `${briefText(t)}\n\nReport under review:\n<report>\n${reportMd}\n</report>\n\nCited sources:\n${sourceBlocks}`;
+}
+
+/**
+ * The sources a report cites, in the numbering of its own source list ("[n] Title - https://...").
+ * Shared by the auditor (to show it what was cited) and the researcher (to revise without searching again).
+ */
+export function citedSources<T extends { url: string; final_url: string }>(reportMd: string, stored: T[]): Array<{ n: number; url: string; source: T }> {
+  const out: Array<{ n: number; url: string; source: T }> = [];
+  for (const m of reportMd.matchAll(/^\s*[-*]?\s*\[(\d{1,3})\][^\n]*?(https?:\/\/\S+)/gm)) {
+    const url = m[2]!.replace(/[).,;>]+$/, "");
+    const source = stored.find((x) => x.final_url === url || x.url === url);
+    if (source) out.push({ n: Number(m[1]), url, source });
+  }
+  return out;
 }

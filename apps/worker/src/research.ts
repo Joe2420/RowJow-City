@@ -1,14 +1,21 @@
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { checkCitations, type CitationCheck } from "@rowjow/policy";
-import { PICK_SCHEMA, PICK_SYSTEM, PLAN_SCHEMA, PLAN_SYSTEM, WRITE_SYSTEM, briefText as brief, sourceBlock, writeUserPrompt } from "./prompts.js";
+import { PICK_SCHEMA, PICK_SYSTEM, PLAN_SCHEMA, PLAN_SYSTEM, WRITE_SYSTEM, briefText as brief, citedSources, sourceBlock, writeUserPrompt } from "./prompts.js";
 import { TownError, type SearchHit, type TaskInfo, type Town } from "./town.js";
 
 /**
  * The Research & Strategy workflow (Phase 5), as a LangGraph state machine:
  *
  *   start -> plan -> search -> pick -> read -> write -> check --ok--> submit
- *                                                 ^          |
- *                                                 +--revise--+ (at most twice)
+ *     |                                           ^ ^        |
+ *     |                                           | +-revise-+ (at most twice)
+ *     +-- sent back by the auditor ---------------+
+ *
+ * When the auditor sends a report back, the next round revises it from the
+ * pages already read instead of planning, searching and reading again, and
+ * after MAX_REVIEW_ROUNDS reports the task stops and waits for the owner
+ * rather than going round again. The Town also caps every task's calls and
+ * spend (TASK_MAX_CALLS / TASK_MAX_USD), whatever this loop does.
  *
  * Every step goes through the Town gateway, so an emergency stop, a kill
  * switch or the budget cap ends the run at the next call.
@@ -17,6 +24,8 @@ import { TownError, type SearchHit, type TaskInfo, type Town } from "./town.js";
 const MAX_SOURCES = 6;
 const SOURCE_CHARS = 12_000;
 const MAX_REVISIONS = 2;
+/** Reports the auditor may send back before the task is handed to the owner instead. */
+export const MAX_REVIEW_ROUNDS = 3;
 
 const State = Annotation.Root({
   taskId: Annotation<string>,
@@ -44,7 +53,30 @@ export function researchGraph(town: Town) {
     .addNode("begin", async (s: S) => {
       const task = await town.task(s.taskId);
       if (task.status === "assigned") await town.move(s.taskId, "in_progress");
-      return { task, log: [`Started "${task.title}".`] };
+      if (task.reviewerOutcome?.verdict !== "changes_requested") return { task, log: [`Started "${task.title}".`] };
+      // Sent back by the auditor: revise the last report from the pages already read.
+      const last = await town.report(s.taskId).catch(() => null);
+      if (!last) return { task, log: [`Started "${task.title}".`] };
+      if (last.version >= MAX_REVIEW_ROUNDS) {
+        throw new Error(
+          `The auditor sent the report back ${last.version} times, so it stopped instead of going round again. ` +
+            `Report v${last.version} and the auditor's notes are on the task: accept it, edit the brief, or send the task back to "ready" for another try.`,
+        );
+      }
+      const stored = await town.sources(s.taskId);
+      const cited = citedSources(last.body_md, stored);
+      const sources: S["sources"] = cited.map(({ n, url, source }) => ({ n, url, title: source.title, text: source.untrusted_text }));
+      // Pages read earlier but not cited may still help: add them after the cited ones, numbered on.
+      let next = Math.max(0, ...sources.map((x) => x.n)) + 1;
+      const seen = new Set(cited.flatMap((c) => [c.source.url, c.source.final_url]));
+      for (const x of stored) {
+        if (sources.length >= MAX_SOURCES) break;
+        if (seen.has(x.url) || seen.has(x.final_url) || x.untrusted_text.length < 300) continue;
+        seen.add(x.url).add(x.final_url);
+        sources.push({ n: next++, url: x.final_url, title: x.title, text: x.untrusted_text });
+      }
+      if (sources.length < 2) return { task, log: [`Started "${task.title}" again (too few saved pages to revise from).`] };
+      return { task, sources, draft: last.body_md, log: [`Revising report v${last.version} from ${sources.length} pages already read (round ${last.version + 1} of ${MAX_REVIEW_ROUNDS}).`] };
     })
     .addNode("plan", async (s: S) => {
       const r = await town.model({ taskId: s.taskId, purpose: "plan", system: PLAN_SYSTEM, user: brief(s.task!), maxTokens: 2000, effort: "low", jsonSchema: PLAN_SCHEMA as unknown as Record<string, unknown> });
@@ -97,7 +129,7 @@ export function researchGraph(town: Town) {
         failedChecks: s.check && !s.check.ok ? s.check.problems : undefined,
         previousDraft: s.draft,
       });
-      const r = await town.model({ taskId: s.taskId, purpose: s.check ? "revise report" : "write report", system: WRITE_SYSTEM, user, maxTokens: 8000, effort: "medium" });
+      const r = await town.model({ taskId: s.taskId, purpose: s.check || s.draft ? "revise report" : "write report", system: WRITE_SYSTEM, user, maxTokens: 8000, effort: "medium" });
       return { draft: r.text.trim(), costUsd: r.costUsd, revisions: s.check ? s.revisions + 1 : s.revisions };
     })
     .addNode("verify", async (s: S) => {
@@ -110,7 +142,7 @@ export function researchGraph(town: Town) {
       return { outcome: `Report v${stored.version} sent to Audit & Review.`, log: [`Submitted v${stored.version}; checks ${stored.checks.ok ? "pass" : "fail"}.`] };
     })
     .addEdge(START, "begin")
-    .addEdge("begin", "plan")
+    .addConditionalEdges("begin", (s: S) => (s.sources.length ? "write" : "plan"), ["write", "plan"])
     .addEdge("plan", "search")
     .addEdge("search", "pick")
     .addEdge("pick", "read")

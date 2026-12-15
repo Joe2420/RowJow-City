@@ -25,6 +25,7 @@ export async function serve(opts: { once?: boolean } = {}): Promise<void> {
     return;
   }
   const retryAt = new Map<string, number>();
+  const retries = new Map<string, number>();
   let lastNote = "";
   const note = (s: string) => {
     if (s !== lastNote) log(s);
@@ -48,6 +49,7 @@ export async function serve(opts: { once?: boolean } = {}): Promise<void> {
         skip: new Set(retryAt.keys()),
         onFail: (id) => retryAt.set(id, Date.now() + RETRY_MS),
         onWait: (id) => retryAt.set(id, Date.now() + WAIT_MS),
+        retries,
         chief: cfg.chief ? townClient(apiUrl, cfg.chief.token) : null,
         engineer: cfg.engineer ? townClient(apiUrl, cfg.engineer.token) : null,
         producer: cfg.producer ? townClient(apiUrl, cfg.producer.token) : null,
