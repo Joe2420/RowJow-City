@@ -111,6 +111,24 @@ describe("Phase 5: first working department", () => {
     expect(searches.rows[0].n).toBe(2); // only round 1 searched
     expect(detail.cost.usd).toBeGreaterThan(0);
 
+    // The owner is not happy after all: sent back with notes, the researcher reads them on the redo.
+    expect((await owner("POST", `/api/tasks/${taskId}/transition`, { to: "in_progress", note: "Add what it costs to comply." })).statusCode).toBe(200);
+    detail = (await owner("GET", `/api/tasks/${taskId}`)).json();
+    expect(detail.task.status).toBe("in_progress");
+    expect(detail.task.reviewer_outcome).toEqual({ verdict: "changes_requested", notes: "From the owner: Add what it costs to comply." });
+    expect(detail.task.reviewed_by).toMatch(/^owner:/);
+    expect((await researcher.myTasks()).map((t) => t.id)).toContain(taskId);
+    expect((await researcher.task(taskId)).reviewerOutcome?.notes).toMatch(/costs to comply/);
+    await runResearch(researcher, taskId);
+    expect((await runReview(auditor, taskId)).verdict).toBe("accepted");
+    // ...and once accepted again, the owner can still reject the answer outright. Agents cannot.
+    await expect(researcher.move(taskId, "rejected")).rejects.toThrow();
+    expect((await owner("GET", `/api/tasks/${taskId}`)).json().task.status).toBe("approved");
+    expect((await owner("POST", `/api/tasks/${taskId}/transition`, { to: "rejected", note: "Not useful." })).statusCode).toBe(200);
+    detail = (await owner("GET", `/api/tasks/${taskId}`)).json();
+    expect(detail.task.status).toBe("rejected");
+    expect(detail.task.reviewer_outcome.verdict).toBe("rejected");
+
     const audit = await ctx.ownerDb.query("SELECT count(*)::int AS n FROM audit_events WHERE target_id = $1 AND action LIKE 'gateway.%'", [taskId]);
     expect(audit.rows[0].n).toBeGreaterThan(10);
     expect((await ctx.ownerDb.query("SELECT * FROM audit_verify()")).rowCount).toBe(0);

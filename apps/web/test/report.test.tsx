@@ -43,6 +43,23 @@ describe("report view", () => {
     fireEvent.click(screen.getByText("Accept and complete"));
     await waitFor(() => expect(posted[0]).toContain('/api/tasks/t1/transition {"to":"completed"}'));
   });
+
+  it("lets the owner send an accepted answer back with notes, or reject it", async () => {
+    const task = { id: "t2", title: "Tools brief", status: "approved", department_id: "d", lead_agent_id: null, assignees: ["a1"], priority: 3, risk_level: "low", required_gates: [], reviewer_outcome: { verdict: "accepted", notes: "" }, reviewed_by: "agent:a2", updated_at: "x" };
+    useTown.setState({ tasks: [task], agents: [] });
+    const posted: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") { posted.push(`${url} ${String(init.body)}`); return new Response("{}", { status: 200 }); }
+      if (url === "/api/tasks/t2") return new Response(JSON.stringify({ task, report: null, sources: [], cost: { usd: 0, modelCalls: 0 } }));
+      return new Response("[]", { status: 200 });
+    }));
+    render(<TaskDetailView id="t2" />);
+    fireEvent.change(await screen.findByLabelText("What should change"), { target: { value: "Compare prices too" } });
+    fireEvent.click(screen.getByText("Send back to redo"));
+    await waitFor(() => expect(posted[0]).toContain('/api/tasks/t2/transition {"to":"in_progress","note":"Compare prices too"}'));
+    fireEvent.click(screen.getByText("Reject answer"));
+    await waitFor(() => expect(posted[1]).toContain('/api/tasks/t2/transition {"to":"rejected"}'));
+  });
 });
 
 describe("console task view", () => {

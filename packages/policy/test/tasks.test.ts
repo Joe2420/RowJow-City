@@ -18,6 +18,18 @@ describe("task state machine", () => {
     expect(checkTransition(f({ from: "blocked", to: "ready", actor: assignee }))).toMatchObject({ ok: false });
   });
 
+  it("lets only the owner overrule an accepted answer: redo it or reject it", () => {
+    for (const from of ["approved", "completed"] as const) {
+      expect(checkTransition(f({ from, to: "in_progress", actor: owner })), `${from}->redo`).toEqual({ ok: true });
+      expect(checkTransition(f({ from, to: "rejected", actor: owner })), `${from}->rejected`).toEqual({ ok: true });
+      for (const actor of [lead, assignee, auditor, system]) {
+        expect(checkTransition(f({ from, to: "rejected", actor }))).toMatchObject({ reason: "not_allowed_for_actor" });
+        expect(checkTransition(f({ from, to: "in_progress", actor }))).toMatchObject({ reason: "not_allowed_for_actor" });
+      }
+    }
+    expect(checkTransition(f({ from: "approved", to: "in_progress", actor: owner, stopped: true }))).toMatchObject({ reason: "emergency_stop" });
+  });
+
   it("walks the happy path with the right actor at each step", () => {
     const path: Array<[TransitionFacts["from"], TransitionFacts["to"], TaskActor, boolean?]> = [
       ["proposed", "ready", owner], ["ready", "assigned", lead], ["assigned", "in_progress", assignee],
