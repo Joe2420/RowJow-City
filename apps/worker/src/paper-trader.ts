@@ -88,7 +88,11 @@ export async function runPaper(town: Town, taskId: string): Promise<PaperResult>
 
   let costUsd = 0;
   let summary: string;
-  if (!brief.setups.length || !brief.markets.length) {
+  if (brief.look === false) {
+    // joe: set stop and target once, then wait. The Town closes trades by itself at no cost; look again after one closes.
+    summary = `# Waiting on open paper trades\n\n${brief.open.length} paper trade(s) are open with their stop and target set. The Town watches them for free and asks the desk to look again as soon as one closes. Paper trades only.`;
+    log.push(`Waiting: ${brief.open.length} paper trade(s) open, none closed since the last look. No model call.`);
+  } else if (!brief.setups.length || !brief.markets.length) {
     summary = `# No paper trades this time\n\n${!brief.setups.length ? "The Trading Lab has no kept or promising single-coin setups yet, so there is nothing to test." : "No live prices could be read for the Lab's setups."} These would be paper trades only.`;
     log.push("Nothing to test: no setups or no prices.");
   } else {

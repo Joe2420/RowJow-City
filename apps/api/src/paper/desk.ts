@@ -1,7 +1,8 @@
 import type { Playbook, Trade } from "@rowjow/trading-lab";
 import { recordAudit } from "../audit.js";
-import type { Queryable } from "../db.js";
+import { withTransaction, type Db, type Queryable } from "../db.js";
 import { readStop } from "../stop.js";
+import { transitionTask } from "../routes/tasks.js";
 import { DESK_RULES, deskStats, playbookShadow, settle, type Candle } from "./engine.js";
 import { PriceError, type PriceSource } from "./prices.js";
 
@@ -81,7 +82,7 @@ const STEP_MIN = 5;
  * time. Runs every minute on the owner's PC. Paused while the emergency stop
  * is on; it catches up afterwards from the candle history, so no result is lost.
  */
-export async function settleOpen(db: Queryable, prices: PriceSource, stopFile: string, now = new Date()): Promise<{ checked: number; closed: number; errors: string[] }> {
+export async function settleOpen(db: Db, prices: PriceSource, stopFile: string, now = new Date()): Promise<{ checked: number; closed: number; errors: string[] }> {
   const out = { checked: 0, closed: 0, errors: [] as string[] };
   if (!prices.enabled) return out;
   const stop = await readStop(db, stopFile);
@@ -98,7 +99,59 @@ export async function settleOpen(db: Queryable, prices: PriceSource, stopFile: s
     const c = settle({ direction: p.direction, entry: p.entry, stop: p.stop, target: p.target, openedAt: p.opened_at, holdUntil: p.hold_until }, candles, STEP_MIN * 60_000, now);
     if (c && (await recordClose(db, p, c, { type: "system" }))) out.closed++;
   }
+  if (out.closed) await withTransaction(db, (tx) => requestDeskLook(tx, stopFile, "system", "A paper trade closed: look for the next one.")).catch((e) => out.errors.push(`desk task: ${(e as Error).message}`));
   return out;
+}
+
+export const DESK_TITLE = "Paper desk: look for paper trades on the Lab's best setups";
+
+/**
+ * Creates a desk task for the Paper Trader, unless one is already waiting or
+ * being worked. Used after a trade closes, so the desk looks again only then.
+ */
+export async function requestDeskLook(db: import("pg").PoolClient, stopFile: string, by: "system" | `owner:${string}`, why: string): Promise<{ taskId: string; assigned: boolean; existing: boolean } | null> {
+  const d = await db.query<{ id: string }>("SELECT id FROM departments WHERE name = 'Trading OS'");
+  if (!d.rows[0]) return null;
+  const busy = await db.query<{ id: string }>(
+    "SELECT id FROM tasks WHERE department_id = $1 AND title = $2 AND status IN ('proposed', 'ready', 'assigned', 'in_progress') ORDER BY created_at DESC LIMIT 1",
+    [d.rows[0].id, DESK_TITLE],
+  );
+  if (busy.rows[0]) return { taskId: busy.rows[0].id, assigned: true, existing: true };
+  const t = await db.query<{ id: string }>(
+    "INSERT INTO tasks (title, purpose, acceptance_criteria, requested_by, department_id) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+    [DESK_TITLE, DESK_PURPOSE, DESK_ACCEPTANCE, by, d.rows[0].id],
+  );
+  const id = t.rows[0]!.id;
+  const actor = by === "system" ? { kind: "system" as const } : { kind: "owner" as const };
+  const auditActor = by === "system" ? { actorType: "system" as const, actorId: null } : { actorType: "owner" as const, actorId: by.slice(6) };
+  await recordAudit(db, { ...auditActor, action: "task.create", targetType: "task", targetId: id, args: { title: DESK_TITLE, via: "paper.desk", why }, outcome: "succeeded" });
+  const ready = await transitionTask(db, stopFile, id, "ready", actor, auditActor);
+  const worker = await db.query<{ id: string }>("SELECT id FROM agents WHERE department_id = $1 AND status = 'active' AND role = 'specialist' ORDER BY created_at LIMIT 1", [d.rows[0].id]);
+  let assigned = false;
+  if (ready.ok && worker.rows[0]) {
+    await db.query("UPDATE tasks SET assignees = $2 WHERE id = $1", [id, [worker.rows[0].id]]);
+    assigned = (await transitionTask(db, stopFile, id, "assigned", actor, auditActor)).ok;
+  }
+  return { taskId: id, assigned, existing: false };
+}
+
+export const DESK_PURPOSE = "Test the Trading Lab's kept and promising setups with paper trades on live public prices, so we learn whether they hold up before the bot relies on them. Paper only.";
+export const DESK_ACCEPTANCE = [
+  "Look at each candidate setup and its recent price action.",
+  "Open up to 3 paper trades where the setup and the chart agree, each with a stop, a target and a short reason.",
+  "Opening none is fine when nothing fits; say why.",
+  "Hand in a short note on what was opened and why.",
+].join("\n");
+
+/** Closes since the desk last handed in, so the Paper Trader only looks again after a stop or target is hit. */
+export async function closesSinceLastLook(db: Queryable, taskId: string): Promise<number> {
+  const r = await db.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM paper_closes
+      WHERE recorded_at > COALESCE((SELECT max(r.created_at) FROM task_reports r JOIN tasks t ON t.id = r.task_id
+                                   WHERE r.checks->>'kind' = 'paper' AND t.id <> $1), 'epoch')`,
+    [taskId],
+  );
+  return r.rows[0]?.n ?? 0;
 }
 
 export const holdUntil = (from: Date) => new Date(from.getTime() + DESK_RULES.maxHoldHours * 3_600_000);

@@ -17,6 +17,13 @@ Trading OS gets a Desk Lead and a Paper Trader. The Paper Trader tests the Tradi
 - **Playbook forward test.** For every trade the bot took after the Lab's first playbook, the desk checks whether the playbook in force at that moment would have allowed it. It then compares "every trade" with "only the allowed ones". This uses only trades that already happened, so it costs nothing.
 - **Review.** The Auditor checks each hand-in. It confirms the reasons match the setup's record and the candles, and that the note is clearly paper.
 
+## Saving credits and watching live (joe, 15 Dec 2026)
+
+- The Paper Trader sets the stop and target once and then waits. Watching costs nothing: the Town checks prices without the model.
+- While trades are open, a desk task that the owner did not ask for makes no model call. The Auditor also makes no call when nothing new was opened.
+- When a trade closes at its stop, target or time limit, the Town asks the desk to look again. Only one desk task waits at a time.
+- The Trading OS panel shows each open paper trade on a live five-minute chart, with the entry, stop and target drawn in. The chart refreshes every 15 seconds.
+
 ## Safety
 
 - There is no broker, no exchange key and no order endpoint anywhere in this path. `trade.place`, `funds.transfer` and `broker.settings.change` stay blocked by G6 for everyone, the owner included. No agent holds them, and a test checks that.

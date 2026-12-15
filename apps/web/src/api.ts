@@ -140,6 +140,7 @@ export const api = {
   financeReport: () => call<{ taskId: string; assigned: boolean }>("POST", "/api/finance/report", {}),
   paperDesk: () => call<PaperDeskView>("GET", "/api/paper/desk"),
   runPaperDesk: () => call<{ taskId: string; assigned: boolean }>("POST", "/api/paper/desk/run", {}),
+  paperCandles: (id: string) => call<{ symbol: string; candles: Array<[number, number, number, number, number]> }>("GET", `/api/paper/positions/${id}/candles`),
   closePaper: (id: string) => call<{ ok: true; exitPrice: number; r: number }>("POST", `/api/paper/positions/${id}/close`, {}),
   pushCode: (id: string) => call<{ branch: string; sha: string; url: string | null }>("POST", `/api/tasks/${id}/code/push`, {}),
   meetings: () => call<MeetingSummary[]>("GET", "/api/townhall"),

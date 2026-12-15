@@ -160,6 +160,7 @@ describe("paper desk", () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
       if (init?.method === "POST") { posted.push(url); return new Response(JSON.stringify({ taskId: "t9", assigned: true })); }
       if (url === "/api/paper/desk") return new Response(JSON.stringify(desk));
+      if (url === "/api/paper/positions/p1/candles") return new Response(JSON.stringify({ symbol: "BTCUSDT", candles: [[Date.parse("2026-12-14T19:55:00Z"), 99, 101, 98.5, 100], [Date.parse("2026-12-14T20:00:00Z"), 100, 101.5, 99.5, 101]] }));
       return new Response("[]");
     }));
     const { container } = render(<PaperDesk />);
@@ -167,6 +168,10 @@ describe("paper desk", () => {
     expect(container.textContent).toContain("1 closed, 100% won, total +2.00 R");
     expect(container.textContent).toContain("+0.50 R");
     expect(screen.getByText("hit target")).toBeTruthy();
+    // The open trade is drawn live with its entry, stop and target.
+    await waitFor(() => expect(container.querySelectorAll(".paper-chart rect")).toHaveLength(2));
+    expect(container.querySelector(".paper-chart .stop")).toBeTruthy();
+    expect(container.querySelector(".paper-chart .target")).toBeTruthy();
     expect(container.textContent).toContain("would have allowed 2 (+2.5 R) and skipped 1 (-1 R)");
     expect(posted).toEqual([]);
     fireEvent.click(screen.getByText("Ask the desk for paper trades"));

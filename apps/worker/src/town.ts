@@ -13,7 +13,7 @@ export interface SearchHit { title: string; url: string; snippet: string }
 export interface FetchedSource { sourceId: string; url: string; finalUrl: string; title: string; truncated: boolean; untrustedText: string }
 export interface TaskInfo { id: string; title: string; purpose: string; acceptanceCriteria: string; status: string; reviewing: boolean; reviewerOutcome: { verdict: string; notes: string } | null }
 export interface StoredSource { id: string; url: string; final_url: string; title: string; untrusted_text: string }
-export interface StoredReport { id: string; version: number; body_md: string; checks: { ok: boolean; problems: string[]; kind?: "code" | "media" | "paper" | "finance"; protected?: string[]; files?: string[]; renderVersion?: number; format?: string } }
+export interface StoredReport { id: string; version: number; body_md: string; checks: { ok: boolean; problems: string[]; positions?: string[]; kind?: "code" | "media" | "paper" | "finance"; protected?: string[]; files?: string[]; renderVersion?: number; format?: string } }
 export interface MediaScene { heading: string; bullets: string[]; narration: string }
 export interface MediaBrief {
   source: { taskId: string; title: string; bodyMd: string } | null;
@@ -27,6 +27,9 @@ export interface MediaBrief {
 export interface PaperPosition { id: string; asset: string; symbol: string; direction: "long" | "short"; indicators: string; entry: number; stop: number; target: number; thesis: string; openedAt: string; closedAt: string | null; reason: string | null; r: number | null }
 export interface PaperBrief {
   enabled: boolean;
+  /** False while paper trades are open and none has closed since the last look: wait, the Town watches them for free. */
+  look?: boolean;
+  closedSinceLastLook?: number;
   rules: { riskUsd: number; maxOpen: number; perTask: number; minRR: number; maxRR: number; minStop: number; maxStop: number; maxHoldHours: number };
   playbookAt: string | null;
   setups: Array<{ asset: string; indicators: string; verdict: string; trades: number; winRate: number; expectancy: number; recentExpectancy: number; unit: string }>;

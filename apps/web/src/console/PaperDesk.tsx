@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type PaperDeskView, type PaperPosition } from "../api";
 import { useTown } from "../store";
+import { PaperChart } from "./PaperChart";
 
 /**
  * Trading OS paper desk: paper trades on the Lab's best setups, priced from
@@ -21,7 +22,8 @@ export function PaperDesk() {
   const load = () => api.paperDesk().then((x) => setDesk(x && Array.isArray(x.open) ? x : null), () => setDesk(null));
   useEffect(() => {
     void load();
-    const t = setInterval(() => void load(), 60_000);
+    // Every 15 seconds, so a newly opened or closed paper trade shows up quickly.
+    const t = setInterval(() => void load(), 15_000);
     return () => clearInterval(t);
   }, []);
   if (desk === undefined) return null;
@@ -56,7 +58,13 @@ export function PaperDesk() {
             ))}
           </tbody>
         </table>
-      ) : <p className="muted">No open paper trades.</p>}
+      ) : <p className="muted">No open paper trades. The desk looks for new ones after a trade closes, so it spends no credits while it waits.</p>}
+      {desk.open.map((p) => (
+        <div key={`chart-${p.id}`}>
+          <p><strong>{p.asset} {p.direction}</strong> <span className="muted">opened {when(p.openedAt)}: {p.thesis}</span></p>
+          <PaperChart p={p} />
+        </div>
+      ))}
       <h3>Closed ({desk.closed.length})</h3>
       {desk.closed.length ? (
         <table>

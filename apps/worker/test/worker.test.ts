@@ -329,3 +329,29 @@ describe("paper trader", () => {
     expect(f.moves).toEqual(["approved:accepted"]);
   });
 });
+
+describe("paper trader saves credits", () => {
+  it("waits without a model call while trades are open and none has closed", async () => {
+    const f = fakeTown([]);
+    let handed = "";
+    f.town.paperBrief = async () => ({
+      enabled: true, look: false, closedSinceLastLook: 0,
+      rules: { riskUsd: 100, maxOpen: 5, perTask: 3, minRR: 1, maxRR: 5, minStop: 0.002, maxStop: 0.1, maxHoldHours: 48 },
+      playbookAt: null, setups: [{ asset: "BTCUSDT", indicators: "X", verdict: "keep", trades: 30, winRate: 0.6, expectancy: 0.3, recentExpectancy: 0.3, unit: "R" }],
+      avoid: [], markets: [], unavailable: [], open: [{} as never], recent: [], stats: { trades: 0, wins: 0, losses: 0, winRate: 0, totalR: 0, avgR: 0 }, mine: [],
+    });
+    f.town.submitPaper = async (_t, md) => { handed = md; return { id: "r", version: 1, body_md: md, checks: { ok: true, problems: [], kind: "paper", positions: [] } }; };
+    const out = await runPaper(f.town, "t");
+    expect(f.prompts).toEqual([]);
+    expect(out.costUsd).toBe(0);
+    expect(handed).toContain("Waiting on open paper trades");
+  });
+
+  it("the auditor accepts a hand-in that opened nothing without a model call", async () => {
+    const f = fakeTown([], true);
+    f.town.report = async () => ({ id: "r", version: 1, body_md: "# Waiting", checks: { ok: true, problems: [], kind: "paper", positions: [] } });
+    const r = await runReview(f.town, "t");
+    expect(f.prompts).toEqual([]);
+    expect(r).toMatchObject({ verdict: "accepted", costUsd: 0 });
+  });
+});
