@@ -87,6 +87,10 @@ One-time, after updating: `pnpm db:migrate` (adds 0016_media_look), then restart
 
 Every render, with or without music, is levelled to about -14 LUFS, the loudness TikTok, YouTube and Instagram play at. Music fades in and out and drops under the voice while someone speaks. Pictures are slightly darkened so the text stays readable, and drift slowly. Files that are not real pictures or audio (checked by their bytes, not their names) are ignored. Pictures: FLUX.2 [klein] 4B, Apache-2.0 (the 9B models are non-commercial and are not used).
 
+**Beats.** The music notebook also finds each track's beats with librosa (ISC) and writes them into the `.json` beside the track. Keep the two together: the Town then makes each scene end on a beat, so the cuts land with the music. A track without its `.json` still plays, with even pauses.
+
+**Charts.** When the source report has real figures (2 to 8 comparable numbers), the Producer can turn up to two scenes into an animated bar or line chart in place of bullet points. Manim (Community Edition, MIT) draws them in its own container with no network, from the numbers only: the drawing code is the Town's fixed template. After updating, run `pnpm media:up` once more. It pulls the Manim image (about 530 MB, pinned by digest). Each chart takes well under a minute on the CPU. If Manim isn't there or fails, the video still renders, with the scene's points instead of the chart, and the task log says so.
+
 The two notebooks have not been run on Kaggle by the Town yet. If one fails, send the error and it gets fixed.
 
 ## Finance and Operations (Phase 7)

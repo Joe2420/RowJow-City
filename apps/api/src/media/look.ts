@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { closeSync, copyFileSync, existsSync, openSync, readdirSync, readSync, statSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { FORMATS, type FormatName, type Scene } from "./render.js";
@@ -68,7 +68,20 @@ export function isAudio(file: string): boolean {
   } catch { return false; }
 }
 
-export interface Track { file: string; mood: Mood; name: string }
+export interface Track {
+  file: string; mood: Mood; name: string;
+  /** Beat times in seconds, from <track>.json beside it (librosa, written by the music notebook). */
+  beats?: number[];
+}
+
+/** Beat times from a track's note file, if the notebook wrote one; checked to be sane numbers. */
+export function trackBeats(file: string): number[] | undefined {
+  try {
+    const j = JSON.parse(readFileSync(file.replace(AUDIO, ".json"), "utf8")) as { beats?: unknown };
+    const b = Array.isArray(j.beats) ? j.beats.filter((x): x is number => typeof x === "number" && Number.isFinite(x) && x >= 0 && x < 3600).slice(0, 5000) : [];
+    return b.length >= 4 ? b : undefined;
+  } catch { return undefined; }
+}
 
 /** The music library: every usable track whose name starts with a mood. */
 export function musicLibrary(mediaDir: string): Track[] {
@@ -79,7 +92,10 @@ export function musicLibrary(mediaDir: string): Track[] {
     if (!AUDIO.test(name)) continue;
     const mood = MOODS.find((m) => name.toLowerCase() === `${m}${path.extname(name).toLowerCase()}` || new RegExp(`^${m}[-_ .]`, "i").test(name));
     const file = path.join(dir, name);
-    if (mood && isAudio(file)) out.push({ file, mood, name });
+    if (mood && isAudio(file)) {
+      const beats = trackBeats(file);
+      out.push({ file, mood, name, ...(beats ? { beats } : {}) });
+    }
   }
   return out;
 }
@@ -118,6 +134,7 @@ export function stageLook(jobDir: string, pictures: Array<string | null>, track:
     n++;
   });
   if (track) copyFileSync(track.file, path.join(jobDir, "music.audio"));
+  if (track?.beats) writeFileSync(path.join(jobDir, "beats.json"), JSON.stringify({ beats: track.beats }));
   return { pictures: n, music: track ? `${track.mood}: ${track.name}` : null };
 }
 

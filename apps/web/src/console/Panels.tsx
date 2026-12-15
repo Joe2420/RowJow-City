@@ -427,7 +427,7 @@ function LookControl({ taskId, handedIn }: { taskId: string; handedIn: number })
         <VideoPlayer taskId={taskId} version={latest.version} ok vertical={latest.format === "vertical"} problems={[]} />
       ) : null}
       <p className="muted">
-        This video: {latest.pictures ? `${latest.pictures} of ${scenes} scenes with a picture` : "no scene pictures yet"}, {latest.music ? `music ${latest.music}` : "no music"}.
+        This video: {latest.pictures ? `${latest.pictures} of ${scenes} scenes with a picture` : "no scene pictures yet"}, {latest.charts ? `${latest.charts} chart scene(s), ` : ""}{latest.music ? `music ${latest.music}` : "no music"}.
         {" "}Pictures waiting on your PC: {ready} of {scenes}. Music library: {moods.length ? moods.join(", ") : "empty"}.
       </p>
       <ol className="muted">

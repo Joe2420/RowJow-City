@@ -1,4 +1,4 @@
-import type { MediaPosts, MediaScene, Town } from "./town.js";
+import type { MediaChart, MediaPosts, MediaScene, Town } from "./town.js";
 
 /**
  * The Producer (Video and Media, Phase 7). Turns a task, usually an approved
@@ -19,6 +19,7 @@ Each scene has:
 - narration: what the voice says, in plain spoken English. Short sentences. No Markdown, no URLs, no emoji, no citation marks like [1]. Write numbers as they are spoken.
 Theme: pick the colour theme that suits the subject: night (default, calm), sunset (warm, energetic), ocean (fresh, tech), neon (bold, crypto), gold (money, premium).
 visual (every scene): one sentence describing a background picture for the scene, for an image model: a concrete scene, object or place with mood and lighting, e.g. "a glowing candlestick chart on a dark trading desk at night, blue light". No text, numbers, logos, brand names or real people in the picture; keep the middle calm so captions stay readable. The same visual style across scenes.
+chart (optional, at most 2 scenes): when the source gives 2 to 8 comparable numbers, show them as an animated chart instead of bullets. "bar" to compare things (labels under 14 characters each), "line" for a value over time. Use only numbers exactly as the source states them; unit is a short suffix like "%", "R" or "$", or "". Leave chart out when there are no real figures.
 music: the mood of the background music: calm, upbeat, inspiring, tense, playful or cinematic, or none. Prefer a mood the brief lists as available.
 If a style guide from research is given, follow its advice on hooks, pacing, wording and posts wherever it fits these rules; these rules win if they conflict.
 Also write post drafts for each platform (the owner may use or change them): youtubeTitle (under 90 characters), youtubeDescription (2 to 3 sentences), tiktok, instagram (a caption with 3 to 6 relevant hashtags each), x (under 260 characters). No hashtags that promise money.
@@ -52,22 +53,46 @@ export const PRODUCER_SCHEMA = {
         type: "object",
         additionalProperties: false,
         required: ["heading", "bullets", "narration", "visual"],
-        properties: { heading: { type: "string" }, bullets: { type: "array", items: { type: "string" } }, narration: { type: "string" }, visual: { type: "string" } },
+        properties: {
+          heading: { type: "string" }, bullets: { type: "array", items: { type: "string" } }, narration: { type: "string" }, visual: { type: "string" },
+          chart: {
+            type: "object",
+            additionalProperties: false,
+            required: ["kind", "unit", "labels", "values"],
+            properties: { kind: { type: "string", enum: ["bar", "line"] }, unit: { type: "string" }, labels: { type: "array", items: { type: "string" } }, values: { type: "array", items: { type: "number" } } },
+          },
+        },
       },
     },
     summary: { type: "string" },
   },
 } as const;
 
+/** A chart the Town can draw, or undefined: 2 to 8 labelled, finite numbers. */
+export function fitChart(c: MediaChart | undefined): MediaChart | undefined {
+  if (!c || !Array.isArray(c.labels) || !Array.isArray(c.values)) return undefined;
+  const n = Math.min(c.labels.length, c.values.length, 8);
+  const labels = c.labels.slice(0, n).map((l) => String(l).replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 14));
+  const values = c.values.slice(0, n);
+  if (n < 2 || labels.some((l) => !l) || values.some((v) => typeof v !== "number" || !Number.isFinite(v) || Math.abs(v) > 1e12)) return undefined;
+  return { kind: c.kind === "line" ? "line" : "bar", unit: String(c.unit ?? "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 8), labels, values };
+}
+
 /** Keep the model's script inside the Town's limits instead of losing the whole render to one long line. */
 export function fitScript(scenes: MediaScene[]): MediaScene[] {
   const cut = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1).replace(/\s+\S*$/, "")}…`);
-  return scenes.slice(0, 10).map((s) => ({
+  let charts = 0;
+  return scenes.slice(0, 10).map((s) => {
+    const chart = charts < 2 ? fitChart(s.chart) : undefined;
+    if (chart) charts++;
+    return {
     heading: cut(s.heading.trim() || "Untitled", 120),
     bullets: s.bullets.map((b) => b.trim()).filter(Boolean).slice(0, 5).map((b) => cut(b, 160)),
     ...(s.visual?.trim() ? { visual: cut(s.visual.replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim(), 400) } : {}),
     narration: cut(s.narration.replace(/\[\d+\]/g, "").replace(/https?:\/\/\S*[^\s.,;:!?)]/g, "").replace(/\s+/g, " ").replace(/\s+([.,!?;:])/g, "$1").trim(), 900),
-  })).filter((s) => s.narration.length >= 20);
+    ...(chart ? { chart } : {}),
+  };
+  }).filter((s) => s.narration.length >= 20);
 }
 
 /** A plain-language next step for the usual setup problems. */

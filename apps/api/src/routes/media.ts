@@ -7,6 +7,7 @@ import type { AppDeps } from "../app.js";
 import { recordAudit } from "../audit.js";
 import { requireAgent, requireOwner } from "../auth.js";
 import { withTransaction } from "../db.js";
+import { ChartSchema, MANIM_LICENCE } from "../media/chart.js";
 import { MOODS, MUSIC_CHOICES, MUSIC_LICENCE, PICTURE_LICENCE, musicLibrary, pickTrack, pictureJob, scenePictures, stageLook, type MusicChoice } from "../media/look.js";
 import { FORMAT_NAMES, FORMATS, type FormatName, type Scene } from "../media/render.js";
 import { THEME_NAMES, type ThemeName } from "../media/style.js";
@@ -30,6 +31,7 @@ const SceneBody = z.object({
   bullets: z.array(z.string().trim().min(1).max(160)).max(5),
   narration: z.string().trim().min(20).max(900),
   visual: z.string().trim().max(400).optional(),
+  chart: ChartSchema.optional(),
 });
 const RenderBody = z.object({
   title: z.string().trim().min(1).max(200),
@@ -51,11 +53,11 @@ const SubmitBody = z.object({ summaryMd: z.string().min(20).max(20_000), posts: 
 
 export const MEDIA_LICENCES = [VOICE_LICENCE, "FFmpeg (LGPL/GPL build) for rendering", "DejaVu fonts (free licence)"];
 
-interface RenderRow { id: string; version: number; title: string; script: Scene[]; voice: string; format: FormatName; theme: string; script_hash: string; ok: boolean; duration_ms: number; bytes: string; file_sha256: string | null; output_tail: string; runtime_ms: number; created_at: Date; agent_id: string; music: string | null; pictures: number; rerender_of: number | null }
+interface RenderRow { id: string; version: number; title: string; script: Scene[]; voice: string; format: FormatName; theme: string; script_hash: string; ok: boolean; duration_ms: number; bytes: string; file_sha256: string | null; output_tail: string; runtime_ms: number; created_at: Date; agent_id: string; music: string | null; pictures: number; charts: number; rerender_of: number | null }
 
 /** What one render needs; shared by the Producer's render and the owner's "render again". */
 interface RenderJob { taskId: string; agentId: string; title: string; voice: VoiceName; format: FormatName; theme: ThemeName; scenes: Scene[]; music: MusicChoice; rerenderOf: number | null }
-interface RenderOutcome { version: number; ok: boolean; durationMs: number; bytes: number; output: string; pictures: number; music: string | null; voiceDown?: string }
+interface RenderOutcome { version: number; ok: boolean; durationMs: number; bytes: number; output: string; pictures: number; charts: number; music: string | null; voiceDown?: string }
 
 /**
  * Voices the script, stages the scene pictures and the music track found on
@@ -70,7 +72,7 @@ async function renderVersion({ db, voice, renderer, mediaDir }: Pick<AppDeps, "d
   mkdirSync(dir, { recursive: true });
   const hash = scriptHash(job.title, job.voice, job.scenes, `${job.format}/${job.theme}/${job.music}`);
   let look = { pictures: 0, music: null as string | null };
-  let result: { ok: boolean; durationMs: number; bytes: number; sha: string | null; output: string; runtimeMs: number };
+  let result: { ok: boolean; durationMs: number; bytes: number; sha: string | null; output: string; runtimeMs: number; charts: number };
   let voiceDown: string | undefined;
   try {
     for (const [i, s] of job.scenes.entries()) {
@@ -84,20 +86,22 @@ async function renderVersion({ db, voice, renderer, mediaDir }: Pick<AppDeps, "d
     const r = await renderer.render(dir, job.scenes, job.format, job.theme);
     const made = r.exitCode === 0 && existsSync(r.file);
     const data = made ? readFileSync(r.file) : null;
-    result = { ok: made, durationMs: r.durationMs, bytes: data?.length ?? 0, sha: data ? createHash("sha256").update(data).digest("hex") : null, output: r.output.slice(-4000), runtimeMs: r.runtimeMs };
+    result = { ok: made, durationMs: r.durationMs, bytes: data?.length ?? 0, sha: data ? createHash("sha256").update(data).digest("hex") : null, output: r.output.slice(-4000), runtimeMs: r.runtimeMs, charts: made ? r.charts ?? 0 : 0 };
   } catch (e) {
-    result = { ok: false, durationMs: 0, bytes: 0, sha: null, output: (e as Error).message.slice(0, 1000), runtimeMs: 0 };
+    result = { ok: false, durationMs: 0, bytes: 0, sha: null, output: (e as Error).message.slice(0, 1000), runtimeMs: 0, charts: 0 };
     if (e instanceof MediaError && e.code === "voice_unavailable") voiceDown = e.message;
   }
   // Narration files, picture and music copies are only inputs; the video and its captions are what is kept.
-  for (const f of readdirSync(dir)) if (/^scene_\d+\.(wav|words\.json|png|jpg|webp)$/.test(f) || f === "music.audio") rmSync(path.join(dir, f), { force: true });
-  if (voiceDown) return { version: v, ok: false, durationMs: 0, bytes: 0, output: voiceDown, pictures: 0, music: null, voiceDown };
+  for (const f of readdirSync(dir)) {
+    if (/^scene_\d+(\.(wav|words\.json|png|jpg|webp)|_chart\.mov)$/.test(f) || ["music.audio", "beats.json", "charts.json", "chart.py", "manim"].includes(f)) rmSync(path.join(dir, f), { recursive: true, force: true });
+  }
+  if (voiceDown) return { version: v, ok: false, durationMs: 0, bytes: 0, output: voiceDown, pictures: 0, charts: 0, music: null, voiceDown };
   await db.query(
-    `INSERT INTO task_media_renders (task_id, agent_id, version, title, script, voice, script_hash, ok, duration_ms, bytes, file_sha256, output_tail, runtime_ms, format, theme, music, pictures, rerender_of)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
-    [id, job.agentId, v, job.title, JSON.stringify(job.scenes), job.voice, hash, result.ok, result.durationMs, result.bytes, result.sha, result.output, result.runtimeMs, job.format, job.theme, look.music, look.pictures, job.rerenderOf],
+    `INSERT INTO task_media_renders (task_id, agent_id, version, title, script, voice, script_hash, ok, duration_ms, bytes, file_sha256, output_tail, runtime_ms, format, theme, music, pictures, rerender_of, charts)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
+    [id, job.agentId, v, job.title, JSON.stringify(job.scenes), job.voice, hash, result.ok, result.durationMs, result.bytes, result.sha, result.output, result.runtimeMs, job.format, job.theme, look.music, look.pictures, job.rerenderOf, result.charts],
   );
-  return { version: v, ok: result.ok, durationMs: result.durationMs, bytes: result.bytes, output: result.ok ? "" : result.output, pictures: look.pictures, music: look.music };
+  return { version: v, ok: result.ok, durationMs: result.durationMs, bytes: result.bytes, output: result.ok ? "" : result.output, pictures: look.pictures, charts: result.charts, music: look.music };
 }
 
 export const scriptHash = (title: string, voice: string, scenes: Scene[], look: string) => createHash("sha256").update(JSON.stringify({ title, voice, look, scenes })).digest("hex");
@@ -233,6 +237,7 @@ export function agentMediaRoutes({ config, db, voice, renderer, mediaDir }: AppD
         ...MEDIA_LICENCES.map((l) => `- ${l}`),
         ...(last.pictures ? [`- ${PICTURE_LICENCE} (${last.pictures} of ${last.script.length} scenes)`] : []),
         ...(last.music ? [`- ${MUSIC_LICENCE} (${last.music})`] : []),
+        ...(last.charts ? [`- ${MANIM_LICENCE} (${last.charts} chart scene${last.charts === 1 ? "" : "s"})`] : []),
       ].join("\n");
       const row = await withTransaction(db, async (tx) => {
         const v = await tx.query<{ n: number }>("SELECT COALESCE(max(version), 0) + 1 AS n FROM task_reports WHERE task_id = $1", [id]);
@@ -300,7 +305,7 @@ export function ownerMediaRoutes({ config, db, mediaDir, voice, renderer }: AppD
 
     app.get("/tasks/:id/media", async (req) => {
       const { id } = Uuid.parse(req.params);
-      const r = await db.query<RenderRow>("SELECT version, title, voice, format, theme, ok, duration_ms, bytes, script, created_at, music, pictures, rerender_of FROM task_media_renders WHERE task_id = $1 ORDER BY version DESC", [id]);
+      const r = await db.query<RenderRow>("SELECT version, title, voice, format, theme, ok, duration_ms, bytes, script, created_at, music, pictures, charts, rerender_of FROM task_media_renders WHERE task_id = $1 ORDER BY version DESC", [id]);
       const pics = scenePictures(mediaDir, id, r.rows[0]?.script.length ?? 0).filter(Boolean).length;
       return r.rows.map((row, i) => (i === 0 ? { ...row, picturesReady: pics } : row));
     });

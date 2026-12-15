@@ -14,7 +14,8 @@ export interface FetchedSource { sourceId: string; url: string; finalUrl: string
 export interface TaskInfo { id: string; title: string; purpose: string; acceptanceCriteria: string; status: string; reviewing: boolean; reviewerOutcome: { verdict: string; notes: string } | null }
 export interface StoredSource { id: string; url: string; final_url: string; title: string; untrusted_text: string }
 export interface StoredReport { id: string; version: number; body_md: string; checks: { ok: boolean; problems: string[]; positions?: string[]; kind?: "code" | "media" | "paper" | "finance"; protected?: string[]; files?: string[]; renderVersion?: number; format?: string } }
-export interface MediaScene { heading: string; bullets: string[]; narration: string; visual?: string }
+export interface MediaChart { kind: "bar" | "line"; unit: string; labels: string[]; values: number[] }
+export interface MediaScene { heading: string; bullets: string[]; narration: string; visual?: string; chart?: MediaChart }
 export interface MediaBrief {
   source: { taskId: string; title: string; bodyMd: string } | null;
   voices: string[];

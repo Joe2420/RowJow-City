@@ -12,7 +12,7 @@
     "test": "pnpm --filter @rowjow/policy --filter @rowjow/trading-lab run build && pnpm -r run test",
     "db:up": "docker compose up -d db",
     "search:up": "docker compose up -d search",
-    "media:up": "docker compose up -d voice && docker build -t rowjow-media:1 sandbox/media",
+    "media:up": "docker compose up -d voice && docker build -t rowjow-media:1 sandbox/media && docker pull manimcommunity/manim:v0.22.1@sha256:af29da8765a26ab1f9f1d61d401e95d50520753634ed8e343fd5c05283a459e7",
     "db:down": "docker compose down",
     "db:migrate": "pnpm --filter @rowjow/api run migrate",
     "db:backup": "pnpm --filter @rowjow/api run backup",

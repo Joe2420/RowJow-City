@@ -4,14 +4,17 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ModelClient } from "../src/gateway/model.js";
-import { captions, finalAudioGraph, slideText, writeJob, wrap, type Renderer, type Scene } from "../src/media/render.js";
-import { cleanVisual, pickTrack, pictureJob, scenePictures } from "../src/media/look.js";
+import { beatPads, captions, finalAudioGraph, slideText, writeJob, wrap, type Renderer, type Scene } from "../src/media/render.js";
+import { collectCharts, fmtValue, writeCharts } from "../src/media/chart.js";
+import { FORMATS } from "../src/media/render.js";
+import { THEMES } from "../src/media/style.js";
+import { cleanVisual, pickTrack, pictureJob, scenePictures, stageLook } from "../src/media/look.js";
 import { mkdirSync } from "node:fs";
 import { MediaError, silentWav, wavDurationMs, type Voice } from "../src/media/voice.js";
 import { setupResearchDepartment } from "../src/setup-research.js";
 import { townClient } from "../../worker/src/town.js";
 import { workPass } from "../../worker/src/work.js";
-import { fitScript } from "../../worker/src/producer.js";
+import { fitChart, fitScript } from "../../worker/src/producer.js";
 import { login, setup, type TestCtx } from "./helpers.js";
 
 /**
@@ -424,6 +427,81 @@ describe("Phase 7: Video and Media", () => {
       expect(pictureJob("33333333-3333-4333-8333-333333333333", "t", "landscape", [scene()]).scenes[0]).toMatchObject({ n: 1, prompt: "Scene 1. A point" });
       expect(finalAudioGraph(10, false)).toBe("[0:a]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[a]");
       expect(finalAudioGraph(10, true)).toContain("afade=t=out:st=7.500:d=2.5");
+    });
+  });
+
+  describe("charts (Manim) and beat-synced cuts (librosa)", () => {
+    it("ends each scene on a beat of the music when one is near, otherwise keeps the usual pause", () => {
+      const beats = Array.from({ length: 40 }, (_, i) => i * 0.5);
+      expect(beatPads([1000, 1200], beats)).toEqual([500, 300]); // 1.0 s -> beat 1.5; 2.7 s -> beat 3.0
+      expect(beatPads([1000], [10, 20])).toEqual([700]);
+      expect(beatPads([1000], [])).toEqual([700]);
+    });
+
+    it("copies a track's beat map into the job and uses it for scene lengths", () => {
+      const root = mkdtempSync(path.join(tmpdir(), "rowjow-beats-"));
+      try {
+        mkdirSync(path.join(root, "music"));
+        writeFileSync(path.join(root, "music", "upbeat_01.wav"), silentWav(500));
+        writeFileSync(path.join(root, "music", "upbeat_01.json"), JSON.stringify({ licence: "ACE-Step 1.5 (MIT)", beats: Array.from({ length: 40 }, (_, i) => i * 0.5) }));
+        const job = path.join(root, "job");
+        mkdirSync(job);
+        stageLook(job, [null], pickTrack(root, "upbeat", "x"));
+        expect(JSON.parse(readFileSync(path.join(job, "beats.json"), "utf8")).beats).toHaveLength(40);
+        writeFileSync(path.join(job, "scene_1.wav"), silentWav(1000));
+        expect(writeJob(job, [scene()]).timings[0]!.durationMs).toBe(1500);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+
+    it("draws charts from data with the Town's own template, and the chart replaces the scene's points", () => {
+      const dir = mkdtempSync(path.join(tmpdir(), "rowjow-chart-"));
+      try {
+        const scenes: Scene[] = [
+          { heading: "Which bot wins?", bullets: ["hidden by the chart"], narration: "Here is how the bots did over the month.", chart: { kind: "bar", unit: "R", labels: ["ROWJOW'); import os; os.system('x", "AI v3"], values: [-0.04, 0.67] } },
+          scene(2),
+        ];
+        expect(writeCharts(dir, scenes, FORMATS.vertical, THEMES.night)).toEqual([1]);
+        const py = readFileSync(path.join(dir, "chart.py"), "utf8");
+        expect(py).not.toContain("ROWJOW");
+        expect(JSON.parse(readFileSync(path.join(dir, "charts.json"), "utf8")).charts[0]).toMatchObject({ n: 1, kind: "bar", shown: ["-0.04R", "0.67R"] });
+        // Manim's output is collected under a fixed name.
+        mkdirSync(path.join(dir, "manim", "videos", "chart", "1920p30"), { recursive: true });
+        writeFileSync(path.join(dir, "manim", "videos", "chart", "1920p30", "Chart1.mov"), "mov");
+        expect(collectCharts(dir, [1])).toEqual([1]);
+        expect(existsSync(path.join(dir, "scene_1_chart.mov"))).toBe(true);
+        for (const n of [1, 2]) writeFileSync(path.join(dir, `scene_${n}.wav`), silentWav(800));
+        writeJob(dir, scenes, "vertical");
+        expect(readFileSync(path.join(dir, "render.sh"), "utf8")).toContain("-i scene_1_chart.mov");
+        expect(readFileSync(path.join(dir, "scene_1.graph"), "utf8")).toMatch(/\[3:v\]tpad=stop_mode=clone.*\[plain\]\[ch\]overlay/s);
+        expect(existsSync(path.join(dir, "scene_1_point_0.txt"))).toBe(false);
+        expect(existsSync(path.join(dir, "scene_2_point_0.txt"))).toBe(true);
+        expect(readFileSync(path.join(dir, "scene_2.graph"), "utf8")).not.toContain("[3:v]");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+      expect(fmtValue(1234567)).toBe("1.2M");
+      expect(fmtValue(-1500, "$")).toBe("-$1500");
+      expect(fmtValue(0.0712, "%")).toBe("0.071%");
+    });
+
+    it("keeps only charts the Town can draw, at most two per video", () => {
+      expect(fitChart({ kind: "bar", unit: "%", labels: ["a"], values: [1] })).toBeUndefined();
+      expect(fitChart({ kind: "bar", unit: "%", labels: ["a", "b"], values: [1, Number.NaN] })).toBeUndefined();
+      expect(fitChart({ kind: "pie" as "bar", unit: "a very long unit", labels: ["first label that is long", "b", "c"], values: [1, 2] })).toEqual({ kind: "bar", unit: "a very l", labels: ["first label th", "b"], values: [1, 2] });
+      const c = { kind: "line" as const, unit: "", labels: ["a", "b"], values: [1, 2] };
+      const f = fitScript([1, 2, 3].map((n) => ({ heading: `S${n}`, bullets: [], narration: "Enough words to be a real scene here.", chart: c })));
+      expect(f.filter((x) => x.chart)).toHaveLength(2);
+    });
+
+    it("refuses chart data that does not fit", async () => {
+      const id = await mediaTask("Bad chart");
+      await producer().move(id, "in_progress");
+      const bad = { ...scene(), chart: { kind: "bar", unit: "", labels: ["a", "b", "c"], values: [1, 2] } };
+      expect(await status(producer().renderMedia(id, { title: "x", voice: "af_heart", scenes: [bad as unknown as Scene] }))).toBe(400);
+      const good = { ...scene(), chart: { kind: "bar" as const, unit: "", labels: ["a", "b"], values: [1, 2] } };
+      expect(await status(producer().renderMedia(id, { title: "x", voice: "af_heart", scenes: [good] }))).toBe(200);
     });
   });
 });

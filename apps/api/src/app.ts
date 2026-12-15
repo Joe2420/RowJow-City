@@ -80,7 +80,7 @@ export async function buildApp(input: {
     : disabledSandbox);
   const media = config.MEDIA === "docker";
   const voice = input.voice ?? (media ? new KokoroVoice(config.VOICE_URL) : disabledVoice);
-  const renderer = input.renderer ?? (media ? new DockerRenderer(config.MEDIA_IMAGE, config.STOP_FILE) : disabledRenderer);
+  const renderer = input.renderer ?? (media ? new DockerRenderer(config.MEDIA_IMAGE, config.STOP_FILE, undefined, config.MEDIA_MANIM_IMAGE) : disabledRenderer);
   const mediaDir = input.mediaDir ?? config.MEDIA_DIR ?? path.join(repo ?? process.cwd(), "videos");
   const prices = input.prices ?? (config.PAPER === "on" ? new BybitPrices(config.PAPER_PRICES_URL) : disabledPrices);
   const deps: AppDeps = { config, db, runtime, events, model, search, fetchPage: input.fetchPage ?? safeFetch, workspaces, sandbox, voice, renderer, mediaDir, prices };

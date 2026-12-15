@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { runDocker, type CheckResult } from "../engineering/sandbox.js";
+import { collectCharts, manimArgs, writeCharts, type Chart } from "./chart.js";
 import { assCaptions, estimateWords, ff, gradientPng, groupWords, THEMES, type ThemeName, type Word } from "./style.js";
 import { wavDurationMs } from "./voice.js";
 
@@ -16,9 +17,11 @@ export interface Scene {
   heading: string; bullets: string[]; narration: string;
   /** What the scene's picture shows, for the Kaggle pictures notebook. Never drawn as text. */
   visual?: string;
+  /** Numbers from the source to animate as a bar or line chart (Manim). */
+  chart?: Chart;
 }
 export interface SceneTiming { index: number; durationMs: number }
-export interface RenderResult extends CheckResult { durationMs: number; file: string }
+export interface RenderResult extends CheckResult { durationMs: number; file: string; /** Scenes drawn as animated charts. */ charts?: number }
 
 export interface Renderer {
   readonly enabled: boolean;
@@ -69,6 +72,24 @@ const PAD_MS = 700; // a short pause after each scene's narration
 export const LOUDNESS = "loudnorm=I=-14:TP=-1.5:LRA=11";
 /** Music sits well under the voice and dips further while someone speaks. */
 const MUSIC_LEVEL = 0.22;
+
+/**
+ * Pause after each scene, chosen so the next scene starts on a beat of the
+ * music (beat times in seconds from the track's start, found by librosa when
+ * the library was made). The pause stays between 0.25 and 1.3 seconds; where
+ * no beat fits, the usual pause is kept.
+ */
+export function beatPads(speechMs: number[], beats: number[], normal = PAD_MS): number[] {
+  const ms = beats.map((b) => Math.round(b * 1000)).filter((b) => Number.isFinite(b) && b >= 0).sort((a, b) => a - b);
+  let t = 0;
+  return speechMs.map((sp) => {
+    const end = t + sp;
+    const next = ms.find((b) => b >= end + 250);
+    const pad = next !== undefined && next - end <= 1300 ? next - end : normal;
+    t = end + pad;
+    return pad;
+  });
+}
 
 /** A staged picture for scene n (scene_<n>.png|jpg|webp in the job folder), if there is one. */
 export function stagedPicture(jobDir: string, n: number): string | null {
@@ -174,14 +195,18 @@ export function writeJob(jobDir: string, scenes: Scene[], format: FormatName = "
   writeFileSync(path.join(jobDir, "brand.txt"), "ROWJOW CITY");
   const timings: SceneTiming[] = [];
   const speech = scenes.map((_, i) => wavDurationMs(readFileSync(path.join(jobDir, `scene_${i + 1}.wav`))));
-  const total = speech.reduce((n, ms) => n + ms + PAD_MS, 0) / 1000;
+  let beats: number[] = [];
+  try { beats = (JSON.parse(readFileSync(path.join(jobDir, "beats.json"), "utf8")) as { beats?: number[] }).beats ?? []; } catch { /* no beat map: even pauses */ }
+  const pads = beats.length ? beatPads(speech, beats) : speech.map(() => PAD_MS);
+  const total = speech.reduce((n, ms, i) => n + ms + pads[i]!, 0) / 1000;
   const lines = ["set -e", "cd /job"];
   const list: string[] = [];
   const all: Array<{ start: number; end: number; text: string }> = [];
   let offset = 0;
   scenes.forEach((scene, i) => {
     const n = i + 1;
-    const dur = speech[i]! + PAD_MS;
+    const dur = speech[i]! + pads[i]!;
+    const chart = existsSync(path.join(jobDir, `scene_${n}_chart.mov`));
     timings.push({ index: n, durationMs: dur });
     const hook = i === 0 && scene.bullets.length === 0;
     const filters: string[] = [];
@@ -204,7 +229,7 @@ export function writeJob(jobDir: string, scenes: Scene[], format: FormatName = "
     let used = 0;
     const speechSec = speech[i]! / 1000;
     bullets.forEach((bl, k) => {
-      if (used + bl.length > f.bodyLines) return;
+      if (chart || used + bl.length > f.bodyLines) return; // a chart scene shows the chart instead of points
       used += bl.length;
       writeFileSync(path.join(jobDir, `scene_${n}_point_${k}.txt`), bl.join("\n"));
       const at = Math.min(0.5 + k * Math.max(0.6, (speechSec * 0.6) / Math.max(1, bullets.length)), Math.max(0.5, speechSec - 0.5));
@@ -230,13 +255,14 @@ export function writeJob(jobDir: string, scenes: Scene[], format: FormatName = "
     const graph = [
       `[0:v]${cover}crop=${f.w}:${f.h}:x='(iw-ow)/2+(iw-ow)/2*sin((t+${sec})/5)':y='(ih-oh)/2+(ih-oh)/2*cos((t+${sec})/7)',setsar=1[bg]`,
       `[2:v]format=rgba[bar]`,
-      `[bg][bar]overlay=x='-w+w*(t+${sec})/${total.toFixed(3)}':y=0[base]`,
+      `[bg][bar]overlay=x='-w+w*(t+${sec})/${total.toFixed(3)}':y=0[${chart ? "plain" : "base"}]`,
+      ...(chart ? [`[3:v]tpad=stop_mode=clone:stop_duration=600,scale=${f.w}:${f.h},format=rgba[ch]`, `[plain][ch]overlay=0:0:format=auto[base]`] : []),
       `[base]${filters.join(",")},ass=scene_${n}.ass,fade=t=in:st=0:d=0.18,format=yuv420p[v]`,
       `[1:a]apad[a]`,
     ].join(";\n");
     writeFileSync(path.join(jobDir, `scene_${n}.graph`), graph);
     lines.push(
-      `ffmpeg -nostdin -y -v error -loop 1 -framerate 30 -i ${pic ?? "bg.png"} -i scene_${n}.wav -f lavfi -i color=c=${ff(theme.accent)}:s=${f.w}x${f.barH}:r=30 ` +
+      `ffmpeg -nostdin -y -v error -loop 1 -framerate 30 -i ${pic ?? "bg.png"} -i scene_${n}.wav -f lavfi -i color=c=${ff(theme.accent)}:s=${f.w}x${f.barH}:r=30 ${chart ? `-i scene_${n}_chart.mov ` : ""}` +
       `-filter_complex_script scene_${n}.graph -map "[v]" -map "[a]" -t ${(dur / 1000).toFixed(3)} -r 30 -c:v libx264 -preset veryfast -crf 21 -c:a aac -b:a 160k -ar 48000 -ac 2 part_${n}.mp4`,
     );
     list.push(`file 'part_${n}.mp4'`);
@@ -258,18 +284,33 @@ export function writeJob(jobDir: string, scenes: Scene[], format: FormatName = "
 
 export class DockerRenderer implements Renderer {
   readonly enabled = true;
-  constructor(private readonly image: string, private readonly stopFile: string, private readonly timeoutMs = 15 * 60_000) {}
+  constructor(private readonly image: string, private readonly stopFile: string, private readonly timeoutMs = 15 * 60_000, private readonly manimImage = "") {}
   async render(jobDir: string, scenes: Scene[], format: FormatName = "landscape", theme: ThemeName = "night"): Promise<RenderResult> {
-    const job = writeJob(jobDir, scenes, format, theme);
     // On Linux, run as the owner of the job folder so the container can write to it. Docker Desktop (Windows) maps this itself.
     const user = typeof process.getuid === "function" && process.platform === "linux" ? ["--user", `${process.getuid()}:${process.getgid?.() ?? process.getuid()}`] : [];
+    // Charts first, in Manim's own container. If that fails, the scenes keep their picture and points instead.
+    let chartNote = "";
+    let charts = 0;
+    const wanted = this.manimImage ? writeCharts(jobDir, scenes, FORMATS[format], THEMES[theme] ?? THEMES.night) : [];
+    if (wanted.length) {
+      const m = await runDocker([
+        "--network", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+        "--memory", "2g", "--pids-limit", "256", "--read-only", "--tmpfs", "/tmp:rw,size=512m",
+        "-e", "HOME=/tmp", "-e", "XDG_CACHE_HOME=/tmp/cache", "-e", "MPLCONFIGDIR=/tmp/mpl", "-e", "CHARTS=/job/charts.json", ...user,
+        "-v", `${path.resolve(jobDir)}:/job`, "-w", "/job", this.manimImage, ...manimArgs(wanted),
+      ], `rowjow-charts-${Date.now()}`, this.stopFile, this.timeoutMs);
+      const got = m.exitCode === 0 ? collectCharts(jobDir, wanted) : [];
+      charts = got.length;
+      chartNote = got.length === wanted.length ? `charts: ${got.length}\n` : `charts: ${got.length} of ${wanted.length} drawn (${m.output.slice(-300).trim()})\n`;
+    }
+    const job = writeJob(jobDir, scenes, format, theme);
     const r = await runDocker([
       "--network", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
       "--memory", "2g", "--pids-limit", "256", "--read-only", "--tmpfs", "/tmp:rw,size=256m",
       "-e", "HOME=/tmp", "-e", "XDG_CACHE_HOME=/tmp/cache", ...user,
       "-v", `${path.resolve(jobDir)}:/job`, "-w", "/job", this.image, "sh", "/job/render.sh",
     ], `rowjow-media-${Date.now()}`, this.stopFile, this.timeoutMs);
-    return { ...r, durationMs: job.durationMs, file: path.join(jobDir, "video.mp4") };
+    return { ...r, charts, output: `${chartNote}${r.output}`, durationMs: job.durationMs, file: path.join(jobDir, "video.mp4") };
   }
 }
 
