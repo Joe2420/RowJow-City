@@ -30,9 +30,10 @@ const T: Record<TaskState, Partial<Record<TaskState, readonly Who[]>>> = {
   blocked: { in_progress: ["assignee", "lead"], ready: ["owner", "lead"], cancelled: ["owner", "lead"] },
   review: { approved: ["owner", "reviewer"], rejected: ["owner", "reviewer"], in_progress: ["owner", "reviewer"] },
   // The system completes approved work once the Townhall autopilot has discussed it (joe, 14 Dec 2026).
-  approved: { completed: ["owner", "lead", "system"] },
+  // The owner can always overrule an accepted answer: send it back to be redone with notes, or reject it (joe, 15 Dec 2026).
+  approved: { completed: ["owner", "lead", "system"], in_progress: ["owner"], rejected: ["owner"] },
   rejected: { ready: ["owner"], archived: ["owner"] },
-  completed: { archived: ["owner"] },
+  completed: { archived: ["owner"], in_progress: ["owner"], rejected: ["owner"] },
   cancelled: { archived: ["owner"] },
   archived: {},
 };
