@@ -101,7 +101,7 @@ Generation models run on a free Kaggle GPU; the owner's GTX 960 is too small. Ev
 | DuckDB, Polars | Queries over CSV and exports | MIT | Adopt |
 | Pandera | Data schema checks | MIT | Adopt |
 | QuantStats, empyrical-reloaded | Honest performance statistics | Apache-2.0 | Adopt |
-| Lightweight Charts | Annotated replays | Apache-2.0 | Adopt |
+| Lightweight Charts | Annotated replays | Apache-2.0 | In use (paper desk charts) |
 | vectorbt, backtesting.py | Study only | Commons Clause / AGPL-3.0 | Reference |
 | NautilusTrader | Live-execution engine | LGPL-3.0 | Reject |
 | Broker libraries (ib_insync etc.) | Live trading | Various | Reject |

@@ -71,7 +71,7 @@ Status: **approved by the owner, 13 Dec 2026.** Versions from PyPI and npm on 13
 | librosa | Media: beat times for each music track (in the Kaggle music notebook) | ISC | 15 Dec 2026 | Adopt | Runs on Kaggle only; the Town reads the beat list |
 | Manim Community Edition | Media: animated bar and line chart scenes | MIT | v0.22.1 image, 27 Oct 2026 | Adopt | Official image pinned by digest; no network; the Town's own template, data only |
 | DuckDB, Polars | Trading OS: analyse CSV and exports | MIT | 2.0.1, 2.2.0 | Adopt | Local, no server |
-| Lightweight Charts | Trading OS: price charts | Apache-2.0 | 5.4.0, 9 Dec 2026 | Adopt | TradingView attribution required |
+| Lightweight Charts | Trading OS: price charts | Apache-2.0 | 5.4.0, 9 Dec 2026 | In use | Paper desk charts (apps/web/src/console/PaperChart.tsx, pinned 5.4.0). TradingView attribution: logo on the chart plus a link in the caption |
 | vectorbt, backtesting.py | Trading OS: backtests | Apache-2.0 + Commons Clause; AGPL-3.0 | 1.2.2, 0.6.6 | Reference | Not plain open source |
 | Inspect AI, garak | Evals: agent tasks, LLM attack scans | MIT; Apache-2.0 | 0.3.297, 0.18.0 | Defer | Phase 6 to 9 if Promptfoo falls short |
 | NeMo Guardrails, LLM Guard | Safety filters | Apache-2.0; MIT | 0.25.0; 0.3.16 (May 2025) | Defer | Policy lives in our backend; LLM Guard looks unmaintained |
