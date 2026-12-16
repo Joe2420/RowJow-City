@@ -56,7 +56,8 @@ Status: **approved by the owner, 13 Dec 2026.** Versions from PyPI and npm on 13
 | Docling | Intake: PDF, Word, slides, tables | MIT | 2.158.0, 10 Dec 2026 | Adopt (in use for Research PDFs) | docling-serve-cpu v1.43.0, optional (`pnpm docling:up`), local only; core of the Institutional Intelligence Intake |
 | unpdf (pdf.js) | Research: built-in PDF text reader | MIT (pdf.js Apache-2.0) | 3.1.0, 16 Dec 2026 | Adopt (in use) | Text only, no rendering; the fallback when Docling is off |
 | Biome | Engineering: lint the Engineer's changed lines | MIT / Apache-2.0 | 2.6.11, 16 Dec 2026 | Adopt (in use) | The Town's own settings file; the agent's is ignored |
-| MarkItDown | Intake: quick file to markdown | MIT | 0.1.10, 3 Dec 2026 | Adopt | Light; pre-1.0 |
+| MarkItDown | Intake: quick file to markdown | MIT | 0.1.10, 3 Dec 2026 | Idea adopted, not the package | Python; the Town does the same in-process for .docx/.pptx/.xlsx (apps/api/src/gateway/office.ts) |
+| fflate | Research: unzips Word, PowerPoint and Excel files | MIT | 0.8.4, 16 Dec 2026 | Adopt (in use) | Only the text parts are unpacked, capped at 30 MB each and 80 MB in all |
 | Semgrep CE | Engineering: scan agent-written code | LGPL-2.1 engine | 1.189.0, 9 Dec 2026 | Adopt (in use) | Official image pinned by digest, no network; only the Town's own rules (`sandbox/semgrep/town-rules.yml`), so no rule-pack licence applies |
 | Gitleaks | Engineering: block committed secrets | MIT | Not checked | Adopt | Pre-commit and CI |
 | Secretlint (`@secretlint/core` + recommended preset) | Engineering: secret scan of every code change before hand-in and push | MIT | 13.1.0, 16 Dec 2026 | Adopt (in use) | In-process on the added lines; no network; values masked |

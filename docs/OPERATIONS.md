@@ -53,6 +53,8 @@ Each research task:
 
 PDFs: the Researcher can now read reports, papers and filings, not only web pages. The built-in reader (pdf.js) gives plain text page by page. For tables and layout, start Docling once with `pnpm docling:up` (about 4.4 GB to download, runs on the CPU, one PDF at a time) and set `DOCLING_URL=http://127.0.0.1:5001` in `.env`; if Docling is down, the built-in reader takes over. PDFs up to 20 MB are read.
 
+Office files: the Researcher also reads Word (.docx), PowerPoint (.pptx) and Excel (.xlsx) links. Headings, lists and tables come through as Markdown, slides come with their speaker notes, and each sheet becomes a table (first 200 rows, 30 columns). Old .doc, .ppt and .xls files are not read. Nothing to install.
+
 Cheaper and cleaner: the plan and the source picking run on the cheap model (`AGENT_MODEL_LIGHT`, Haiku by default, about a fortieth of the price); the report and the review stay on the main model. Pages are read with Mozilla Readability (the Firefox Reader View engine), so the Researcher gets the article itself without menus, cookie banners or sidebars.
 
 Prompt checks: `pnpm eval:research` (uses the API key directly, well under USD 1).

@@ -16,7 +16,7 @@ Approved by the owner (joe) on 14 Dec 2026. Full research with sources: [The Tow
 | --- | --- | --- | --- |
 | Agent skills (anthropics/skills, Superpowers) | On-demand procedures, short prompts | MIT / per skill | Adopt, reviewed one by one |
 | MCP Fetch and Time servers | Read a page; date and time zone | MIT / Apache-2.0 | Adapt (wrap with Town permissions) |
-| Docling, MarkItDown | Files to clean text | MIT | Adopt |
+| Docling, MarkItDown | Files to clean text | MIT | In use: PDFs (pdf.js, optional Docling) and Word, PowerPoint, Excel (built in, MarkItDown style) |
 | pgvector | Semantic search in Postgres | PostgreSQL | Adopt |
 | Repomix | Pack a repo into one file for an agent | MIT | Adopt |
 | Mermaid | Diagrams as text | MIT | Adopt |
