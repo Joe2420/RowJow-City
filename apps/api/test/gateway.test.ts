@@ -1,17 +1,21 @@
 import { rmSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { ModelClient, ModelRequest } from "../src/gateway/model.js";
-import { GatewayError, htmlToText, isPrivateAddress, safeFetch, type SearchClient } from "../src/gateway/web.js";
+import { ModelUnavailable, type ModelClient, type ModelRequest } from "../src/gateway/model.js";
+import { GatewayError, htmlToText, isPrivateAddress, readableText, safeFetch, type SearchClient } from "../src/gateway/web.js";
 import { costUsd } from "../src/pricing.js";
 import { lastAudit, login, setup, type TestCtx } from "./helpers.js";
 
 const seen: ModelRequest[] = [];
+/** When set, calls on this model are declined (and billed), like a safety decline. */
+let declineOn: string | null = null;
 const model: ModelClient = {
   enabled: true,
   model: "claude-opus-5-5",
   complete: async (r) => {
     seen.push(r);
-    return { id: "msg_test", model: "claude-opus-5-5", text: "ok", stopReason: "end_turn", usage: { input_tokens: 10_000, output_tokens: 2_000 } };
+    const m = r.model || "claude-opus-5-5";
+    if (declineOn === m) throw new ModelUnavailable("The model declined (cyber).", { model: m, usage: { input_tokens: 1_000, output_tokens: 10 } }, true);
+    return { id: "msg_test", model: m, text: "ok", stopReason: "end_turn", usage: { input_tokens: 10_000, output_tokens: 2_000 } };
   },
 };
 const search: SearchClient = { enabled: true, search: async (q) => [{ title: `About ${q}`, url: "https://example.org/a", snippet: "…" }] };
@@ -57,7 +61,7 @@ describe("tool gateway: model calls", () => {
   it("calls the model for an agent on the task and books the real cost", async () => {
     const r = await agent("specialist", researcherGrants());
     const taskId = await taskFor(r.id);
-    const res = await call(r.token, "/agent/model", { taskId, purpose: "plan", system: "You plan research.", messages: [{ role: "user", content: "Plan it." }], maxTokens: 2000 });
+    const res = await call(r.token, "/agent/model", { taskId, purpose: "write report", system: "You write research.", messages: [{ role: "user", content: "Write it." }], maxTokens: 2000 });
     expect(res.statusCode, res.body).toBe(200);
     const expected = costUsd("claude-opus-5-5", { input_tokens: 10_000, output_tokens: 2_000 });
     expect(res.json()).toMatchObject({ text: "ok", costUsd: expected });
@@ -174,5 +178,83 @@ describe("safe fetch", () => {
     expect(r.title).toBe("T & C");
     expect(r.text).toBe("Hello world\nTwo");
     expect(htmlToText("<style>x{}</style>a")).toBe("a");
+  });
+});
+
+describe("tool gateway: the cheap model for simple steps", () => {
+  it("runs a plan on the light model and a report on the main model; the agent cannot choose", async () => {
+    const r = await agent("specialist", researcherGrants());
+    const taskId = await taskFor(r.id);
+    const plan = await call(r.token, "/agent/model", { taskId, purpose: "plan", system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 1000 });
+    expect(plan.statusCode, plan.body).toBe(200);
+    expect(plan.json()).toMatchObject({ model: "claude-haiku-5-5", costUsd: costUsd("claude-haiku-5-5", { input_tokens: 10_000, output_tokens: 2_000 }) });
+    expect(seen.at(-1)!.model).toBe("claude-haiku-5-5");
+    const write = await call(r.token, "/agent/model", { taskId, purpose: "write report", model: "claude-haiku-5-5", system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 1000 });
+    expect(write.json()).toMatchObject({ model: "claude-opus-5-5" });
+    expect(seen.at(-1)!.model).toBeUndefined();
+    const c = await ctx.ownerDb.query("SELECT model FROM cost_entries WHERE task_id = $1 ORDER BY occurred_at", [taskId]);
+    expect(c.rows.map((x) => x.model)).toEqual(["claude-haiku-5-5", "claude-opus-5-5"]);
+  });
+
+  it("a decline on the light model is done again on the main model, and both calls are booked", async () => {
+    const r = await agent("specialist", researcherGrants());
+    const taskId = await taskFor(r.id);
+    declineOn = "claude-haiku-5-5";
+    try {
+      const res = await call(r.token, "/agent/model", { taskId, purpose: "pick sources", system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 1000 });
+      expect(res.statusCode, res.body).toBe(200);
+      const declined = costUsd("claude-haiku-5-5", { input_tokens: 1_000, output_tokens: 10 });
+      const answered = costUsd("claude-opus-5-5", { input_tokens: 10_000, output_tokens: 2_000 });
+      expect(res.json().model).toBe("claude-opus-5-5");
+      expect(res.json().costUsd).toBeCloseTo(declined + answered, 6);
+      const c = await ctx.ownerDb.query("SELECT model, source FROM cost_entries WHERE task_id = $1 ORDER BY model DESC", [taskId]);
+      expect(c.rows).toEqual([
+        { model: "claude-opus-5-5", source: "anthropic usage, message msg_test" },
+        { model: "claude-haiku-5-5", source: "anthropic usage, declined call" },
+      ]);
+      expect((await lastAudit(ctx.ownerDb)).args_summary).toMatchObject({ model: "claude-opus-5-5", declinedOn: ["claude-haiku-5-5"] });
+    } finally {
+      declineOn = null;
+    }
+  });
+
+  it("a decline on the main model is not retried", async () => {
+    const r = await agent("specialist", researcherGrants());
+    const taskId = await taskFor(r.id);
+    declineOn = "claude-opus-5-5";
+    try {
+      const n = seen.length;
+      const res = await call(r.token, "/agent/model", { taskId, purpose: "write report", system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 1000 });
+      expect(res.statusCode).toBe(502);
+      expect(seen.length).toBe(n + 1);
+      const c = await ctx.ownerDb.query("SELECT source FROM cost_entries WHERE task_id = $1", [taskId]);
+      expect(c.rows).toEqual([{ source: "anthropic usage, declined call" }]);
+    } finally {
+      declineOn = null;
+    }
+  });
+});
+
+describe("page reading (Readability)", () => {
+  const para = (n: number) => `<p>Paragraph ${n}: the EU AI Act sets duties for providers and deployers of high-risk systems, including risk management, data governance, logging and human oversight.</p>`;
+  const page = `<html><head><title>T</title></head><body>
+    <nav><a href="/">Home</a><a href="/pricing">Pricing</a></nav>
+    <div class="cookie-banner">We use cookies. Accept all cookies?</div>
+    <aside class="sidebar"><h3>Related posts</h3><ul><li><a href="/1">Ten tips</a></li></ul></aside>
+    <main><article><h1>The EU AI Act</h1>${[1, 2, 3, 4].map(para).join("")}<h2>What changes in 2026</h2>${[5, 6].map(para).join("")}</article></main>
+    <div class="share">Share on X</div><footer>(c) 2026 Example</footer></body></html>`;
+
+  it("keeps the article and its headings, and drops menus, cookie banners and sidebars", () => {
+    const t = readableText(page, "https://example.org/a");
+    expect(t).toContain("Paragraph 1:");
+    expect(t).toContain("Paragraph 6:");
+    expect(t).toContain("## What changes in 2026");
+    for (const junk of ["cookies", "Related posts", "Ten tips", "Pricing", "Share on X"]) expect(t).not.toContain(junk);
+    expect(htmlToText(page)).toContain("cookies"); // the old strip kept them
+  });
+
+  it("falls back to the plain strip for pages without an article", () => {
+    expect(readableText("<html><body><p>Short note.</p></body></html>")).toBe("Short note.");
+    expect(readableText("not html at all")).toBe("not html at all");
   });
 });

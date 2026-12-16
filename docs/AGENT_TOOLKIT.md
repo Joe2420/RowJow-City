@@ -52,7 +52,8 @@ Approved by the owner (joe) on 14 Dec 2026. Full research with sources: [The Tow
 | Knip | Dead code and unused dependencies | ISC | Adopt |
 | Playwright + axe-core | E2E and accessibility | Apache-2.0 / MPL-2.0 | Adopt |
 | Lighthouse | Performance and quality scores | Apache-2.0 | Adopt |
-| Semgrep CE, Gitleaks, OSV-Scanner | Code, secret, dependency scans | LGPL-2.1 / MIT / Apache-2.0 | Adopt |
+| Secretlint (recommended rules) | Secret scan of every code change, run by the Town; a found secret blocks the hand-in and the push | MIT | Adopt (in use) |
+| Semgrep CE, Gitleaks, OSV-Scanner | Code, secret, dependency scans | LGPL-2.1 / MIT / Apache-2.0 | Adopt (Gitleaks replaced by Secretlint for now: same job, runs in-process with no image to fetch) |
 | cloudflare/security-audit-skill | Security audit procedure | Not checked | Reference |
 
 ## Video and Media

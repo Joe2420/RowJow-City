@@ -147,8 +147,14 @@ export async function runEngineering(town: Town, taskId: string): Promise<Engine
       if (r.exitCode !== 0) break; // fix the first failure before spending time on the rest
     }
     const failed = runs.filter((r) => r.exitCode !== 0);
-    if (!failed.length) break;
-    feedback = `\n\nYour change fails these checks. Fix them (return the complete corrected files):\n${failed.map((r) => `<check name="${r.check}">\n${r.output.slice(-6000)}\n</check>`).join("\n")}\n\nCurrent diff:\n${diff.patch.slice(0, 30_000)}`;
+    // The Town's secret scan counts as a failed check: a key in code is never handed in on purpose.
+    const secrets = diff.secrets ?? [];
+    if (secrets.length) log.push(`  secret scan: ${secrets.length} possible secret(s)`);
+    if (!failed.length && !secrets.length) break;
+    const secretNote = secrets.length
+      ? `\n<check name="secret-scan">\n${secrets.map((f) => `${f.file}:${f.line} ${f.rule}: ${f.message}`).join("\n")}\nRemove these values; read them from the environment (process.env) instead.\n</check>`
+      : "";
+    feedback = `\n\nYour change fails these checks. Fix them (return the complete corrected files):\n${failed.map((r) => `<check name="${r.check}">\n${r.output.slice(-6000)}\n</check>`).join("\n")}${secretNote}\n\nCurrent diff:\n${diff.patch.slice(0, 30_000)}`;
   }
 
   // 4. Hand in. The Town attaches the real diff and check results.

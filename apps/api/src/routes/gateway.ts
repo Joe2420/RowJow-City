@@ -8,7 +8,7 @@ import { recordAudit } from "../audit.js";
 import { requireAgent } from "../auth.js";
 import { withTransaction, type Db } from "../db.js";
 import { loadPolicyInput } from "../facts.js";
-import { ModelUnavailable } from "../gateway/model.js";
+import { ModelUnavailable, type ModelResult } from "../gateway/model.js";
 import { GatewayError } from "../gateway/web.js";
 import { costUsd, upperBoundUsd } from "../pricing.js";
 
@@ -20,6 +20,13 @@ import { costUsd, upperBoundUsd } from "../pricing.js";
  */
 
 const TaskRef = z.object({ taskId: z.string().uuid() });
+/**
+ * Simple, structured steps that a small model does as well as a large one, at about a fortieth
+ * of the price. The Town picks the model from the step's purpose; an agent cannot ask for one.
+ * Writing, coding, reviews and Townhall proposals stay on the main model.
+ */
+export const LIGHT_PURPOSES: ReadonlySet<string> = new Set(["plan", "pick sources"]);
+
 const ModelBody = z.object({
   taskId: z.string().uuid().optional(),
   meetingId: z.string().uuid().optional(),
@@ -150,7 +157,9 @@ export function gatewayRoutes({ config, db, model, search, fetchPage }: AppDeps)
       const b = ModelBody.parse(req.body);
       if (!b.taskId === !b.meetingId) return reply.code(400).send({ error: "give_task_or_meeting" });
       const inputChars = b.system.length + b.messages.reduce((n, m) => n + m.content.length, 0);
-      const estimate = upperBoundUsd(model.model, inputChars, b.maxTokens);
+      const light = config.AGENT_MODEL_LIGHT && LIGHT_PURPOSES.has(b.purpose) ? config.AGENT_MODEL_LIGHT : undefined;
+      // Worst case: a decline on the light model is done again on the main model.
+      const estimate = upperBoundUsd(model.model, inputChars, b.maxTokens) + (light ? upperBoundUsd(light, inputChars, b.maxTokens) : 0);
 
       // 1. Check and reserve the worst case on every budget in the chain.
       const pre = await withTransaction(db, async (tx) => {
@@ -165,7 +174,7 @@ export function gatewayRoutes({ config, db, model, search, fetchPage }: AppDeps)
         } else target = await meetingFor(tx, agentId, b.meetingId!);
         if (!target) return { ok: false as const, reason: "task_not_found_or_not_yours" };
         const auth = await authorise(tx, agentId, config.STOP_FILE, usdPerEur, {
-          capability: "model.invoke", scope: { type: "provider", id: "anthropic" }, payload: { purpose: b.purpose, model: model.model },
+          capability: "model.invoke", scope: { type: "provider", id: "anthropic" }, payload: { purpose: b.purpose, model: light ?? model.model },
           target, provider: "anthropic", costUsd: estimate,
         });
         if (!auth.ok) return auth;
@@ -180,14 +189,25 @@ export function gatewayRoutes({ config, db, model, search, fetchPage }: AppDeps)
       const started = Date.now();
       let result: Awaited<ReturnType<typeof model.complete>> | null = null;
       let failure: string | null = null;
-      try {
-        result = await model.complete({ system: b.system, messages: b.messages, maxTokens: b.maxTokens, effort: b.effort, jsonSchema: b.jsonSchema });
-      } catch (e) {
-        failure = e instanceof ModelUnavailable ? e.message : `Model call failed: ${(e as Error).message}`;
+      /** Declined calls are billed too; they are booked alongside the answer. */
+      const declined: Array<{ model: string; usage: ModelResult["usage"] }> = [];
+      const ask = (m: string | undefined) => model.complete({ system: b.system, messages: b.messages, maxTokens: b.maxTokens, effort: b.effort, jsonSchema: b.jsonSchema, model: m });
+      for (const m of light ? [light, undefined] : [undefined]) {
+        try {
+          result = await ask(m);
+          failure = null;
+          break;
+        } catch (e) {
+          failure = e instanceof ModelUnavailable ? e.message : `Model call failed: ${(e as Error).message}`;
+          if (e instanceof ModelUnavailable && e.spent) declined.push(e.spent);
+          // Only a safety decline on the light model moves the step up to the main model.
+          if (!(m && e instanceof ModelUnavailable && e.refusal)) break;
+        }
       }
 
       // 3. Release the reservation, book what it really cost, log it.
-      const actual = result ? costUsd(result.model, result.usage) : 0;
+      const declinedUsd = declined.reduce((n, d) => n + costUsd(d.model, d.usage), 0);
+      const actual = (result ? costUsd(result.model, result.usage) : 0) + declinedUsd;
       await withTransaction(db, async (tx) => {
         for (const bud of pre.budgets) {
           const k = bud.currency === "USD" ? 1 : 1 / usdPerEur;
@@ -196,18 +216,26 @@ export function gatewayRoutes({ config, db, model, search, fetchPage }: AppDeps)
             [bud.id, estimate * k, actual * k],
           );
         }
+        for (const d of declined) {
+          await tx.query(
+            `INSERT INTO cost_entries (kind, agent_id, task_id, meeting_id, provider, model, tokens_in, tokens_out, runtime_ms, amount, currency, source)
+             VALUES ('actual', $1, $2, $7, 'anthropic', $3, $4, $5, 0, $6, 'USD', 'anthropic usage, declined call')`,
+            [agentId, b.taskId ?? null, d.model, d.usage.input_tokens + (d.usage.cache_read_input_tokens ?? 0) + (d.usage.cache_creation_input_tokens ?? 0),
+             d.usage.output_tokens, costUsd(d.model, d.usage).toFixed(6), b.meetingId ?? null],
+          );
+        }
         if (result) {
           await tx.query(
             `INSERT INTO cost_entries (kind, agent_id, task_id, meeting_id, provider, model, tokens_in, tokens_out, runtime_ms, amount, currency, source)
              VALUES ('actual', $1, $2, $9, 'anthropic', $3, $4, $5, $6, $7, 'USD', $8)`,
             [agentId, b.taskId ?? null, result.model,
              result.usage.input_tokens + (result.usage.cache_read_input_tokens ?? 0) + (result.usage.cache_creation_input_tokens ?? 0),
-             result.usage.output_tokens, Date.now() - started, actual.toFixed(6), `anthropic usage, message ${result.id}`, b.meetingId ?? null],
+             result.usage.output_tokens, Date.now() - started, costUsd(result.model, result.usage).toFixed(6), `anthropic usage, message ${result.id}`, b.meetingId ?? null],
           );
         }
         await recordAudit(tx, {
           actorType: "agent", actorId: agentId, action: "gateway.model.invoke", targetType: b.taskId ? "task" : "townhall", targetId: (b.taskId ?? b.meetingId)!,
-          args: { purpose: b.purpose, model: result?.model ?? model.model, costUsd: Number(actual.toFixed(6)), tokensOut: result?.usage.output_tokens ?? 0, ...(failure ? { error: failure } : {}) },
+          args: { purpose: b.purpose, model: result?.model ?? light ?? model.model, ...(declined.length ? { declinedOn: declined.map((d) => d.model) } : {}), costUsd: Number(actual.toFixed(6)), tokensOut: result?.usage.output_tokens ?? 0, ...(failure ? { error: failure } : {}) },
           outcome: result ? "succeeded" : "failed",
         });
       });
