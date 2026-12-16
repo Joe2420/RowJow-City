@@ -26,6 +26,7 @@ import { agentPaperRoutes, ownerPaperRoutes } from "./routes/paper.js";
 import { agentFinanceRoutes, ownerFinanceRoutes } from "./routes/finance.js";
 import { BybitPrices, disabledPrices, type PriceSource } from "./paper/prices.js";
 import { DockerRenderer, disabledRenderer, type Renderer } from "./media/render.js";
+import { noFootage, PexelsFootage, type FootageSource } from "./media/footage.js";
 import { KokoroVoice, disabledVoice, type Voice } from "./media/voice.js";
 import { DockerSandbox, disabledSandbox, type Sandbox } from "./engineering/sandbox.js";
 import { dockerSemgrep, noSemgrep, type SemgrepRunner } from "./engineering/scan.js";
@@ -50,6 +51,8 @@ export interface AppDeps {
   voice: Voice;
   renderer: Renderer;
   mediaDir: string;
+  /** Real stock footage for the fast-cut edit (Pexels), or none. */
+  footage: FootageSource;
   /** Trading OS paper desk: public market prices (read only). */
   prices: PriceSource;
 }
@@ -66,7 +69,7 @@ function findRepo(): string | null {
 
 export async function buildApp(input: {
   config: Config; db: Db; runtime?: AgentRuntime; events?: EventHub; model?: ModelClient; search?: SearchClient; fetchPage?: typeof safeFetch;
-  workspaces?: Workspaces | null; sandbox?: Sandbox; semgrep?: SemgrepRunner; voice?: Voice; renderer?: Renderer; mediaDir?: string; prices?: PriceSource;
+  workspaces?: Workspaces | null; sandbox?: Sandbox; semgrep?: SemgrepRunner; voice?: Voice; renderer?: Renderer; mediaDir?: string; footage?: FootageSource; prices?: PriceSource;
 }): Promise<FastifyInstance> {
   const { config, db } = input;
   const runtime = input.runtime ?? runtimeFromConfig(config);
@@ -87,9 +90,10 @@ export async function buildApp(input: {
   const voice = input.voice ?? (media ? new KokoroVoice(config.VOICE_URL) : disabledVoice);
   const renderer = input.renderer ?? (media ? new DockerRenderer(config.MEDIA_IMAGE, config.STOP_FILE, undefined, config.MEDIA_MANIM_IMAGE) : disabledRenderer);
   const mediaDir = input.mediaDir ?? config.MEDIA_DIR ?? path.join(repo ?? process.cwd(), "videos");
+  const footage = input.footage ?? (media && config.PEXELS_API_KEY ? new PexelsFootage(config.PEXELS_API_KEY, path.join(mediaDir, "footage")) : noFootage);
   const prices = input.prices ?? (config.PAPER === "on" ? new BybitPrices(config.PAPER_PRICES_URL) : disabledPrices);
   const semgrep = input.semgrep ?? (config.SANDBOX === "docker" && config.SEMGREP_IMAGE ? dockerSemgrep(config.SEMGREP_IMAGE, config.STOP_FILE) : noSemgrep);
-  const deps: AppDeps = { config, db, runtime, events, model, search, fetchPage: input.fetchPage ?? ((url: string) => safeFetch(url, { readPdf: config.DOCLING_URL ? doclingReader(config.DOCLING_URL) : builtinPdfReader })), workspaces, sandbox, semgrep, voice, renderer, mediaDir, prices };
+  const deps: AppDeps = { config, db, runtime, events, model, search, fetchPage: input.fetchPage ?? ((url: string) => safeFetch(url, { readPdf: config.DOCLING_URL ? doclingReader(config.DOCLING_URL) : builtinPdfReader })), workspaces, sandbox, semgrep, voice, renderer, mediaDir, footage, prices };
   const app = Fastify({
     logger: config.NODE_ENV === "test" ? false : { level: "info", redact: ["req.headers.authorization", "req.headers.cookie"] },
     bodyLimit: 256 * 1024,

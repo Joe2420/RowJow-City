@@ -37,7 +37,10 @@ export interface Budget {
 }
 export interface Costs { budgets: Budget[]; topTasks: { id: string; title: string; usd: string; calls: string }[] }
 /** Video and Media: each render, newest first; the newest also says how many scene pictures are waiting on the PC. */
-export interface MediaRender { version: number; title: string; format: "vertical" | "landscape"; ok: boolean; duration_ms: number; script: unknown[]; music: string | null; pictures: number; charts?: number; rerender_of: number | null; picturesReady?: number }
+export interface MediaRender { version: number; title: string; format: "vertical" | "landscape"; ok: boolean; duration_ms: number; script: unknown[]; music: string | null; pictures: number; charts?: number; rerender_of: number | null; picturesReady?: number;
+  /** Footage edit: stock clips used, the quality gate, and whether a voice-only copy exists. */
+  footage_clips?: number; quality_score?: number | null; quality?: { score: number; pass: boolean; checks: { name: string; ok: boolean; detail: string }[] } | null; voice_only?: boolean;
+}
 export interface MediaLibrary { moods: { mood: string; tracks: number }[]; musicFolder: string; picturesFolder: string }
 
 /** Phase 6: the Townhall. */

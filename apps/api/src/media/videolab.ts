@@ -215,9 +215,10 @@ export interface RulePick { follow: RuleRow[]; test: RuleRow[] }
  * are left out, and remembered as dumped.
  */
 export async function pickRules(q: Q, maxTests = 2): Promise<RulePick> {
-  // Editing rules wait until the renderer can apply them, so no video is tagged with something it doesn't do.
+  // Editing rules are the Town's job, not the script's: every footage edit applies them, and the
+  // results judge them through the tags on each render. The Producer only gets script rules.
   const rules = (await q.query<RuleRow>("SELECT key, label, kind, exclusive, status, trend_lift, reason FROM media_rules")).rows
-    .filter((r) => r.kind !== "edit" || EDITS_SUPPORTED.has(r.key));
+    .filter((r) => r.kind !== "edit");
   const tested = new Map((await q.query<{ rule_key: string; n: string }>("SELECT rule_key, count(*) AS n FROM media_render_rules GROUP BY rule_key")).rows.map((r) => [r.rule_key, Number(r.n)]));
   const taken = new Set<string>();
   const follow: RuleRow[] = [];
@@ -250,8 +251,8 @@ export function rulesText(p: RulePick): string {
   ].filter(Boolean).join("\n");
 }
 
-/** Editing rules the renderer applies today (filled in as the editing work lands). */
-export const EDITS_SUPPORTED = new Set<string>();
+/** Editing rules the footage edit applies (media/edit.ts); a render is tagged with them only when it really used footage. */
+export const EDITS_SUPPORTED = new Set<string>(["edit_fast_cuts", "edit_zoom_punch", "edit_big_captions"]);
 
 /**
  * Tags a finished render with the rules it really has: length and hook rules

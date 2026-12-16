@@ -15,7 +15,7 @@ export interface TaskInfo { id: string; title: string; purpose: string; acceptan
 export interface StoredSource { id: string; url: string; final_url: string; title: string; untrusted_text: string }
 export interface StoredReport { id: string; version: number; body_md: string; checks: { ok: boolean; problems: string[]; positions?: string[]; kind?: "code" | "media" | "paper" | "finance"; protected?: string[]; files?: string[]; renderVersion?: number; format?: string } }
 export interface MediaChart { kind: "bar" | "line"; unit: string; labels: string[]; values: number[] }
-export interface MediaScene { heading: string; bullets: string[]; narration: string; visual?: string; chart?: MediaChart }
+export interface MediaScene { heading: string; bullets: string[]; narration: string; visual?: string; footage?: string; chart?: MediaChart }
 export interface MediaBrief {
   source: { taskId: string; title: string; bodyMd: string } | null;
   voices: string[];
@@ -48,7 +48,8 @@ export interface PaperBrief {
 }
 export interface PaperIdea { asset: string; direction: "long" | "short"; indicators: string; stop: number; target: number; thesis: string }
 export interface MediaPosts { youtubeTitle?: string; youtubeDescription?: string; tiktok?: string; instagram?: string; x?: string }
-export interface MediaRender { version: number; ok: boolean; durationMs: number; bytes: number; output: string; pictures?: number; music?: string | null }
+export interface MediaQuality { score: number; pass: boolean; checks: Array<{ name: string; ok: boolean; detail: string; weight: number }> }
+export interface MediaRender { version: number; ok: boolean; durationMs: number; bytes: number; output: string; pictures?: number; music?: string | null; footageClips?: number; quality?: MediaQuality | null }
 
 export interface MeetingItem { id: string; position: number; kind: "review" | "department_report" | "finance" | "report"; department_id: string | null; source_task_id: string | null; title: string; body_md: string }
 export interface MeetingProposal { id: string; item_id: string | null; department_id: string; department_name: string; kind: "implement" | "decide"; title: string; purpose: string; required_gates: string[]; auditor_stance: string | null; decision: string; measure?: string | null }

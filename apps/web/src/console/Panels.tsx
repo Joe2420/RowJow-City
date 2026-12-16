@@ -431,6 +431,13 @@ function LookControl({ taskId, handedIn }: { taskId: string; handedIn: number })
         This video: {latest.pictures ? `${latest.pictures} of ${scenes} scenes with a picture` : "no scene pictures yet"}, {latest.charts ? `${latest.charts} chart scene(s), ` : ""}{latest.music ? `music ${latest.music}` : "no music"}.
         {" "}Pictures waiting on your PC: {ready} of {scenes}. Music library: {moods.length ? moods.join(", ") : "empty"}.
       </p>
+      {latest.footage_clips ? (
+        <p className="muted">
+          Cut from {latest.footage_clips} stock clips (Pexels).
+          {latest.quality ? <> Quality {latest.quality.score}/100{latest.quality.pass ? "" : " (under the bar of 80)"}{latest.quality.checks.some((c) => !c.ok) ? `: ${latest.quality.checks.filter((c) => !c.ok).map((c) => `${c.name} (${c.detail})`).join(", ")}` : ""}.</> : null}
+          {latest.voice_only ? <> <a href={`/api/tasks/${encodeURIComponent(taskId)}/media/${latest.version}/video?variant=voice_only&download=1`} download>Voice-only copy</a> to add a trending sound inside TikTok or Instagram.</> : null}
+        </p>
+      ) : null}
       <ol className="muted">
         <li><a href={`/api/tasks/${encodeURIComponent(taskId)}/media/${latest.version}/pictures-job`} download>Download the picture prompts</a> and run the pictures notebook on Kaggle with them.</li>
         <li>Put the pictures it makes in <code>{lib.picturesFolder}{sep}{taskId}</code>{moods.length ? null : <> and music tracks in <code>{lib.musicFolder}</code></>}.</li>

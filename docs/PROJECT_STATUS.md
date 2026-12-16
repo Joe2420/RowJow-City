@@ -15,6 +15,18 @@ Last updated: 16 Dec 2026.
 | 8 to 9 | Not started | |
 | Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8, PR 9: bots' demo trades as paper results and evidence) | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
 
+## Footage edit and quality gate (in review)
+
+joe (16 Dec 2026): real quality, catchy, a hook in the first seconds, crazy edits. See [DECISIONS/0012](DECISIONS/0012-footage-edit.md).
+
+| Criterion | How it is shown |
+| --- | --- |
+| Fast cuts (first by 1.5 s, on the beat), punch-ins, every scene covered exactly | `apps/api/test/footage.test.ts` |
+| Only portrait HD Pexels files, cached, with credits; picture style when a scene finds nothing | Same file |
+| Real FFmpeg render: 1080x1920, voice-only copy, passes its own quality gate | Same file (runs where FFmpeg is installed) |
+| Quality verdict stored and in the report; editing rules tagged for the Video Lab | Same file |
+| Producer rewrites once only for script problems | Same file |
+
 ## Video Lab (in review)
 
 joe (16 Dec 2026): find what's viral, learn why, try it, keep what works, drop what doesn't, repeat. See [DECISIONS/0011](DECISIONS/0011-video-lab.md).

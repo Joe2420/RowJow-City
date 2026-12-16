@@ -4,6 +4,7 @@ import { runDocker, type CheckResult } from "../engineering/sandbox.js";
 import { collectCharts, manimArgs, writeCharts, type Chart } from "./chart.js";
 import { assCaptions, estimateWords, ff, gradientPng, groupWords, THEMES, type ThemeName, type Word } from "./style.js";
 import { wavDurationMs } from "./voice.js";
+import { EDIT_RULES, qualityGate, writeEditJob, type Quality } from "./edit.js";
 
 /**
  * Renders a narrated slide video with FFmpeg in a locked-down container
@@ -19,9 +20,15 @@ export interface Scene {
   visual?: string;
   /** Numbers from the source to animate as a bar or line chart (Manim). */
   chart?: Chart;
+  /** A few words to search real stock footage with, e.g. "trader watching screens night". */
+  footage?: string;
 }
 export interface SceneTiming { index: number; durationMs: number }
-export interface RenderResult extends CheckResult { durationMs: number; file: string; /** Scenes drawn as animated charts. */ charts?: number }
+export interface RenderResult extends CheckResult {
+  durationMs: number; file: string; /** Scenes drawn as animated charts. */ charts?: number;
+  /** Footage edits only: the quality gate's verdict, and the editing rules the video really has. */
+  quality?: Quality; edits?: string[];
+}
 
 export interface Renderer {
   readonly enabled: boolean;
@@ -303,14 +310,24 @@ export class DockerRenderer implements Renderer {
       charts = got.length;
       chartNote = got.length === wanted.length ? `charts: ${got.length}\n` : `charts: ${got.length} of ${wanted.length} drawn (${m.output.slice(-300).trim()})\n`;
     }
-    const job = writeJob(jobDir, scenes, format, theme);
+    // Real footage staged (footage.json): the fast-cut edit. Otherwise the slide video.
+    const footage = existsSync(path.join(jobDir, "footage.json"));
+    const edit = footage ? writeEditJob(jobDir, scenes, format, theme) : null;
+    const job = edit ?? writeJob(jobDir, scenes, format, theme);
     const r = await runDocker([
       "--network", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
       "--memory", "2g", "--pids-limit", "256", "--read-only", "--tmpfs", "/tmp:rw,size=256m",
       "-e", "HOME=/tmp", "-e", "XDG_CACHE_HOME=/tmp/cache", ...user,
       "-v", `${path.resolve(jobDir)}:/job`, "-w", "/job", this.image, "sh", "/job/render.sh",
     ], `rowjow-media-${Date.now()}`, this.stopFile, this.timeoutMs);
-    return { ...r, charts, output: `${chartNote}${r.output}`, durationMs: job.durationMs, file: path.join(jobDir, "video.mp4") };
+    const out: RenderResult = { ...r, charts, output: `${chartNote}${r.output}`, durationMs: job.durationMs, file: path.join(jobDir, "video.mp4") };
+    if (edit && r.exitCode === 0) {
+      let log = "";
+      try { log = readFileSync(path.join(jobDir, "quality.log"), "utf8"); } catch { /* not measured: the gate counts it as failed */ }
+      out.quality = qualityGate({ shots: edit.shots, durationMs: edit.durationMs, hook: scenes[0]?.heading ?? "", log, width: FORMATS[format].w, height: FORMATS[format].h });
+      out.edits = [...EDIT_RULES];
+    }
+    return out;
   }
 }
 
