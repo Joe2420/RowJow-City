@@ -112,7 +112,7 @@ Generation models run on a free Kaggle GPU; the owner's GTX 960 is too small. Ev
 | --- | --- | --- | --- |
 | Beancount + Fava | Double-entry ledger, actual vs forecast | GPL-2.0 / MIT | Adopt |
 | Actual Budget | Budget app with API | MIT | Reference |
-| Langfuse cost data, DuckDB, Infisical | Spend tracking, summaries, secrets | MIT core / MIT | Adopt |
+| Langfuse cost data, DuckDB, Infisical | Spend tracking, summaries, secrets | MIT core / MIT | Langfuse in use (optional, `pnpm langfuse:up`); DuckDB in use; Infisical not yet |
 
 ## Auditor and Red Team (tests only the Town's own agents)
 

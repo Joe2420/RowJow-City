@@ -148,3 +148,13 @@ Each Townhall:
 2. The Chief of Staff writes proposals within a minute or so, then the Auditor reviews them. Both run on their own, like research tasks, and show in the `[agents]` lines. A Townhall costs a few cents.
 3. Read each proposal and any dissent, then **Approve**, **Reject** or **Later**. An approved "Do" proposal becomes a task in that department and its agent starts on it. A "Decide" proposal, or one that needs an approval gate, becomes a proposed task you move on yourself.
 4. Press **Close the meeting**. The minutes stay under "Past Townhalls".
+
+
+## Seeing what each agent run cost (Langfuse, optional)
+
+Off by default, because it needs about 4 GB of RAM while it runs. Turn it on when you want to look at runs, and off again afterwards.
+
+- `pnpm langfuse:up`, then restart `pnpm dev`. The first start downloads a few GB and takes a few minutes. Open http://127.0.0.1:3300 and sign in with the login in `.rowjow/langfuse/compose.env` (made for you on the first start; keep it private).
+- Every model call then shows up under its task: the step (plan, pick sources, write report, review...), the model, tokens, cost in USD, time taken, the prompt and the answer. Calls the light model declined are marked. Sessions group a task's calls, so you can see which step eats the money.
+- `pnpm langfuse:down`, then restart `pnpm dev`, stops it. The data is kept for next time.
+- If Langfuse is down while the Town is set to send, calls go on as normal and the traces are dropped. The Town's own cost records (Money page, budgets) never depend on Langfuse.

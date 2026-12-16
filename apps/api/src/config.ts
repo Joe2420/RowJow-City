@@ -59,6 +59,10 @@ const Env = z.object({
    * (sandbox/semgrep/town-rules.yml). Runs with no network. Empty = no Semgrep scan.
    */
   /** OSV.dev API for known vulnerabilities in packages an Engineer adds (names and versions only). Empty = off. */
+  /** Optional Langfuse run tracing (off unless all three are set; `pnpm langfuse:up` writes them to .rowjow/langfuse/town.env). */
+  LANGFUSE_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)),
+  LANGFUSE_PUBLIC_KEY: z.string().optional(),
+  LANGFUSE_SECRET_KEY: z.string().optional(),
   OSV_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)).default("https://api.osv.dev"),
   SEMGREP_IMAGE: z.string().default("semgrep/semgrep:1.189.0@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40"),
   /** Only for the package download step on machines behind a local proxy (not needed on joe's PC). */
