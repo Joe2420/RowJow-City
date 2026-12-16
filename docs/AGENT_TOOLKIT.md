@@ -50,7 +50,7 @@ Approved by the owner (joe) on 14 Dec 2026. Full research with sources: [The Tow
 | Biome | Lint of the Engineer's changed lines, with the Town's own settings | MIT / Apache-2.0 | Adopt (in use) |
 | Vitest | Unit tests | MIT | Adopt |
 | Knip | Dead code and unused dependencies | ISC | Adopt |
-| Playwright + axe-core | E2E and accessibility | Apache-2.0 / MPL-2.0 | Adopt |
+| Playwright + axe-core | E2E and accessibility | Apache-2.0 / MPL-2.0 | In use: the Engineer's "web:pages" check |
 | Lighthouse | Performance and quality scores | Apache-2.0 | Adopt |
 | Secretlint (recommended rules) | Secret scan of every code change, run by the Town; a found secret blocks the hand-in and the push | MIT | Adopt (in use) |
 | Semgrep CE | Code scan of every change with the Town's own rules (no registry rule packs), no network | LGPL-2.1 | Adopt (in use) |

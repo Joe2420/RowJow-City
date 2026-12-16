@@ -1,0 +1,5 @@
+[
+  "town|color-contrast|.town-label:nth-child(1)",
+  "town|color-contrast|.town-label:nth-child(1) > small",
+  "town|color-contrast|.town-label:nth-child(2) > small"
+]

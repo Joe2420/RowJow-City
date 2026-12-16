@@ -69,7 +69,7 @@ export function testsFor(paths: readonly string[], available: readonly CheckName
     if (p.startsWith("packages/policy/")) ["test:policy", "test:worker", "test:web"].forEach((c) => want.add(c as CheckName));
     else if (p.startsWith("packages/trading-lab/")) want.add("test:trading-lab");
     else if (p.startsWith("apps/worker/")) want.add("test:worker");
-    else if (p.startsWith("apps/web/")) want.add("test:web");
+    else if (p.startsWith("apps/web/")) { want.add("test:web"); want.add("web:pages"); }
   }
   return [...want].filter((c) => available.includes(c));
 }

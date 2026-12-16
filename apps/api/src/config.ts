@@ -54,6 +54,8 @@ const Env = z.object({
   /** "docker" runs the Engineer's checks in a locked-down container; "off" disables checks. */
   SANDBOX: z.enum(["docker", "off"]).default("docker"),
   SANDBOX_IMAGE: z.string().default("node:24-bookworm-slim"),
+  /** Playwright's image for the Engineer's "web:pages" check (pinned; `pnpm pages:up` pulls it). Empty = that check is off. */
+  SANDBOX_PAGES_IMAGE: z.string().default("mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe"),
   /**
    * Semgrep CE (LGPL-2.1), official image pinned by digest, for the Town's own code rules
    * (sandbox/semgrep/town-rules.yml). Runs with no network. Empty = no Semgrep scan.

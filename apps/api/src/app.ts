@@ -86,7 +86,7 @@ export async function buildApp(input: {
       network: config.SANDBOX_PREPARE_NETWORK,
       env: config.SANDBOX_PREPARE_PROXY ? { HTTPS_PROXY: config.SANDBOX_PREPARE_PROXY, https_proxy: config.SANDBOX_PREPARE_PROXY } : {},
       caFile: config.SANDBOX_CA_FILE,
-    })
+    }, undefined, undefined, config.SANDBOX_PAGES_IMAGE)
     : disabledSandbox);
   const media = config.MEDIA === "docker";
   const voice = input.voice ?? (media ? new KokoroVoice(config.VOICE_URL) : disabledVoice);

@@ -29,7 +29,8 @@ Source document: [The Town: open-source register and recommendation record](http
 | gltf-transform / gltfjsx | GLB optimisation / component generation | MIT | 4.5.1 (Sep 2026) / 6.5.3 (Nov 2024) | Reference | gltfjsx is stale; prefer gltf-transform. |
 | Docker | Agent sandboxes | Apache-2.0 (Engine) | Not checked | Adopt | Default isolation for agent runs. See RD-006. |
 | E2B | Cloud code sandboxes | MIT (SDK) | 2.67.1, 30 Nov 2026 | Defer | Only if local Docker proves insufficient. |
-| Playwright | End-to-end UI and workflow tests | Apache-2.0 | 1.66.0, 10 Dec 2026 | Adopt | |
+| Playwright | End-to-end UI and workflow tests | Apache-2.0 | 1.66.0, 10 Dec 2026 | In use | The Engineer's "web:pages" check: playwright-core 1.66.0 in the official image mcr.microsoft.com/playwright:v1.66.0-noble, pinned by digest (`pnpm pages:up`, about 2 GB). No network; the Town's own script in sandbox/pages |
+| axe-core | Accessibility checks in the page check | MPL-2.0 (used unmodified) | 4.14.1, 16 Dec 2026 | In use | Serious and critical problems fail the check unless listed in sandbox/pages/axe-baseline.json |
 | PostgreSQL | System of record | PostgreSQL Licence | Not checked | Adopt | Shared by Paperclip, LangGraph checkpoints and Town services. See RD-007. |
 
 ## Not yet checked
