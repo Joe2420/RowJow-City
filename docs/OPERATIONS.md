@@ -126,6 +126,7 @@ Each engineering task:
      - **Secretlint** finds keys and tokens. They block the hand-in, are hidden in the report, and block the push.
      - **Semgrep** (in a container with no network) checks the Town's own rules in `sandbox/semgrep/town-rules.yml`: shell commands built from variables, `eval`, TLS checks turned off, SQL built from values, touching the audit log, raw HTML, weak hashes, guessable tokens. "Error" findings block like a failed check and block the push; warnings are listed for the Auditor and you. Once: `pnpm scan:up` downloads the image (it also downloads on first use).
      - **Biome** lints the changed lines with the Town's own settings (`apps/api/biome-town.json`; a `biome.json` the Engineer writes is ignored). Errors go back to the Engineer to fix; warnings are listed.
+     - **OSV.dev** (the free vulnerability database behind OSV-Scanner) checks every package version the change adds to `pnpm-lock.yaml`. Only package names and versions are sent, never code. Critical and high advisories block the hand-in and the push; lower ones are listed with links. Set `OSV_URL=` (empty) in `.env` to turn it off.
      - The Engineer gets these findings back and fixes them before handing in, within its usual 2 fix rounds.
 4. If you like it, press **Push branch to GitHub**. That creates the `agent/...` branch on GitHub and gives you a link to open a pull request. Nothing is merged until you merge it yourself.
 
