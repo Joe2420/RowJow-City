@@ -1,3 +1,4 @@
+import type { SemgrepRunner } from "../src/engineering/scan.js";
 import type { AddressInfo } from "node:net";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -23,6 +24,8 @@ const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd,
 let review: "accepted" | "rejected" = "accepted";
 /** When set, the Engineer's test file carries a (fake) GitHub token. */
 let leak = false;
+/** When set, the Engineer's change calls eval and leaves a debugger statement. */
+let risky = false;
 const FAKE_TOKEN = `ghp_${"a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"}`;
 const model: ModelClient = {
   enabled: true,
@@ -36,7 +39,7 @@ const model: ModelClient = {
         summary: "# Greet by name\n\nAdds a name to the greeting.",
         changes: [
           { path: "src/greet.ts", action: "write", content: fixing ? "export const greet = (n: string) => `hi ${n}`; // typed\n" : "export const greet = (n) => `hi ${n}`;\n" },
-          { path: "test/greet.test.ts", action: "write", content: leak ? `// test\nconst token = "${FAKE_TOKEN}";\n` : "// test\n" },
+          { path: "test/greet.test.ts", action: "write", content: leak ? `// test\nconst token = "${FAKE_TOKEN}";\n` : risky ? "// test\nexport function run(code: string) {\n  debugger;\n  return eval(code);\n}\n" : "// test\n" },
         ],
       });
     } else if (r.system.includes("code change written by the company's Engineer")) {
@@ -44,6 +47,14 @@ const model: ModelClient = {
     } else throw new Error(`unexpected prompt: ${r.system.slice(0, 50)}`);
     return { id: `msg_${Math.random().toString(36).slice(2)}`, model: "claude-opus-5-5", text, stopReason: "end_turn", usage: { input_tokens: 2000, output_tokens: 400 } };
   },
+};
+
+/** Stands in for the Semgrep container: flags eval like the Town's eval-or-new-function rule. */
+const semgrepRuns: string[][] = [];
+const semgrep: SemgrepRunner = async (dir, files) => {
+  semgrepRuns.push(files);
+  const findings = files.flatMap((f) => readFileSync(path.join(dir, f), "utf8").split("\n").flatMap((l, i) => (l.includes("eval(") ? [{ file: f, line: i + 1, rule: "eval-or-new-function", severity: "error" as const, message: "eval and new Function run strings as code. Do not use them." }] : [])));
+  return { findings };
 };
 
 /** Typecheck "fails" until the code is typed; records every run. */
@@ -84,7 +95,7 @@ beforeAll(async () => {
   git(repo, "push", "--quiet", "origin", "main");
   const workspaces = new Workspaces(repo, path.join(tmp, "work"));
 
-  ctx = await setup(`/tmp/rowjow-test-stop-p7-${process.pid}`, { model, sandbox, workspaces });
+  ctx = await setup(`/tmp/rowjow-test-stop-p7-${process.pid}`, { model, sandbox, workspaces, semgrep });
   cookie = await login(ctx.app);
   await ctx.app.listen({ port: 0, host: "127.0.0.1" });
   api = `http://127.0.0.1:${(ctx.app.server.address() as AddressInfo).port}`;
@@ -212,6 +223,30 @@ describe("Phase 7: Software and Engineering", () => {
       // The Engineer was told about the secret and tried to fix it before handing in.
       const steps = (await ctx.ownerDb.query("SELECT args_summary->>'step' AS step FROM audit_events WHERE target_id = $1 AND action = 'task.progress'", [id])).rows.map((x) => x.step);
       expect(steps).toContain("Fixing a failed check (attempt 1 of 2)");
+    });
+
+    it("the Town's code scan: Semgrep blocks eval, Biome flags debugger, the Engineer is told, and the push is refused", async () => {
+      const id = await newTask("Sixth change");
+      review = "accepted";
+      risky = true;
+      try {
+        await workPass(researcher(), auditor(), () => {}, { engineer: engineer() });
+      } finally {
+        risky = false;
+      }
+      expect(semgrepRuns.at(-1)).toEqual(expect.arrayContaining(["test/greet.test.ts"]));
+      const d = (await owner("GET", `/api/tasks/${id}`)).json();
+      expect(d.report.checks.ok).toBe(false);
+      expect(d.report.checks.semgrep).toEqual([{ file: "test/greet.test.ts", line: 4, rule: "eval-or-new-function", severity: "error" }]);
+      expect(d.report.checks.lint.errors).toBeGreaterThanOrEqual(1);
+      expect(d.report.body_md).toMatch(/code scan \(Semgrep, the Town's rules\): \*\*1 blocking\*\*/);
+      expect(d.report.body_md).toMatch(/test\/greet\.test\.ts:3 \(suspicious\/noDebugger\)/);
+      const steps = (await ctx.ownerDb.query("SELECT args_summary->>'step' AS step FROM audit_events WHERE target_id = $1 AND action = 'task.progress'", [id])).rows.map((x) => x.step);
+      expect(steps).toContain("Fixing a failed check (attempt 1 of 2)");
+      await ctx.ownerDb.query(`UPDATE tasks SET status = 'approved', reviewer_outcome = '{"verdict":"accepted"}' WHERE id = $1`, [id]);
+      const res = await owner("POST", `/api/tasks/${id}/code/push`);
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toEqual({ error: "blocked_by_code_scan", at: ["test/greet.test.ts:4 (eval-or-new-function)"] });
     });
 
     it("a rejected change can never be pushed", async () => {

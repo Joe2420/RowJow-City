@@ -39,7 +39,7 @@ const OUTPUT_TAIL = 12_000;
 const tail = (s: string) => (s.length > OUTPUT_TAIL ? `[…]\n${s.slice(-OUTPUT_TAIL)}` : s);
 
 /** Runs one throwaway container, honouring the emergency stop file and a time limit. */
-export function runDocker(args: string[], name: string, stopFile: string, timeoutMs: number): Promise<CheckResult> {
+export function runDocker(args: string[], name: string, stopFile: string, timeoutMs: number, opts: { stdoutOnly?: boolean } = {}): Promise<CheckResult> {
   const started = Date.now();
   return new Promise((resolve) => {
     if (existsSync(stopFile)) {
@@ -49,8 +49,14 @@ export function runDocker(args: string[], name: string, stopFile: string, timeou
     const p = spawn("docker", ["run", "--rm", "--name", name, ...args], { windowsHide: true });
     let out = "";
     const add = (b: Buffer) => { out = tail(out + b.toString("utf8")); };
-    p.stdout.on("data", add);
-    p.stderr.on("data", add);
+    if (opts.stdoutOnly) {
+      // Machine-readable output (JSON): kept whole up to 4 MB, never cut from the front.
+      p.stdout.on("data", (b: Buffer) => { if (out.length < 4_000_000) out += b.toString("utf8"); });
+      p.stderr.resume();
+    } else {
+      p.stdout.on("data", add);
+      p.stderr.on("data", add);
+    }
     let timedOut = false;
     const kill = () => spawn("docker", ["kill", name], { windowsHide: true }).on("error", () => {});
     const timer = setTimeout(() => { timedOut = true; kill(); }, timeoutMs);
@@ -60,7 +66,7 @@ export function runDocker(args: string[], name: string, stopFile: string, timeou
     p.on("close", (code) => {
       clearTimeout(timer);
       clearInterval(watch);
-      resolve({ exitCode: code ?? 1, timedOut, output: tail(out), runtimeMs: Date.now() - started });
+      resolve({ exitCode: code ?? 1, timedOut, output: opts.stdoutOnly ? out : tail(out), runtimeMs: Date.now() - started });
     });
   });
 }

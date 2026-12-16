@@ -2,6 +2,7 @@ import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { builtinPdfReader, isPdf, type PdfReader } from "./pdf.js";
 
 export interface SearchHit { title: string; url: string; snippet: string }
 export interface SearchClient { readonly enabled: boolean; search(query: string, max: number): Promise<SearchHit[]> }
@@ -93,13 +94,15 @@ async function assertPublicUrl(raw: string, resolve: Resolver): Promise<URL> {
   return u;
 }
 
-export interface FetchedPage { url: string; finalUrl: string; title: string; text: string; truncated: boolean }
+export interface FetchedPage { url: string; finalUrl: string; title: string; text: string; truncated: boolean; reader?: "readability" | "docling" | "pdf.js" | "plain" }
 
 const MAX_BYTES = 2_000_000;
+/** Reports and papers are bigger than web pages. */
+const MAX_PDF_BYTES = 20_000_000;
 const MAX_TEXT = 60_000;
 
 /** Fetch one public page as plain text. Redirects are followed by hand so every hop is checked. */
-export async function safeFetch(raw: string, opts: { resolve?: Resolver; fetchImpl?: typeof fetch; timeoutMs?: number } = {}): Promise<FetchedPage> {
+export async function safeFetch(raw: string, opts: { resolve?: Resolver; fetchImpl?: typeof fetch; timeoutMs?: number; readPdf?: PdfReader } = {}): Promise<FetchedPage> {
   const resolve = opts.resolve ?? systemResolver;
   const f = opts.fetchImpl ?? fetch;
   let current = await assertPublicUrl(raw, resolve);
@@ -107,7 +110,7 @@ export async function safeFetch(raw: string, opts: { resolve?: Resolver; fetchIm
     const res = await f(current, {
       redirect: "manual",
       signal: AbortSignal.timeout(opts.timeoutMs ?? 20_000),
-      headers: { "user-agent": "RowjowCity-Research/0.1", accept: "text/html,text/plain,application/xhtml+xml;q=0.9,*/*;q=0.1" },
+      headers: { "user-agent": "RowjowCity-Research/0.1", accept: "text/html,text/plain,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.1" },
     }).catch((e: Error) => {
       throw new GatewayError("fetch_failed", `Could not fetch the page: ${e.message}`);
     });
@@ -119,14 +122,42 @@ export async function safeFetch(raw: string, opts: { resolve?: Resolver; fetchIm
     }
     if (!res.ok) throw new GatewayError("fetch_failed", `The page returned ${res.status}.`);
     const type = (res.headers.get("content-type") ?? "").toLowerCase();
-    if (!/text\/html|text\/plain|application\/xhtml/.test(type)) throw new GatewayError("unsupported_type", `Only web pages and plain text are read (got ${type || "unknown"}).`);
+    const pdfLike = type.includes("application/pdf") || (/application\/(octet-stream|x-pdf)|^$/.test(type) && /\.pdf$/i.test(current.pathname));
+    if (pdfLike) {
+      const bytes = await readCappedBytes(res, MAX_PDF_BYTES);
+      if (!bytes) throw new GatewayError("too_large", `PDFs over ${MAX_PDF_BYTES / 1_000_000} MB are not read.`);
+      if (!isPdf(bytes)) throw new GatewayError("unsupported_type", "The file says it is a PDF but is not one.");
+      const name = decodeURIComponent(current.pathname.split("/").pop() || "document.pdf").replace(/[^\w.-]+/g, "_").slice(0, 100) || "document.pdf";
+      const pdf = await (opts.readPdf ?? builtinPdfReader)(bytes, name);
+      return { url: raw, finalUrl: current.toString(), title: pdf.title, text: pdf.text.slice(0, MAX_TEXT), truncated: pdf.text.length > MAX_TEXT, reader: pdf.reader };
+    }
+    if (!/text\/html|text\/plain|application\/xhtml/.test(type)) throw new GatewayError("unsupported_type", `Only web pages, plain text and PDFs are read (got ${type || "unknown"}).`);
     const body = await readCapped(res, MAX_BYTES);
     const isHtml = !type.includes("text/plain");
     const title = isHtml ? decodeEntities((body.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").trim()).slice(0, 300) : "";
     const full = isHtml ? readableText(body, current.toString()) : body;
-    return { url: raw, finalUrl: current.toString(), title, text: full.slice(0, MAX_TEXT), truncated: full.length > MAX_TEXT };
+    return { url: raw, finalUrl: current.toString(), title, text: full.slice(0, MAX_TEXT), truncated: full.length > MAX_TEXT, reader: isHtml ? "readability" : "plain" };
   }
   throw new GatewayError("fetch_failed", "Too many redirects.");
+}
+
+/** The whole body, or null when it is bigger than max (a cut-off PDF is useless). */
+async function readCappedBytes(res: Response, max: number): Promise<Uint8Array | null> {
+  if (!res.body) return new Uint8Array();
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return new Uint8Array(Buffer.concat(chunks));
 }
 
 async function readCapped(res: Response, max: number): Promise<string> {
