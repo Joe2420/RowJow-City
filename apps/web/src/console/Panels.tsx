@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactElement } from "react";
-import { api, type Approval, type CodeInfo, type Costs, type Task, type TaskDetail } from "../api";
+import { api, type Approval, type CodeInfo, type Costs, type MediaLibrary, type MediaRender, type Task, type TaskDetail } from "../api";
 import { useTown } from "../store";
 import { MOOD_COLOR, MOOD_LABEL, agentViews, describe } from "../town/sim";
 import { TownhallSection } from "./Townhall";
@@ -316,7 +316,10 @@ export function TaskDetailView({ id }: { id: string }) {
           ) : c?.kind === "paper" ? (
             <p className="muted">Paper trades only. Follow them on the paper desk in the Trading OS panel.</p>
           ) : c?.kind === "media" ? (
-            <VideoPlayer taskId={t.id} version={c.renderVersion ?? 1} ok={c.ok} problems={c.problems} vertical={c.format === "vertical"} />
+            <>
+              <VideoPlayer taskId={t.id} version={c.renderVersion ?? 1} ok={c.ok} problems={c.problems} vertical={c.format === "vertical"} />
+              {["assigned", "in_progress"].includes(t.status) ? null : <LookControl taskId={t.id} handedIn={c.renderVersion ?? 1} />}
+            </>
           ) : c && ["approved", "completed"].includes(t.status) ? (
             <>
               <p className={c.ok ? "muted" : "error"}>Citation check {c.ok ? "passed" : "failed"}: {Math.round((c.citedParagraphShare ?? 0) * 100)}% of paragraphs cite a source{c.problems.length ? `; ${c.problems.join("; ")}` : ""}.</p>
@@ -394,6 +397,53 @@ export function VideoPlayer({ taskId, version, ok, problems, vertical = false }:
     <div className={vertical ? "video vertical" : "video"}>
       <video controls preload="metadata" src={`${base}/video`} aria-label={`Draft video v${version}`} />
       <p className="muted">Draft v{version}{vertical ? ", 9:16 for Reels, Shorts, TikTok and X" : ""}, not published. <a href={`${base}/video?download=1`} download>Download MP4</a> · <a href={`${base}/captions`} download>Captions (.srt)</a></p>
+    </div>
+  );
+}
+
+/**
+ * Pictures and music, made for free on Kaggle (see OPERATIONS): download the
+ * picture prompts for this video, drop the pictures into the folder shown,
+ * then render the same script again. No model call; the voice and FFmpeg run
+ * on the PC as before.
+ */
+function LookControl({ taskId, handedIn }: { taskId: string; handedIn: number }) {
+  const [renders, setRenders] = useState<MediaRender[] | null>(null);
+  const [lib, setLib] = useState<MediaLibrary | null>(null);
+  const [busy, setBusy] = useState(false);
+  const setError = useTown((s) => s.setError);
+  const load = () => Promise.all([api.mediaRenders(taskId), api.mediaLibrary()]).then(([r, l]) => { setRenders(r); setLib(l); }, () => undefined);
+  useEffect(() => { void load(); }, [taskId]);
+  if (!renders?.length || !lib) return null;
+  const latest = renders[0]!;
+  const scenes = latest.script.length;
+  const ready = latest.picturesReady ?? 0;
+  const moods = lib.moods.filter((m) => m.tracks > 0).map((m) => m.mood);
+  const sep = lib.picturesFolder.includes("\\") ? "\\" : "/";
+  return (
+    <div className="card">
+      <strong>Pictures and music</strong>
+      {latest.version !== handedIn && latest.ok ? (
+        <VideoPlayer taskId={taskId} version={latest.version} ok vertical={latest.format === "vertical"} problems={[]} />
+      ) : null}
+      <p className="muted">
+        This video: {latest.pictures ? `${latest.pictures} of ${scenes} scenes with a picture` : "no scene pictures yet"}, {latest.charts ? `${latest.charts} chart scene(s), ` : ""}{latest.music ? `music ${latest.music}` : "no music"}.
+        {" "}Pictures waiting on your PC: {ready} of {scenes}. Music library: {moods.length ? moods.join(", ") : "empty"}.
+      </p>
+      <ol className="muted">
+        <li><a href={`/api/tasks/${encodeURIComponent(taskId)}/media/${latest.version}/pictures-job`} download>Download the picture prompts</a> and run the pictures notebook on Kaggle with them.</li>
+        <li>Put the pictures it makes in <code>{lib.picturesFolder}{sep}{taskId}</code>{moods.length ? null : <> and music tracks in <code>{lib.musicFolder}</code></>}.</li>
+        <li>
+          <button disabled={busy} onClick={async () => {
+            setBusy(true);
+            try {
+              const r = await api.rerenderMedia(taskId, latest.version);
+              if (!r.ok) setError(`The render failed: ${r.output.slice(-200)}`);
+              await load();
+            } catch (e) { setError((e as Error).message.replace(/_/g, " ")); } finally { setBusy(false); }
+          }}>{busy ? "Rendering…" : "Render again with pictures and music"}</button>
+        </li>
+      </ol>
     </div>
   );
 }

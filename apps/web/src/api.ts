@@ -36,6 +36,9 @@ export interface Budget {
   spent_actual: string; committed: string; warn_at_pct: number; hard_stop: boolean;
 }
 export interface Costs { budgets: Budget[]; topTasks: { id: string; title: string; usd: string; calls: string }[] }
+/** Video and Media: each render, newest first; the newest also says how many scene pictures are waiting on the PC. */
+export interface MediaRender { version: number; title: string; format: "vertical" | "landscape"; ok: boolean; duration_ms: number; script: unknown[]; music: string | null; pictures: number; charts?: number; rerender_of: number | null; picturesReady?: number }
+export interface MediaLibrary { moods: { mood: string; tracks: number }[]; musicFolder: string; picturesFolder: string }
 
 /** Phase 6: the Townhall. */
 export type MeetingStatus = "preparing" | "auditing" | "open" | "closed" | "cancelled";
@@ -136,6 +139,9 @@ export const api = {
   code: (id: string) => call<CodeInfo>("GET", `/api/tasks/${id}/code`),
   styleGuide: () => call<{ current: { taskId: string; title: string } | null; latest: { task_id: string; title: string; status: string } | null }>("GET", "/api/media/style-guide"),
   useAsStyleGuide: (taskId: string) => call<{ ok: true }>("POST", "/api/media/style-guide", { taskId }),
+  mediaRenders: (taskId: string) => call<MediaRender[]>("GET", `/api/tasks/${encodeURIComponent(taskId)}/media`),
+  mediaLibrary: () => call<MediaLibrary>("GET", "/api/media/library"),
+  rerenderMedia: (taskId: string, version: number) => call<{ version: number; ok: boolean; pictures: number; music: string | null; output: string }>("POST", `/api/tasks/${encodeURIComponent(taskId)}/media/${version}/rerender`, {}),
   researchStyleGuide: () => call<{ taskId: string; assigned: boolean }>("POST", "/api/media/style-guide/research", {}),
   financeReport: () => call<{ taskId: string; assigned: boolean }>("POST", "/api/finance/report", {}),
   paperDesk: () => call<PaperDeskView>("GET", "/api/paper/desk"),

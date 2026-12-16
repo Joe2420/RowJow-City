@@ -52,6 +52,8 @@ const Env = z.object({
   MEDIA: z.enum(["docker", "off"]).default("docker"),
   VOICE_URL: z.string().url().default("http://127.0.0.1:8880"),
   MEDIA_IMAGE: z.string().default("rowjow-media:1"),
+  /** Manim Community Edition (MIT) for animated chart scenes, pinned by digest. Empty = no charts. */
+  MEDIA_MANIM_IMAGE: z.string().default("manimcommunity/manim:v0.22.1@sha256:af29da8765a26ab1f9f1d61d401e95d50520753634ed8e343fd5c05283a459e7"),
   /** Where renders are kept. Empty = the videos folder inside the repository (git-ignored). */
   MEDIA_DIR: z.string().optional().or(z.literal("").transform(() => undefined)),
   /** Trading OS paper desk: "on" prices paper trades from public market data; "off" disables it. Paper only, never a broker. */

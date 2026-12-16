@@ -70,6 +70,29 @@ Every video is also saved on your PC in the `videos` folder inside RowjowCIty (`
 
 If a task is blocked with "voice service did not answer", run `pnpm media:up` and send the task back to ready.
 
+### Pictures and music (free, on Kaggle)
+
+Videos get a picture behind every scene and background music, made with free open models on Kaggle's free GPU (your GTX 960 is too small for them). Nothing heavy runs on your PC: it only copies the files in and runs FFmpeg as before. You need a free [Kaggle](https://www.kaggle.com) account; GPU sessions are about 30 hours a week.
+
+One-time, after updating: `pnpm db:migrate` (adds 0016_media_look), then restart `pnpm dev`. No new install.
+
+**Music library (once).** On Kaggle, create a notebook from `sandbox/media/kaggle/rowjow-music.ipynb` (File → Import Notebook), turn on a GPU and Internet, and Run All. Download `rowjow-music.zip` from Output and unzip it into `videos/music/`. Listen and delete any track you don't like. A track's file name starts with its mood (`calm_01.wav`, `tense_06.wav`...). The Producer picks a mood for each video, and the Town picks the same track from that mood every time it renders that video. If a mood has no track, the video has no music. Music: ACE-Step 1.5, MIT.
+
+**Pictures (per video).** The Producer now also writes a picture description for each scene (same model call as the script, no extra cost). On the finished task, under **Pictures and music**:
+
+1. **Download the picture prompts** (`rowjow-pictures-<id>.json`).
+2. On Kaggle, import `sandbox/media/kaggle/rowjow-pictures.ipynb`, turn on a GPU and Internet, add the JSON as an input (Add Input → Upload), and Run All. Several JSON files can go in one run.
+3. Download `rowjow-pictures.zip` from Output and unzip it into `videos/pictures/`. Each video's pictures then sit in `videos/pictures/<task id>/scene_1.png`, `scene_2.png`... You can also put your own PNG or JPG there under those names.
+4. Press **Render again with pictures and music**. The Town voices and renders the same script as a new version, using the pictures and music it finds. No model call. The new version plays right there.
+
+Every render, with or without music, is levelled to about -14 LUFS, the loudness TikTok, YouTube and Instagram play at. Music fades in and out and drops under the voice while someone speaks. Pictures are slightly darkened so the text stays readable, and drift slowly. Files that are not real pictures or audio (checked by their bytes, not their names) are ignored. Pictures: FLUX.2 [klein] 4B, Apache-2.0 (the 9B models are non-commercial and are not used).
+
+**Beats.** The music notebook also finds each track's beats with librosa (ISC) and writes them into the `.json` beside the track. Keep the two together: the Town then makes each scene end on a beat, so the cuts land with the music. A track without its `.json` still plays, with even pauses.
+
+**Charts.** When the source report has real figures (2 to 8 comparable numbers), the Producer can turn up to two scenes into an animated bar or line chart in place of bullet points. Manim (Community Edition, MIT) draws them in its own container with no network, from the numbers only: the drawing code is the Town's fixed template. After updating, run `pnpm media:up` once more. It pulls the Manim image (about 530 MB, pinned by digest). Each chart takes well under a minute on the CPU. If Manim isn't there or fails, the video still renders, with the scene's points instead of the chart, and the task log says so.
+
+The two notebooks have not been run on Kaggle by the Town yet. If one fails, send the error and it gets fixed.
+
 ## Finance and Operations (Phase 7)
 
 One-time, after updating: `pnpm agents:setup` (hires the Finance Lead and the Finance Analyst), then restart `pnpm dev`. No migration.

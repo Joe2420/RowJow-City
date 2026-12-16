@@ -14,7 +14,8 @@ export interface FetchedSource { sourceId: string; url: string; finalUrl: string
 export interface TaskInfo { id: string; title: string; purpose: string; acceptanceCriteria: string; status: string; reviewing: boolean; reviewerOutcome: { verdict: string; notes: string } | null }
 export interface StoredSource { id: string; url: string; final_url: string; title: string; untrusted_text: string }
 export interface StoredReport { id: string; version: number; body_md: string; checks: { ok: boolean; problems: string[]; positions?: string[]; kind?: "code" | "media" | "paper" | "finance"; protected?: string[]; files?: string[]; renderVersion?: number; format?: string } }
-export interface MediaScene { heading: string; bullets: string[]; narration: string }
+export interface MediaChart { kind: "bar" | "line"; unit: string; labels: string[]; values: number[] }
+export interface MediaScene { heading: string; bullets: string[]; narration: string; visual?: string; chart?: MediaChart }
 export interface MediaBrief {
   source: { taskId: string; title: string; bodyMd: string } | null;
   voices: string[];
@@ -22,6 +23,8 @@ export interface MediaBrief {
   themes?: string[];
   styleGuide?: { taskId: string; title: string; bodyMd: string } | null;
   enabled: boolean;
+  /** Music moods with at least one track in the owner's library. */
+  music?: string[];
   last: { version: number; title: string; voice: string; format: string; scenes: MediaScene[]; ok: boolean } | null;
 }
 export interface PaperPosition { id: string; asset: string; symbol: string; direction: "long" | "short"; indicators: string; entry: number; stop: number; target: number; thesis: string; openedAt: string; closedAt: string | null; reason: string | null; r: number | null }
@@ -43,7 +46,7 @@ export interface PaperBrief {
 }
 export interface PaperIdea { asset: string; direction: "long" | "short"; indicators: string; stop: number; target: number; thesis: string }
 export interface MediaPosts { youtubeTitle?: string; youtubeDescription?: string; tiktok?: string; instagram?: string; x?: string }
-export interface MediaRender { version: number; ok: boolean; durationMs: number; bytes: number; output: string }
+export interface MediaRender { version: number; ok: boolean; durationMs: number; bytes: number; output: string; pictures?: number; music?: string | null }
 
 export interface MeetingItem { id: string; position: number; kind: "department_report" | "finance" | "report"; department_id: string | null; source_task_id: string | null; title: string; body_md: string }
 export interface MeetingProposal { id: string; item_id: string | null; department_id: string; department_name: string; kind: "implement" | "decide"; title: string; purpose: string; required_gates: string[]; auditor_stance: string | null; decision: string }
@@ -80,7 +83,7 @@ export interface Town {
   submitCode(taskId: string, summaryMd: string): Promise<StoredReport>;
   /** Video and Media: the brief (with the report it is based on), render a script, hand in. */
   mediaBrief(taskId: string): Promise<MediaBrief>;
-  renderMedia(taskId: string, body: { title: string; voice: string; format?: "vertical" | "landscape"; theme?: string; scenes: MediaScene[] }): Promise<MediaRender>;
+  renderMedia(taskId: string, body: { title: string; voice: string; format?: "vertical" | "landscape"; theme?: string; music?: string; scenes: MediaScene[] }): Promise<MediaRender>;
   submitMedia(taskId: string, summaryMd: string, posts?: MediaPosts): Promise<StoredReport>;
   /** Trading OS paper desk: the brief, open checked paper trades, hand in. Paper only. */
   paperBrief(taskId: string): Promise<PaperBrief>;

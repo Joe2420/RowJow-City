@@ -4,12 +4,17 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ModelClient } from "../src/gateway/model.js";
-import { captions, slideText, writeJob, wrap, type Renderer, type Scene } from "../src/media/render.js";
+import { beatPads, captions, finalAudioGraph, slideText, writeJob, wrap, type Renderer, type Scene } from "../src/media/render.js";
+import { collectCharts, fmtValue, writeCharts } from "../src/media/chart.js";
+import { FORMATS } from "../src/media/render.js";
+import { THEMES } from "../src/media/style.js";
+import { cleanVisual, pickTrack, pictureJob, scenePictures, stageLook } from "../src/media/look.js";
+import { mkdirSync } from "node:fs";
 import { MediaError, silentWav, wavDurationMs, type Voice } from "../src/media/voice.js";
 import { setupResearchDepartment } from "../src/setup-research.js";
 import { townClient } from "../../worker/src/town.js";
 import { workPass } from "../../worker/src/work.js";
-import { fitScript } from "../../worker/src/producer.js";
+import { fitChart, fitScript } from "../../worker/src/producer.js";
 import { login, setup, type TestCtx } from "./helpers.js";
 
 /**
@@ -32,10 +37,11 @@ const model: ModelClient = {
         voice: "am_michael",
         format: "vertical",
         theme: "neon",
+        music: "calm",
         posts: { youtubeTitle: "3 free backtesting tools", youtubeDescription: "What our research found.", tiktok: "Free backtesting tools #trading #backtesting", instagram: "Backtest before you trade #trading", x: "x".repeat(400) },
         summary: "# Free backtesting tools\n\nA one-minute explainer for the owner.",
         scenes: [
-          { heading: "Free backtesting tools", bullets: ["What the research found"], narration: "Here is what our research team found about free tools for backtesting [1] https://example.com." },
+          { heading: "Free backtesting tools", bullets: ["What the research found"], narration: "Here is what our research team found about free tools for backtesting [1] https://example.com.", visual: "a glowing candlestick chart on a dark desk at night https://evil.example/x" },
           { heading: "Next step", bullets: ["Test on demo first"], narration: "Try one tool on a demo account before any real money." },
         ],
       });
@@ -324,6 +330,178 @@ describe("Phase 7: Video and Media", () => {
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
+    });
+  });
+
+  describe("pictures and music (free, made on Kaggle)", () => {
+    const png = () => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(200)]);
+
+    it("mixes a library track the Producer asked for, and an owner re-render adds the scene pictures without a model call", async () => {
+      mkdirSync(path.join(mediaDir, "music"), { recursive: true });
+      writeFileSync(path.join(mediaDir, "music", "calm_beds.wav"), silentWav(2000));
+      writeFileSync(path.join(mediaDir, "music", "upbeat_fake.wav"), "not audio at all, just text pretending to be a song ".repeat(10));
+      const id = await mediaTask("Video with music and pictures");
+      await workPass(researcher(), auditor(), () => {}, { producer: producer() });
+      expect(lastProducerPrompt).toContain("Music moods in the library now: calm.");
+      const d = (await owner("GET", `/api/tasks/${id}`)).json();
+      expect(d.report.body_md).toMatch(/ACE-Step 1\.5 \(MIT\).*calm: calm_beds\.wav/);
+      expect(d.report.body_md).not.toMatch(/FLUX/);
+      let list = (await owner("GET", `/api/tasks/${id}/media`)).json();
+      expect(list[0]).toMatchObject({ version: 1, music: "calm: calm_beds.wav", pictures: 0, rerender_of: null, picturesReady: 0 });
+
+      // The picture prompts for Kaggle come from the script, cleaned.
+      const job = (await owner("GET", `/api/tasks/${id}/media/1/pictures-job`));
+      expect(job.headers["content-disposition"]).toContain("rowjow-pictures-");
+      const pj = job.json();
+      expect(pj).toMatchObject({ kind: "rowjow-pictures", taskId: id, format: "vertical", width: 768, height: 1344, frame: { width: 1080, height: 1920 } });
+      expect(pj.scenes[0].prompt).toBe("a glowing candlestick chart on a dark desk at night");
+      expect(pj.scenes[1].prompt).toBe("Next step. Test on demo first");
+
+      // The owner drops the pictures in; a file that only pretends to be a PNG is ignored.
+      const dir = path.join(mediaDir, "pictures", id);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(path.join(dir, "scene_1.png"), png());
+      writeFileSync(path.join(dir, "scene_2.png"), "<script>not a picture</script>".repeat(10));
+      list = (await owner("GET", `/api/tasks/${id}/media`)).json();
+      expect(list[0].picturesReady).toBe(1);
+
+      const calls = (await ctx.ownerDb.query("SELECT count(*)::int AS n FROM cost_entries WHERE task_id = $1", [id])).rows[0].n;
+      const before = renders.length;
+      const rr = await owner("POST", `/api/tasks/${id}/media/1/rerender`, {});
+      expect(rr.statusCode).toBe(201);
+      expect(rr.json()).toMatchObject({ version: 2, ok: true, pictures: 1, music: "calm: calm_beds.wav" });
+      expect((await ctx.ownerDb.query("SELECT count(*)::int AS n FROM cost_entries WHERE task_id = $1", [id])).rows[0].n).toBe(calls);
+      const job2 = renders[before]!;
+      expect(readFileSync(path.join(job2, "render.sh"), "utf8")).toMatch(/-i scene_1\.png .*-i bg\.png|-i scene_1\.png/s);
+      expect(readFileSync(path.join(job2, "render.sh"), "utf8")).toContain("-stream_loop -1 -i music.audio");
+      expect(readFileSync(path.join(job2, "scene_1.graph"), "utf8")).toContain("force_original_aspect_ratio=increase");
+      expect(readFileSync(path.join(job2, "scene_2.graph"), "utf8")).not.toContain("force_original_aspect_ratio");
+      expect(readFileSync(path.join(job2, "final.graph"), "utf8")).toMatch(/sidechaincompress.*loudnorm=I=-14/s);
+      // Copies are inputs only: gone after the render; the originals stay where the owner put them.
+      expect(existsSync(path.join(job2, "scene_1.png"))).toBe(false);
+      expect(existsSync(path.join(job2, "music.audio"))).toBe(false);
+      expect(existsSync(path.join(dir, "scene_1.png"))).toBe(true);
+      list = (await owner("GET", `/api/tasks/${id}/media`)).json();
+      expect(list[0]).toMatchObject({ version: 2, pictures: 1, rerender_of: 1 });
+      const audit = await ctx.ownerDb.query("SELECT actor_type, args_summary FROM audit_events WHERE target_id = $1 AND action = 'media.render' ORDER BY seq_no DESC LIMIT 1", [id]);
+      expect(audit.rows[0]).toMatchObject({ actor_type: "owner" });
+    });
+
+    it("only the owner can render again, never while the Producer is working, and never under the emergency stop", async () => {
+      const id = await mediaTask("Re-render rules");
+      await producer().move(id, "in_progress");
+      await producer().renderMedia(id, { title: "x", voice: "af_heart", scenes: [scene()] });
+      expect((await owner("POST", `/api/tasks/${id}/media/1/rerender`, {})).statusCode).toBe(409);
+      expect((await ctx.app.inject({ method: "POST", url: `/api/tasks/${id}/media/1/rerender`, headers: { authorization: `Bearer ${staff.agents.producer.token}` }, payload: {} })).statusCode).toBe(403);
+      expect((await ctx.app.inject({ method: "GET", url: `/api/tasks/${id}/media/1/pictures-job` })).statusCode).toBe(401);
+      await ctx.ownerDb.query("UPDATE tasks SET status = 'blocked' WHERE id = $1", [id]);
+      writeFileSync(ctx.config.STOP_FILE, "stop");
+      try {
+        expect((await owner("POST", `/api/tasks/${id}/media/1/rerender`, {})).statusCode).toBe(423);
+      } finally {
+        rmSync(ctx.config.STOP_FILE, { force: true });
+      }
+      expect((await owner("POST", `/api/tasks/${id}/media/9/rerender`, {})).statusCode).toBe(404);
+    });
+
+    it("picks tracks by mood, the same one for the same video, and checks files by their bytes", () => {
+      const root = mkdtempSync(path.join(tmpdir(), "rowjow-look-"));
+      try {
+        mkdirSync(path.join(root, "music"));
+        for (const n of ["tense_a.wav", "tense_b.wav", "tense-c.wav", "tensely.wav", "calm.wav"]) writeFileSync(path.join(root, "music", n), silentWav(500));
+        const t1 = pickTrack(root, "tense", "video-1");
+        expect(t1?.mood).toBe("tense");
+        expect(pickTrack(root, "tense", "video-1")?.name).toBe(t1?.name);
+        expect(pickTrack(root, "calm", "x")?.name).toBe("calm.wav");
+        expect(pickTrack(root, "playful", "x")).toBeNull();
+        expect(pickTrack(root, "none", "x")).toBeNull();
+        const id = "22222222-2222-4222-8222-222222222222";
+        mkdirSync(path.join(root, "pictures", id), { recursive: true });
+        writeFileSync(path.join(root, "pictures", id, "scene_02.jpg"), Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(100)]));
+        expect(scenePictures(root, id, 3).map((p) => (p ? path.basename(p) : null))).toEqual([null, "scene_02.jpg", null]);
+        expect(() => scenePictures(root, "../../etc", 1)).toThrow();
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+      expect(cleanVisual("a desk\nat night https://x.y/z  ")).toBe("a desk at night");
+      expect(pictureJob("33333333-3333-4333-8333-333333333333", "t", "landscape", [scene()]).scenes[0]).toMatchObject({ n: 1, prompt: "Scene 1. A point" });
+      expect(finalAudioGraph(10, false)).toBe("[0:a]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[a]");
+      expect(finalAudioGraph(10, true)).toContain("afade=t=out:st=7.500:d=2.5");
+    });
+  });
+
+  describe("charts (Manim) and beat-synced cuts (librosa)", () => {
+    it("ends each scene on a beat of the music when one is near, otherwise keeps the usual pause", () => {
+      const beats = Array.from({ length: 40 }, (_, i) => i * 0.5);
+      expect(beatPads([1000, 1200], beats)).toEqual([500, 300]); // 1.0 s -> beat 1.5; 2.7 s -> beat 3.0
+      expect(beatPads([1000], [10, 20])).toEqual([700]);
+      expect(beatPads([1000], [])).toEqual([700]);
+    });
+
+    it("copies a track's beat map into the job and uses it for scene lengths", () => {
+      const root = mkdtempSync(path.join(tmpdir(), "rowjow-beats-"));
+      try {
+        mkdirSync(path.join(root, "music"));
+        writeFileSync(path.join(root, "music", "upbeat_01.wav"), silentWav(500));
+        writeFileSync(path.join(root, "music", "upbeat_01.json"), JSON.stringify({ licence: "ACE-Step 1.5 (MIT)", beats: Array.from({ length: 40 }, (_, i) => i * 0.5) }));
+        const job = path.join(root, "job");
+        mkdirSync(job);
+        stageLook(job, [null], pickTrack(root, "upbeat", "x"));
+        expect(JSON.parse(readFileSync(path.join(job, "beats.json"), "utf8")).beats).toHaveLength(40);
+        writeFileSync(path.join(job, "scene_1.wav"), silentWav(1000));
+        expect(writeJob(job, [scene()]).timings[0]!.durationMs).toBe(1500);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+
+    it("draws charts from data with the Town's own template, and the chart replaces the scene's points", () => {
+      const dir = mkdtempSync(path.join(tmpdir(), "rowjow-chart-"));
+      try {
+        const scenes: Scene[] = [
+          { heading: "Which bot wins?", bullets: ["hidden by the chart"], narration: "Here is how the bots did over the month.", chart: { kind: "bar", unit: "R", labels: ["ROWJOW'); import os; os.system('x", "AI v3"], values: [-0.04, 0.67] } },
+          scene(2),
+        ];
+        expect(writeCharts(dir, scenes, FORMATS.vertical, THEMES.night)).toEqual([1]);
+        const py = readFileSync(path.join(dir, "chart.py"), "utf8");
+        expect(py).not.toContain("ROWJOW");
+        expect(JSON.parse(readFileSync(path.join(dir, "charts.json"), "utf8")).charts[0]).toMatchObject({ n: 1, kind: "bar", shown: ["-0.04R", "0.67R"] });
+        // Manim's output is collected under a fixed name.
+        mkdirSync(path.join(dir, "manim", "videos", "chart", "1920p30"), { recursive: true });
+        writeFileSync(path.join(dir, "manim", "videos", "chart", "1920p30", "Chart1.mov"), "mov");
+        expect(collectCharts(dir, [1])).toEqual([1]);
+        expect(existsSync(path.join(dir, "scene_1_chart.mov"))).toBe(true);
+        for (const n of [1, 2]) writeFileSync(path.join(dir, `scene_${n}.wav`), silentWav(800));
+        writeJob(dir, scenes, "vertical");
+        expect(readFileSync(path.join(dir, "render.sh"), "utf8")).toContain("-i scene_1_chart.mov");
+        expect(readFileSync(path.join(dir, "scene_1.graph"), "utf8")).toMatch(/\[3:v\]tpad=stop_mode=clone.*\[plain\]\[ch\]overlay/s);
+        expect(existsSync(path.join(dir, "scene_1_point_0.txt"))).toBe(false);
+        expect(existsSync(path.join(dir, "scene_2_point_0.txt"))).toBe(true);
+        expect(readFileSync(path.join(dir, "scene_2.graph"), "utf8")).not.toContain("[3:v]");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+      expect(fmtValue(1234567)).toBe("1.2M");
+      expect(fmtValue(-1500, "$")).toBe("-$1500");
+      expect(fmtValue(0.0712, "%")).toBe("0.071%");
+    });
+
+    it("keeps only charts the Town can draw, at most two per video", () => {
+      expect(fitChart({ kind: "bar", unit: "%", labels: ["a"], values: [1] })).toBeUndefined();
+      expect(fitChart({ kind: "bar", unit: "%", labels: ["a", "b"], values: [1, Number.NaN] })).toBeUndefined();
+      expect(fitChart({ kind: "pie" as "bar", unit: "a very long unit", labels: ["first label that is long", "b", "c"], values: [1, 2] })).toEqual({ kind: "bar", unit: "a very l", labels: ["first label th", "b"], values: [1, 2] });
+      const c = { kind: "line" as const, unit: "", labels: ["a", "b"], values: [1, 2] };
+      const f = fitScript([1, 2, 3].map((n) => ({ heading: `S${n}`, bullets: [], narration: "Enough words to be a real scene here.", chart: c })));
+      expect(f.filter((x) => x.chart)).toHaveLength(2);
+    });
+
+    it("refuses chart data that does not fit", async () => {
+      const id = await mediaTask("Bad chart");
+      await producer().move(id, "in_progress");
+      const bad = { ...scene(), chart: { kind: "bar", unit: "", labels: ["a", "b", "c"], values: [1, 2] } };
+      expect(await status(producer().renderMedia(id, { title: "x", voice: "af_heart", scenes: [bad as unknown as Scene] }))).toBe(400);
+      const good = { ...scene(), chart: { kind: "bar" as const, unit: "", labels: ["a", "b"], values: [1, 2] } };
+      expect(await status(producer().renderMedia(id, { title: "x", voice: "af_heart", scenes: [good] }))).toBe(200);
     });
   });
 });
