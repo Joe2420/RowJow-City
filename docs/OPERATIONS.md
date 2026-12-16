@@ -115,6 +115,12 @@ One-time, after updating: `pnpm db:migrate`, `pnpm agents:setup` (hires the Desk
 
 Nothing is sent to a broker, and results are paper (never income). If the Lab has no playbook yet, the desk hands in "nothing to test". `PAPER=off` in `.env` turns the desk off.
 
+### Trading Lab breakdowns (DuckDB)
+
+`pnpm lab explore` reads the trades the Lab has stored (run `pnpm lab run` first) and shows results by hour and weekday (Luxembourg time), long or short, timeframe, session, account, bot or manual, and how long trades were held, plus each setup's worst drawdown and longest losing run. Groups under 20 trades are marked "few": don't act on them yet. It also saves `.rowjow/lab/trades.parquet`, which opens in DuckDB, Python or Excel Power Query.
+
+`pnpm lab sql "SELECT setup, count(*), avg(r) FROM trades GROUP BY 1 ORDER BY 3 DESC"` answers your own question over the same `trades` table (columns: id, asset, direction, opened_at, closed_at, pnl, r, outcome, setup, indicators, timeframe, session, account, source, hour_local, weekday_local, hold_minutes). It can only read: no files, no network, nothing is written back. No model calls.
+
 ## Software and Engineering (Phase 7)
 
 One-time: run `pnpm agents:setup` again (it hires the Engineering Lead and the Engineer), then restart `pnpm dev`. Docker Desktop must be running: the Engineer's checks run in containers. The first task downloads the `node:24-bookworm-slim` image and the packages once (a minute or two); later tasks reuse them.

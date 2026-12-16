@@ -98,7 +98,7 @@ Generation models run on a free Kaggle GPU; the owner's GTX 960 is too small. Ev
 
 | Tool | Use | Licence | Decision |
 | --- | --- | --- | --- |
-| DuckDB, Polars | Queries over CSV and exports | MIT | Adopt |
+| DuckDB, Polars | Queries over CSV and exports | MIT | DuckDB in use (Trading Lab breakdowns); Polars not needed |
 | Pandera | Data schema checks | MIT | Adopt |
 | QuantStats, empyrical-reloaded | Honest performance statistics | Apache-2.0 | Adopt |
 | Lightweight Charts | Annotated replays | Apache-2.0 | In use (paper desk charts) |

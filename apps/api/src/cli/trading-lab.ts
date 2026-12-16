@@ -1,4 +1,7 @@
-import { readTradesFeed } from "@rowjow/trading-lab";
+import { readTradesFeed, type Trade } from "@rowjow/trading-lab";
+import { openTradeDb } from "@rowjow/trading-lab/explore";
+import { existsSync, mkdirSync } from "node:fs";
+import path from "node:path";
 import { loadConfig } from "../config.js";
 import { createPool } from "../db.js";
 import { loadDotEnv } from "../env.js";
@@ -7,15 +10,19 @@ import { explainDbError } from "./db-hint.js";
 
 //   pnpm lab check   reads the trades feed and prints a summary (no database needed)
 //   pnpm lab run     one Lab pass: store new trades, publish a new playbook, log the changes
+//   pnpm lab explore results by hour, weekday, direction, timeframe, session, account and holding
+//                    time, plus each setup's worst drawdown; saves .rowjow/lab/trades.parquet
+//   pnpm lab sql "SELECT ..."  your own question over the `trades` table (read-only)
+// explore and sql read the trades the Lab already stored (run `pnpm lab run` first); they use DuckDB.
 // Needs TRADES_FEED_URL and TRADES_FEED_TOKEN in .env. The token is never printed.
 loadDotEnv();
 const url = process.env.TRADES_FEED_URL ?? "";
 const token = process.env.TRADES_FEED_TOKEN ?? "";
-if (!url || !token) {
+const cmd = process.argv[2] ?? "check";
+if ((cmd === "check" || cmd === "run") && (!url || !token)) {
   console.error("Add TRADES_FEED_URL and TRADES_FEED_TOKEN to .env first.");
   process.exit(1);
 }
-const cmd = process.argv[2] ?? "check";
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
 if (cmd === "check") {
@@ -69,7 +76,61 @@ if (cmd === "check") {
   } finally {
     await db.end();
   }
+} else if (cmd === "explore" || cmd === "sql") {
+  const config = loadConfig();
+  const db = createPool(config.APP_DATABASE_URL);
+  let trades: Trade[];
+  try {
+    trades = (await db.query<{ trade: Trade }>("SELECT trade FROM trading_lab_trades ORDER BY closed_at").catch(explainDbError)).rows.map((r) => r.trade);
+  } finally {
+    await db.end();
+  }
+  if (!trades.length) {
+    console.log("The Lab has no trades stored yet. Run `pnpm lab run` first.");
+    process.exit(0);
+  }
+  let root = process.cwd();
+  while (!existsSync(path.join(root, "pnpm-workspace.yaml")) && path.dirname(root) !== root) root = path.dirname(root);
+  const dir = path.join(root, ".rowjow", "lab");
+  mkdirSync(dir, { recursive: true });
+  const parquetPath = path.join(dir, "trades.parquet");
+  const tdb = await openTradeDb(trades, { parquetPath: cmd === "explore" ? parquetPath : undefined });
+  try {
+    if (cmd === "sql") {
+      const sql = process.argv.slice(3).join(" ");
+      if (!sql.trim()) {
+        console.error('Usage: pnpm lab sql "SELECT setup, count(*), avg(r) FROM trades GROUP BY 1 ORDER BY 3 DESC"');
+        console.error("Columns: " + "id, asset, direction, opened_at, closed_at, pnl, r, outcome, setup, indicators, timeframe, session, account, source, hour_local, weekday_local, hold_minutes");
+        process.exit(1);
+      }
+      const rows = await tdb.query(sql).catch((e: Error) => {
+        console.error(e.message);
+        process.exit(1);
+      });
+      console.table(rows);
+    } else {
+      const r2 = (x: number | null) => (x === null ? "  -  " : `${x >= 0 ? "+" : ""}${x.toFixed(2)}`);
+      console.log(`${tdb.trades} trades. Avg R and total R count only trades that have an R result; fewer than 20 trades is marked "few".`);
+      for (const b of await tdb.breakdowns()) {
+        console.log(`\n${b.title}`);
+        for (const row of b.rows) {
+          console.log(`  ${row.group.padEnd(16)} ${String(row.trades).padStart(5)} trades  win ${pct(row.winRate).padStart(4)}  avg ${r2(row.avgR)} R  total ${r2(row.totalR)} R  pnl ${row.pnl.toFixed(0)}${row.trades < 20 ? "  (few)" : ""}`);
+        }
+      }
+      const risk = await tdb.setupRisk(20);
+      if (risk.length) {
+        console.log("\nWorst drawdown per setup (20+ trades with R), deepest first");
+        for (const x of risk.slice(0, 15)) {
+          console.log(`  ${x.setup.slice(0, 40).padEnd(40)} ${String(x.trades).padStart(5)} trades  total ${r2(x.totalR)} R  drawdown ${x.maxDrawdownR.toFixed(2)} R  worst run ${x.worstLosingStreak} losses`);
+        }
+      }
+      console.log(`\nSaved ${path.relative(process.cwd(), parquetPath)} (opens in DuckDB, Excel Power Query, Python and most data tools).`);
+      console.log('Ask your own question: pnpm lab sql "SELECT asset, count(*), avg(r) FROM trades GROUP BY 1 ORDER BY 3 DESC"');
+    }
+  } finally {
+    tdb.close();
+  }
 } else {
-  console.error("Usage: pnpm lab check | pnpm lab run");
+  console.error("Usage: pnpm lab check | run | explore | sql \"SELECT ...\"");
   process.exit(1);
 }
