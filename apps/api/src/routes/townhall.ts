@@ -8,6 +8,7 @@ import { requireAgent, requireOwner } from "../auth.js";
 import { withTransaction } from "../db.js";
 import { loadPolicyInput } from "../facts.js";
 import { departmentPnl, eur } from "../ledger.js";
+import { checkDecisions, computeScorecards, MEASURES, previousScorecards, reviewText } from "../scorecard.js";
 import { transitionTask } from "./tasks.js";
 
 /**
@@ -36,6 +37,7 @@ const Propose = z.object({
     title: z.string().trim().min(3).max(200),
     purpose: z.string().max(2000).default(""),
     gates: z.array(z.enum(["G1", "G2", "G3", "G4", "G5", "G7"])).max(6).default([]),
+    measure: z.enum(MEASURES).nullable().optional(),
   })).max(12),
 });
 const Audit = z.object({
@@ -54,12 +56,21 @@ interface Row { [k: string]: unknown }
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
 
-/** Builds the agenda from the database alone: department activity, money, and approved reports not yet discussed. */
+/** Builds the agenda from the database alone: what worked, department activity, money, and approved reports not yet discussed. */
 async function buildAgenda(tx: pg.PoolClient, meetingId: string, since: Date, usdPerEur: number): Promise<{ finance: Row; items: number }> {
   let pos = 0;
   const add = (kind: string, title: string, body: string, departmentId: string | null = null, sourceTaskId: string | null = null) =>
     tx.query("INSERT INTO townhall_items (meeting_id, position, kind, department_id, source_task_id, title, body_md) VALUES ($1,$2,$3,$4,$5,$6,$7)",
       [meetingId, ++pos, kind, departmentId, sourceTaskId, title, body]);
+
+  // Look back first: scorecards against the last Townhall, and a check of every earlier decision.
+  const cards = await computeScorecards(tx, since, new Date());
+  const prev = await previousScorecards(tx, meetingId);
+  const checks = await checkDecisions(tx, meetingId, cards);
+  for (const c of cards) {
+    await tx.query("INSERT INTO townhall_scorecards (meeting_id, department_id, metrics) VALUES ($1, $2, $3)", [meetingId, c.departmentId, JSON.stringify(c)]);
+  }
+  await add("review", "What worked, what didn't", reviewText(cards, prev, checks));
 
   // Money: actual spending from provider usage, this month and since the last Townhall. Never forecasts.
   const budgets = (await tx.query<{ scope_type: string; scope_id: string; currency: string; limit_amount: string; spent_actual: string; committed: string }>(
@@ -161,11 +172,16 @@ async function meetingView(db: pg.PoolClient | AppDeps["db"], id: string, owner:
   const items = await db.query("SELECT id, position, kind, department_id, source_task_id, title, body_md FROM townhall_items WHERE meeting_id = $1 ORDER BY position", [id]);
   const proposals = await db.query(
     `SELECT p.id, p.item_id, p.department_id, d.name AS department_name, p.kind, p.title, p.purpose, p.required_gates, p.auditor_stance,
-            p.decision, p.decision_note, p.decided_at, p.follow_up_task_id, p.proposed_by, p.decided_by, p.waiting_reason
+            p.decision, p.decision_note, p.decided_at, p.follow_up_task_id, p.proposed_by, p.decided_by, p.waiting_reason, p.measure
        FROM townhall_proposals p JOIN departments d ON d.id = p.department_id WHERE p.meeting_id = $1 ORDER BY p.created_at`, [id],
   );
+  const scorecards = await db.query("SELECT department_id, metrics FROM townhall_scorecards WHERE meeting_id = $1", [id]);
+  const checks = await db.query(
+    `SELECT c.proposal_id, c.outcome, c.body, p.title, d.name AS department_name FROM townhall_decision_checks c
+       JOIN townhall_proposals p ON p.id = c.proposal_id JOIN departments d ON d.id = p.department_id
+      WHERE c.meeting_id = $1 ORDER BY c.created_at`, [id]);
   const dissent = await db.query("SELECT id, proposal_id, agent_id, body, created_at FROM townhall_dissent WHERE meeting_id = $1 ORDER BY created_at", [id]);
-  const out: Row = { meeting: m.rows[0], items: items.rows, proposals: proposals.rows, dissent: dissent.rows };
+  const out: Row = { meeting: m.rows[0], items: items.rows, proposals: proposals.rows, dissent: dissent.rows, scorecards: scorecards.rows, checks: checks.rows };
   if (owner) {
     const c = await db.query<{ usd: string; calls: string }>("SELECT COALESCE(sum(amount),0) AS usd, count(*) AS calls FROM cost_entries WHERE meeting_id = $1 AND kind = 'actual'", [id]);
     out.cost = { usd: Number(c.rows[0]!.usd), modelCalls: Number(c.rows[0]!.calls) };
@@ -192,9 +208,11 @@ function minutes(view: Row): string {
     ...props.map((p) => {
       const d = dissent.filter((x) => x.proposal_id === p.id).map((x) => `  - Dissent: ${String(x.body)}`);
       const who = p.decided_by === "townhall" ? " by the Townhall" : p.decided_by === "owner" ? " by joe" : p.decision === "pending" ? ` (waiting for joe${p.waiting_reason ? `: ${String(p.waiting_reason)}` : ""})` : "";
-      return [`- **${String(p.decision)}**${who}: ${String(p.title)} (${String(p.department_name)}, ${String(p.kind)})${p.decision_note ? `. Note: ${String(p.decision_note)}` : ""}${p.follow_up_task_id ? `. Task ${String(p.follow_up_task_id)}` : ""}`, ...d].join("\n");
+      return [`- **${String(p.decision)}**${who}: ${String(p.title)} (${String(p.department_name)}, ${String(p.kind)}${p.measure ? `, should move: ${String(p.measure)}` : ""})${p.decision_note ? `. Note: ${String(p.decision_note)}` : ""}${p.follow_up_task_id ? `. Task ${String(p.follow_up_task_id)}` : ""}`, ...d].join("\n");
     }),
   ];
+  const checks = (view.checks as Row[] | undefined) ?? [];
+  if (checks.length) lines.push("", "## Earlier decisions checked", ...checks.map((c) => `- ${String(c.title)} (${String(c.department_name)}): ${String(c.outcome).replace("_", " ")}. ${String(c.body)}`));
   const general = dissent.filter((x) => !x.proposal_id);
   if (general.length) lines.push("", "## Other dissent", ...general.map((x) => `- ${String(x.body)}`));
   return lines.join("\n");
@@ -414,8 +432,8 @@ export function agentTownhallRoutes({ config, db }: AppDeps): FastifyPluginAsync
           if (!depts.has(p.departmentId)) return { ok: false as const, status: 400, reason: "unknown_department" };
           if (p.itemId && !items.has(p.itemId)) return { ok: false as const, status: 400, reason: "unknown_agenda_item" };
           await tx.query(
-            "INSERT INTO townhall_proposals (meeting_id, item_id, proposed_by, department_id, kind, title, purpose, required_gates) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
-            [id, p.itemId ?? null, agentId, p.departmentId, p.kind, p.title, p.purpose, p.gates],
+            "INSERT INTO townhall_proposals (meeting_id, item_id, proposed_by, department_id, kind, title, purpose, required_gates, measure) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+            [id, p.itemId ?? null, agentId, p.departmentId, p.kind, p.title, p.purpose, p.gates, p.measure ?? null],
           );
         }
         await tx.query("UPDATE townhall_meetings SET chief_summary = $2, status = 'auditing' WHERE id = $1", [id, b.summary]);

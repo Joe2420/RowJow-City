@@ -48,15 +48,16 @@ export interface PaperIdea { asset: string; direction: "long" | "short"; indicat
 export interface MediaPosts { youtubeTitle?: string; youtubeDescription?: string; tiktok?: string; instagram?: string; x?: string }
 export interface MediaRender { version: number; ok: boolean; durationMs: number; bytes: number; output: string; pictures?: number; music?: string | null }
 
-export interface MeetingItem { id: string; position: number; kind: "department_report" | "finance" | "report"; department_id: string | null; source_task_id: string | null; title: string; body_md: string }
-export interface MeetingProposal { id: string; item_id: string | null; department_id: string; department_name: string; kind: "implement" | "decide"; title: string; purpose: string; required_gates: string[]; auditor_stance: string | null; decision: string }
+export interface MeetingItem { id: string; position: number; kind: "review" | "department_report" | "finance" | "report"; department_id: string | null; source_task_id: string | null; title: string; body_md: string }
+export interface MeetingProposal { id: string; item_id: string | null; department_id: string; department_name: string; kind: "implement" | "decide"; title: string; purpose: string; required_gates: string[]; auditor_stance: string | null; decision: string; measure?: string | null }
 export interface MeetingView {
   meeting: { id: string; title: string; status: string; chief_summary: string; audit_notes: string };
   items: MeetingItem[];
   proposals: MeetingProposal[];
   departments: Array<{ id: string; name: string; purpose: string; parent: string | null; staffed: boolean }>;
 }
-export interface ProposalInput { itemId: string | null; departmentId: string; kind: "implement" | "decide"; title: string; purpose: string; gates: string[] }
+export type Measure = "finished" | "sentBack" | "rejected" | "blockedNow" | "costPerFinishedUsd";
+export interface ProposalInput { itemId: string | null; departmentId: string; kind: "implement" | "decide"; title: string; purpose: string; gates: string[]; measure?: Measure | null }
 
 export type CheckName = "typecheck" | "test:policy" | "test:worker" | "test:web" | "test:trading-lab";
 export interface CodeWorkspace { branch: string; baseSha: string; files: string[]; checks: CheckName[]; sandbox: boolean }

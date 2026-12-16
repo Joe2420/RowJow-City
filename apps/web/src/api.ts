@@ -43,11 +43,13 @@ export interface MediaLibrary { moods: { mood: string; tracks: number }[]; music
 /** Phase 6: the Townhall. */
 export type MeetingStatus = "preparing" | "auditing" | "open" | "closed" | "cancelled";
 export interface MeetingSummary { id: string; title: string; status: MeetingStatus; created_at: string; closed_at: string | null; proposals: number; pending: number; dissent: number }
-export interface MeetingItem { id: string; position: number; kind: "department_report" | "finance" | "report"; department_id: string | null; source_task_id: string | null; title: string; body_md: string }
+export interface MeetingItem { id: string; position: number; kind: "review" | "department_report" | "finance" | "report"; department_id: string | null; source_task_id: string | null; title: string; body_md: string }
 export interface Proposal {
   id: string; item_id: string | null; department_id: string; department_name: string; kind: "implement" | "decide"; title: string; purpose: string;
   required_gates: string[]; auditor_stance: "agree" | "dissent" | null; decision: "pending" | "approved" | "rejected" | "deferred";
   decision_note: string; follow_up_task_id: string | null;
+  /** The scorecard number it should move; the next Townhall checks it. */
+  measure?: string | null;
 }
 export interface Dissent { id: string; proposal_id: string | null; agent_id: string; body: string; created_at: string }
 export interface MeetingDetail {

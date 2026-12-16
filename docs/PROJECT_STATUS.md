@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 14 Dec 2026.
+Last updated: 16 Dec 2026.
 
 | Phase | State | Evidence / gate |
 | --- | --- | --- |
@@ -15,7 +15,19 @@ Last updated: 14 Dec 2026.
 | 8 to 9 | Not started | |
 | Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8, PR 9: bots' demo trades as paper results and evidence) | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
 
-## Townhall autopilot (in review)
+## Townhall look-ahead (in review)
+
+joe (16 Dec 2026): the Townhall should think ahead about what worked and what can be improved, and set agents to work on it. See [DECISIONS/0009](DECISIONS/0009-townhall-lookahead.md).
+
+| Criterion | How it is shown |
+| --- | --- |
+| Scorecard per department from records, stored per meeting and never changed | `apps/api/test/lookahead.test.ts` |
+| Agenda opens with "What worked, what didn't", compared with the last Townhall | Same test, and `phase6.test.ts` |
+| Earlier decisions checked against the number they should move (worked, failed, too early...), final checks not repeated, in the minutes | `lookahead.test.ts` |
+| Idle departments get work aimed at their weakest number | `lookahead.test.ts` |
+| A Townhall is called weekly while work happens, within the budget pace | `lookahead.test.ts` |
+
+## Townhall autopilot (merged, PR 10)
 
 joe (14 Dec 2026): finished work goes to the Townhall, which answers by itself; only what really needs him waits for him; every agent always has something to do. See [DECISIONS/0007](DECISIONS/0007-townhall-autopilot.md).
 

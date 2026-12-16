@@ -27,7 +27,7 @@ const model: ModelClient = {
       text = JSON.stringify({
         summary: "One report came in. I propose a follow-up study and a paid data feed.",
         proposals: [
-          { item, department: dept("Research and Strategy"), kind: "implement", title: "Compare the two cheapest backtesting tools", purpose: "Check which tool fits our indicators.", gates: [] },
+          { item, department: dept("Research and Strategy"), kind: "implement", title: "Compare the two cheapest backtesting tools", purpose: "Check which tool fits our indicators.", gates: [], measure: "finished" },
           { item, department: dept("Trading Lab"), kind: "decide", title: "Buy a paid market data feed", purpose: "Better data for backtests.", gates: [] },
         ],
       });
@@ -94,8 +94,11 @@ describe("Phase 6: the Townhall", () => {
     expect(called.statusCode).toBe(201);
     const id = called.json().meeting.id as string;
     const items = called.json().items as Array<{ kind: string; title: string; source_task_id: string | null; body_md: string }>;
-    expect(items[0]).toMatchObject({ kind: "finance", title: "Money" });
-    expect(items[0]!.body_md).toMatch(/actual/);
+    // It opens with the look back (records only), then the money.
+    expect(items[0]).toMatchObject({ kind: "review", title: "What worked, what didn't" });
+    expect(items[0]!.body_md).toMatch(/Research and Strategy\*\*: results finished 1/);
+    expect(items[1]).toMatchObject({ kind: "finance", title: "Money" });
+    expect(items[1]!.body_md).toMatch(/actual/);
     expect(items.some((i) => i.kind === "department_report" && i.title === "Research and Strategy")).toBe(true);
     expect(items.find((i) => i.kind === "report")?.source_task_id).toBe(src);
     expect((await owner("POST", "/api/townhall", {})).statusCode).toBe(409); // one at a time
@@ -115,7 +118,7 @@ describe("Phase 6: the Townhall", () => {
     expect(v.proposals).toHaveLength(2);
     const study = v.proposals.find((p: { kind: string }) => p.kind === "implement");
     const feed = v.proposals.find((p: { kind: string }) => p.kind === "decide");
-    expect(study).toMatchObject({ department_name: "Research and Strategy", auditor_stance: "agree", decision: "pending" });
+    expect(study).toMatchObject({ department_name: "Research and Strategy", auditor_stance: "agree", decision: "pending", measure: "finished" });
     expect(feed).toMatchObject({ department_name: "Trading Lab", auditor_stance: "dissent" });
     expect(v.dissent).toHaveLength(1);
     expect(v.dissent[0]).toMatchObject({ proposal_id: feed.id, agent_id: staff.agents.auditor.id });
