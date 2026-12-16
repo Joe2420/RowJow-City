@@ -21,6 +21,11 @@ const Env = z.object({
   ANTHROPIC_API_KEY: z.string().optional().or(z.literal("").transform(() => undefined)),
   /** The model the Town uses for agent work (MODEL_AND_COST_POLICY). */
   AGENT_MODEL: z.string().default("claude-opus-5-5"),
+  /**
+   * A cheaper model for simple, structured steps (see LIGHT_PURPOSES in routes/gateway.ts),
+   * e.g. a research plan or picking sources. Empty = every step uses AGENT_MODEL.
+   */
+  AGENT_MODEL_LIGHT: z.string().default("claude-haiku-5-5"),
   /** Self-hosted SearXNG for web search, e.g. http://127.0.0.1:8888. Empty = no search. */
   SEARXNG_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)),
   /**

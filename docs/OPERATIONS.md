@@ -51,6 +51,8 @@ Each research task:
 3. Click the task to read the report, the auditor's verdict, the pages read and the cost. If it was accepted, press "Accept and complete".
    - Not happy with the answer (in review, accepted, or even completed)? Write what is wrong in "Not happy with this answer?" and press "Send back to redo": the same agent works on it again and reads your notes. Or press "Reject answer" to drop it; a rejected task can later be marked ready again or archived. Only you can do this. Follow-up work the Townhall already made from a completed answer is not undone.
 
+Cheaper and cleaner: the plan and the source picking run on the cheap model (`AGENT_MODEL_LIGHT`, Haiku by default, about a fortieth of the price); the report and the review stay on the main model. Pages are read with Mozilla Readability (the Firefox Reader View engine), so the Researcher gets the article itself without menus, cookie banners or sidebars.
+
 Prompt checks: `pnpm eval:research` (uses the API key directly, well under USD 1).
 
 ## Video and Media (Phase 7)
@@ -118,6 +120,7 @@ Each engineering task:
 1. Add a task for Software and Engineering (or approve a Townhall proposal sent there), press "Mark ready", then "Assign" to the Engineer. Keep it small and concrete, for example "Show the task count on the Townhall label".
 2. The Engineer starts on its own. The `[agents]` lines show the files it reads and each check (typecheck and tests) passing or failing. Its copy of the code lives in `.rowjow/work/<task id>`, never in your own checkout.
 3. The Auditor reviews the patch. Open the task to read the summary, the checks and the full patch. Files marked "changes the Town's own controls" deserve a careful look.
+   - Every change also gets a free secret scan (Secretlint, no network) on the lines it adds. A possible key or token sends the Engineer back to fix it, shows as a problem on the report with the line hidden, and blocks the push even after an accepted review.
 4. If you like it, press **Push branch to GitHub**. That creates the `agent/...` branch on GitHub and gives you a link to open a pull request. Nothing is merged until you merge it yourself.
 
 ## Townhall (Phase 6)

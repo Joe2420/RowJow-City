@@ -21,6 +21,9 @@ import { login, setup, type TestCtx } from "./helpers.js";
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
 let review: "accepted" | "rejected" = "accepted";
+/** When set, the Engineer's test file carries a (fake) GitHub token. */
+let leak = false;
+const FAKE_TOKEN = `ghp_${"a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"}`;
 const model: ModelClient = {
   enabled: true,
   model: "claude-opus-5-5",
@@ -33,7 +36,7 @@ const model: ModelClient = {
         summary: "# Greet by name\n\nAdds a name to the greeting.",
         changes: [
           { path: "src/greet.ts", action: "write", content: fixing ? "export const greet = (n: string) => `hi ${n}`; // typed\n" : "export const greet = (n) => `hi ${n}`;\n" },
-          { path: "test/greet.test.ts", action: "write", content: "// test\n" },
+          { path: "test/greet.test.ts", action: "write", content: leak ? `// test\nconst token = "${FAKE_TOKEN}";\n` : "// test\n" },
         ],
       });
     } else if (r.system.includes("code change written by the company's Engineer")) {
@@ -182,6 +185,33 @@ describe("Phase 7: Software and Engineering", () => {
       const res = await owner("POST", `/api/tasks/${id}/code/push`);
       expect(res.statusCode).toBe(409);
       expect(res.json().error).toBe("changed_since_review");
+    });
+
+    it("a secret in the changes is flagged, hidden in the report, and can never be pushed", async () => {
+      const id = await newTask("Fifth change");
+      review = "accepted";
+      leak = true;
+      try {
+        await workPass(researcher(), auditor(), () => {}, { engineer: engineer() });
+      } finally {
+        leak = false;
+      }
+      const d = (await owner("GET", `/api/tasks/${id}`)).json();
+      expect(d.report.checks.ok).toBe(false);
+      expect(d.report.checks.secrets).toEqual([{ file: "test/greet.test.ts", line: 2, rule: "github" }]);
+      expect(d.report.checks.problems).toEqual(expect.arrayContaining([expect.stringMatching(/Possible secret added at test\/greet\.test\.ts:2 \(github\)/)]));
+      expect(d.report.body_md).toMatch(/secret scan \(Secretlint, on the added lines\): \*\*1 possible secret\*\*/);
+      expect(d.report.body_md).toContain("+[line hidden by the Town: possible secret]");
+      expect(d.report.body_md).not.toContain(FAKE_TOKEN);
+      // Even if it were accepted, the push is refused.
+      await ctx.ownerDb.query(`UPDATE tasks SET status = 'approved', reviewer_outcome = '{"verdict":"accepted"}' WHERE id = $1`, [id]);
+      const res = await owner("POST", `/api/tasks/${id}/code/push`);
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toEqual({ error: "secret_in_changes", at: ["test/greet.test.ts:2 (github)"] });
+      expect(git(remote, "branch", "--list", "agent/fifth-change*")).toBe("");
+      // The Engineer was told about the secret and tried to fix it before handing in.
+      const steps = (await ctx.ownerDb.query("SELECT args_summary->>'step' AS step FROM audit_events WHERE target_id = $1 AND action = 'task.progress'", [id])).rows.map((x) => x.step);
+      expect(steps).toContain("Fixing a failed check (attempt 1 of 2)");
     });
 
     it("a rejected change can never be pushed", async () => {

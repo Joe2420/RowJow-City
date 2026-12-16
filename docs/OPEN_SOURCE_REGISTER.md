@@ -45,6 +45,7 @@ Status: **approved by the owner, 13 Dec 2026.** Versions from PyPI and npm on 13
 | [GitHub MCP server](https://github.com/github/github-mcp-server) | Engineering: issues, PRs, code search | MIT | Not checked | Adopt | Official from GitHub; read-only mode and toolset limits per agent |
 | [Playwright MCP](https://github.com/microsoft/playwright-mcp) | Research and QA: browse and test pages | Apache-2.0 | 0.0.87, 10 Dec 2026 | Adopt | Same engine as our tests; sandbox only |
 | [MCP reference servers](https://github.com/modelcontextprotocol/servers) | All: fetch, filesystem, git, time | MIT and Apache-2.0 | 2026.12.11 | Reference | Labelled educational, not production-ready |
+| Mozilla Readability + linkedom | Research: read the article on a page without menus, banners and sidebars | Apache-2.0; ISC | 0.6.0; 0.18.15, 16 Dec 2026 | Adopt (in use) | In the Town's page fetcher; falls back to the plain strip |
 | Crawl4AI | Research: crawl sites into markdown | Apache-2.0 | 0.9.6, 20 Nov 2026 | Adopt | Self-hosted, permissive; respect site terms |
 | Firecrawl | Research: managed crawling | AGPL-3.0 self-hosted, paid cloud | JS SDK 4.60.0 | Defer | AGPL duties; key features cloud-only |
 | GPT Researcher | Research: cited multi-source reports | MIT | 0.17.0, 9 Nov 2026 | Reference | Borrow the pattern, not the framework |
@@ -56,6 +57,7 @@ Status: **approved by the owner, 13 Dec 2026.** Versions from PyPI and npm on 13
 | MarkItDown | Intake: quick file to markdown | MIT | 0.1.10, 3 Dec 2026 | Adopt | Light; pre-1.0 |
 | Semgrep CE | Engineering: scan agent-written code | LGPL-2.1 engine | 1.189.0, 9 Dec 2026 | Adopt | Check rule-pack licences |
 | Gitleaks | Engineering: block committed secrets | MIT | Not checked | Adopt | Pre-commit and CI |
+| Secretlint (`@secretlint/core` + recommended preset) | Engineering: secret scan of every code change before hand-in and push | MIT | 13.1.0, 16 Dec 2026 | Adopt (in use) | In-process on the added lines; no network; values masked |
 | OSV-Scanner | Engineering: dependency vulnerabilities | Apache-2.0 | Not checked | Adopt | Feeds DEPENDENCY_AUDIT.md |
 | Trivy | Engineering: container scanning | Apache-2.0 | Not checked | Defer | March 2026 supply-chain compromise; pin by SHA if used |
 | OpenHands, Aider | Engineering: coding agents | MIT, Apache-2.0 | 1.11.0, 0.86.2 | Reject | Duplicate Claude Code via Paperclip |

@@ -1,3 +1,5 @@
+import { Readability } from "@mozilla/readability";
+import { parseHTML } from "linkedom";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
@@ -121,7 +123,7 @@ export async function safeFetch(raw: string, opts: { resolve?: Resolver; fetchIm
     const body = await readCapped(res, MAX_BYTES);
     const isHtml = !type.includes("text/plain");
     const title = isHtml ? decodeEntities((body.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").trim()).slice(0, 300) : "";
-    const full = isHtml ? htmlToText(body) : body;
+    const full = isHtml ? readableText(body, current.toString()) : body;
     return { url: raw, finalUrl: current.toString(), title, text: full.slice(0, MAX_TEXT), truncated: full.length > MAX_TEXT };
   }
   throw new GatewayError("fetch_failed", "Too many redirects.");
@@ -167,4 +169,30 @@ export function htmlToText(html: string): string {
     .filter(Boolean)
     .join("\n")
     .replace(/\n{3,}/g, "\n\n");
+}
+
+/**
+ * The article itself, without menus, cookie banners, sidebars or "related posts": Mozilla's
+ * Readability (the engine behind Firefox Reader View, Apache-2.0) on a light DOM (linkedom, ISC).
+ * Headings stay visible as "## " lines. Pages it can't read fall back to the plain strip.
+ */
+export function readableText(html: string, url = "https://example.org/"): string {
+  try {
+    const { document } = parseHTML(html);
+    // Readability resolves links against the page address; linkedom has no URL of its own.
+    if (!document.querySelector("base")) {
+      const base = document.createElement("base");
+      base.setAttribute("href", url);
+      document.head?.appendChild(base);
+    }
+    const article = new Readability(document as unknown as Document, { charThreshold: 300 }).parse();
+    const content = article?.content ?? "";
+    if (article && (article.textContent ?? "").trim().length >= 300) {
+      const marked = content.replace(/<h[1-6]\b[^>]*>/gi, (m) => `\n## ${m}`);
+      return htmlToText(marked).replace(/^## \s*\n/gm, "## ");
+    }
+  } catch {
+    // Fall through to the plain strip.
+  }
+  return htmlToText(html);
 }

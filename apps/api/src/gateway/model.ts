@@ -8,6 +8,8 @@ export interface ModelRequest {
   effort: "low" | "medium" | "high";
   /** Optional JSON Schema the answer must follow (structured outputs). */
   jsonSchema?: Record<string, unknown> | undefined;
+  /** Set by the Town (never the agent): a cheaper model for simple steps. Empty = the main model. */
+  model?: string | undefined;
 }
 
 export interface ModelResult {
@@ -24,7 +26,15 @@ export interface ModelClient {
   complete(req: ModelRequest): Promise<ModelResult>;
 }
 
-export class ModelUnavailable extends Error {}
+export class ModelUnavailable extends Error {
+  /** A declined call is still billed: what it used, so the Town can book it. */
+  constructor(message: string, readonly spent?: { model: string; usage: ModelResult["usage"] }, readonly refusal = false) {
+    super(message);
+  }
+}
+
+/** Models that take server-side fallbacks (a safety decline is retried on another model inside the call). */
+const HAS_SERVER_FALLBACK = /^claude-(opus-5-5|opus-5|sonnet-5-5|fable-5)/;
 
 /**
  * Anthropic Messages API. The key lives only in the Town API's environment;
@@ -39,11 +49,11 @@ export class AnthropicModel implements ModelClient {
   }
 
   async complete(req: ModelRequest): Promise<ModelResult> {
+    const model = req.model || this.model;
     const res = await this.client.beta.messages.create({
-      model: this.model,
+      model,
       max_tokens: req.maxTokens,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
+      ...(HAS_SERVER_FALLBACK.test(model) ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
       system: [{ type: "text", text: req.system, cache_control: { type: "ephemeral" } }],
       messages: req.messages,
       output_config: {
@@ -53,7 +63,7 @@ export class AnthropicModel implements ModelClient {
     });
     if (res.stop_reason === "refusal") {
       const d = res.stop_details;
-      throw new ModelUnavailable(`The model declined (${d?.category ?? "no category"}).`);
+      throw new ModelUnavailable(`The model declined (${d?.category ?? "no category"}).`, { model: res.model, usage: res.usage }, true);
     }
     const text = res.content.map((b) => (b.type === "text" ? b.text : "")).join("");
     return { id: res.id, model: res.model, text, stopReason: res.stop_reason, usage: res.usage };
