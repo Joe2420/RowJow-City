@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { useTown } from "../src/store";
+import { VideoLab } from "../src/console/VideoLab";
 
 type Handler = (method: string, body: unknown) => [number, unknown];
 let routes: Record<string, Handler>;
@@ -189,6 +190,32 @@ describe("townhall", () => {
     expect(screen.getByText("Forward test")).toBeTruthy();
     expect(screen.getByText(/forward test: 7 of 20 trades since/)).toBeTruthy();
     expect(screen.getByText(/ROWJOW 30min, longs only \(keeps 55%\): \+0.31 R on unseen trades vs \+0.10 R without/)).toBeTruthy();
+  });
+  it("shows the Video Lab playbook and lets joe type in a video's real numbers", async () => {
+    let posted: unknown = null;
+    routes = {
+      "/api/video-lab": () => [200, {
+        topics: ["trading psychology"], youtubeKey: true,
+        study: { id: "s1", videos: 116, created_at: "2026-12-16T10:00:00Z" },
+        winners: [{ video_id: "abcdef1", title: "Are you making these 3 mistakes?", duration_s: 24, views_per_day: "199800" }],
+        rules: [
+          { key: "hook_question", label: "The hook is a question", kind: "hook", status: "keep", trend_lift: "6.5", reason: "watched 31 points longer with it (71% vs 40%)" },
+          { key: "len_45_60", label: "45 to 60 seconds", kind: "length", status: "dump", trend_lift: "0.2", reason: "watched 31 points less with it" },
+        ],
+        videos: [{ task_id: "t1", version: 2, title: "Journal habits", duration_ms: 26000, rules: ["hook_question", "len_15_30"], results: [] }],
+      }],
+      "POST /api/tasks/t1/media/2/results": (_m, b) => { posted = b; return [200, { ok: true, ruleChanges: ["15 to 30 seconds: testing -> keep (watched 8 points longer)"] }]; },
+    };
+    render(<VideoLab />);
+    expect(await screen.findByText("Video playbook")).toBeTruthy();
+    expect(screen.getByText("Keep")).toBeTruthy();
+    expect(screen.getByText("Dropped")).toBeTruthy();
+    expect(screen.getByText("6.5x")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Views for Journal habits"), { target: { value: "1500" } });
+    fireEvent.change(screen.getByLabelText("Watched % for Journal habits"), { target: { value: "64" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(posted).toEqual({ platform: "youtube", views: 1500, avgViewPct: 64 }));
+    expect(await screen.findByText(/Playbook changed: 15 to 30 seconds: testing -> keep/)).toBeTruthy();
   });
   it("shows the Townhall autopilot and lets joe decide what it left for him", async () => {
     let decided: unknown = null;

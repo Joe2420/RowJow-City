@@ -22,6 +22,8 @@ export interface MediaBrief {
   formats: string[];
   themes?: string[];
   styleGuide?: { taskId: string; title: string; bodyMd: string } | null;
+  /** The Video Lab's playbook: rules to follow and to test in this video. */
+  videoRules?: string;
   enabled: boolean;
   /** Music moods with at least one track in the owner's library. */
   music?: string[];

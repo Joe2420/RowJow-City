@@ -5,6 +5,7 @@ import { MOOD_COLOR, MOOD_LABEL, agentViews, describe } from "../town/sim";
 import { TownhallSection } from "./Townhall";
 import { MoneyPanel, signText } from "./Money";
 import { LabEvidence } from "./Lab";
+import { VideoLab } from "./VideoLab";
 import { PaperDesk } from "./PaperDesk";
 
 const ROLE: Record<string, string> = {
@@ -168,7 +169,7 @@ export function SidePanel() {
           );
         })()}
         {d?.purpose ? <p className="muted">{d.purpose}</p> : null}
-        {d?.name === "Video and Media" ? <StyleGuideControl /> : null}
+        {d?.name === "Video and Media" ? <><VideoLab /><StyleGuideControl /></> : null}
         {d?.name === "Trading Lab" ? <LabEvidence /> : null}
         {d?.name === "Trading OS" ? <PaperDesk /> : null}
         {d?.name === "Finance and Operations" ? <FinanceControl /> : null}

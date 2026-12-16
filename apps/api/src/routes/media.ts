@@ -13,6 +13,7 @@ import { FORMAT_NAMES, FORMATS, type FormatName, type Scene } from "../media/ren
 import { THEME_NAMES, type ThemeName } from "../media/style.js";
 import { readStop } from "../stop.js";
 import { MediaError, VOICE_LICENCE, VOICES, type VoiceName } from "../media/voice.js";
+import { pickRules, rulesText, tagRender } from "../media/videolab.js";
 import { transitionTask } from "./tasks.js";
 import { authorise, refuse, taskFor, taskTarget } from "./gateway.js";
 
@@ -101,6 +102,8 @@ async function renderVersion({ db, voice, renderer, mediaDir }: Pick<AppDeps, "d
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
     [id, job.agentId, v, job.title, JSON.stringify(job.scenes), job.voice, hash, result.ok, result.durationMs, result.bytes, result.sha, result.output, result.runtimeMs, job.format, job.theme, look.music, look.pictures, job.rerenderOf, result.charts],
   );
+  // Video Lab: record which playbook rules this video really has, so real results can judge them.
+  if (result.ok && job.scenes[0]) await tagRender(db, id, v, job.scenes[0].heading, result.durationMs);
   return { version: v, ok: result.ok, durationMs: result.durationMs, bytes: result.bytes, output: result.ok ? "" : result.output, pictures: look.pictures, charts: result.charts, music: look.music };
 }
 
@@ -168,8 +171,11 @@ export function agentMediaRoutes({ config, db, voice, renderer, mediaDir }: AppD
       );
       const last = await db.query<RenderRow>("SELECT * FROM task_media_renders WHERE task_id = $1 ORDER BY version DESC LIMIT 1", [id]);
       const guide = await styleGuide(db);
+      const rules = await pickRules(db);
       return {
         styleGuide: guide,
+        // Video Lab playbook: rules that won on our own videos, and one or two to test in this one.
+        videoRules: rulesText(rules),
         themes: THEME_NAMES,
         source: src.rows[0] ? { taskId: src.rows[0].id, title: src.rows[0].title, bodyMd: src.rows[0].body_md } : null,
         voices: VOICES,

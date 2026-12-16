@@ -6,6 +6,7 @@ import { settleOpen } from "./paper/desk.js";
 import { BybitPrices } from "./paper/prices.js";
 import { autopilotTick } from "./autopilot.js";
 import { runLab } from "./lab.js";
+import { runTrendStudy } from "./media/videolab.js";
 
 loadDotEnv();
 const config = loadConfig();
@@ -68,10 +69,26 @@ if (feedUrl && feedToken && Number.isFinite(labEvery) && labEvery > 0) {
   labTimer = setInterval(labPass, Math.max(5, labEvery) * 60_000);
 }
 
+// Video Lab: a trend study once a week when a YouTube key is set (metadata only, no model calls, nothing posted).
+let studyTimer: NodeJS.Timeout | null = null;
+const ytKey = process.env.YOUTUBE_API_KEY ?? "";
+if (ytKey) {
+  const studyIfDue = async () => {
+    const last = (await db.query<{ at: Date | null }>("SELECT max(created_at) AS at FROM media_trend_studies")).rows[0]?.at;
+    if (last && Date.now() - new Date(last).getTime() < 7 * 86_400_000) return;
+    const r = await runTrendStudy(db, { apiKey: ytKey, stopFile: config.STOP_FILE, calledBy: "system:video-lab" });
+    app.log.info(r.ran ? `video lab: studied ${r.videos} shorts` : `video lab: no study (${r.reason})`);
+  };
+  const tick = () => { studyIfDue().catch((e) => app.log.warn(`video lab: ${(e as Error).message.replace(/key=[^&\s]+/g, "key=…")}`)); };
+  setTimeout(tick, 60_000);
+  studyTimer = setInterval(tick, 6 * 3_600_000);
+}
+
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, async () => {
     clearInterval(autopilot);
     if (labTimer) clearInterval(labTimer);
+    if (studyTimer) clearInterval(studyTimer);
     if (settleTimer) clearInterval(settleTimer);
     await app.close();
     await db.end();

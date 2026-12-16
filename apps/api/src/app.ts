@@ -10,6 +10,7 @@ import { authRoutes } from "./routes/auth.js";
 import { ownerRoutes } from "./routes/owner.js";
 import { moneyRoutes } from "./routes/money.js";
 import { labRoutes } from "./routes/lab.js";
+import { videoLabRoutes } from "./routes/videolab.js";
 import { autopilotRoutes } from "./routes/autopilot.js";
 import { taskRoutes, agentTaskRoutes } from "./routes/tasks.js";
 import { eventRoutes, EventHub } from "./routes/events.js";
@@ -139,6 +140,7 @@ export async function buildApp(input: {
   await app.register(ownerRoutes(deps), { prefix: "/api" });
   await app.register(moneyRoutes(deps), { prefix: "/api" });
   await app.register(labRoutes(deps), { prefix: "/api" });
+  await app.register(videoLabRoutes(deps), { prefix: "/api" });
   await app.register(autopilotRoutes(deps), { prefix: "/api" });
   await app.register(taskRoutes(deps), { prefix: "/api" });
   await app.register(eventRoutes(deps), { prefix: "/api" });

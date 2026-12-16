@@ -15,6 +15,18 @@ Last updated: 16 Dec 2026.
 | 8 to 9 | Not started | |
 | Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8, PR 9: bots' demo trades as paper results and evidence) | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
 
+## Video Lab (in review)
+
+joe (16 Dec 2026): find what's viral, learn why, try it, keep what works, drop what doesn't, repeat. See [DECISIONS/0011](DECISIONS/0011-video-lab.md).
+
+| Criterion | How it is shown |
+| --- | --- |
+| Trend study from public stats only, winners vs flops, lift stored per rule, key never logged | `apps/api/test/videolab.test.ts` |
+| The next video tests the most promising rules, never two of a kind, and no editing rule the renderer can't do yet | Same file |
+| Every render is tagged with the rules it really has | Same file |
+| joe's real numbers keep or drop a rule; readings can't be edited | Same file |
+| Console: topics, study, playbook, results entry | `apps/web/test/console.test.tsx` |
+
 ## Trading Lab research (in review)
 
 joe (16 Dec 2026): the bot needs to constantly check, try filters and improve; first money route is a tiny real account for a proven bot. See [DECISIONS/0010](DECISIONS/0010-lab-research.md).

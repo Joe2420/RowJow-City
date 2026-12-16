@@ -83,6 +83,14 @@ export interface LabPlaybook {
   id: string; created_at: string; trades_seen: number;
   playbook: { generatedAt: string; tradesSeen: number; keep: SetupScore[]; testing: SetupScore[]; dump: SetupScore[]; avoid: LossPattern[]; research?: LabResearch };
 }
+/** Video Lab: trends, the video playbook and joe's real results. */
+export interface VideoLabView {
+  topics: string[]; youtubeKey: boolean;
+  study: { id: string; videos: number; created_at: string } | null;
+  winners: Array<{ video_id: string; title: string; duration_s: number; views_per_day: string }>;
+  rules: Array<{ key: string; label: string; kind: string; status: "keep" | "testing" | "dump"; trend_lift: string | null; reason: string; score?: { reason: string } }>;
+  videos: Array<{ task_id: string; version: number; title: string; duration_ms: number; rules: string[]; results: Array<{ platform: string; views: number; avg_view_pct: number | null }> }>;
+}
 /** The Lab's checks on trades it never learned from (older playbooks have none). */
 export interface LabReadiness {
   bot: string; asset: string; status: "ready" | "forward_testing" | "failed_forward" | "not_yet"; reasons: string[];
@@ -173,6 +181,11 @@ export const api = {
   setAutopilot: (b: Partial<Pick<AutopilotStatus, "autopilot" | "idleWork" | "maxAutoTasksPerDay">>) => call("POST", "/api/townhall-autopilot", b),
   waiting: () => call<WaitingProposal[]>("GET", "/api/townhall-waiting"),
   playbook: () => call<LabPlaybook | null>("GET", "/api/lab/playbook"),
+  videoLab: () => call<VideoLabView>("GET", "/api/video-lab"),
+  setVideoTopics: (topics: string[]) => call<{ topics: string[] }>("PUT", "/api/video-lab/topics", { topics }),
+  studyTrends: () => call<{ ran: boolean; videos?: number }>("POST", "/api/video-lab/study", {}),
+  videoResult: (taskId: string, version: number, b: { platform: string; views: number; avgViewPct: number | null }) =>
+    call<{ ok: true; ruleChanges: string[] }>("POST", `/api/tasks/${encodeURIComponent(taskId)}/media/${version}/results`, b),
 };
 
 /**
