@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { addedPackages, noOsv, type DepFinding, type OsvLookup } from "./deps.js";
 import { lintPatch, type LintFinding } from "./lint.js";
 import { runDocker } from "./sandbox.js";
 import { addedLines, scanPatch, type SecretFinding } from "./secrets.js";
@@ -11,10 +12,12 @@ import { addedLines, scanPatch, type SecretFinding } from "./secrets.js";
  *  - Semgrep CE with the Town's own rules (sandbox/semgrep/town-rules.yml), in a container
  *    with no network: "error" findings block like a failed check, "warning" ones are listed.
  *  - Biome: lint (listed; errors go back to the Engineer to fix).
+ *  - OSV.dev: known vulnerabilities in packages the change adds to the lockfile
+ *    (critical and high block).
  * Only lines the change adds count, so old code never blocks new work.
  */
 export interface SemgrepFinding { file: string; line: number; rule: string; severity: "error" | "warning"; message: string }
-export interface CodeScan { secrets: SecretFinding[]; semgrep: SemgrepFinding[]; lint: LintFinding[]; notes: string[] }
+export interface CodeScan { secrets: SecretFinding[]; semgrep: SemgrepFinding[]; lint: LintFinding[]; deps: DepFinding[]; notes: string[] }
 export type SemgrepRunner = (dir: string, files: string[]) => Promise<{ findings: SemgrepFinding[]; note?: string }>;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -58,21 +61,24 @@ export function dockerSemgrep(image: string, stopFile: string, rules = TOWN_RULE
 
 export const noSemgrep: SemgrepRunner = async () => ({ findings: [], note: "Semgrep is off (no Docker sandbox)." });
 
-export async function scanChanges(dir: string, patch: string, semgrep: SemgrepRunner): Promise<CodeScan> {
+export async function scanChanges(dir: string, patch: string, semgrep: SemgrepRunner, osv: OsvLookup = noOsv): Promise<CodeScan> {
   const added = addedLines(patch);
   const onAdded = (f: { file: string; line: number }) => added.get(f.file)?.some((l) => l.n === f.line) ?? false;
   const files = [...added.keys()].filter((f) => SCANNED.test(f) && !f.split("/").includes("..") && existsSync(path.join(dir, f)));
   const none: { findings: SemgrepFinding[]; note?: string } = { findings: [] };
-  const [secrets, lint, sg] = await Promise.all([
+  const pkgs = addedPackages(patch);
+  const [secrets, lint, sg, dep] = await Promise.all([
     scanPatch(patch),
     lintPatch(dir, patch).catch(() => [] as LintFinding[]),
     files.length ? semgrep(dir, files).catch((e: Error) => ({ findings: [], note: `Semgrep failed: ${e.message.slice(0, 200)}` })) : Promise.resolve(none),
+    pkgs.length ? osv(pkgs).catch((e: Error) => ({ findings: [] as DepFinding[], note: `OSV check failed: ${e.message.slice(0, 150)}` })) : Promise.resolve({ findings: [] as DepFinding[] } as { findings: DepFinding[]; note?: string }),
   ]);
   return {
     secrets,
     semgrep: sg.findings.filter(onAdded).slice(0, 40),
     lint,
-    notes: sg.note ? [sg.note] : [],
+    deps: dep.findings,
+    notes: [sg.note, dep.note].filter((n): n is string => Boolean(n)),
   };
 }
 
@@ -83,6 +89,7 @@ export function blockingProblems(s: CodeScan): string[] {
   return [
     ...s.secrets.map((f) => `Possible secret added at ${at(f)}: remove it and read it from the environment instead.`),
     ...s.semgrep.filter((f) => f.severity === "error").map((f) => `Semgrep: ${f.message} At ${at(f)}.`),
+    ...s.deps.filter((d) => d.severity === "critical" || d.severity === "high").map((d) => `Dependency ${d.name}@${d.version} has a ${d.severity} vulnerability (${d.id}${d.summary ? `: ${d.summary}` : ""}). Use a fixed version or another package.`),
   ];
 }
 
@@ -102,6 +109,8 @@ export function scanReportLines(s: CodeScan): string[] {
     ...list([...sgErr, ...sgWarn]),
     `- lint (Biome, on the added lines): ${s.lint.length ? `${s.lint.filter((f) => f.severity === "error").length} errors, ${s.lint.filter((f) => f.severity === "warning").length} warnings` : "clean"}`,
     ...list(s.lint),
+    `- dependencies (OSV.dev, packages this change adds): ${s.deps.length ? `**${s.deps.length} known vulnerabilit${s.deps.length === 1 ? "y" : "ies"}**` : "none known"}`,
+    ...s.deps.slice(0, 15).map((d) => `  - ${d.name}@${d.version}: ${d.severity}, [${d.id}](https://osv.dev/vulnerability/${encodeURIComponent(d.id)})${d.summary ? `, ${d.summary}` : ""}`),
     ...s.notes.map((n) => `- note: ${n}`),
   ];
 }

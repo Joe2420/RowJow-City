@@ -54,7 +54,7 @@ Approved by the owner (joe) on 14 Dec 2026. Full research with sources: [The Tow
 | Lighthouse | Performance and quality scores | Apache-2.0 | Adopt |
 | Secretlint (recommended rules) | Secret scan of every code change, run by the Town; a found secret blocks the hand-in and the push | MIT | Adopt (in use) |
 | Semgrep CE | Code scan of every change with the Town's own rules (no registry rule packs), no network | LGPL-2.1 | Adopt (in use) |
-| Gitleaks, OSV-Scanner | Secret and dependency scans | MIT / Apache-2.0 | Adopt (Gitleaks replaced by Secretlint for now: same job, runs in-process with no image to fetch) |
+| Gitleaks, OSV-Scanner | Secret and dependency scans | MIT / Apache-2.0 | Adopt (in use as Secretlint and the OSV.dev API: same jobs, no binary or image to fetch) |
 | cloudflare/security-audit-skill | Security audit procedure | Not checked | Reference |
 
 ## Video and Media
