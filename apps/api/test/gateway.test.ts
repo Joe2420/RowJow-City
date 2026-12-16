@@ -2,7 +2,9 @@ import { rmSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ModelUnavailable, type ModelClient, type ModelRequest } from "../src/gateway/model.js";
 import { GatewayError, htmlToText, isPrivateAddress, readableText, safeFetch, type SearchClient } from "../src/gateway/web.js";
+import { doclingReader } from "../src/gateway/pdf.js";
 import { costUsd } from "../src/pricing.js";
+import { makePdf } from "./pdf-fixture.js";
 import { lastAudit, login, setup, type TestCtx } from "./helpers.js";
 
 const seen: ModelRequest[] = [];
@@ -256,5 +258,46 @@ describe("page reading (Readability)", () => {
   it("falls back to the plain strip for pages without an article", () => {
     expect(readableText("<html><body><p>Short note.</p></body></html>")).toBe("Short note.");
     expect(readableText("not html at all")).toBe("not html at all");
+  });
+});
+
+describe("PDF reading", () => {
+  const publicDns = async () => ["93.184.216.34"];
+  const pdf = makePdf("EU AI Act guide", ["High-risk systems need logging.", "Fines reach 7 percent of turnover."]);
+  const serve = (body: Uint8Array | string, type: string) => (async () => new Response(body, { status: 200, headers: { "content-type": type } })) as unknown as typeof fetch;
+
+  it("reads a PDF with the built-in reader, page by page, with its title", async () => {
+    const page = await safeFetch("https://example.org/guide.pdf", { resolve: publicDns, fetchImpl: serve(pdf, "application/pdf") });
+    expect(page).toMatchObject({ title: "EU AI Act guide", reader: "pdf.js", truncated: false });
+    expect(page.text).toBe("[page 1]\nHigh-risk systems need logging.\n\n[page 2]\nFines reach 7 percent of turnover.");
+    // A .pdf link served as a generic download is read too.
+    expect((await safeFetch("https://example.org/guide.pdf", { resolve: publicDns, fetchImpl: serve(pdf, "application/octet-stream") })).reader).toBe("pdf.js");
+  });
+
+  it("refuses files that only claim to be PDFs", async () => {
+    await expect(safeFetch("https://example.org/x.pdf", { resolve: publicDns, fetchImpl: serve("<html>not a pdf</html>", "application/pdf") })).rejects.toMatchObject({ code: "unsupported_type" });
+    await expect(safeFetch("https://example.org/x.zip", { resolve: publicDns, fetchImpl: serve(pdf, "application/zip") })).rejects.toMatchObject({ code: "unsupported_type" });
+  });
+
+  it("uses Docling when it runs, and falls back to the built-in reader when it fails", async () => {
+    const calls: Array<{ url: string; form: FormData }> = [];
+    const docling = (async (url: URL, init: { body: FormData }) => {
+      calls.push({ url: String(url), form: init.body });
+      return Response.json({ status: "success", document: { md_content: "## EU AI Act guide\n\n| Tier | Fine |\n| --- | --- |\n| Banned | 7% |\n\n<!-- image -->" } });
+    }) as unknown as typeof fetch;
+    const read = doclingReader("http://127.0.0.1:5001", { fetchImpl: docling });
+    const page = await safeFetch("https://example.org/guide.pdf", { resolve: publicDns, fetchImpl: serve(pdf, "application/pdf"), readPdf: read });
+    expect(page).toMatchObject({ title: "EU AI Act guide", reader: "docling" });
+    expect(page.text).toContain("| Banned | 7% |");
+    expect(page.text).not.toContain("<!-- image -->");
+    expect(calls[0]!.url).toBe("http://127.0.0.1:5001/v1/convert/file");
+    expect(calls[0]!.form.get("to_formats")).toBe("md");
+    expect(calls[0]!.form.get("do_ocr")).toBe("false");
+    expect((calls[0]!.form.get("files") as File).name).toBe("guide.pdf");
+
+    const down = doclingReader("http://127.0.0.1:5001", { fetchImpl: (async () => { throw new Error("ECONNREFUSED"); }) as unknown as typeof fetch });
+    const fallback = await safeFetch("https://example.org/guide.pdf", { resolve: publicDns, fetchImpl: serve(pdf, "application/pdf"), readPdf: down });
+    expect(fallback.reader).toBe("pdf.js");
+    expect(fallback.text).toContain("Fines reach 7 percent");
   });
 });

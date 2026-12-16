@@ -61,7 +61,9 @@ export interface ProposalInput { itemId: string | null; departmentId: string; ki
 export type CheckName = "typecheck" | "test:policy" | "test:worker" | "test:web" | "test:trading-lab";
 export interface CodeWorkspace { branch: string; baseSha: string; files: string[]; checks: CheckName[]; sandbox: boolean }
 export interface CheckRun { check: CheckName; exitCode: number; timedOut: boolean; output: string; runtimeMs: number; diffHash: string }
-export interface CodeDiff { patch: string; files: string[]; stat: string; hash: string; protected: string[]; secrets?: Array<{ file: string; line: number; rule: string; message: string }> }
+export interface CodeDiff { patch: string; files: string[]; stat: string; hash: string; protected: string[]; secrets?: Array<{ file: string; line: number; rule: string; message: string }>;
+  /** The Town's scan: secrets, blocking Semgrep findings and Biome errors on the lines this change adds. */
+  findings?: string[] }
 
 export interface Town {
   myTasks(): Promise<Array<{ id: string; title: string; status: string }>>;

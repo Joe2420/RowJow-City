@@ -29,6 +29,11 @@ const Env = z.object({
   /** Self-hosted SearXNG for web search, e.g. http://127.0.0.1:8888. Empty = no search. */
   SEARXNG_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)),
   /**
+   * Optional local docling-serve (`pnpm docling:up`, http://127.0.0.1:5001) for PDFs with tables
+   * and layout. Empty = PDFs are read with the built-in pdf.js reader.
+   */
+  DOCLING_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)),
+  /**
    * Per-task ceiling on paid and outbound gateway calls (model, search, fetch), counted since
    * the owner last moved the task. A task that hits it is refused and parked for the owner,
    * so one stuck task can never drain the monthly budget. Auditor reviews are never refused.
@@ -49,6 +54,11 @@ const Env = z.object({
   /** "docker" runs the Engineer's checks in a locked-down container; "off" disables checks. */
   SANDBOX: z.enum(["docker", "off"]).default("docker"),
   SANDBOX_IMAGE: z.string().default("node:24-bookworm-slim"),
+  /**
+   * Semgrep CE (LGPL-2.1), official image pinned by digest, for the Town's own code rules
+   * (sandbox/semgrep/town-rules.yml). Runs with no network. Empty = no Semgrep scan.
+   */
+  SEMGREP_IMAGE: z.string().default("semgrep/semgrep:1.189.0@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40"),
   /** Only for the package download step on machines behind a local proxy (not needed on joe's PC). */
   SANDBOX_PREPARE_NETWORK: z.string().optional().or(z.literal("").transform(() => undefined)),
   SANDBOX_PREPARE_PROXY: z.string().optional().or(z.literal("").transform(() => undefined)),

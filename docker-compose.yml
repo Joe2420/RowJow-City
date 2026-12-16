@@ -38,5 +38,20 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:8880:8880"
+  # Optional PDF reader for Research: Docling (MIT, IBM Research) on the CPU, models built in.
+  # About 4.4 GB, so it only starts with `pnpm docling:up`. Only the Town API calls it.
+  docling:
+    image: quay.io/docling-project/docling-serve-cpu:v1.43.0
+    profiles: [docling]
+    restart: unless-stopped
+    environment:
+      DOCLING_SERVE_ENABLE_UI: "0"
+      # One PDF at a time keeps the owner's PC responsive.
+      DOCLING_SERVE_ENG_LOC_NUM_WORKERS: "1"
+      DOCLING_SERVE_MAX_DOCUMENT_TIMEOUT: "170"
+      DOCLING_SERVE_MAX_SYNC_WAIT: "170"
+    ports:
+      - "127.0.0.1:5001:5001"
+    cap_drop: [ALL]
 volumes:
   rowjow-pg:

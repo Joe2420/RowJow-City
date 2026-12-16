@@ -286,7 +286,7 @@ export function gatewayRoutes({ config, db, model, search, fetchPage }: AppDeps)
           `INSERT INTO task_sources (task_id, url, final_url, title, content, sha256, fetched_by) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
           [b.taskId, page.url, page.finalUrl, page.title, page.text, createHash("sha256").update(page.text).digest("hex"), agentId],
         );
-        await recordAudit(db, { actorType: "agent", actorId: agentId, action: "gateway.web.fetch", targetType: "task", targetId: b.taskId, args: { url: page.finalUrl, chars: page.text.length }, outcome: "succeeded" });
+        await recordAudit(db, { actorType: "agent", actorId: agentId, action: "gateway.web.fetch", targetType: "task", targetId: b.taskId, args: { url: page.finalUrl, chars: page.text.length, ...(page.reader ? { reader: page.reader } : {}) }, outcome: "succeeded" });
         return { sourceId: row.rows[0]!.id, url: page.url, finalUrl: page.finalUrl, title: page.title, truncated: page.truncated, untrustedText: page.text };
       } catch (e) {
         const code = e instanceof GatewayError ? e.code : "fetch_failed";

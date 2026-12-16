@@ -47,13 +47,14 @@ Approved by the owner (joe) on 14 Dec 2026. Full research with sources: [The Tow
 
 | Tool | Use | Licence | Decision |
 | --- | --- | --- | --- |
-| Biome | Format and lint | MIT / Apache-2.0 | Adopt |
+| Biome | Lint of the Engineer's changed lines, with the Town's own settings | MIT / Apache-2.0 | Adopt (in use) |
 | Vitest | Unit tests | MIT | Adopt |
 | Knip | Dead code and unused dependencies | ISC | Adopt |
 | Playwright + axe-core | E2E and accessibility | Apache-2.0 / MPL-2.0 | Adopt |
 | Lighthouse | Performance and quality scores | Apache-2.0 | Adopt |
 | Secretlint (recommended rules) | Secret scan of every code change, run by the Town; a found secret blocks the hand-in and the push | MIT | Adopt (in use) |
-| Semgrep CE, Gitleaks, OSV-Scanner | Code, secret, dependency scans | LGPL-2.1 / MIT / Apache-2.0 | Adopt (Gitleaks replaced by Secretlint for now: same job, runs in-process with no image to fetch) |
+| Semgrep CE | Code scan of every change with the Town's own rules (no registry rule packs), no network | LGPL-2.1 | Adopt (in use) |
+| Gitleaks, OSV-Scanner | Secret and dependency scans | MIT / Apache-2.0 | Adopt (Gitleaks replaced by Secretlint for now: same job, runs in-process with no image to fetch) |
 | cloudflare/security-audit-skill | Security audit procedure | Not checked | Reference |
 
 ## Video and Media

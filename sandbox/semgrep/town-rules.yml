@@ -1,0 +1,104 @@
+# The Town's own Semgrep rules for code the Engineer writes (TypeScript and JavaScript).
+# Written for Rowjow City, so no rule-pack licence applies. Semgrep CE itself is LGPL-2.1.
+# Run by the Town with no network, on the lines a change adds. "ERROR" blocks the hand-in
+# like a failed check; "WARNING" is listed on the report for the Auditor and the owner.
+rules:
+  - id: shell-command-from-variable
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: A shell command is built from a variable. Use execFile or spawn with an argument list, never a shell string.
+    patterns:
+      - pattern-either:
+          - pattern: $F(`...${$X}...`, ...)
+          - pattern: $F("..." + $X, ...)
+          - pattern: $F($X + "...", ...)
+          - patterns:
+              - pattern: $F($X, ...)
+              - metavariable-regex:
+                  metavariable: $X
+                  regex: ^[A-Za-z_$][\w$.]*$
+      # The bare imports, or a child_process module object (not RegExp.exec).
+      - metavariable-regex:
+          metavariable: $F
+          regex: ^((cp|childProcess|child_process|proc)\.)?(exec|execSync)$
+
+  - id: spawn-with-shell
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: spawn or execFile with shell enabled runs its arguments through a shell. Leave shell off.
+    pattern-either:
+      - pattern: 'spawn(..., {..., shell: true, ...})'
+      - pattern: '$CP.spawn(..., {..., shell: true, ...})'
+      - pattern: 'execFile(..., {..., shell: true, ...}, ...)'
+      - pattern: '$CP.execFile(..., {..., shell: true, ...}, ...)'
+
+  - id: eval-or-new-function
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: eval and new Function run strings as code. Do not use them.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+
+  - id: tls-verification-off
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: This turns off TLS certificate checks, so anyone on the network can read and change the traffic.
+    pattern-either:
+      - pattern: "{..., rejectUnauthorized: false, ...}"
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
+      - pattern: process.env["NODE_TLS_REJECT_UNAUTHORIZED"] = "0"
+
+  - id: sql-built-from-template
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: SQL text is built from a value. Pass values as $1, $2 parameters instead.
+    patterns:
+      - pattern-either:
+          - pattern: $DB.query(`...${$X}...`, ...)
+          - pattern: $DB.query("..." + $X, ...)
+          - pattern: $DB.query($X + "...", ...)
+      # Fixed SQL pieces are fine: UPPER_CASE constants and a choice between two literals.
+      - metavariable-regex:
+          metavariable: $X
+          regex: ^(?![A-Z][A-Z0-9_]*$)(?!.*\?\s*(["'`]).*\1\s*:\s*(["'`]).*\2$).*
+      - pattern-not: '$DB.query(`...${$C ? "..." : "..."}...`, ...)'
+
+  - id: audit-log-tampering
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: The audit log is append-only. Code must never update or delete audit events.
+    pattern-regex: (?i)\b(update|delete\s+from|truncate)\s+(table\s+)?audit_events\b
+
+  - id: raw-html-injection
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: Raw HTML from data can run scripts in the owner's browser. Render text, or sanitise first.
+    pattern-either:
+      - pattern: "<$EL dangerouslySetInnerHTML={...} />"
+      - pattern: "<$EL dangerouslySetInnerHTML={...}>...</$EL>"
+      - pattern: $E.innerHTML = $X
+      - pattern: $E.outerHTML = $X
+      - pattern: $E.insertAdjacentHTML(...)
+
+  - id: weak-hash
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: MD5 and SHA-1 are broken for security use. Use sha256.
+    pattern-either:
+      - pattern: createHash("md5")
+      - pattern: createHash("sha1")
+      - pattern: $C.createHash("md5")
+      - pattern: $C.createHash("sha1")
+
+  - id: insecure-random-token
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: Math.random is guessable. Use crypto.randomBytes or randomUUID for tokens, ids and secrets.
+    patterns:
+      - pattern: Math.random()
+      - pattern-inside: |
+          $NAME = ...;
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i).*(token|secret|password|key|nonce|salt|session).*

@@ -5,6 +5,7 @@ import { recordAudit } from "../audit.js";
 import { requireAgent, requireOwner } from "../auth.js";
 import { withTransaction } from "../db.js";
 import { CHECK_NAMES, type CheckName } from "../engineering/sandbox.js";
+import { blockingProblems, fixList, scanChanges, scanReportLines, type CodeScan } from "../engineering/scan.js";
 import { maskPatch, scanPatch, type SecretFinding } from "../engineering/secrets.js";
 import { isProtected, WorkspaceError } from "../engineering/workspace.js";
 import { authorise, refuse, taskFor, taskTarget, type TaskRow } from "./gateway.js";
@@ -41,14 +42,14 @@ async function runsFor(db: AppDeps["db"], taskId: string, diffHash: string): Pro
 
 const where = (f: SecretFinding) => `${f.file}:${f.line} (${f.rule})`;
 
-function codeChecks(files: string[], hash: string, runs: RunRow[], secrets: SecretFinding[]) {
+function codeChecks(files: string[], hash: string, runs: RunRow[], scan: CodeScan) {
   const passed = (n: string) => runs.some((r) => r.check_name === n && r.exit_code === 0);
   const failed = runs.filter((r) => r.exit_code !== 0).map((r) => r.check_name);
   const problems = [
     ...(files.length ? [] : ["The patch is empty."]),
     ...(passed("typecheck") ? [] : ["The typecheck has not passed on the final changes."]),
     ...failed.map((n) => `${n} failed on the final changes.`),
-    ...secrets.map((f) => `Possible secret added at ${where(f)}: remove it and read it from the environment instead.`),
+    ...blockingProblems(scan),
   ];
   return {
     kind: "code" as const,
@@ -57,12 +58,14 @@ function codeChecks(files: string[], hash: string, runs: RunRow[], secrets: Secr
     diffHash: hash,
     files,
     protected: files.filter(isProtected),
-    secrets: secrets.map(({ file, line, rule }) => ({ file, line, rule })),
+    secrets: scan.secrets.map(({ file, line, rule }) => ({ file, line, rule })),
+    semgrep: scan.semgrep.map(({ file, line, rule, severity }) => ({ file, line, rule, severity })),
+    lint: { errors: scan.lint.filter((f) => f.severity === "error").length, warnings: scan.lint.filter((f) => f.severity === "warning").length },
     checks: Object.fromEntries(runs.map((r) => [r.check_name, { exitCode: r.exit_code, timedOut: r.timed_out }])),
   };
 }
 
-export function agentCodeRoutes({ config, db, workspaces, sandbox }: AppDeps): FastifyPluginAsync {
+export function agentCodeRoutes({ config, db, workspaces, sandbox, semgrep }: AppDeps): FastifyPluginAsync {
   const usdPerEur = config.USD_PER_EUR;
   return async (app) => {
     app.addHook("preHandler", requireAgent(db));
@@ -164,7 +167,9 @@ export function agentCodeRoutes({ config, db, workspaces, sandbox }: AppDeps): F
       if (!ok.ws || !workspaces) return reply.code(404).send({ error: "no_workspace" });
       const d = await workspaces.diff(id, ok.ws.base_sha);
       const runs = await runsFor(db, id, d.hash);
-      return { ...d, protected: d.files.filter(isProtected), secrets: await scanPatch(d.patch), runs };
+      const scan = await scanChanges(workspaces.dirFor(id), d.patch, semgrep);
+      // What the Engineer should fix before handing in (secrets, blocking Semgrep findings, Biome errors).
+      return { ...d, protected: d.files.filter(isProtected), secrets: scan.secrets, findings: fixList(scan), runs };
     });
 
     // Run one named check in the sandbox on the current state of the changes.
@@ -197,8 +202,10 @@ export function agentCodeRoutes({ config, db, workspaces, sandbox }: AppDeps): F
       if (!ok.ws || !workspaces) return reply.code(404).send({ error: "no_workspace" });
       const d = await workspaces.diff(id, ok.ws.base_sha);
       const runs = await runsFor(db, id, d.hash);
-      const secrets = await scanPatch(d.patch);
-      const checks = codeChecks(d.files, d.hash, runs, secrets);
+      await progress(agentId, id, "The Town is scanning the changes (secrets, Semgrep, Biome)");
+      const scan = await scanChanges(workspaces.dirFor(id), d.patch, semgrep);
+      const secrets = scan.secrets;
+      const checks = codeChecks(d.files, d.hash, runs, scan);
       const shown = maskPatch(d.patch, secrets);
       const patch = shown.length > PATCH_CHARS ? `${shown.slice(0, PATCH_CHARS)}\n[…patch truncated; ${shown.length} characters in total]` : shown;
       const body = [
@@ -214,7 +221,7 @@ export function agentCodeRoutes({ config, db, workspaces, sandbox }: AppDeps): F
         "",
         "## Checks (run by the Town, on exactly these changes)",
         ...(runs.length ? runs.map((r) => `- ${r.check_name}: ${r.exit_code === 0 ? "passed" : r.timed_out ? "timed out" : `failed (exit ${r.exit_code})`}`) : ["- none run"]),
-        `- secret scan (Secretlint, on the added lines): ${secrets.length ? `**${secrets.length} possible secret${secrets.length === 1 ? "" : "s"}** at ${secrets.map(where).join(", ")}` : "clean"}`,
+        ...scanReportLines(scan),
         "",
         "## Patch",
         "```diff",
@@ -227,7 +234,7 @@ export function agentCodeRoutes({ config, db, workspaces, sandbox }: AppDeps): F
           "INSERT INTO task_reports (task_id, version, author_id, body_md, checks) VALUES ($1, $2, $3, $4, $5) RETURNING id, version, checks",
           [id, v.rows[0]!.n, agentId, body, JSON.stringify(checks)],
         );
-        await recordAudit(tx, { actorType: "agent", actorId: agentId, action: "report.submit", targetType: "task", targetId: id, args: { version: v.rows[0]!.n, kind: "code", files: d.files.length, checksOk: checks.ok, protected: checks.protected.length, secrets: secrets.length }, outcome: "succeeded" });
+        await recordAudit(tx, { actorType: "agent", actorId: agentId, action: "report.submit", targetType: "task", targetId: id, args: { version: v.rows[0]!.n, kind: "code", files: d.files.length, checksOk: checks.ok, protected: checks.protected.length, secrets: secrets.length, semgrep: scan.semgrep.length, lint: scan.lint.length }, outcome: "succeeded" });
         return r.rows[0];
       });
       return reply.code(201).send(row);
@@ -259,11 +266,17 @@ export function ownerCodeRoutes({ db, workspaces }: AppDeps): FastifyPluginAsync
       const ws = (await db.query<WsRow>("SELECT * FROM task_workspaces WHERE task_id = $1", [id])).rows[0];
       if (!ws) return reply.code(404).send({ error: "no_workspace" });
       if (ws.pushed_sha) return { branch: ws.branch, sha: ws.pushed_sha, url: ws.push_url, already: true };
-      const rep = await db.query<{ checks: { kind?: string; diffHash?: string } }>("SELECT checks FROM task_reports WHERE task_id = $1 ORDER BY version DESC LIMIT 1", [id]);
+      const rep = await db.query<{ checks: { kind?: string; diffHash?: string; semgrep?: Array<{ file: string; line: number; rule: string; severity: string }> } }>("SELECT checks FROM task_reports WHERE task_id = $1 ORDER BY version DESC LIMIT 1", [id]);
       const d = await workspaces.diff(id, ws.base_sha);
       if (rep.rows[0]?.checks.kind !== "code" || rep.rows[0].checks.diffHash !== d.hash) {
         await recordAudit(db, { actorType: "owner", actorId: owner(req), action: "repo.branch.push", targetType: "task", targetId: id, args: { reason: "changed_since_review" }, outcome: "refused" });
         return reply.code(409).send({ error: "changed_since_review" });
+      }
+      // Never push code the Town's own scan blocked, whatever the review said.
+      const blocked = (rep.rows[0].checks.semgrep ?? []).filter((f) => f.severity === "error").map((f) => `${f.file}:${f.line} (${f.rule})`);
+      if (blocked.length) {
+        await recordAudit(db, { actorType: "owner", actorId: owner(req), action: "repo.branch.push", targetType: "task", targetId: id, args: { reason: "blocked_by_code_scan", at: blocked }, outcome: "refused" });
+        return reply.code(409).send({ error: "blocked_by_code_scan", at: blocked });
       }
       // Never push a secret, whatever the review said.
       const secrets = await scanPatch(d.patch);

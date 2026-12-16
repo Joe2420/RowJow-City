@@ -15,6 +15,7 @@ import { taskRoutes, agentTaskRoutes } from "./routes/tasks.js";
 import { eventRoutes, EventHub } from "./routes/events.js";
 import { runtimeFromConfig, type AgentRuntime } from "./runtime/index.js";
 import { AnthropicModel, disabledModel, type ModelClient } from "./gateway/model.js";
+import { builtinPdfReader, doclingReader } from "./gateway/pdf.js";
 import { SearxngSearch, disabledSearch, safeFetch, type SearchClient } from "./gateway/web.js";
 import { gatewayRoutes } from "./routes/gateway.js";
 import { townhallRoutes, agentTownhallRoutes } from "./routes/townhall.js";
@@ -26,6 +27,7 @@ import { BybitPrices, disabledPrices, type PriceSource } from "./paper/prices.js
 import { DockerRenderer, disabledRenderer, type Renderer } from "./media/render.js";
 import { KokoroVoice, disabledVoice, type Voice } from "./media/voice.js";
 import { DockerSandbox, disabledSandbox, type Sandbox } from "./engineering/sandbox.js";
+import { dockerSemgrep, noSemgrep, type SemgrepRunner } from "./engineering/scan.js";
 import { Workspaces } from "./engineering/workspace.js";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -41,6 +43,8 @@ export interface AppDeps {
   /** Software and Engineering: per-task repository workspaces, or null when there is no repository. */
   workspaces: Workspaces | null;
   sandbox: Sandbox;
+  /** The Town's Semgrep scan of an Engineer's changes. */
+  semgrep: SemgrepRunner;
   /** Video and Media: narration, rendering, and where renders are kept. */
   voice: Voice;
   renderer: Renderer;
@@ -61,7 +65,7 @@ function findRepo(): string | null {
 
 export async function buildApp(input: {
   config: Config; db: Db; runtime?: AgentRuntime; events?: EventHub; model?: ModelClient; search?: SearchClient; fetchPage?: typeof safeFetch;
-  workspaces?: Workspaces | null; sandbox?: Sandbox; voice?: Voice; renderer?: Renderer; mediaDir?: string; prices?: PriceSource;
+  workspaces?: Workspaces | null; sandbox?: Sandbox; semgrep?: SemgrepRunner; voice?: Voice; renderer?: Renderer; mediaDir?: string; prices?: PriceSource;
 }): Promise<FastifyInstance> {
   const { config, db } = input;
   const runtime = input.runtime ?? runtimeFromConfig(config);
@@ -83,7 +87,8 @@ export async function buildApp(input: {
   const renderer = input.renderer ?? (media ? new DockerRenderer(config.MEDIA_IMAGE, config.STOP_FILE, undefined, config.MEDIA_MANIM_IMAGE) : disabledRenderer);
   const mediaDir = input.mediaDir ?? config.MEDIA_DIR ?? path.join(repo ?? process.cwd(), "videos");
   const prices = input.prices ?? (config.PAPER === "on" ? new BybitPrices(config.PAPER_PRICES_URL) : disabledPrices);
-  const deps: AppDeps = { config, db, runtime, events, model, search, fetchPage: input.fetchPage ?? safeFetch, workspaces, sandbox, voice, renderer, mediaDir, prices };
+  const semgrep = input.semgrep ?? (config.SANDBOX === "docker" && config.SEMGREP_IMAGE ? dockerSemgrep(config.SEMGREP_IMAGE, config.STOP_FILE) : noSemgrep);
+  const deps: AppDeps = { config, db, runtime, events, model, search, fetchPage: input.fetchPage ?? ((url: string) => safeFetch(url, { readPdf: config.DOCLING_URL ? doclingReader(config.DOCLING_URL) : builtinPdfReader })), workspaces, sandbox, semgrep, voice, renderer, mediaDir, prices };
   const app = Fastify({
     logger: config.NODE_ENV === "test" ? false : { level: "info", redact: ["req.headers.authorization", "req.headers.cookie"] },
     bodyLimit: 256 * 1024,
