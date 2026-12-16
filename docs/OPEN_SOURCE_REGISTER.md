@@ -60,7 +60,7 @@ Status: **approved by the owner, 13 Dec 2026.** Versions from PyPI and npm on 13
 | Semgrep CE | Engineering: scan agent-written code | LGPL-2.1 engine | 1.189.0, 9 Dec 2026 | Adopt (in use) | Official image pinned by digest, no network; only the Town's own rules (`sandbox/semgrep/town-rules.yml`), so no rule-pack licence applies |
 | Gitleaks | Engineering: block committed secrets | MIT | Not checked | Adopt | Pre-commit and CI |
 | Secretlint (`@secretlint/core` + recommended preset) | Engineering: secret scan of every code change before hand-in and push | MIT | 13.1.0, 16 Dec 2026 | Adopt (in use) | In-process on the added lines; no network; values masked |
-| OSV-Scanner | Engineering: dependency vulnerabilities | Apache-2.0 | Not checked | Adopt | Feeds DEPENDENCY_AUDIT.md |
+| OSV-Scanner | Engineering: dependency vulnerabilities | Apache-2.0 | Not checked | Adopt (in use via the OSV.dev API) | The Town queries api.osv.dev (data CC-BY 4.0) for packages an Engineer adds; names and versions only; critical/high block |
 | Trivy | Engineering: container scanning | Apache-2.0 | Not checked | Defer | March 2026 supply-chain compromise; pin by SHA if used |
 | OpenHands, Aider | Engineering: coding agents | MIT, Apache-2.0 | 1.11.0, 0.86.2 | Reject | Duplicate Claude Code via Paperclip |
 | FFmpeg, faster-whisper | Media: edit, convert, transcribe | LGPL/GPL by build; MIT | Whisper 1.2.1 | Adopt | Use an LGPL FFmpeg build |
