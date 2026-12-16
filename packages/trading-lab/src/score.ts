@@ -1,4 +1,5 @@
 import type { LossPattern, Playbook, SetupScore, Trade, Verdict } from "./types.js";
+import { outOfSample, readiness, testFilters } from "./research.js";
 
 export interface LabRules {
   /** Trades a setup needs before it can be kept or dumped. Fewer = still testing (small samples are mostly luck). */
@@ -159,7 +160,21 @@ export function buildPlaybook(trades: readonly Trade[], now: Date, rules: LabRul
     families: scoreSetups(trades, rules, "family"),
     versions: scoreSetups(trades, rules, "version"),
     timeline: versionTimeline(trades, rules),
+    research: { outOfSample: outOfSample(trades), filters: testFilters(trades), readiness: readiness(trades) },
   };
+}
+
+/** Readiness changes between two playbooks, in plain words, for the audit log and joe. */
+export function readinessChanges(prev: Playbook | null, next: Playbook): string[] {
+  const was = new Map((prev?.research?.readiness ?? []).map((r) => [`${r.bot}|${r.asset}`, r.status]));
+  const label = { ready: "ready for a tiny real account", forward_testing: "in its forward test", failed_forward: "failed its forward test", not_yet: "not ready" } as const;
+  const out: string[] = [];
+  for (const r of next.research?.readiness ?? []) {
+    const from = was.get(`${r.bot}|${r.asset}`);
+    if (from === r.status || (!from && r.status === "not_yet")) continue;
+    out.push(`${r.bot}${r.asset === "ALL" ? " (all coins)" : ` on ${r.asset}`}: ${label[r.status]}${from ? ` (was ${label[from]})` : ""}`);
+  }
+  return out;
 }
 
 /** What changed since the last playbook, for the audit log. */

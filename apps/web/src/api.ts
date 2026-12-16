@@ -81,8 +81,16 @@ export interface SetupScore {
 export interface LossPattern { asset: string; indicators: string; direction: "long" | "short"; timeframe: string | null; session: string | null; trades: number; losses: number; lastLossAt: string }
 export interface LabPlaybook {
   id: string; created_at: string; trades_seen: number;
-  playbook: { generatedAt: string; tradesSeen: number; keep: SetupScore[]; testing: SetupScore[]; dump: SetupScore[]; avoid: LossPattern[] };
+  playbook: { generatedAt: string; tradesSeen: number; keep: SetupScore[]; testing: SetupScore[]; dump: SetupScore[]; avoid: LossPattern[]; research?: LabResearch };
 }
+/** The Lab's checks on trades it never learned from (older playbooks have none). */
+export interface LabReadiness {
+  bot: string; asset: string; status: "ready" | "forward_testing" | "failed_forward" | "not_yet"; reasons: string[];
+  stats: { trades: number; expectancy: number; winRate: number; profitFactor: number | null; maxDrawdownR: number; worstLosingRun: number; totalR: number };
+  checkExp: number | null; qualifiedAt: string | null; forwardTrades: number; forwardExp: number | null;
+}
+export interface LabFilter { family: string; filter: string; keeps: number; checkTrades: number; checkExp: number; checkExpWithout: number; result: "helps" | "no_help" | "too_early" }
+export interface LabResearch { readiness: LabReadiness[]; filters: LabFilter[]; outOfSample: { bot: string; asset: string; checkExp: number; holds: boolean | null }[] }
 export interface MoneyEntryInput {
   departmentId: string | null; kind: "revenue" | "cost" | "avoided_cost" | "owner_transfer"; status: "forecast" | "pending" | "actual";
   amount: number; currency?: "EUR" | "USD"; source?: string; externalRef?: string; product?: string; note?: string;

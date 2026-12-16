@@ -65,4 +65,10 @@ export interface Playbook {
   versions?: SetupScore[];
   /** Per indicator: its versions in order, each compared with the one before. */
   timeline?: Record<string, import("./score.js").VersionStep[]>;
+  /** Checks on trades the Lab never learned from: out-of-sample, filters, readiness for a tiny real account. */
+  research?: {
+    outOfSample: import("./research.js").OutOfSample[];
+    filters: import("./research.js").FilterFinding[];
+    readiness: import("./research.js").Readiness[];
+  };
 }

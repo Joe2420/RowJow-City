@@ -15,6 +15,19 @@ Last updated: 16 Dec 2026.
 | 8 to 9 | Not started | |
 | Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8, PR 9: bots' demo trades as paper results and evidence) | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
 
+## Trading Lab research (in review)
+
+joe (16 Dec 2026): the bot needs to constantly check, try filters and improve; first money route is a tiny real account for a proven bot. See [DECISIONS/0010](DECISIONS/0010-lab-research.md).
+
+| Criterion | How it is shown |
+| --- | --- |
+| Out-of-sample: learn on older 70%, check on newest 30% | `packages/trading-lab/test/research.test.ts` |
+| Filters kept only when they also help on unseen trades | Same file |
+| Ready for a tiny real account: backtest bars judged only on past trades, then a forward test | Same file |
+| Runs by itself; stores nothing when nothing changed | `apps/api/test/lab.test.ts` |
+| Playbook to the bot: decisions only, audited, token never logged | Same file |
+| Console shows readiness and filters | `apps/web/test/console.test.tsx` |
+
 ## Townhall look-ahead (in review)
 
 joe (16 Dec 2026): the Townhall should think ahead about what worked and what can be improved, and set agents to work on it. See [DECISIONS/0009](DECISIONS/0009-townhall-lookahead.md).

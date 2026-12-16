@@ -169,6 +169,27 @@ describe("townhall", () => {
     expect(screen.getByText("+0.42 R")).toBeTruthy();
     expect(screen.getByText(/ETHUSDT · RSI\(14\) · short · 5m: lost 4 of 4/)).toBeTruthy();
   });
+  it("shows which bots are ready for a tiny real account and which filters held up", async () => {
+    routes = {
+      ...loggedIn,
+      "/api/lab/playbook": () => [200, {
+        id: "2", created_at: "2026-12-16T08:00:00Z", trades_seen: 575,
+        playbook: {
+          generatedAt: "2026-12-16T08:00:00Z", tradesSeen: 575, keep: [], testing: [], dump: [], avoid: [],
+          research: {
+            outOfSample: [],
+            readiness: [{ bot: "ROWJOW 30min AI v1 · v4 rejected", asset: "ALL", status: "forward_testing", reasons: ["passed every backtest bar on 2026-12-10", "forward test: 7 of 20 trades since"], stats: { trades: 98, expectancy: 0.1, winRate: 0.55, profitFactor: 1.3, maxDrawdownR: 5.5, worstLosingRun: 5, totalR: 9.8 }, checkExp: 0.12, qualifiedAt: "2026-12-10T00:00:00Z", forwardTrades: 7, forwardExp: 0.2 }],
+            filters: [{ family: "ROWJOW 30min", filter: "longs only", keeps: 0.55, checkTrades: 40, checkExp: 0.31, checkExpWithout: 0.1, result: "helps" }],
+          },
+        },
+      }],
+    };
+    render(<App />);
+    expect(await screen.findByText("Ready for a tiny real account?")).toBeTruthy();
+    expect(screen.getByText("Forward test")).toBeTruthy();
+    expect(screen.getByText(/forward test: 7 of 20 trades since/)).toBeTruthy();
+    expect(screen.getByText(/ROWJOW 30min, longs only \(keeps 55%\): \+0.31 R on unseen trades vs \+0.10 R without/)).toBeTruthy();
+  });
   it("shows the Townhall autopilot and lets joe decide what it left for him", async () => {
     let decided: unknown = null;
     let set: unknown = null;
