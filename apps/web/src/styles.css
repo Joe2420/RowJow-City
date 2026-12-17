@@ -127,13 +127,6 @@ select.small { font-size: 0.85em; padding: 1px 4px; }
 .autopilot ul.waiting { list-style: none; padding: 0; }
 
 /* Paper desk live chart */
-.paper-chart { margin: 0.25rem 0 1rem; }
-.paper-chart svg { width: 100%; max-width: 560px; height: auto; background: rgba(0, 0, 0, 0.25); border-radius: 6px; }
-.paper-chart .up line, .paper-chart .up rect { stroke: #3ddc97; fill: #3ddc97; }
-.paper-chart .down line, .paper-chart .down rect { stroke: #ff6b6b; fill: #ff6b6b; }
-.paper-chart .entry line { stroke: #6cb6ff; stroke-dasharray: 4 3; }
-.paper-chart .stop line { stroke: #ff6b6b; stroke-dasharray: 4 3; }
-.paper-chart .target line { stroke: #3ddc97; stroke-dasharray: 4 3; }
-.paper-chart .now line { stroke: #ffd166; stroke-width: 0.5; }
-.paper-chart .opened { stroke: rgba(255, 255, 255, 0.3); stroke-dasharray: 2 4; }
-.paper-chart text { font-size: 10px; fill: currentColor; }
+.paper-chart { margin: 0.25rem 0 1rem; max-width: 640px; }
+.paper-chart-box { width: 100%; height: 260px; background: rgba(0, 0, 0, 0.25); border-radius: 6px; overflow: hidden; }
+.paper-chart figcaption a { color: inherit; }

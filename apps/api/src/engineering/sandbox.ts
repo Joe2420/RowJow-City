@@ -1,5 +1,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 /**
  * Runs an Engineer's checks in a throwaway Docker container.
@@ -23,6 +25,8 @@ export const CHECKS = {
   "test:worker": "pnpm --filter @rowjow/worker exec vitest run",
   "test:web": "pnpm --filter @rowjow/web exec vitest run",
   "test:trading-lab": "pnpm --filter @rowjow/trading-lab exec vitest run",
+  /** Opens the built console in a real browser (Playwright image) and checks for errors and accessibility problems. */
+  "web:pages": "pnpm --filter @rowjow/web run build && node /town/check-pages.mjs apps/web",
 } as const;
 export type CheckName = keyof typeof CHECKS;
 export const CHECK_NAMES = Object.keys(CHECKS) as CheckName[];
@@ -34,6 +38,9 @@ export interface Sandbox {
   prepare(dir: string): Promise<CheckResult>;
   check(dir: string, name: CheckName): Promise<CheckResult>;
 }
+
+/** The Town's own page-check script and its baseline, mounted read-only: an Engineer's change cannot edit them. */
+export const TOWN_PAGES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../sandbox/pages");
 
 const OUTPUT_TAIL = 12_000;
 const tail = (s: string) => (s.length > OUTPUT_TAIL ? `[…]\n${s.slice(-OUTPUT_TAIL)}` : s);
@@ -80,13 +87,15 @@ export class DockerSandbox implements Sandbox {
     private readonly prepareNet: { network?: string; env?: Record<string, string>; caFile?: string } = {},
     private readonly store = "rowjow-pnpm-store",
     private readonly timeoutMs = 10 * 60_000,
+    /** Playwright's image (Chromium inside) for the "web:pages" check; empty turns that check off. */
+    private readonly pagesImage = "",
   ) {}
 
   private docker(args: string[], name: string): Promise<CheckResult> {
     return runDocker(args, name, this.stopFile, this.timeoutMs);
   }
 
-  private base(network: boolean): string[] {
+  private base(network: boolean, user = "node"): string[] {
     const n = this.prepareNet;
     return [
       ...(network
@@ -101,7 +110,7 @@ export class DockerSandbox implements Sandbox {
       "--tmpfs", "/tmp:rw,exec,size=256m,uid=1000,gid=1000", "--tmpfs", "/work:rw,exec,size=1500m,uid=1000,gid=1000",
       "-e", "COREPACK_HOME=/store/corepack", "-e", "npm_config_store_dir=/store/pnpm", "-e", "HOME=/tmp", "-e", "CI=1", "-e", "NO_COLOR=1", "-e", "FORCE_COLOR=0",
       "-v", `${this.store}:/store`,
-      "--user", "node",
+      "--user", user,
     ];
   }
 
@@ -129,6 +138,7 @@ export class DockerSandbox implements Sandbox {
   }
 
   check(dir: string, name: CheckName): Promise<CheckResult> {
+    if (name === "web:pages") return this.pages(dir);
     const script = [
       "set -e",
       "cp -R /src/. /work/",
@@ -141,6 +151,31 @@ export class DockerSandbox implements Sandbox {
       `corepack ${CHECKS[name]}`,
     ].join(" && ");
     return this.docker([...this.base(false), "-v", `${dir}:/src:ro`, "-w", "/work", this.image, "sh", "-c", script], `rowjow-check-${Date.now()}`);
+  }
+
+  /**
+   * Same rules as the other checks (no network, read-only, limits), in
+   * Playwright's image. That image has no corepack, so pnpm runs from the copy
+   * the prepare step put in the store. uid 1000 owns the store in both images.
+   */
+  private async pages(dir: string): Promise<CheckResult> {
+    if (!this.pagesImage) return { exitCode: 1, timedOut: false, output: "The page check is off (SANDBOX_PAGES_IMAGE is empty).", runtimeMs: 0 };
+    if (!existsSync(path.join(TOWN_PAGES, "check-pages.mjs"))) return { exitCode: 1, timedOut: false, output: "The Town's page check script is missing.", runtimeMs: 0 };
+    const script = [
+      "set -e",
+      "cp -R /src/. /work/",
+      "cd /work",
+      "rm -rf .git node_modules",
+      "PNPM=$(ls /store/corepack/v1/pnpm/*/bin/pnpm.cjs | tail -n 1)",
+      "node \"$PNPM\" install --offline --frozen-lockfile --ignore-scripts --reporter=silent",
+      "node \"$PNPM\" --filter @rowjow/policy --filter @rowjow/trading-lab run build >/dev/null",
+      "node \"$PNPM\" --filter @rowjow/web run build >/dev/null",
+      "node /town/check-pages.mjs apps/web",
+    ].join(" && ");
+    return this.docker([
+      ...this.base(false, "1000:1000"), "--shm-size", "256m", "-v", `${dir}:/src:ro`, "-v", `${TOWN_PAGES}:/town:ro`, "-w", "/work",
+      this.pagesImage, "sh", "-c", script,
+    ], `rowjow-pages-${Date.now()}`);
   }
 }
 

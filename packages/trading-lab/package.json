@@ -9,11 +9,18 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./explore": {
+      "types": "./dist/explore.d.ts",
+      "default": "./dist/explore.js"
     }
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "@duckdb/node-api": "2.0.1-r.1"
   }
 }

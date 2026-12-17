@@ -1,3 +1,4 @@
+import type { ModelSpan, Tracer } from "../src/gateway/trace.js";
 import { rmSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ModelUnavailable, type ModelClient, type ModelRequest } from "../src/gateway/model.js";
@@ -23,13 +24,17 @@ const model: ModelClient = {
 const search: SearchClient = { enabled: true, search: async (q) => [{ title: `About ${q}`, url: "https://example.org/a", snippet: "…" }] };
 const fetchPage: typeof safeFetch = async (url) => ({ url, finalUrl: url, title: "Example", text: "Example page text about the EU AI Act.", truncated: false });
 
+// A stand-in for Langfuse: what the gateway would send.
+const traced: ModelSpan[] = [];
+const tracer: Tracer = { enabled: true, record: (x) => { traced.push(x); }, flush: async () => {} };
+
 let ctx: TestCtx;
 let cookie: string;
 let dept: string;
 const owner = (method: "GET" | "POST", url: string, payload?: Record<string, unknown>) => ctx.app.inject({ method, url, headers: { cookie }, ...(payload ? { payload } : {}) });
 
 beforeAll(async () => {
-  ctx = await setup(`/tmp/rowjow-test-stop-gw-${process.pid}`, { model, search, fetchPage });
+  ctx = await setup(`/tmp/rowjow-test-stop-gw-${process.pid}`, { model, search, fetchPage, tracer });
   cookie = await login(ctx.app);
   dept = (await owner("GET", "/api/departments")).json().find((d: { name: string }) => d.name === "Research and Strategy").id;
 });
@@ -215,6 +220,11 @@ describe("tool gateway: the cheap model for simple steps", () => {
         { model: "claude-haiku-5-5", source: "anthropic usage, declined call" },
       ]);
       expect((await lastAudit(ctx.ownerDb)).args_summary).toMatchObject({ model: "claude-opus-5-5", declinedOn: ["claude-haiku-5-5"] });
+      // Tracing sees both calls under the task's trace, the decline marked.
+      const mine = traced.filter((x) => x.taskId === taskId);
+      expect(mine.map((x) => [x.model, x.declined ?? false, x.purpose])).toEqual([["claude-haiku-5-5", true, "pick sources"], ["claude-opus-5-5", false, "pick sources"]]);
+      expect(mine[1]).toMatchObject({ agentId: r.id, output: "ok", usage: { input: 10_000, output: 2_000 } });
+      expect(mine[1]!.costUsd).toBeCloseTo(answered, 6);
     } finally {
       declineOn = null;
     }

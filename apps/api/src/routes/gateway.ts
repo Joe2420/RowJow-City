@@ -144,7 +144,7 @@ export function refuse(reply: FastifyReply, reason: string) {
   return reply.code(status).send({ error: reason });
 }
 
-export function gatewayRoutes({ config, db, model, search, fetchPage }: AppDeps): FastifyPluginAsync {
+export function gatewayRoutes({ config, db, model, search, fetchPage, tracer }: AppDeps): FastifyPluginAsync {
   const usdPerEur = config.USD_PER_EUR;
   const limits = { maxCalls: config.TASK_MAX_CALLS, maxUsd: config.TASK_MAX_USD };
   return async (app) => {
@@ -239,6 +239,14 @@ export function gatewayRoutes({ config, db, model, search, fetchPage }: AppDeps)
           outcome: result ? "succeeded" : "failed",
         });
       });
+      if (tracer.enabled) {
+        const ended = Date.now();
+        const base = { agentId, taskId: b.taskId ?? null, meetingId: b.meetingId ?? null, purpose: b.purpose, start: started, end: ended, input: { system: b.system, messages: b.messages } };
+        const usage = (u: ModelResult["usage"]) => ({ input: u.input_tokens, output: u.output_tokens, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 });
+        for (const d of declined) tracer.record({ ...base, model: d.model, usage: usage(d.usage), costUsd: costUsd(d.model, d.usage), declined: true });
+        if (result) tracer.record({ ...base, model: result.model, usage: usage(result.usage), costUsd: costUsd(result.model, result.usage), output: result.text });
+        else tracer.record({ ...base, model: light ?? model.model, usage: { input: 0, output: 0 }, costUsd: 0, error: failure });
+      }
       if (!result) return reply.code(502).send({ error: "model_failed", detail: failure });
       return { text: result.text, model: result.model, stopReason: result.stopReason, costUsd: Number(actual.toFixed(6)) };
     });

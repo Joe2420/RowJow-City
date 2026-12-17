@@ -3,6 +3,7 @@ import { parseHTML } from "linkedom";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { builtinPdfReader, isPdf, type PdfReader } from "./pdf.js";
+import { OfficeError, officeKind, readOffice } from "./office.js";
 
 export interface SearchHit { title: string; url: string; snippet: string }
 export interface SearchClient { readonly enabled: boolean; search(query: string, max: number): Promise<SearchHit[]> }
@@ -94,7 +95,7 @@ async function assertPublicUrl(raw: string, resolve: Resolver): Promise<URL> {
   return u;
 }
 
-export interface FetchedPage { url: string; finalUrl: string; title: string; text: string; truncated: boolean; reader?: "readability" | "docling" | "pdf.js" | "plain" }
+export interface FetchedPage { url: string; finalUrl: string; title: string; text: string; truncated: boolean; reader?: "readability" | "docling" | "pdf.js" | "office" | "plain" }
 
 const MAX_BYTES = 2_000_000;
 /** Reports and papers are bigger than web pages. */
@@ -110,7 +111,7 @@ export async function safeFetch(raw: string, opts: { resolve?: Resolver; fetchIm
     const res = await f(current, {
       redirect: "manual",
       signal: AbortSignal.timeout(opts.timeoutMs ?? 20_000),
-      headers: { "user-agent": "RowjowCity-Research/0.1", accept: "text/html,text/plain,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.1" },
+      headers: { "user-agent": "RowjowCity-Research/0.1", accept: "text/html,text/plain,application/xhtml+xml,application/pdf;q=0.9,application/vnd.openxmlformats-officedocument.*;q=0.8,*/*;q=0.1" },
     }).catch((e: Error) => {
       throw new GatewayError("fetch_failed", `Could not fetch the page: ${e.message}`);
     });
@@ -131,7 +132,20 @@ export async function safeFetch(raw: string, opts: { resolve?: Resolver; fetchIm
       const pdf = await (opts.readPdf ?? builtinPdfReader)(bytes, name);
       return { url: raw, finalUrl: current.toString(), title: pdf.title, text: pdf.text.slice(0, MAX_TEXT), truncated: pdf.text.length > MAX_TEXT, reader: pdf.reader };
     }
-    if (!/text\/html|text\/plain|application\/xhtml/.test(type)) throw new GatewayError("unsupported_type", `Only web pages, plain text and PDFs are read (got ${type || "unknown"}).`);
+    const office = officeKind(type, current.pathname);
+    if (office) {
+      const bytes = await readCappedBytes(res, MAX_PDF_BYTES);
+      if (!bytes) throw new GatewayError("too_large", `Files over ${MAX_PDF_BYTES / 1_000_000} MB are not read.`);
+      let doc;
+      try {
+        doc = readOffice(bytes, office);
+      } catch (e) {
+        throw new GatewayError("unsupported_type", e instanceof OfficeError ? e.message : "The file could not be read.");
+      }
+      const name = decodeURIComponent(current.pathname.split("/").pop() || "").slice(0, 200);
+      return { url: raw, finalUrl: current.toString(), title: doc.title || name, text: doc.text.slice(0, MAX_TEXT), truncated: doc.text.length > MAX_TEXT, reader: "office" };
+    }
+    if (!/text\/html|text\/plain|application\/xhtml/.test(type)) throw new GatewayError("unsupported_type", `Only web pages, plain text, PDFs and Word, PowerPoint or Excel files are read (got ${type || "unknown"}).`);
     const body = await readCapped(res, MAX_BYTES);
     const isHtml = !type.includes("text/plain");
     const title = isHtml ? decodeEntities((body.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").trim()).slice(0, 300) : "";

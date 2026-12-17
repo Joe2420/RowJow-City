@@ -58,7 +58,7 @@ export interface MeetingView {
 }
 export interface ProposalInput { itemId: string | null; departmentId: string; kind: "implement" | "decide"; title: string; purpose: string; gates: string[] }
 
-export type CheckName = "typecheck" | "test:policy" | "test:worker" | "test:web" | "test:trading-lab";
+export type CheckName = "typecheck" | "test:policy" | "test:worker" | "test:web" | "test:trading-lab" | "web:pages";
 export interface CodeWorkspace { branch: string; baseSha: string; files: string[]; checks: CheckName[]; sandbox: boolean }
 export interface CheckRun { check: CheckName; exitCode: number; timedOut: boolean; output: string; runtimeMs: number; diffHash: string }
 export interface CodeDiff { patch: string; files: string[]; stat: string; hash: string; protected: string[]; secrets?: Array<{ file: string; line: number; rule: string; message: string }>;

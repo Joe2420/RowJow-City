@@ -1,3 +1,4 @@
+import { langfuseTracer, noTracer, type Tracer } from "./gateway/trace.js";
 import cookie from "@fastify/cookie";
 import Fastify, { type FastifyInstance } from "fastify";
 import { ZodError } from "zod";
@@ -48,6 +49,8 @@ export interface AppDeps {
   semgrep: SemgrepRunner;
   /** Known-vulnerability lookup for packages an Engineer adds (OSV.dev). */
   osv: OsvLookup;
+  /** Optional Langfuse tracing of model calls (noTracer when off). */
+  tracer: Tracer;
   /** Video and Media: narration, rendering, and where renders are kept. */
   voice: Voice;
   renderer: Renderer;
@@ -68,7 +71,7 @@ function findRepo(): string | null {
 
 export async function buildApp(input: {
   config: Config; db: Db; runtime?: AgentRuntime; events?: EventHub; model?: ModelClient; search?: SearchClient; fetchPage?: typeof safeFetch;
-  workspaces?: Workspaces | null; sandbox?: Sandbox; semgrep?: SemgrepRunner; osv?: OsvLookup; voice?: Voice; renderer?: Renderer; mediaDir?: string; prices?: PriceSource;
+  workspaces?: Workspaces | null; sandbox?: Sandbox; semgrep?: SemgrepRunner; osv?: OsvLookup; tracer?: Tracer; voice?: Voice; renderer?: Renderer; mediaDir?: string; prices?: PriceSource;
 }): Promise<FastifyInstance> {
   const { config, db } = input;
   const runtime = input.runtime ?? runtimeFromConfig(config);
@@ -83,7 +86,7 @@ export async function buildApp(input: {
       network: config.SANDBOX_PREPARE_NETWORK,
       env: config.SANDBOX_PREPARE_PROXY ? { HTTPS_PROXY: config.SANDBOX_PREPARE_PROXY, https_proxy: config.SANDBOX_PREPARE_PROXY } : {},
       caFile: config.SANDBOX_CA_FILE,
-    })
+    }, undefined, undefined, config.SANDBOX_PAGES_IMAGE)
     : disabledSandbox);
   const media = config.MEDIA === "docker";
   const voice = input.voice ?? (media ? new KokoroVoice(config.VOICE_URL) : disabledVoice);
@@ -92,7 +95,10 @@ export async function buildApp(input: {
   const prices = input.prices ?? (config.PAPER === "on" ? new BybitPrices(config.PAPER_PRICES_URL) : disabledPrices);
   const semgrep = input.semgrep ?? (config.SANDBOX === "docker" && config.SEMGREP_IMAGE ? dockerSemgrep(config.SEMGREP_IMAGE, config.STOP_FILE) : noSemgrep);
   const osv = input.osv ?? (config.OSV_URL ? osvClient(config.OSV_URL) : noOsv);
-  const deps: AppDeps = { config, db, runtime, events, model, search, fetchPage: input.fetchPage ?? ((url: string) => safeFetch(url, { readPdf: config.DOCLING_URL ? doclingReader(config.DOCLING_URL) : builtinPdfReader })), workspaces, sandbox, semgrep, osv, voice, renderer, mediaDir, prices };
+  const tracer = input.tracer ?? (config.LANGFUSE_URL && config.LANGFUSE_PUBLIC_KEY && config.LANGFUSE_SECRET_KEY
+    ? langfuseTracer({ url: config.LANGFUSE_URL, publicKey: config.LANGFUSE_PUBLIC_KEY, secretKey: config.LANGFUSE_SECRET_KEY })
+    : noTracer);
+  const deps: AppDeps = { config, db, runtime, events, model, search, fetchPage: input.fetchPage ?? ((url: string) => safeFetch(url, { readPdf: config.DOCLING_URL ? doclingReader(config.DOCLING_URL) : builtinPdfReader })), workspaces, sandbox, semgrep, osv, tracer, voice, renderer, mediaDir, prices };
   const app = Fastify({
     logger: config.NODE_ENV === "test" ? false : { level: "info", redact: ["req.headers.authorization", "req.headers.cookie"] },
     bodyLimit: 256 * 1024,

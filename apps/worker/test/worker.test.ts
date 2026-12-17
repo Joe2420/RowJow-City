@@ -251,6 +251,9 @@ describe("engineer", () => {
     expect(r.outcome).toMatch(/all checks passed/);
     expect(r.costUsd).toBeCloseTo(0.11);
     expect(testsFor(["packages/policy/src/x.ts"], ["typecheck", "test:policy", "test:worker", "test:web"])).toEqual(["typecheck", "test:policy", "test:worker", "test:web"]);
+    // A change to the console also opens it in a real browser, when the Town offers that check.
+    expect(testsFor(["apps/web/src/App.tsx"], ["typecheck", "test:web", "web:pages"])).toEqual(["typecheck", "test:web", "web:pages"]);
+    expect(testsFor(["apps/web/src/App.tsx"], ["typecheck", "test:web"])).toEqual(["typecheck", "test:web"]);
   });
 
   it("the auditor sends back code whose checks failed without asking the model", async () => {
