@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { openTradeDb, type TradeDb } from "../src/explore.js";
+import { riskStats } from "../src/research.js";
 import type { Trade } from "../src/types.js";
 
 let n = 0;
@@ -45,9 +46,11 @@ describe("Trading Lab breakdowns (DuckDB)", () => {
     expect(b.source!.rows.find((r) => r.group === "manual")).toMatchObject({ trades: 1, withR: 0, avgR: null });
   });
 
-  it("finds each setup's worst drawdown and losing streak", async () => {
+  it("finds each setup's worst drawdown and losing streak, the same way as riskStats", async () => {
     const risk = await db.setupRisk(1);
-    expect(risk).toEqual([{ setup: "ROWJOW 30min", trades: 5, totalR: 2, maxDrawdownR: -3, worstLosingStreak: 3 }]);
+    const rs = riskStats(trades.filter((t) => t.indicators.length));
+    expect(risk[0]).toMatchObject({ maxDrawdownR: rs.maxDrawdownR, worstLosingStreak: rs.worstLosingRun, totalR: rs.totalR });
+    expect(risk).toEqual([{ setup: "ROWJOW 30min", trades: 5, totalR: 2, maxDrawdownR: 3, worstLosingStreak: 3 }]);
   });
 
   it("answers plain SQL, but only reads, and cannot reach files", async () => {
