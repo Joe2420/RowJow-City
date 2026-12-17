@@ -1,4 +1,5 @@
 import { DuckDBInstance, type DuckDBAppender, type DuckDBConnection } from "@duckdb/node-api";
+import { riskStats } from "./research.js";
 import { setupIndicators } from "./score.js";
 import type { Trade } from "./types.js";
 
@@ -32,9 +33,9 @@ export interface SetupRisk {
   setup: string;
   trades: number;
   totalR: number;
-  /** Deepest fall from a running high, in R (0 or negative). */
+  /** Deepest fall from a running high, in R (0 or positive), as riskStats counts it. */
   maxDrawdownR: number;
-  /** Most losses in a row. */
+  /** Most losses in a row, as riskStats counts it. */
   worstLosingStreak: number;
 }
 
@@ -144,26 +145,16 @@ export async function openTradeDb(trades: readonly Trade[], opts: ExploreOptions
       ];
     },
     async setupRisk(minTrades = 10) {
-      const out = await rows(`
-        WITH ordered AS (
-          SELECT setup, closed_at, id, coalesce(r, 0) AS r, outcome,
-                 sum(coalesce(r, 0)) OVER (PARTITION BY setup ORDER BY closed_at, id ROWS UNBOUNDED PRECEDING) AS equity,
-                 row_number() OVER (PARTITION BY setup ORDER BY closed_at, id) AS n,
-                 row_number() OVER (PARTITION BY setup, outcome = 'loss' ORDER BY closed_at, id) AS m
-          FROM trades WHERE r IS NOT NULL
-        ), peaks AS (
-          SELECT *, greatest(0, max(equity) OVER (PARTITION BY setup ORDER BY closed_at, id ROWS UNBOUNDED PRECEDING)) AS peak FROM ordered
-        ), streaks AS (
-          SELECT setup, count(*) AS len FROM peaks WHERE outcome = 'loss' GROUP BY setup, n - m
-        )
-        SELECT p.setup, count(*) AS trades, sum(p.r) AS total_r, min(p.equity - p.peak) AS max_dd,
-               coalesce((SELECT max(len) FROM streaks s WHERE s.setup = p.setup), 0) AS worst_streak
-        FROM peaks p GROUP BY p.setup HAVING count(*) >= ${Math.max(1, Math.floor(minTrades))}
-        ORDER BY max_dd ASC`);
-      return out.map((r) => ({
-        setup: String(r.setup), trades: Number(r.trades), totalR: Number(r.total_r),
-        maxDrawdownR: Math.min(0, Number(r.max_dd)), worstLosingStreak: Number(r.worst_streak),
-      }));
+      // One definition for the whole Lab: riskStats in research.ts (the playbook's verdicts use it too).
+      const bySetup = new Map<string, Trade[]>();
+      for (const t of trades) {
+        const k = setupIndicators(t) || "(none)";
+        bySetup.set(k, [...(bySetup.get(k) ?? []), t]);
+      }
+      return [...bySetup].map(([setup, ts]) => ({ setup, s: riskStats(ts) }))
+        .filter((x) => x.s.trades >= Math.max(1, Math.floor(minTrades)))
+        .map(({ setup, s }) => ({ setup, trades: s.trades, totalR: s.totalR, maxDrawdownR: s.maxDrawdownR, worstLosingStreak: s.worstLosingRun }))
+        .sort((a, b) => b.maxDrawdownR - a.maxDrawdownR);
     },
     async query(sql: string, maxRows = 200) {
       const trimmed = sql.trim().replace(/;+\s*$/, "");

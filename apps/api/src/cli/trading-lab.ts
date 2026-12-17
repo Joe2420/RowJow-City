@@ -138,7 +138,7 @@ if (cmd === "check") {
       if (risk.length) {
         console.log("\nWorst drawdown per setup (20+ trades with R), deepest first");
         for (const x of risk.slice(0, 15)) {
-          console.log(`  ${x.setup.slice(0, 40).padEnd(40)} ${String(x.trades).padStart(5)} trades  total ${r2(x.totalR)} R  drawdown ${x.maxDrawdownR.toFixed(2)} R  worst run ${x.worstLosingStreak} losses`);
+          console.log(`  ${x.setup.slice(0, 40).padEnd(40)} ${String(x.trades).padStart(5)} trades  total ${r2(x.totalR)} R  drawdown -${x.maxDrawdownR.toFixed(2)} R  worst run ${x.worstLosingStreak} losses`);
         }
       }
       console.log(`\nSaved ${path.relative(process.cwd(), parquetPath)} (opens in DuckDB, Excel Power Query, Python and most data tools).`);
