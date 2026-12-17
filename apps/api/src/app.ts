@@ -27,7 +27,7 @@ import { agentFinanceRoutes, ownerFinanceRoutes } from "./routes/finance.js";
 import { BybitPrices, disabledPrices, type PriceSource } from "./paper/prices.js";
 import { DockerRenderer, disabledRenderer, type Renderer } from "./media/render.js";
 import { projectRoutes } from "./routes/projects.js";
-import { noFootage, PexelsFootage, type FootageSource } from "./media/footage.js";
+import { noFootage, PexelsFootage, PixabayFootage, type FootageSource } from "./media/footage.js";
 import { KokoroVoice, disabledVoice, type Voice } from "./media/voice.js";
 import { DockerSandbox, disabledSandbox, type Sandbox } from "./engineering/sandbox.js";
 import { dockerSemgrep, noSemgrep, type SemgrepRunner } from "./engineering/scan.js";
@@ -94,7 +94,9 @@ export async function buildApp(input: {
   const voice = input.voice ?? (media ? new KokoroVoice(config.VOICE_URL) : disabledVoice);
   const renderer = input.renderer ?? (media ? new DockerRenderer(config.MEDIA_IMAGE, config.STOP_FILE, undefined, config.MEDIA_MANIM_IMAGE) : disabledRenderer);
   const mediaDir = input.mediaDir ?? config.MEDIA_DIR ?? path.join(repo ?? process.cwd(), "videos");
-  const footage = input.footage ?? (media && config.PEXELS_API_KEY ? new PexelsFootage(config.PEXELS_API_KEY, path.join(mediaDir, "footage")) : noFootage);
+  const footage = input.footage ?? (!media ? noFootage
+    : config.PIXABAY_API_KEY ? new PixabayFootage(config.PIXABAY_API_KEY, path.join(mediaDir, "footage"))
+    : config.PEXELS_API_KEY ? new PexelsFootage(config.PEXELS_API_KEY, path.join(mediaDir, "footage")) : noFootage);
   const prices = input.prices ?? (config.PAPER === "on" ? new BybitPrices(config.PAPER_PRICES_URL) : disabledPrices);
   const semgrep = input.semgrep ?? (config.SANDBOX === "docker" && config.SEMGREP_IMAGE ? dockerSemgrep(config.SEMGREP_IMAGE, config.STOP_FILE) : noSemgrep);
   const osv = input.osv ?? (config.OSV_URL ? osvClient(config.OSV_URL) : noOsv);

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { EDIT, EDIT_RULES, parseQualityLog, planShots, qualityGate, writeEditJob, type Shot } from "../src/media/edit.js";
-import { bestFile, footageQuery, PexelsFootage, stageFootage, type Clip, type FootageSource } from "../src/media/footage.js";
+import { bestFile, footageQuery, PexelsFootage, PixabayFootage, pixabayFile, stageFootage, type Clip, type FootageSource } from "../src/media/footage.js";
 import type { Renderer, Scene } from "../src/media/render.js";
 import { silentWav, type Voice } from "../src/media/voice.js";
 import { setupResearchDepartment, type StaffResult } from "../src/setup-research.js";
@@ -151,6 +151,51 @@ describe("stock footage (Pexels)", () => {
     mkdirSync(job);
     expect(await stageFootage(job, src, [{ heading: "One", footage: "trader desk" }, { heading: "Two", footage: "nothing here" }])).toBeNull();
     expect(existsSync(path.join(job, "footage.json"))).toBe(false);
+  });
+});
+
+describe("stock footage (Pixabay)", () => {
+  let dir: string;
+  beforeAll(() => { dir = mkdtempSync(path.join(tmpdir(), "rowjow-pixabay-")); });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const r = (w: number, h: number, url = `https://cdn.pixabay.com/video/x_${w}x${h}.mp4`) => ({ url, width: w, height: h, size: 5_000_000 });
+
+  it("takes the smallest rendition that fills 1080x1920: portrait HD or 4K landscape, from Pixabay's CDN only", () => {
+    expect(pixabayFile({ large: r(1920, 1080), medium: r(1280, 720) })).toBeNull();
+    expect(pixabayFile({ large: r(3840, 2160), medium: r(1920, 1080) })).toEqual({ link: "https://cdn.pixabay.com/video/x_3840x2160.mp4", width: 3840, height: 2160 });
+    expect(pixabayFile({ large: r(2160, 3840), medium: r(1080, 1920) })!.width).toBe(1080);
+    expect(pixabayFile({ large: r(1080, 1920, "https://evil.example/a.mp4") })).toBeNull();
+  });
+
+  it("searches once a day per query, keeps the key out of errors, and stages clips with credits", async () => {
+    const calls: string[] = [];
+    let now = 1_000_000;
+    const fake = (async (input: URL | string) => {
+      const u = new URL(String(input));
+      if (u.hostname === "pixabay.com") {
+        calls.push(`search:${u.searchParams.get("q")}:${u.searchParams.get("min_height")}`);
+        if (u.searchParams.get("q") === "broken") return new Response("bad key", { status: 400 });
+        const hit = (id: number, w: number, h: number) => ({ id, pageURL: `https://pixabay.com/videos/id-${id}/`, duration: 12, user: `Maker${id}`, videos: { large: r(w, h), small: r(640, 360) } });
+        return new Response(JSON.stringify({ hits: [hit(1, 1920, 1080), hit(2, 1080, 1920), hit(3, 3840, 2160), hit(4, 2160, 3840)] }));
+      }
+      calls.push(`download:${u.pathname}`);
+      return new Response(Buffer.alloc(20_000, 1), { headers: { "content-length": "20000" } });
+    }) as typeof fetch;
+    const src = new PixabayFootage("secret-key", path.join(dir, "cache"), fake, () => now);
+    const job = path.join(dir, "job");
+    mkdirSync(job);
+    const f = await stageFootage(job, src, [{ heading: "One", footage: "trader desk" }], 3);
+    expect(f!.scenes[0]!.map((c) => c.id)).toEqual(["pixabay_2", "pixabay_3", "pixabay_4"]);
+    expect(f!.credits[0]).toMatchObject({ author: "Maker2", source: "pixabay" });
+    expect(f!.credits[0]!.licence).toContain("Pixabay Content License");
+    expect(calls[0]).toBe("search:trader desk:1920");
+    await src.find("trader desk", 3, new Set());
+    expect(calls.filter((c) => c.startsWith("search"))).toHaveLength(1); // cached
+    now += 25 * 3_600_000;
+    await src.find("trader desk", 3, new Set());
+    expect(calls.filter((c) => c.startsWith("search"))).toHaveLength(2); // a day later, asked again
+    const err = await src.find("broken", 1, new Set()).catch((e: Error) => e.message);
+    expect(err).toBe("Pixabay answered 400");
   });
 });
 

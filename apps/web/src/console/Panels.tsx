@@ -434,7 +434,7 @@ function LookControl({ taskId, handedIn }: { taskId: string; handedIn: number })
       </p>
       {latest.footage_clips ? (
         <p className="muted">
-          Cut from {latest.footage_clips} stock clips (Pexels).
+          Cut from {latest.footage_clips} stock clips (Pixabay or Pexels).
           {latest.quality ? <> Quality {latest.quality.score}/100{latest.quality.pass ? "" : " (under the bar of 80)"}{latest.quality.checks.some((c) => !c.ok) ? `: ${latest.quality.checks.filter((c) => !c.ok).map((c) => `${c.name} (${c.detail})`).join(", ")}` : ""}.</> : null}
           {latest.voice_only ? <> <a href={`/api/tasks/${encodeURIComponent(taskId)}/media/${latest.version}/video?variant=voice_only&download=1`} download>Voice-only copy</a> to add a trending sound inside TikTok or Instagram.</> : null}
         </p>
