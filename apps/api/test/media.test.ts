@@ -333,6 +333,46 @@ describe("Phase 7: Video and Media", () => {
     });
   });
 
+  describe("a video from the owner's own script (no model call)", () => {
+    it("makes a finished Video and Media task with the video, without a model call or a Townhall item", async () => {
+      const before = (await ctx.ownerDb.query("SELECT count(*)::int AS n FROM cost_entries")).rows[0].n;
+      const r = await owner("POST", "/api/media/own-script", {
+        title: "Three rules before any trade",
+        scenes: [
+          { heading: "Rule one", narration: "Never risk more than one percent of the account on a trade.", footage: "trader desk night" },
+          { heading: "Rule two", narration: "Always set the stop before you enter the position." },
+        ],
+      });
+      expect(r.statusCode).toBe(201);
+      const out = r.json();
+      expect(out).toMatchObject({ version: 1, ok: true });
+      const t = (await ctx.ownerDb.query("SELECT status, department_id, requested_by, reviewer_outcome, assignees FROM tasks WHERE id = $1", [out.taskId])).rows[0];
+      expect(t).toMatchObject({ status: "completed", department_id: staff.mediaId, assignees: [] });
+      expect(t.requested_by).toMatch(/^owner:/);
+      expect(t.reviewer_outcome.verdict).toBe("own_script");
+      expect((await ctx.ownerDb.query("SELECT count(*)::int AS n FROM cost_entries")).rows[0].n).toBe(before);
+      expect((await ctx.ownerDb.query("SELECT 1 FROM task_reports WHERE task_id = $1", [out.taskId])).rowCount).toBe(0);
+      const list = (await owner("GET", `/api/tasks/${out.taskId}/media`)).json();
+      expect(list[0]).toMatchObject({ version: 1, ok: true, format: "vertical" });
+      expect(list[0].script[0]).toMatchObject({ heading: "Rule one", bullets: [], footage: "trader desk night" });
+      expect((await owner("GET", `/api/tasks/${out.taskId}/media/1/video`)).statusCode).toBe(200);
+      const audit = await ctx.ownerDb.query("SELECT actor_type FROM audit_events WHERE target_id = $1 AND action = 'media.render'", [out.taskId]);
+      expect(audit.rows).toEqual([{ actor_type: "owner" }]);
+    });
+
+    it("is owner only, checks the script, and stops under the emergency stop", async () => {
+      const body = { title: "x", scenes: [{ heading: "h", narration: "Twenty characters or more here." }] };
+      expect((await ctx.app.inject({ method: "POST", url: "/api/media/own-script", headers: { authorization: `Bearer ${staff.agents.producer.token}` }, payload: body })).statusCode).toBe(403);
+      expect((await ctx.app.inject({ method: "POST", url: "/api/media/own-script", payload: body })).statusCode).toBe(401);
+      expect((await owner("POST", "/api/media/own-script", { title: "x", scenes: [] })).statusCode).toBe(400);
+      expect((await owner("POST", "/api/media/own-script", { title: "x", scenes: [{ heading: "h", narration: "short" }] })).statusCode).toBe(400);
+      writeFileSync(ctx.config.STOP_FILE, "stop");
+      try {
+        expect((await owner("POST", "/api/media/own-script", body)).statusCode).toBe(423);
+      } finally { rmSync(ctx.config.STOP_FILE, { force: true }); }
+    });
+  });
+
   describe("pictures and music (free, made on Kaggle)", () => {
     const png = () => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(200)]);
 

@@ -35,7 +35,7 @@ export function ownText(r: Rule): string {
 export function nextStep(v: VideoLabView): string {
   if (!v.youtubeKey) return "Next: add a free YOUTUBE_API_KEY to .env so the Lab can study trending shorts.";
   if (!v.study) return "Next: press \"Study trends now\" to see what works in trending shorts.";
-  if (!v.videos.length) return "Next: let the Producer make a video. It follows the proven rules and tries out the best new ones.";
+  if (!v.videos.length) return "Next: make a video, from your own script above (free) or by the Producer.";
   if (!v.videos.some((x) => x.results.length)) return "Next: post a video, then type its views and % watched below. That is how the Lab learns what works for us.";
   return "Next: keep typing in results for each posted video. A rule becomes proven or dropped after 3 videos with it and 3 without.";
 }

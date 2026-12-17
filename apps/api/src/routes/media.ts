@@ -45,6 +45,21 @@ const RenderBody = z.object({
   scenes: z.array(SceneBody).min(1).max(10),
   music: z.enum(MUSIC_CHOICES as unknown as [MusicChoice, ...MusicChoice[]]).default("none"),
 }).refine((b) => b.scenes.reduce((n, s) => n + s.narration.length, 0) <= 6000, { message: "narration is longer than 6000 characters in total" });
+/**
+ * joe's own script (17 Dec 2026, "yes why not if its good"): the owner types the lines and the Town makes
+ * the video exactly as for the Producer, without a model call, so videos can be made while credits are out.
+ */
+const OwnScene = SceneBody.extend({ bullets: z.array(z.string().trim().min(1).max(160)).max(5).default([]) });
+const OwnScriptBody = z.object({
+  title: z.string().trim().min(1).max(200),
+  voice: z.enum(VOICES as unknown as [VoiceName, ...VoiceName[]]).default("am_michael"),
+  format: z.enum(FORMAT_NAMES as [FormatName, ...FormatName[]]).default("vertical"),
+  theme: z.enum(THEME_NAMES as [ThemeName, ...ThemeName[]]).default("night"),
+  /** "auto" = the first mood that has a track in the music library on this PC, else none. */
+  music: z.enum([...MUSIC_CHOICES, "auto"] as unknown as [string, ...string[]]).default("auto"),
+  scenes: z.array(OwnScene).min(1).max(10),
+}).refine((b) => b.scenes.reduce((n, s) => n + s.narration.length, 0) <= 6000, { message: "narration is longer than 6000 characters in total" });
+
 /** Draft posts for each platform. Text only: the Town never posts (social.post and media.publish stay behind G2). */
 const Posts = z.object({
   youtubeTitle: z.string().trim().max(100).default(""),
@@ -352,6 +367,7 @@ export function ownerMediaRoutes({ config, db, mediaDir, voice, renderer, footag
       const tracks = musicLibrary(mediaDir);
       return {
         moods: MOODS.map((m) => ({ mood: m, tracks: tracks.filter((t) => t.mood === m).length })),
+        voices: VOICES,
         musicFolder: path.join(mediaDir, "music"),
         picturesFolder: path.join(mediaDir, "pictures"),
       };
@@ -389,6 +405,43 @@ export function ownerMediaRoutes({ config, db, mediaDir, voice, renderer, footag
       await recordAudit(db, { actorType: "owner", actorId: owner(req), action: "media.render", targetType: "task", targetId: id, args: { version: out.version, rerenderOf: version, music: out.music, pictures: out.pictures, durationMs: out.durationMs }, outcome: out.ok ? "succeeded" : "failed" });
       const { voiceDown: _, ...shown } = out;
       return reply.code(201).send(shown);
+    });
+
+    // A video from the owner's own script: a new Video and Media task, rendered at once. No model call and
+    // no Townhall item (it has no report), so it costs nothing but the PC's time. Nothing is posted.
+    app.post("/media/own-script", async (req, reply) => {
+      const b = OwnScriptBody.parse(req.body);
+      if (!voice.enabled || !renderer.enabled) return reply.code(424).send({ error: "media_off", detail: "Video and Media is switched off (MEDIA=off)." });
+      const stop = await readStop(db, config.STOP_FILE);
+      if (stop.globalStop || stop.stopFile) return reply.code(423).send({ error: "emergency_stop", detail: "The emergency stop is on." });
+      // Renders are filed under an agent of the department; the Producer if there is one.
+      const dept = (await db.query<{ id: string; agent_id: string | null }>(
+        `SELECT d.id, (SELECT a.id FROM agents a WHERE a.department_id = d.id AND a.status <> 'retired'
+                        ORDER BY (a.role = 'specialist') DESC, a.created_at LIMIT 1) AS agent_id
+           FROM departments d WHERE d.name = 'Video and Media'`,
+      )).rows[0];
+      if (!dept) return reply.code(404).send({ error: "no_media_department" });
+      if (!dept.agent_id) return reply.code(409).send({ error: "no_media_agent", detail: "Video and Media has no agent yet; run agents:setup once." });
+      const ownerId = owner(req);
+      const taskId = await withTransaction(db, async (tx) => {
+        const t = await tx.query<{ id: string }>(
+          `INSERT INTO tasks (title, purpose, requested_by, department_id, status, reviewer_outcome, inputs)
+           VALUES ($1, $2, $3, $4, 'completed', $5, $6) RETURNING id`,
+          [b.title, "A video from your own script. Made by the Town without a model call.", `owner:${ownerId}`, dept.id,
+            JSON.stringify({ verdict: "own_script", notes: "You wrote this script yourself, so no agent or Auditor was involved." }), JSON.stringify({ ownScript: true })],
+        );
+        const id = t.rows[0]!.id;
+        await recordAudit(tx, { actorType: "owner", actorId: ownerId, action: "task.create", targetType: "task", targetId: id, args: { title: b.title, via: "media.own_script", scenes: b.scenes.length }, outcome: "succeeded" });
+        return id;
+      });
+      const music = (b.music === "auto" ? (MOODS.find((m) => musicLibrary(mediaDir).some((t) => t.mood === m)) ?? "none") : b.music) as MusicChoice;
+      const out = await renderVersion({ db, voice, renderer, mediaDir, footage }, {
+        taskId, agentId: dept.agent_id, title: b.title, voice: b.voice, format: b.format, theme: b.theme, scenes: b.scenes, music, rerenderOf: null,
+      }, async () => undefined);
+      if (out.voiceDown) return reply.code(424).send({ error: "voice_unavailable", detail: out.voiceDown, taskId });
+      await recordAudit(db, { actorType: "owner", actorId: ownerId, action: "media.render", targetType: "task", targetId: taskId, args: { version: out.version, ownScript: true, format: b.format, scenes: b.scenes.length, music: out.music, footageClips: out.footageClips, durationMs: out.durationMs }, outcome: out.ok ? "succeeded" : "failed" });
+      const { voiceDown: _, ...shown } = out;
+      return reply.code(201).send({ taskId, ...shown });
     });
 
     // The video itself, with byte ranges so the browser can seek.

@@ -7,6 +7,7 @@ import { MoneyPanel, signText } from "./Money";
 import { ProjectsPanel } from "./Projects";
 import { LabEvidence } from "./Lab";
 import { VideoLab } from "./VideoLab";
+import { OwnScript } from "./OwnScript";
 import { PaperDesk } from "./PaperDesk";
 
 const ROLE: Record<string, string> = {
@@ -170,7 +171,7 @@ export function SidePanel() {
           );
         })()}
         {d?.purpose ? <p className="muted">{d.purpose}</p> : null}
-        {d?.name === "Video and Media" ? <><VideoLab /><StyleGuideControl /></> : null}
+        {d?.name === "Video and Media" ? <><OwnScript /><VideoLab /><StyleGuideControl /></> : null}
         {d?.name === "Trading Lab" ? <LabEvidence /> : null}
         {d?.name === "Trading OS" ? <PaperDesk /> : null}
         {d?.name === "Finance and Operations" ? <FinanceControl /> : null}
@@ -304,6 +305,7 @@ export function TaskDetailView({ id }: { id: string }) {
           {t.reviewer_outcome.notes ? <p>{t.reviewer_outcome.notes}</p> : null}
         </article>
       ) : null}
+      {!d.report && !["assigned", "in_progress"].includes(t.status) ? <LookControl taskId={t.id} handedIn={0} /> : null}
       {d.report ? (
         <>
           <h3>Report v{d.report.version}</h3>

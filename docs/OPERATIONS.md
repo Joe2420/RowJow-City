@@ -84,6 +84,10 @@ For videos you film or voice yourself (narrated Town videos already have word ti
 - `pnpm media:captions videos/my-clip.mp4` (add `en` or `de` to fix the language) writes `my-clip.srt` next to the clip, ready to upload with it to YouTube, TikTok or Instagram, and `my-clip.words.json` with each word's timing in milliseconds for word-by-word captions.
 - It runs on the CPU, so expect roughly real time for the small model. One clip at a time; the model leaves memory a minute after the last clip. `docker compose stop whisper` stops it. No model credits.
 
+### A video from your own script (free, no model call)
+
+In the console, open **Video and Media** and use **Video from your own script**. Write one block per scene, with a blank line between blocks. The first line is the text on screen and the next lines are what the voice says (at least 20 characters). A line like `footage: city at night` picks the stock clips for that scene; without one, the Town searches with the scene's words. Pick a voice and a music mood, then **Make the video**. The Town makes a finished Video and Media task and renders it at once, exactly as for the Producer: Pixabay footage, beat cuts, captions, the quality score and the voice-only copy. It takes a few minutes on the PC. No model call, nothing posted, and no Townhall item, since there is no report to discuss. The video then shows on that task, and its results can be typed into the Video Lab like any other video.
+
 ### Pictures and music (free, on Kaggle)
 
 Videos get a picture behind every scene and background music, made with free open models on Kaggle's free GPU (your GTX 960 is too small for them). Nothing heavy runs on your PC: it only copies the files in and runs FFmpeg as before. You need a free [Kaggle](https://www.kaggle.com) account; GPU sessions are about 30 hours a week.
