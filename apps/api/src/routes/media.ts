@@ -102,7 +102,8 @@ async function renderVersion({ db, voice, renderer, mediaDir, footage }: Pick<Ap
   try {
     for (const [i, s] of job.scenes.entries()) {
       await progress(`Recording the narration (scene ${i + 1} of ${job.scenes.length})`);
-      const spoken = voice.speakTimed ? await voice.speakTimed(s.narration, job.voice) : { wav: await voice.speak(s.narration, job.voice), words: null };
+      const said = s.narration.replace(/\*/g, ""); // *stars* only mark words to make big on screen
+      const spoken = voice.speakTimed ? await voice.speakTimed(said, job.voice) : { wav: await voice.speak(said, job.voice), words: null };
       writeFileSync(path.join(dir, `scene_${i + 1}.wav`), spoken.wav);
       if (spoken.words) writeFileSync(path.join(dir, `scene_${i + 1}.words.json`), JSON.stringify(spoken.words));
     }
@@ -434,7 +435,9 @@ export function ownerMediaRoutes({ config, db, mediaDir, voice, renderer, footag
         await recordAudit(tx, { actorType: "owner", actorId: ownerId, action: "task.create", targetType: "task", targetId: id, args: { title: b.title, via: "media.own_script", scenes: b.scenes.length }, outcome: "succeeded" });
         return id;
       });
-      const music = (b.music === "auto" ? (MOODS.find((m) => musicLibrary(mediaDir).some((t) => t.mood === m)) ?? "none") : b.music) as MusicChoice;
+      // "auto" prefers energy: a short wants drive, not a calm bed.
+      const ENERGY: MusicChoice[] = ["upbeat", "cinematic", "tense", "inspiring", "playful", "calm"];
+      const music = (b.music === "auto" ? (ENERGY.find((m) => musicLibrary(mediaDir).some((t) => t.mood === m)) ?? "none") : b.music) as MusicChoice;
       const out = await renderVersion({ db, voice, renderer, mediaDir, footage }, {
         taskId, agentId: dept.agent_id, title: b.title, voice: b.voice, format: b.format, theme: b.theme, scenes: b.scenes, music, rerenderOf: null,
       }, async () => undefined);

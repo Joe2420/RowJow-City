@@ -85,3 +85,4 @@ Status: **approved by the owner, 13 Dec 2026.** Versions from PyPI and npm on 13
 ## Per-agent toolkit
 
 The approved per-agent free toolkit (14 Dec 2026) is in [AGENT_TOOLKIT.md](AGENT_TOOLKIT.md). Add each tool to the tables above with an exact version when it is installed.
+| Montserrat Black and Anton fonts | Bold caption and heading fonts for videos (apps/api/assets/fonts, copied into each render job) | SIL Open Font License 1.1 | Adopted 17 Dec 2026 |

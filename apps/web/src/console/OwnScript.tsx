@@ -47,7 +47,7 @@ export function OwnScript() {
   return (
     <div className="card" aria-label="Video from your own script">
       <strong>Video from your own script</strong>
-      <p className="muted">Free: no model call. Write one block per scene, with a blank line between blocks. The first line is the on-screen text and the next lines are what the voice says. Add a line like <code>footage: city at night</code> to choose the stock clips. Nothing is posted.</p>
+      <p className="muted">Free: no model call. Write one block per scene, with a blank line between blocks. The first line is the on-screen text and the next lines are what the voice says. Put <code>*stars*</code> around words to make them big on screen. Add a line like <code>footage: city at night, sad man</code> to choose the clips for each part of the scene; without one, the Town searches from what is said. Nothing is posted.</p>
       <input aria-label="Video title" placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
       <textarea aria-label="Script" rows={8} placeholder={EXAMPLE} value={text} onChange={(e) => setText(e.target.value)} />
       <div className="row">
