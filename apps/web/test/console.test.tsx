@@ -209,9 +209,10 @@ describe("townhall", () => {
     };
     render(<VideoLab />);
     expect(await screen.findByText("Video playbook")).toBeTruthy();
-    expect(screen.getByText("Keep")).toBeTruthy();
-    expect(screen.getByText("Dropped")).toBeTruthy();
-    expect(screen.getByText("6.5x")).toBeTruthy();
+    expect(screen.getByText("Proven: use it")).toBeTruthy();
+    expect(screen.getByText("Dropped: avoid")).toBeTruthy();
+    expect(screen.getByText("hits use it 6.5x more than flops")).toBeTruthy();
+    expect(screen.getByText(/Next: post a video, then type its views/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Views for Journal habits"), { target: { value: "1500" } });
     fireEvent.change(screen.getByLabelText("Watched % for Journal habits"), { target: { value: "64" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));

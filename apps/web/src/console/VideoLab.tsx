@@ -7,7 +7,38 @@ import { useTown } from "../store";
  * (rules kept, being tested, dropped), and joe's real numbers per posted video.
  * The Town never posts; joe types in what the apps show him.
  */
-const STATUS: Record<string, string> = { keep: "Keep", testing: "Testing", dump: "Dropped" };
+const STATUS: Record<string, string> = { keep: "Proven: use it", testing: "Trying it out", dump: "Dropped: avoid" };
+const NEED = 3;
+type Rule = VideoLabView["rules"][number];
+
+/** "In trending shorts": how much more often hits use this than flops. */
+export function trendText(lift: string | null): string {
+  if (lift === null) return "not studied yet";
+  const n = Number(lift);
+  if (n >= 1.2) return `hits use it ${n.toFixed(1)}x more than flops`;
+  if (n <= 0.8) return `flops use it more (${n.toFixed(1)}x)`;
+  return "no real difference";
+}
+
+/** "On our videos", in words: what the own results say so far. */
+export function ownText(r: Rule): string {
+  const s = r.score;
+  if (r.status !== "testing" && r.reason) return r.reason;
+  if (!s) return "no results yet";
+  if (s.withVideos < NEED || s.withoutVideos < NEED) {
+    return `needs results from ${NEED} of our videos with it and ${NEED} without (has ${s.withVideos} and ${s.withoutVideos})`;
+  }
+  return s.withScore !== null && s.withoutScore !== null ? `${Math.round(s.withScore)}% watched with it, ${Math.round(s.withoutScore)}% without: not clear yet` : s.reason;
+}
+
+/** One line: the single most useful thing to do now. */
+export function nextStep(v: VideoLabView): string {
+  if (!v.youtubeKey) return "Next: add a free YOUTUBE_API_KEY to .env so the Lab can study trending shorts.";
+  if (!v.study) return "Next: press \"Study trends now\" to see what works in trending shorts.";
+  if (!v.videos.length) return "Next: let the Producer make a video. It follows the proven rules and tries out the best new ones.";
+  if (!v.videos.some((x) => x.results.length)) return "Next: post a video, then type its views and % watched below. That is how the Lab learns what works for us.";
+  return "Next: keep typing in results for each posted video. A rule becomes proven or dropped after 3 videos with it and 3 without.";
+}
 
 export function VideoLab() {
   const [v, setV] = useState<VideoLabView | null>(null);
@@ -33,21 +64,23 @@ export function VideoLab() {
         <button className="small" disabled={busy || !v.youtubeKey} title={v.youtubeKey ? "" : "Add YOUTUBE_API_KEY to .env first"} onClick={() => act(() => api.studyTrends())}>Study trends now</button>
       </div>
       {!v.youtubeKey ? <p className="muted">Add a free YOUTUBE_API_KEY to .env to study trends (it runs weekly by itself after that).</p> : null}
+      <p><strong>{nextStep(v)}</strong></p>
       {v.study ? <p className="muted">Last study {new Date(v.study.created_at).toLocaleDateString()}: {v.study.videos} shorts.</p> : null}
       {v.winners.length ? (
         <details><summary>Trending winners ({v.winners.length})</summary>
-          <ul>{v.winners.map((w) => <li key={w.video_id}>{w.title} <small className="muted">({w.duration_s} s, {Math.round(Number(w.views_per_day)).toLocaleString()} views a day)</small></li>)}</ul>
+          <ul>{v.winners.map((w, i) => <li key={`${w.video_id}-${i}`}>{w.title} <small className="muted">({w.duration_s} s, {Math.round(Number(w.views_per_day)).toLocaleString()} views a day)</small></li>)}</ul>
         </details>
       ) : null}
       <h3>Video playbook</h3>
+      <p className="muted">Each idea is checked twice: first in trending shorts (what hits do more than flops), then on our own videos. Only our own numbers make an idea proven or dropped.</p>
       <table>
-        <thead><tr><th>Rule</th><th>Status</th><th className="num">Trend</th><th>Our results</th></tr></thead>
+        <thead><tr><th>Idea</th><th>Where it stands</th><th>In trending shorts</th><th>On our videos</th></tr></thead>
         <tbody>{v.rules.map((r) => (
-          <tr key={r.key}><td>{r.label}</td><td><strong>{STATUS[r.status]}</strong></td><td className="num">{r.trend_lift ? `${Number(r.trend_lift).toFixed(1)}x` : ""}</td><td><small>{r.reason || r.score?.reason || ""}</small></td></tr>
+          <tr key={r.key}><td>{r.label}</td><td><strong>{STATUS[r.status]}</strong></td><td><small>{trendText(r.trend_lift)}</small></td><td><small>{ownText(r)}</small></td></tr>
         ))}</tbody>
       </table>
       <h3>Results of our videos</h3>
-      <p className="muted">After posting, type in what each app shows: views and average percentage watched. The Lab updates the playbook straight away.</p>
+      <p className="muted">Videos made with the playbook. After posting one, type in what the app shows: views and average % watched. The Lab updates the playbook straight away.</p>
       {v.videos.length ? (
         <ul>{v.videos.map((x) => {
           const k = `${x.task_id}|${x.version}`;
@@ -55,7 +88,7 @@ export function VideoLab() {
           const set = (p: Partial<typeof e>) => setEntry({ ...entry, [k]: { ...e, ...p } });
           return (
             <li key={k}>
-              {x.title} v{x.version} <small className="muted">({Math.round(x.duration_ms / 1000)} s; rules: {x.rules.join(", ") || "none"})</small>
+              {x.title} v{x.version} <small className="muted">({Math.round(x.duration_ms / 1000)} s; ideas used: {x.rules.map((k) => v.rules.find((r) => r.key === k)?.label ?? k).join(", ") || "none"})</small>
               {x.results.length ? <small> · {x.results.map((r) => `${r.platform}: ${Number(r.views).toLocaleString()} views${r.avg_view_pct !== null ? `, ${r.avg_view_pct}% watched` : ""}`).join("; ")}</small> : null}
               <div className="row">
                 <select aria-label={`Platform for ${x.title}`} value={e.platform} onChange={(ev) => set({ platform: ev.target.value })}>
@@ -72,7 +105,7 @@ export function VideoLab() {
             </li>
           );
         })}</ul>
-      ) : <p className="muted">No finished videos yet.</p>}
+      ) : <p className="muted">No videos made with the playbook yet.</p>}
       {note ? <p>{note}</p> : null}
     </div>
   );

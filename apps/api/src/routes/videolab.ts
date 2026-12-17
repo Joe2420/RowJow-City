@@ -31,7 +31,9 @@ export function videoLabRoutes({ config, db }: AppDeps): FastifyPluginAsync {
       const study = (await db.query("SELECT id, topics, videos, lifts, created_at FROM media_trend_studies ORDER BY created_at DESC LIMIT 1")).rows[0] ?? null;
       const winners = study
         ? (await db.query(
-          "SELECT video_id, topic, title, channel, duration_s, views, views_per_day, features FROM media_trend_videos WHERE study_id = $1 AND group_name = 'winner' ORDER BY views_per_day DESC LIMIT 12", [study.id],
+          `SELECT * FROM (SELECT DISTINCT ON (video_id) video_id, topic, title, channel, duration_s, views, views_per_day, features
+             FROM media_trend_videos WHERE study_id = $1 AND group_name = 'winner' ORDER BY video_id, views_per_day DESC) w
+            ORDER BY views_per_day DESC LIMIT 12`, [study.id],
         )).rows
         : [];
       const rules = (await db.query("SELECT key, label, kind, status, trend_lift, reason, updated_at FROM media_rules ORDER BY status = 'keep' DESC, status = 'testing' DESC, trend_lift DESC NULLS LAST, key")).rows;
@@ -42,7 +44,11 @@ export function videoLabRoutes({ config, db }: AppDeps): FastifyPluginAsync {
                 COALESCE((SELECT json_agg(m ORDER BY m.platform) FROM (
                    SELECT DISTINCT ON (platform) platform, views, avg_view_pct, likes, shares, comments, hours_live, created_at
                      FROM media_results WHERE task_id = r.task_id AND version = r.version ORDER BY platform, created_at DESC) m), '[]') AS results
-           FROM task_media_renders r WHERE r.ok ORDER BY r.created_at DESC LIMIT 20`,
+           FROM task_media_renders r
+          -- Only videos the Lab can learn from: made with playbook rules, or with results typed in. Older test renders stay out.
+          WHERE r.ok AND (EXISTS (SELECT 1 FROM media_render_rules x WHERE x.task_id = r.task_id AND x.version = r.version)
+                          OR EXISTS (SELECT 1 FROM media_results m WHERE m.task_id = r.task_id AND m.version = r.version))
+          ORDER BY r.created_at DESC LIMIT 20`,
       )).rows;
       return { topics: settings?.topics ?? [], youtubeKey: Boolean(process.env.YOUTUBE_API_KEY), study, winners, rules: rules.map((r) => ({ ...r, score: scores.find((s) => s.key === r.key) })), videos };
     });
