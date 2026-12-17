@@ -81,7 +81,7 @@ Status: **approved by the owner, 13 Dec 2026.** Versions from PyPI and npm on 13
 | Infisical | Ops: secrets manager | MIT core | SDK 5.3.1 | Adopt | Decide in Phase 2 |
 | LiteLLM | Ops: multi-provider model API | MIT | 1.113.4, 13 Dec 2026 | Defer | Only if non-Claude models are added |
 | n8n | Ops: no-code automation | Sustainable Use Licence | 2.50.9 | Reject | Overlaps LangGraph; not open source |
-| Montserrat Black + Anton fonts | Video captions and headings (apps/api/assets/fonts, copied into each render job) | SIL Open Font License 1.1 | Montserrat v8.000, Anton 2.115 | Adopt | Added 17 Dec 2026 for captions with more energy |
+| Montserrat Black + Anton fonts | Video captions and headings (apps/api/assets/fonts, copied into each render job) | SIL Open Font License 1.1 | Montserrat (JulietaUla/Montserrat master) and Anton (google/fonts main), fetched 17 Dec 2026 | Adopt | Added 17 Dec 2026 for captions with more energy |
 
 ## Per-agent toolkit
 
