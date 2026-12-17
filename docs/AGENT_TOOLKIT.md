@@ -16,7 +16,7 @@ Approved by the owner (joe) on 14 Dec 2026. Full research with sources: [The Tow
 | --- | --- | --- | --- |
 | Agent skills (anthropics/skills, Superpowers) | On-demand procedures, short prompts | MIT / per skill | Adopt, reviewed one by one |
 | MCP Fetch and Time servers | Read a page; date and time zone | MIT / Apache-2.0 | Adapt (wrap with Town permissions) |
-| Docling, MarkItDown | Files to clean text | MIT | Adopt |
+| Docling, MarkItDown | Files to clean text | MIT | In use: PDFs (pdf.js, optional Docling) and Word, PowerPoint, Excel (built in, MarkItDown style) |
 | pgvector | Semantic search in Postgres | PostgreSQL | Adopt |
 | Repomix | Pack a repo into one file for an agent | MIT | Adopt |
 | Mermaid | Diagrams as text | MIT | Adopt |
@@ -50,7 +50,7 @@ Approved by the owner (joe) on 14 Dec 2026. Full research with sources: [The Tow
 | Biome | Lint of the Engineer's changed lines, with the Town's own settings | MIT / Apache-2.0 | Adopt (in use) |
 | Vitest | Unit tests | MIT | Adopt |
 | Knip | Dead code and unused dependencies | ISC | Adopt |
-| Playwright + axe-core | E2E and accessibility | Apache-2.0 / MPL-2.0 | Adopt |
+| Playwright + axe-core | E2E and accessibility | Apache-2.0 / MPL-2.0 | In use: the Engineer's "web:pages" check |
 | Lighthouse | Performance and quality scores | Apache-2.0 | Adopt |
 | Secretlint (recommended rules) | Secret scan of every code change, run by the Town; a found secret blocks the hand-in and the push | MIT | Adopt (in use) |
 | Semgrep CE | Code scan of every change with the Town's own rules (no registry rule packs), no network | LGPL-2.1 | Adopt (in use) |
@@ -70,7 +70,7 @@ Generation models run on a free Kaggle GPU; the owner's GTX 960 is too small. Ev
 | FLUX.2 klein 4B | Scene pictures for videos (not the 9B); wired in 15 Dec 2026 via `sandbox/media/kaggle/rowjow-pictures.ipynb` | Apache-2.0 | Kaggle | Adopt (in use) |
 | Kokoro | Narration on CPU | Apache-2.0 | Owner's PC | Adopt |
 | Chatterbox | Expressive voice, cloning | MIT | GPU / Nano on CPU | Adapt (consented voices only) |
-| faster-whisper, WhisperX | Transcripts with timings | MIT / BSD-2 | Owner's PC | Adopt |
+| faster-whisper, WhisperX | Transcripts with timings | MIT / BSD-2 | Owner's PC | faster-whisper in use (optional, `pnpm whisper:up`); WhisperX not needed |
 | ACE-Step 1.5 | Music library for videos; wired in 15 Dec 2026 via `sandbox/media/kaggle/rowjow-music.ipynb` | MIT | Kaggle | Adopt (in use) |
 | FFmpeg, auto-editor, PySceneDetect | Cutting and scene detection | LGPL build / Unlicense / BSD-3 | Owner's PC | Adopt |
 | rembg, Real-ESRGAN | Cut-outs and upscaling | MIT / BSD-3 | CPU | Adopt |
@@ -98,10 +98,10 @@ Generation models run on a free Kaggle GPU; the owner's GTX 960 is too small. Ev
 
 | Tool | Use | Licence | Decision |
 | --- | --- | --- | --- |
-| DuckDB, Polars | Queries over CSV and exports | MIT | Adopt |
+| DuckDB, Polars | Queries over CSV and exports | MIT | DuckDB in use (Trading Lab breakdowns); Polars not needed |
 | Pandera | Data schema checks | MIT | Adopt |
 | QuantStats, empyrical-reloaded | Honest performance statistics | Apache-2.0 | Adopt |
-| Lightweight Charts | Annotated replays | Apache-2.0 | Adopt |
+| Lightweight Charts | Annotated replays | Apache-2.0 | In use (paper desk charts) |
 | vectorbt, backtesting.py | Study only | Commons Clause / AGPL-3.0 | Reference |
 | NautilusTrader | Live-execution engine | LGPL-3.0 | Reject |
 | Broker libraries (ib_insync etc.) | Live trading | Various | Reject |
@@ -112,7 +112,7 @@ Generation models run on a free Kaggle GPU; the owner's GTX 960 is too small. Ev
 | --- | --- | --- | --- |
 | Beancount + Fava | Double-entry ledger, actual vs forecast | GPL-2.0 / MIT | Adopt |
 | Actual Budget | Budget app with API | MIT | Reference |
-| Langfuse cost data, DuckDB, Infisical | Spend tracking, summaries, secrets | MIT core / MIT | Adopt |
+| Langfuse cost data, DuckDB, Infisical | Spend tracking, summaries, secrets | MIT core / MIT | Langfuse in use (optional, `pnpm langfuse:up`); DuckDB in use; Infisical not yet |
 
 ## Auditor and Red Team (tests only the Town's own agents)
 

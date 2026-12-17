@@ -54,11 +54,17 @@ const Env = z.object({
   /** "docker" runs the Engineer's checks in a locked-down container; "off" disables checks. */
   SANDBOX: z.enum(["docker", "off"]).default("docker"),
   SANDBOX_IMAGE: z.string().default("node:24-bookworm-slim"),
+  /** Playwright's image for the Engineer's "web:pages" check (pinned; `pnpm pages:up` pulls it). Empty = that check is off. */
+  SANDBOX_PAGES_IMAGE: z.string().default("mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe"),
   /**
    * Semgrep CE (LGPL-2.1), official image pinned by digest, for the Town's own code rules
    * (sandbox/semgrep/town-rules.yml). Runs with no network. Empty = no Semgrep scan.
    */
   /** OSV.dev API for known vulnerabilities in packages an Engineer adds (names and versions only). Empty = off. */
+  /** Optional Langfuse run tracing (off unless all three are set; `pnpm langfuse:up` writes them to .rowjow/langfuse/town.env). */
+  LANGFUSE_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)),
+  LANGFUSE_PUBLIC_KEY: z.string().optional(),
+  LANGFUSE_SECRET_KEY: z.string().optional(),
   OSV_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)).default("https://api.osv.dev"),
   SEMGREP_IMAGE: z.string().default("semgrep/semgrep:1.189.0@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40"),
   /** Only for the package download step on machines behind a local proxy (not needed on joe's PC). */
@@ -67,6 +73,9 @@ const Env = z.object({
   SANDBOX_CA_FILE: z.string().optional().or(z.literal("").transform(() => undefined)),
   /** Video and Media (Phase 7): "docker" voices with Kokoro and renders with FFmpeg in a container; "off" disables it. */
   MEDIA: z.enum(["docker", "off"]).default("docker"),
+  /** Optional speech-to-text (faster-whisper via speaches, `pnpm whisper:up`) for captions and word timings. */
+  WHISPER_URL: z.string().url().default("http://127.0.0.1:8001"),
+  WHISPER_MODEL: z.string().default("Systran/faster-whisper-small"),
   VOICE_URL: z.string().url().default("http://127.0.0.1:8880"),
   MEDIA_IMAGE: z.string().default("rowjow-media:1"),
   /** Manim Community Edition (MIT) for animated chart scenes, pinned by digest. Empty = no charts. */

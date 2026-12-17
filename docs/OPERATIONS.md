@@ -53,6 +53,8 @@ Each research task:
 
 PDFs: the Researcher can now read reports, papers and filings, not only web pages. The built-in reader (pdf.js) gives plain text page by page. For tables and layout, start Docling once with `pnpm docling:up` (about 4.4 GB to download, runs on the CPU, one PDF at a time) and set `DOCLING_URL=http://127.0.0.1:5001` in `.env`; if Docling is down, the built-in reader takes over. PDFs up to 20 MB are read.
 
+Office files: the Researcher also reads Word (.docx), PowerPoint (.pptx) and Excel (.xlsx) links. Headings, lists and tables come through as Markdown, slides come with their speaker notes, and each sheet becomes a table (first 200 rows, 30 columns). Old .doc, .ppt and .xls files are not read. Nothing to install.
+
 Cheaper and cleaner: the plan and the source picking run on the cheap model (`AGENT_MODEL_LIGHT`, Haiku by default, about a fortieth of the price); the report and the review stay on the main model. Pages are read with Mozilla Readability (the Firefox Reader View engine), so the Researcher gets the article itself without menus, cookie banners or sidebars.
 
 Prompt checks: `pnpm eval:research` (uses the API key directly, well under USD 1).
@@ -73,6 +75,14 @@ Each video:
 Every video is also saved on your PC in the `videos` folder inside RowjowCIty (`videos/<task id>/v<n>/video.mp4`, with `captions.srt`). That folder is never committed to GitHub.
 
 If a task is blocked with "voice service did not answer", run `pnpm media:up` and send the task back to ready.
+
+### Captions for your own clips (faster-whisper, optional)
+
+For videos you film or voice yourself (narrated Town videos already have word timings from Kokoro):
+
+- One-time: `pnpm whisper:up` starts speech-to-text on your PC (faster-whisper on the CPU, port 127.0.0.1:8001). The first clip downloads the model, about 500 MB.
+- `pnpm media:captions videos/my-clip.mp4` (add `en` or `de` to fix the language) writes `my-clip.srt` next to the clip, ready to upload with it to YouTube, TikTok or Instagram, and `my-clip.words.json` with each word's timing in milliseconds for word-by-word captions.
+- It runs on the CPU, so expect roughly real time for the small model. One clip at a time; the model leaves memory a minute after the last clip. `docker compose stop whisper` stops it. No model credits.
 
 ### Pictures and music (free, on Kaggle)
 
@@ -113,6 +123,12 @@ One-time, after updating: `pnpm db:migrate`, `pnpm agents:setup` (hires the Desk
 
 Nothing is sent to a broker, and results are paper (never income). If the Lab has no playbook yet, the desk hands in "nothing to test". `PAPER=off` in `.env` turns the desk off.
 
+### Trading Lab breakdowns (DuckDB)
+
+`pnpm lab explore` reads the trades the Lab has stored (run `pnpm lab run` first) and shows results by hour and weekday (Luxembourg time), long or short, timeframe, session, account, bot or manual, and how long trades were held, plus each setup's worst drawdown and longest losing run. Groups under 20 trades are marked "few": don't act on them yet. It also saves `.rowjow/lab/trades.parquet`, which opens in DuckDB, Python or Excel Power Query.
+
+`pnpm lab sql "SELECT setup, count(*), avg(r) FROM trades GROUP BY 1 ORDER BY 3 DESC"` answers your own question over the same `trades` table (columns: id, asset, direction, opened_at, closed_at, pnl, r, outcome, setup, indicators, timeframe, session, account, source, hour_local, weekday_local, hold_minutes). It can only read: no files, no network, nothing is written back. No model calls.
+
 ## Software and Engineering (Phase 7)
 
 One-time: run `pnpm agents:setup` again (it hires the Engineering Lead and the Engineer), then restart `pnpm dev`. Docker Desktop must be running: the Engineer's checks run in containers. The first task downloads the `node:24-bookworm-slim` image and the packages once (a minute or two); later tasks reuse them.
@@ -126,6 +142,7 @@ Each engineering task:
      - **Secretlint** finds keys and tokens. They block the hand-in, are hidden in the report, and block the push.
      - **Semgrep** (in a container with no network) checks the Town's own rules in `sandbox/semgrep/town-rules.yml`: shell commands built from variables, `eval`, TLS checks turned off, SQL built from values, touching the audit log, raw HTML, weak hashes, guessable tokens. "Error" findings block like a failed check and block the push; warnings are listed for the Auditor and you. Once: `pnpm scan:up` downloads the image (it also downloads on first use).
      - **Biome** lints the changed lines with the Town's own settings (`apps/api/biome-town.json`; a `biome.json` the Engineer writes is ignored). Errors go back to the Engineer to fix; warnings are listed.
+     - **Page check** (`web:pages`, when the change touches the console in `apps/web`): the Town builds the console and opens the login page, the console and the town in a real browser (Chromium, through Playwright) with a stand-in Town API. JavaScript errors, files that fail to load and new serious accessibility problems (axe-core) fail the check and go back to the Engineer. Problems the app already had are listed in `sandbox/pages/axe-baseline.json`. The script and that list are the Town's own copies, so the Engineer can't loosen them. One-time: `pnpm pages:up` downloads the browser image (about 2 GB). `SANDBOX_PAGES_IMAGE=` (empty) in `.env` turns the check off.
      - **OSV.dev** (the free vulnerability database behind OSV-Scanner) checks every package version the change adds to `pnpm-lock.yaml`. Only package names and versions are sent, never code. Critical and high advisories block the hand-in and the push; lower ones are listed with links. Set `OSV_URL=` (empty) in `.env` to turn it off.
      - The Engineer gets these findings back and fixes them before handing in, within its usual 2 fix rounds.
 4. If you like it, press **Push branch to GitHub**. That creates the `agent/...` branch on GitHub and gives you a link to open a pull request. Nothing is merged until you merge it yourself.
@@ -140,3 +157,13 @@ Each Townhall:
 2. The Chief of Staff writes proposals within a minute or so, then the Auditor reviews them. Both run on their own, like research tasks, and show in the `[agents]` lines. A Townhall costs a few cents.
 3. Read each proposal and any dissent, then **Approve**, **Reject** or **Later**. An approved "Do" proposal becomes a task in that department and its agent starts on it. A "Decide" proposal, or one that needs an approval gate, becomes a proposed task you move on yourself.
 4. Press **Close the meeting**. The minutes stay under "Past Townhalls".
+
+
+## Seeing what each agent run cost (Langfuse, optional)
+
+Off by default, because it needs about 4 GB of RAM while it runs. Turn it on when you want to look at runs, and off again afterwards.
+
+- `pnpm langfuse:up`, then restart `pnpm dev`. The first start downloads a few GB and takes a few minutes. Open http://127.0.0.1:3300 and sign in with the login in `.rowjow/langfuse/compose.env` (made for you on the first start; keep it private).
+- Every model call then shows up under its task: the step (plan, pick sources, write report, review...), the model, tokens, cost in USD, time taken, the prompt and the answer. Calls the light model declined are marked. Sessions group a task's calls, so you can see which step eats the money.
+- `pnpm langfuse:down`, then restart `pnpm dev`, stops it. The data is kept for next time.
+- If Langfuse is down while the Town is set to send, calls go on as normal and the traces are dropped. The Town's own cost records (Money page, budgets) never depend on Langfuse.

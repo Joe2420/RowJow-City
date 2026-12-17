@@ -53,5 +53,24 @@ services:
     ports:
       - "127.0.0.1:5001:5001"
     cap_drop: [ALL]
+  # Optional speech-to-text for Video and Media: faster-whisper (MIT) served by speaches (MIT), CPU, int8.
+  # Captions and word timings for the owner's own clips. Starts only with `pnpm whisper:up`.
+  whisper:
+    image: ghcr.io/speaches-ai/speaches:0.8.3-cpu@sha256:21e3df06d842fb7802ab470dd77c25f0e8c0d22950e8d8c6ae886e851af53ef8
+    profiles: [whisper]
+    restart: unless-stopped
+    environment:
+      ENABLE_UI: "false"
+      LOG_LEVEL: info
+      WHISPER__COMPUTE_TYPE: int8
+      # Free the RAM a minute after the last clip.
+      WHISPER__TTL: "60"
+      WHISPER__CPU_THREADS: "4"
+    volumes:
+      - rowjow-whisper-models:/home/ubuntu/.cache/huggingface/hub
+    ports:
+      - "127.0.0.1:8001:8000"
+    cap_drop: [ALL]
 volumes:
   rowjow-pg:
+  rowjow-whisper-models:

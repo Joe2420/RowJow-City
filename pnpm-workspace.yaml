@@ -3,3 +3,25 @@ packages:
   - "packages/*"
 onlyBuiltDependencies:
   - esbuild
+# musl builds of native packages are never used here (Windows, and glibc
+# Debian/Ubuntu in the Engineer's sandbox). Leaving them out keeps the
+# sandbox install inside its 1.5 GB work space.
+ignoredOptionalDependencies:
+  - "@biomejs/cli-linux-x64-musl"
+  - "@biomejs/cli-linux-arm64-musl"
+  - "@duckdb/node-bindings-linux-x64-musl"
+  - "@duckdb/node-bindings-linux-arm64-musl"
+  - "@img/sharp-libvips-linuxmusl-x64"
+  - "@img/sharp-libvips-linuxmusl-arm64"
+  - "@img/sharp-linuxmusl-x64"
+  - "@img/sharp-linuxmusl-arm64"
+  - "@libsql/linux-x64-musl"
+  - "@libsql/linux-arm64-musl"
+  - "@napi-rs/canvas-linux-x64-musl"
+  - "@napi-rs/canvas-linux-arm64-musl"
+  - "@node-rs/argon2-linux-x64-musl"
+  - "@node-rs/argon2-linux-arm64-musl"
+  - "@rolldown/binding-linux-x64-musl"
+  - "@rolldown/binding-linux-arm64-musl"
+  - "lightningcss-linux-x64-musl"
+  - "lightningcss-linux-arm64-musl"

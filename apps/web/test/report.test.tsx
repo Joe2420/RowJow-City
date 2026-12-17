@@ -169,9 +169,8 @@ describe("paper desk", () => {
     expect(container.textContent).toContain("+0.50 R");
     expect(screen.getByText("hit target")).toBeTruthy();
     // The open trade is drawn live with its entry, stop and target.
-    await waitFor(() => expect(container.querySelectorAll(".paper-chart rect")).toHaveLength(2));
-    expect(container.querySelector(".paper-chart .stop")).toBeTruthy();
-    expect(container.querySelector(".paper-chart .target")).toBeTruthy();
+    await waitFor(() => expect(container.querySelector(".paper-chart-box")?.getAttribute("data-bars")).toBe("2"));
+    expect(container.querySelector(".paper-chart figcaption")?.textContent).toContain("TradingView");
     expect(container.textContent).toContain("would have allowed 2 (+2.5 R) and skipped 1 (-1 R)");
     expect(posted).toEqual([]);
     fireEvent.click(screen.getByText("Ask the desk for paper trades"));

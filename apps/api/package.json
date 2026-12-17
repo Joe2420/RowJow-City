@@ -17,7 +17,8 @@
     "stop": "tsx src/cli/stop-file.ts",
     "agents:setup": "tsx src/cli/setup-research.ts",
     "eval:research": "tsx --env-file-if-exists=../../.env evals/research.eval.ts",
-    "lab": "tsx src/cli/trading-lab.ts"
+    "lab": "tsx src/cli/trading-lab.ts",
+    "captions": "tsx src/cli/captions.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.20.0",
@@ -31,6 +32,7 @@
     "@secretlint/secretlint-rule-preset-recommend": "13.1.0",
     "@secretlint/types": "13.1.0",
     "fastify": "5.12.9",
+    "fflate": "0.8.4",
     "linkedom": "0.18.15",
     "pg": "8.23.1",
     "unpdf": "3.1.0",
