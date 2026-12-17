@@ -73,6 +73,9 @@ const Env = z.object({
   SANDBOX_CA_FILE: z.string().optional().or(z.literal("").transform(() => undefined)),
   /** Video and Media (Phase 7): "docker" voices with Kokoro and renders with FFmpeg in a container; "off" disables it. */
   MEDIA: z.enum(["docker", "off"]).default("docker"),
+  /** Optional speech-to-text (faster-whisper via speaches, `pnpm whisper:up`) for captions and word timings. */
+  WHISPER_URL: z.string().url().default("http://127.0.0.1:8001"),
+  WHISPER_MODEL: z.string().default("Systran/faster-whisper-small"),
   VOICE_URL: z.string().url().default("http://127.0.0.1:8880"),
   MEDIA_IMAGE: z.string().default("rowjow-media:1"),
   /** Manim Community Edition (MIT) for animated chart scenes, pinned by digest. Empty = no charts. */

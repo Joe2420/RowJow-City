@@ -70,7 +70,7 @@ Generation models run on a free Kaggle GPU; the owner's GTX 960 is too small. Ev
 | FLUX.2 klein 4B | Scene pictures for videos (not the 9B); wired in 15 Dec 2026 via `sandbox/media/kaggle/rowjow-pictures.ipynb` | Apache-2.0 | Kaggle | Adopt (in use) |
 | Kokoro | Narration on CPU | Apache-2.0 | Owner's PC | Adopt |
 | Chatterbox | Expressive voice, cloning | MIT | GPU / Nano on CPU | Adapt (consented voices only) |
-| faster-whisper, WhisperX | Transcripts with timings | MIT / BSD-2 | Owner's PC | Adopt |
+| faster-whisper, WhisperX | Transcripts with timings | MIT / BSD-2 | Owner's PC | faster-whisper in use (optional, `pnpm whisper:up`); WhisperX not needed |
 | ACE-Step 1.5 | Music library for videos; wired in 15 Dec 2026 via `sandbox/media/kaggle/rowjow-music.ipynb` | MIT | Kaggle | Adopt (in use) |
 | FFmpeg, auto-editor, PySceneDetect | Cutting and scene detection | LGPL build / Unlicense / BSD-3 | Owner's PC | Adopt |
 | rembg, Real-ESRGAN | Cut-outs and upscaling | MIT / BSD-3 | CPU | Adopt |

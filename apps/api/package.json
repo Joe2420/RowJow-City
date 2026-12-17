@@ -17,7 +17,8 @@
     "stop": "tsx src/cli/stop-file.ts",
     "agents:setup": "tsx src/cli/setup-research.ts",
     "eval:research": "tsx --env-file-if-exists=../../.env evals/research.eval.ts",
-    "lab": "tsx src/cli/trading-lab.ts"
+    "lab": "tsx src/cli/trading-lab.ts",
+    "captions": "tsx src/cli/captions.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.20.0",

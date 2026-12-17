@@ -76,6 +76,14 @@ Every video is also saved on your PC in the `videos` folder inside RowjowCIty (`
 
 If a task is blocked with "voice service did not answer", run `pnpm media:up` and send the task back to ready.
 
+### Captions for your own clips (faster-whisper, optional)
+
+For videos you film or voice yourself (narrated Town videos already have word timings from Kokoro):
+
+- One-time: `pnpm whisper:up` starts speech-to-text on your PC (faster-whisper on the CPU, port 127.0.0.1:8001). The first clip downloads the model, about 500 MB.
+- `pnpm media:captions videos/my-clip.mp4` (add `en` or `de` to fix the language) writes `my-clip.srt` next to the clip, ready to upload with it to YouTube, TikTok or Instagram, and `my-clip.words.json` with each word's timing in milliseconds for word-by-word captions.
+- It runs on the CPU, so expect roughly real time for the small model. One clip at a time; the model leaves memory a minute after the last clip. `docker compose stop whisper` stops it. No model credits.
+
 ### Pictures and music (free, on Kaggle)
 
 Videos get a picture behind every scene and background music, made with free open models on Kaggle's free GPU (your GTX 960 is too small for them). Nothing heavy runs on your PC: it only copies the files in and runs FFmpeg as before. You need a free [Kaggle](https://www.kaggle.com) account; GPU sessions are about 30 hours a week.
