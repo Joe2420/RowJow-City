@@ -15,6 +15,18 @@ Last updated: 16 Dec 2026.
 | 8 to 9 | Not started | |
 | Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8, PR 9: bots' demo trades as paper results and evidence) | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
 
+## Projects and ideas, Phase 8 groundwork (in review)
+
+Master prompt Phase 8: opportunity pipeline and projects with budget, owner, problem, validation milestone, metrics, risks and kill criteria. See [DECISIONS/0013](DECISIONS/0013-projects-and-ideas.md).
+
+| Criterion | How it is shown |
+| --- | --- |
+| Owner only; an idea gets a Research task with a fixed brief | `apps/api/test/projects.test.ts` |
+| A project needs every field, spends nothing until approved, then only inside its own budget | Same file |
+| Pause and kill stop the project's agents; killed is final and cancels open tasks | Same file |
+| Stop rule (deadline or spend limit) pauses by itself; resume refused until the rule changes | Same file |
+| Console panel | `apps/web/test/console.test.tsx` |
+
 ## Footage edit and quality gate (in review)
 
 joe (16 Dec 2026): real quality, catchy, a hook in the first seconds, crazy edits. See [DECISIONS/0012](DECISIONS/0012-footage-edit.md).

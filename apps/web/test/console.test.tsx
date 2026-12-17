@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { useTown } from "../src/store";
 import { VideoLab } from "../src/console/VideoLab";
+import { ProjectsPanel } from "../src/console/Projects";
 
 type Handler = (method: string, body: unknown) => [number, unknown];
 let routes: Record<string, Handler>;
@@ -234,5 +235,21 @@ describe("townhall", () => {
     await waitFor(() => expect(decided).toEqual({ decision: "approved", note: "" }));
     fireEvent.click(screen.getByLabelText("Townhall decides by itself"));
     await waitFor(() => expect(set).toEqual({ autopilot: false }));
+  });
+  it("shows projects with their budget and stop rule, and turns an idea into a research task", async () => {
+    const posts: string[] = [];
+    useTown.setState({ departments: [{ id: "d2", name: "Video and Media" }] as never });
+    routes = {
+      "/api/opportunities": () => [200, [{ id: "o1", title: "Shorts channel", problem: "Tilt", customer: "New traders", idea: "", department_id: null, department_name: null, evidence: [], confidence: "medium", expected_cost_eur: "12.50", expected_upside: "", risks: [], validation_steps: [], status: "idea", decision_note: "", research_task_id: null, research_status: null, project_id: null }]],
+      "/api/projects": () => [200, [{ id: "p1", name: "Psychology shorts", department_id: "d2", department_name: "Video and Media", target_problem: "x", status: "paused", owner_name: "owner", validation_milestone: "3 shorts over 40% watched", success_metrics: [], risk_register: [], kill_criteria: "", monthly_budget_eur: "5", kill_by: "2026-12-01", max_spend_eur: "20", validated_at: null, status_note: "Stop rule: missed its validation deadline (2026-12-01).", spend: { totalEur: 3.2, monthEur: 1 }, stopRule: null, stopped: true, openTasks: 1, doneTasks: 2 }]],
+      "POST /api/opportunities/o1/research": () => { posts.push("research"); return [201, { taskId: "t9", assigned: true }]; },
+    };
+    render(<ProjectsPanel />);
+    expect(await screen.findByText("Psychology shorts")).toBeTruthy();
+    expect(screen.getByText(/Stop rule: missed its validation deadline/)).toBeTruthy();
+    expect(screen.getByText(/estimated cost €12.50/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Resume" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Ask Research to check it" }));
+    await waitFor(() => expect(posts).toEqual(["research"]));
   });
 });

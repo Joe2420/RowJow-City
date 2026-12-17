@@ -63,6 +63,26 @@ export interface MeetingDetail {
   cost: { usd: number; modelCalls: number };
 }
 
+/** Phase 8 groundwork: ideas and projects. Estimates are never results. */
+export interface Opportunity {
+  id: string; title: string; problem: string; customer: string; idea: string; department_id: string | null; department_name: string | null;
+  evidence: { note: string; url: string | null; taskId: string | null }[]; confidence: "low" | "medium" | "high";
+  expected_cost_eur: string | null; expected_upside: string; risks: string[]; validation_steps: string[];
+  status: "idea" | "researching" | "validating" | "approved" | "parked" | "dropped"; decision_note: string;
+  research_task_id: string | null; research_status: string | null; project_id: string | null;
+}
+export interface OpportunityInput { title: string; problem?: string; customer?: string; idea?: string; departmentId?: string | null; confidence?: "low" | "medium" | "high"; expectedCostEur?: number | null; expectedUpside?: string }
+export interface Project {
+  id: string; name: string; department_id: string; department_name: string; target_problem: string; status: "proposed" | "active" | "paused" | "completed" | "killed" | "archived";
+  owner_name: string; validation_milestone: string; success_metrics: string[]; risk_register: string[]; kill_criteria: string;
+  monthly_budget_eur: string | null; kill_by: string | null; max_spend_eur: string | null; validated_at: string | null; status_note: string;
+  spend: { totalEur: number; monthEur: number }; stopRule: string | null; stopped: boolean; openTasks: number; doneTasks: number;
+}
+export interface ProjectInput {
+  opportunityId?: string | null; name: string; departmentId: string; targetProblem: string; ownerName: string; validationMilestone: string;
+  successMetrics: string[]; risks: string[]; killCriteria: string; killBy: string; maxSpendEur: number; monthlyBudgetEur: number;
+}
+
 /** Income stage E1: the money ledger. All figures EUR; only "actual" rows count in net. */
 export interface MoneyFigures {
   revenue: number; costs: number; internalIn: number; internalOut: number; net: number;
@@ -177,6 +197,13 @@ export const api = {
     call<{ taskId: string | null; assignedTo: string | null }>("POST", `/api/townhall/${id}/proposals/${pid}/decide`, { decision, note }),
   closeMeeting: (id: string) => call<MeetingDetail>("POST", `/api/townhall/${id}/close`, {}),
   cancelMeeting: (id: string) => call("POST", `/api/townhall/${id}/cancel`, {}),
+  opportunities: () => call<Opportunity[]>("GET", "/api/opportunities"),
+  addOpportunity: (o: OpportunityInput) => call<Opportunity>("POST", "/api/opportunities", o),
+  updateOpportunity: (id: string, o: Partial<OpportunityInput> & { status?: Opportunity["status"]; decisionNote?: string }) => call<Opportunity>("PATCH", `/api/opportunities/${id}`, o),
+  researchOpportunity: (id: string) => call<{ taskId: string; assigned: boolean }>("POST", `/api/opportunities/${id}/research`, {}),
+  projects: () => call<Project[]>("GET", "/api/projects"),
+  addProject: (p: ProjectInput) => call<{ id: string }>("POST", "/api/projects", p),
+  projectAction: (id: string, action: "approve" | "pause" | "resume" | "kill" | "validate", body: Record<string, unknown> = {}) => call<{ ok: boolean }>("POST", `/api/projects/${id}/${action}`, body),
   pnl: (month?: string) => call<PnlReport>("GET", `/api/money/pnl${month ? `?month=${month}` : ""}`),
   recordMoney: (e: MoneyEntryInput) => call("POST", "/api/money/entries", e),
   internalMoney: (e: InternalInput) => call("POST", "/api/money/internal", e),

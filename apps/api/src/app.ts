@@ -26,6 +26,7 @@ import { agentPaperRoutes, ownerPaperRoutes } from "./routes/paper.js";
 import { agentFinanceRoutes, ownerFinanceRoutes } from "./routes/finance.js";
 import { BybitPrices, disabledPrices, type PriceSource } from "./paper/prices.js";
 import { DockerRenderer, disabledRenderer, type Renderer } from "./media/render.js";
+import { projectRoutes } from "./routes/projects.js";
 import { noFootage, PexelsFootage, type FootageSource } from "./media/footage.js";
 import { KokoroVoice, disabledVoice, type Voice } from "./media/voice.js";
 import { DockerSandbox, disabledSandbox, type Sandbox } from "./engineering/sandbox.js";
@@ -147,6 +148,7 @@ export async function buildApp(input: {
   await app.register(authRoutes(deps), { prefix: "/auth" });
   await app.register(ownerRoutes(deps), { prefix: "/api" });
   await app.register(moneyRoutes(deps), { prefix: "/api" });
+  await app.register(projectRoutes(deps), { prefix: "/api" });
   await app.register(labRoutes(deps), { prefix: "/api" });
   await app.register(videoLabRoutes(deps), { prefix: "/api" });
   await app.register(autopilotRoutes(deps), { prefix: "/api" });

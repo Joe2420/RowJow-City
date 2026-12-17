@@ -4,6 +4,7 @@ import { useTown } from "../store";
 import { MOOD_COLOR, MOOD_LABEL, agentViews, describe } from "../town/sim";
 import { TownhallSection } from "./Townhall";
 import { MoneyPanel, signText } from "./Money";
+import { ProjectsPanel } from "./Projects";
 import { LabEvidence } from "./Lab";
 import { VideoLab } from "./VideoLab";
 import { PaperDesk } from "./PaperDesk";
@@ -568,6 +569,7 @@ export function Console() {
       <TownhallSection />
       <CostsPanel />
       <MoneyPanel />
+      <ProjectsPanel />
       <LabEvidence />
       {selection?.kind === "task" ? (
         <section className="wide" aria-label="Task details">
