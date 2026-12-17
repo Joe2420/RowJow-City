@@ -2,6 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { useTown } from "../src/store";
+import { VideoLab } from "../src/console/VideoLab";
+import { ProjectsPanel } from "../src/console/Projects";
 
 type Handler = (method: string, body: unknown) => [number, unknown];
 let routes: Record<string, Handler>;
@@ -169,6 +171,54 @@ describe("townhall", () => {
     expect(screen.getByText("+0.42 R")).toBeTruthy();
     expect(screen.getByText(/ETHUSDT · RSI\(14\) · short · 5m: lost 4 of 4/)).toBeTruthy();
   });
+  it("shows which bots are ready for a tiny real account and which filters held up", async () => {
+    routes = {
+      ...loggedIn,
+      "/api/lab/playbook": () => [200, {
+        id: "2", created_at: "2026-12-16T08:00:00Z", trades_seen: 575,
+        playbook: {
+          generatedAt: "2026-12-16T08:00:00Z", tradesSeen: 575, keep: [], testing: [], dump: [], avoid: [],
+          research: {
+            outOfSample: [],
+            readiness: [{ bot: "ROWJOW 30min AI v1 · v4 rejected", asset: "ALL", status: "forward_testing", reasons: ["passed every backtest bar on 2026-12-10", "forward test: 7 of 20 trades since"], stats: { trades: 98, expectancy: 0.1, winRate: 0.55, profitFactor: 1.3, maxDrawdownR: 5.5, worstLosingRun: 5, totalR: 9.8 }, checkExp: 0.12, qualifiedAt: "2026-12-10T00:00:00Z", forwardTrades: 7, forwardExp: 0.2 }],
+            filters: [{ family: "ROWJOW 30min", filter: "longs only", keeps: 0.55, checkTrades: 40, checkExp: 0.31, checkExpWithout: 0.1, result: "helps" }],
+          },
+        },
+      }],
+    };
+    render(<App />);
+    expect(await screen.findByText("Ready for a tiny real account?")).toBeTruthy();
+    expect(screen.getByText("Forward test")).toBeTruthy();
+    expect(screen.getByText(/forward test: 7 of 20 trades since/)).toBeTruthy();
+    expect(screen.getByText(/ROWJOW 30min, longs only \(keeps 55%\): \+0.31 R on unseen trades vs \+0.10 R without/)).toBeTruthy();
+  });
+  it("shows the Video Lab playbook and lets joe type in a video's real numbers", async () => {
+    let posted: unknown = null;
+    routes = {
+      "/api/video-lab": () => [200, {
+        topics: ["trading psychology"], youtubeKey: true,
+        study: { id: "s1", videos: 116, created_at: "2026-12-16T10:00:00Z" },
+        winners: [{ video_id: "abcdef1", title: "Are you making these 3 mistakes?", duration_s: 24, views_per_day: "199800" }],
+        rules: [
+          { key: "hook_question", label: "The hook is a question", kind: "hook", status: "keep", trend_lift: "6.5", reason: "watched 31 points longer with it (71% vs 40%)" },
+          { key: "len_45_60", label: "45 to 60 seconds", kind: "length", status: "dump", trend_lift: "0.2", reason: "watched 31 points less with it" },
+        ],
+        videos: [{ task_id: "t1", version: 2, title: "Journal habits", duration_ms: 26000, rules: ["hook_question", "len_15_30"], results: [] }],
+      }],
+      "POST /api/tasks/t1/media/2/results": (_m, b) => { posted = b; return [200, { ok: true, ruleChanges: ["15 to 30 seconds: testing -> keep (watched 8 points longer)"] }]; },
+    };
+    render(<VideoLab />);
+    expect(await screen.findByText("Video playbook")).toBeTruthy();
+    expect(screen.getByText("Proven: use it")).toBeTruthy();
+    expect(screen.getByText("Dropped: avoid")).toBeTruthy();
+    expect(screen.getByText("hits use it 6.5x more than flops")).toBeTruthy();
+    expect(screen.getByText(/Next: post a video, then type its views/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Views for Journal habits"), { target: { value: "1500" } });
+    fireEvent.change(screen.getByLabelText("Watched % for Journal habits"), { target: { value: "64" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(posted).toEqual({ platform: "youtube", views: 1500, avgViewPct: 64 }));
+    expect(await screen.findByText(/Playbook changed: 15 to 30 seconds: testing -> keep/)).toBeTruthy();
+  });
   it("shows the Townhall autopilot and lets joe decide what it left for him", async () => {
     let decided: unknown = null;
     let set: unknown = null;
@@ -186,5 +236,21 @@ describe("townhall", () => {
     await waitFor(() => expect(decided).toEqual({ decision: "approved", note: "" }));
     fireEvent.click(screen.getByLabelText("Townhall decides by itself"));
     await waitFor(() => expect(set).toEqual({ autopilot: false }));
+  });
+  it("shows projects with their budget and stop rule, and turns an idea into a research task", async () => {
+    const posts: string[] = [];
+    useTown.setState({ departments: [{ id: "d2", name: "Video and Media" }] as never });
+    routes = {
+      "/api/opportunities": () => [200, [{ id: "o1", title: "Shorts channel", problem: "Tilt", customer: "New traders", idea: "", department_id: null, department_name: null, evidence: [], confidence: "medium", expected_cost_eur: "12.50", expected_upside: "", risks: [], validation_steps: [], status: "idea", decision_note: "", research_task_id: null, research_status: null, project_id: null }]],
+      "/api/projects": () => [200, [{ id: "p1", name: "Psychology shorts", department_id: "d2", department_name: "Video and Media", target_problem: "x", status: "paused", owner_name: "owner", validation_milestone: "3 shorts over 40% watched", success_metrics: [], risk_register: [], kill_criteria: "", monthly_budget_eur: "5", kill_by: "2026-12-01", max_spend_eur: "20", validated_at: null, status_note: "Stop rule: missed its validation deadline (2026-12-01).", spend: { totalEur: 3.2, monthEur: 1 }, stopRule: null, stopped: true, openTasks: 1, doneTasks: 2 }]],
+      "POST /api/opportunities/o1/research": () => { posts.push("research"); return [201, { taskId: "t9", assigned: true }]; },
+    };
+    render(<ProjectsPanel />);
+    expect(await screen.findByText("Psychology shorts")).toBeTruthy();
+    expect(screen.getByText(/Stop rule: missed its validation deadline/)).toBeTruthy();
+    expect(screen.getByText(/estimated cost €12.50/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Resume" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Ask Research to check it" }));
+    await waitFor(() => expect(posts).toEqual(["research"]));
   });
 });

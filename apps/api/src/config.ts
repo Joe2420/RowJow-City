@@ -82,6 +82,10 @@ const Env = z.object({
   MEDIA_MANIM_IMAGE: z.string().default("manimcommunity/manim:v0.22.1@sha256:af29da8765a26ab1f9f1d61d401e95d50520753634ed8e343fd5c05283a459e7"),
   /** Where renders are kept. Empty = the videos folder inside the repository (git-ignored). */
   MEDIA_DIR: z.string().optional().or(z.literal("").transform(() => undefined)),
+  /** Free Pixabay API key for real stock footage in videos (pixabay.com/api/docs). Used first when set. */
+  PIXABAY_API_KEY: z.string().optional().or(z.literal("").transform(() => undefined)),
+  /** Free Pexels API key, the other footage source (pexels.com/api; new keys paused since Dec 2026). Neither key = picture-and-text videos. */
+  PEXELS_API_KEY: z.string().optional().or(z.literal("").transform(() => undefined)),
   /** Trading OS paper desk: "on" prices paper trades from public market data; "off" disables it. Paper only, never a broker. */
   PAPER: z.enum(["on", "off"]).default("on"),
   /** Public market data (no key, read only). */

@@ -4,6 +4,7 @@ import type { Db } from "./db.js";
 import { withTransaction } from "./db.js";
 import { transitionTask } from "./routes/tasks.js";
 import { AUTOPILOT, callMeeting, closeMeeting, decideProposal, startTask } from "./routes/townhall.js";
+import { improveFocus } from "./scorecard.js";
 import { readStop } from "./stop.js";
 
 /**
@@ -18,9 +19,11 @@ import { readStop } from "./stop.js";
  *   3. Proposals left for joe earlier are re-checked; ones that only waited
  *      for budget or the daily limit are approved once there is room.
  *   4. Approved work discussed at a closed meeting is marked completed.
- *   5. No live meeting and approved work waiting: call a Townhall.
- *   6. A department with an agent and nothing to do gets one small
- *      improvement or income task.
+ *   5. No live meeting and approved work waiting, or a week since the last
+ *      Townhall with work done since: call a Townhall (it opens with what
+ *      worked and what didn't, and checks earlier decisions).
+ *   6. A department with an agent and nothing to do gets one improvement
+ *      task aimed at its weakest number (see scorecard.ts).
  *
  * The Townhall itself may approve only: an "implement" proposal, with no
  * approval gate, that the Auditor agreed with, in a department with no kill
@@ -100,12 +103,8 @@ async function killed(tx: pg.PoolClient, departmentId: string): Promise<boolean>
   return !!r.rowCount;
 }
 
-const IDLE_PURPOSE = (dept: string) => [
-  `${dept} has nothing to do right now. Find one small, concrete step that would make this department's work better, or help the Town earn income, and do it within your normal tools.`,
-  "Real income comes only from the trading bots, so the best ideas help them: better evidence, better research, better tools.",
-  "Do not spend money, publish, post, send messages or create accounts. If your idea needs any of that, describe it so the Townhall can bring it to joe.",
-  "Created by the Townhall autopilot to keep every department improving.",
-].join("\n\n");
+/** A Townhall that looks back and ahead is called at least this often while work is happening. */
+export const LOOKAHEAD_DAYS = 7;
 
 export async function autopilotTick(db: Db, stopFile: string, usdPerEur: number, now = new Date()): Promise<TickResult> {
   const out: TickResult = { ran: false, approved: [], leftForJoe: [], completed: [], calledMeeting: null, closedMeeting: null, idleTasks: [], pace: null };
@@ -168,7 +167,12 @@ export async function autopilotTick(db: Db, stopFile: string, usdPerEur: number,
         LIMIT 1`,
     );
     const chief = await tx.query("SELECT 1 FROM agents WHERE status = 'active' AND role = 'chief_of_staff' LIMIT 1");
-    if (!live.rowCount && waiting.rowCount && pace.ok && chief.rowCount) {
+    const last = (await tx.query<{ at: Date }>("SELECT max(closed_at) AS at FROM townhall_meetings WHERE status = 'closed'")).rows[0]?.at ?? null;
+    const due = (!last || now.getTime() - new Date(last).getTime() >= LOOKAHEAD_DAYS * 86_400_000)
+      && !!(await tx.query(
+        "SELECT 1 FROM audit_events WHERE action = 'task.transition' AND outcome = 'succeeded' AND ($1::timestamptz IS NULL OR occurred_at > $1) LIMIT 1", [last],
+      )).rowCount;
+    if (!live.rowCount && (waiting.rowCount || due) && pace.ok && chief.rowCount) {
       const c = await callMeeting(tx, usdPerEur, { kind: "townhall" });
       if (c.ok) out.calledMeeting = c.id;
     }
@@ -186,12 +190,14 @@ export async function autopilotTick(db: Db, stopFile: string, usdPerEur: number,
       )).rows;
       for (const d of idle) {
         if (today >= settings.maxAutoTasksPerDay) break;
+        const focus = await improveFocus(tx, d.id, d.name, now);
+        const purpose = `${focus.purpose}\n\nCreated by the Townhall autopilot from this department's scorecard, to keep every department improving.`;
         const t = await tx.query<{ id: string }>(
-          "INSERT INTO tasks (title, purpose, requested_by, department_id) VALUES ($1, $2, $3, $4) RETURNING id",
-          [`Improve ${d.name}: find and do one useful step`, IDLE_PURPOSE(d.name), AUTOPILOT, d.id],
+          "INSERT INTO tasks (title, purpose, requested_by, department_id, inputs) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+          [focus.title.slice(0, 200), purpose, AUTOPILOT, d.id, JSON.stringify({ improve: { measure: focus.measure } })],
         );
         const id = t.rows[0]!.id;
-        await recordAudit(tx, { actorType: "system", action: "task.create", targetType: "task", targetId: id, args: { title: `Improve ${d.name}`, via: "townhall autopilot (idle department)" }, outcome: "succeeded" });
+        await recordAudit(tx, { actorType: "system", action: "task.create", targetType: "task", targetId: id, args: { title: focus.title, measure: focus.measure, via: "townhall autopilot (idle department)" }, outcome: "succeeded" });
         await startTask(tx, stopFile, id, d.id, { kind: "townhall" });
         out.idleTasks.push(d.name);
         today++;

@@ -37,17 +37,22 @@ export interface Budget {
 }
 export interface Costs { budgets: Budget[]; topTasks: { id: string; title: string; usd: string; calls: string }[] }
 /** Video and Media: each render, newest first; the newest also says how many scene pictures are waiting on the PC. */
-export interface MediaRender { version: number; title: string; format: "vertical" | "landscape"; ok: boolean; duration_ms: number; script: unknown[]; music: string | null; pictures: number; charts?: number; rerender_of: number | null; picturesReady?: number }
+export interface MediaRender { version: number; title: string; format: "vertical" | "landscape"; ok: boolean; duration_ms: number; script: unknown[]; music: string | null; pictures: number; charts?: number; rerender_of: number | null; picturesReady?: number;
+  /** Footage edit: stock clips used, the quality gate, and whether a voice-only copy exists. */
+  footage_clips?: number; quality_score?: number | null; quality?: { score: number; pass: boolean; checks: { name: string; ok: boolean; detail: string }[] } | null; voice_only?: boolean;
+}
 export interface MediaLibrary { moods: { mood: string; tracks: number }[]; musicFolder: string; picturesFolder: string }
 
 /** Phase 6: the Townhall. */
 export type MeetingStatus = "preparing" | "auditing" | "open" | "closed" | "cancelled";
 export interface MeetingSummary { id: string; title: string; status: MeetingStatus; created_at: string; closed_at: string | null; proposals: number; pending: number; dissent: number }
-export interface MeetingItem { id: string; position: number; kind: "department_report" | "finance" | "report"; department_id: string | null; source_task_id: string | null; title: string; body_md: string }
+export interface MeetingItem { id: string; position: number; kind: "review" | "department_report" | "finance" | "report"; department_id: string | null; source_task_id: string | null; title: string; body_md: string }
 export interface Proposal {
   id: string; item_id: string | null; department_id: string; department_name: string; kind: "implement" | "decide"; title: string; purpose: string;
   required_gates: string[]; auditor_stance: "agree" | "dissent" | null; decision: "pending" | "approved" | "rejected" | "deferred";
   decision_note: string; follow_up_task_id: string | null;
+  /** The scorecard number it should move; the next Townhall checks it. */
+  measure?: string | null;
 }
 export interface Dissent { id: string; proposal_id: string | null; agent_id: string; body: string; created_at: string }
 export interface MeetingDetail {
@@ -56,6 +61,26 @@ export interface MeetingDetail {
   proposals: Proposal[];
   dissent: Dissent[];
   cost: { usd: number; modelCalls: number };
+}
+
+/** Phase 8 groundwork: ideas and projects. Estimates are never results. */
+export interface Opportunity {
+  id: string; title: string; problem: string; customer: string; idea: string; department_id: string | null; department_name: string | null;
+  evidence: { note: string; url: string | null; taskId: string | null }[]; confidence: "low" | "medium" | "high";
+  expected_cost_eur: string | null; expected_upside: string; risks: string[]; validation_steps: string[];
+  status: "idea" | "researching" | "validating" | "approved" | "parked" | "dropped"; decision_note: string;
+  research_task_id: string | null; research_status: string | null; project_id: string | null;
+}
+export interface OpportunityInput { title: string; problem?: string; customer?: string; idea?: string; departmentId?: string | null; confidence?: "low" | "medium" | "high"; expectedCostEur?: number | null; expectedUpside?: string }
+export interface Project {
+  id: string; name: string; department_id: string; department_name: string; target_problem: string; status: "proposed" | "active" | "paused" | "completed" | "killed" | "archived";
+  owner_name: string; validation_milestone: string; success_metrics: string[]; risk_register: string[]; kill_criteria: string;
+  monthly_budget_eur: string | null; kill_by: string | null; max_spend_eur: string | null; validated_at: string | null; status_note: string;
+  spend: { totalEur: number; monthEur: number }; stopRule: string | null; stopped: boolean; openTasks: number; doneTasks: number;
+}
+export interface ProjectInput {
+  opportunityId?: string | null; name: string; departmentId: string; targetProblem: string; ownerName: string; validationMilestone: string;
+  successMetrics: string[]; risks: string[]; killCriteria: string; killBy: string; maxSpendEur: number; monthlyBudgetEur: number;
 }
 
 /** Income stage E1: the money ledger. All figures EUR; only "actual" rows count in net. */
@@ -79,8 +104,24 @@ export interface SetupScore {
 export interface LossPattern { asset: string; indicators: string; direction: "long" | "short"; timeframe: string | null; session: string | null; trades: number; losses: number; lastLossAt: string }
 export interface LabPlaybook {
   id: string; created_at: string; trades_seen: number;
-  playbook: { generatedAt: string; tradesSeen: number; keep: SetupScore[]; testing: SetupScore[]; dump: SetupScore[]; avoid: LossPattern[] };
+  playbook: { generatedAt: string; tradesSeen: number; keep: SetupScore[]; testing: SetupScore[]; dump: SetupScore[]; avoid: LossPattern[]; research?: LabResearch };
 }
+/** Video Lab: trends, the video playbook and joe's real results. */
+export interface VideoLabView {
+  topics: string[]; youtubeKey: boolean;
+  study: { id: string; videos: number; created_at: string } | null;
+  winners: Array<{ video_id: string; title: string; duration_s: number; views_per_day: string }>;
+  rules: Array<{ key: string; label: string; kind: string; status: "keep" | "testing" | "dump"; trend_lift: string | null; reason: string; score?: { reason: string; withVideos: number; withoutVideos: number; withScore: number | null; withoutScore: number | null } }>;
+  videos: Array<{ task_id: string; version: number; title: string; duration_ms: number; rules: string[]; results: Array<{ platform: string; views: number; avg_view_pct: number | null }> }>;
+}
+/** The Lab's checks on trades it never learned from (older playbooks have none). */
+export interface LabReadiness {
+  bot: string; asset: string; status: "ready" | "forward_testing" | "failed_forward" | "not_yet"; reasons: string[];
+  stats: { trades: number; expectancy: number; winRate: number; profitFactor: number | null; maxDrawdownR: number; worstLosingRun: number; totalR: number };
+  checkExp: number | null; qualifiedAt: string | null; forwardTrades: number; forwardExp: number | null;
+}
+export interface LabFilter { family: string; filter: string; keeps: number; checkTrades: number; checkExp: number; checkExpWithout: number; result: "helps" | "no_help" | "too_early" }
+export interface LabResearch { readiness: LabReadiness[]; filters: LabFilter[]; outOfSample: { bot: string; asset: string; checkExp: number; holds: boolean | null }[] }
 export interface MoneyEntryInput {
   departmentId: string | null; kind: "revenue" | "cost" | "avoided_cost" | "owner_transfer"; status: "forecast" | "pending" | "actual";
   amount: number; currency?: "EUR" | "USD"; source?: string; externalRef?: string; product?: string; note?: string;
@@ -156,6 +197,13 @@ export const api = {
     call<{ taskId: string | null; assignedTo: string | null }>("POST", `/api/townhall/${id}/proposals/${pid}/decide`, { decision, note }),
   closeMeeting: (id: string) => call<MeetingDetail>("POST", `/api/townhall/${id}/close`, {}),
   cancelMeeting: (id: string) => call("POST", `/api/townhall/${id}/cancel`, {}),
+  opportunities: () => call<Opportunity[]>("GET", "/api/opportunities"),
+  addOpportunity: (o: OpportunityInput) => call<Opportunity>("POST", "/api/opportunities", o),
+  updateOpportunity: (id: string, o: Partial<OpportunityInput> & { status?: Opportunity["status"]; decisionNote?: string }) => call<Opportunity>("PATCH", `/api/opportunities/${id}`, o),
+  researchOpportunity: (id: string) => call<{ taskId: string; assigned: boolean }>("POST", `/api/opportunities/${id}/research`, {}),
+  projects: () => call<Project[]>("GET", "/api/projects"),
+  addProject: (p: ProjectInput) => call<{ id: string }>("POST", "/api/projects", p),
+  projectAction: (id: string, action: "approve" | "pause" | "resume" | "kill" | "validate", body: Record<string, unknown> = {}) => call<{ ok: boolean }>("POST", `/api/projects/${id}/${action}`, body),
   pnl: (month?: string) => call<PnlReport>("GET", `/api/money/pnl${month ? `?month=${month}` : ""}`),
   recordMoney: (e: MoneyEntryInput) => call("POST", "/api/money/entries", e),
   internalMoney: (e: InternalInput) => call("POST", "/api/money/internal", e),
@@ -163,6 +211,11 @@ export const api = {
   setAutopilot: (b: Partial<Pick<AutopilotStatus, "autopilot" | "idleWork" | "maxAutoTasksPerDay">>) => call("POST", "/api/townhall-autopilot", b),
   waiting: () => call<WaitingProposal[]>("GET", "/api/townhall-waiting"),
   playbook: () => call<LabPlaybook | null>("GET", "/api/lab/playbook"),
+  videoLab: () => call<VideoLabView>("GET", "/api/video-lab"),
+  setVideoTopics: (topics: string[]) => call<{ topics: string[] }>("PUT", "/api/video-lab/topics", { topics }),
+  studyTrends: () => call<{ ran: boolean; videos?: number }>("POST", "/api/video-lab/study", {}),
+  videoResult: (taskId: string, version: number, b: { platform: string; views: number; avgViewPct: number | null }) =>
+    call<{ ok: true; ruleChanges: string[] }>("POST", `/api/tasks/${encodeURIComponent(taskId)}/media/${version}/results`, b),
 };
 
 /**

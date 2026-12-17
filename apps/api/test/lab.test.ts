@@ -45,6 +45,39 @@ describe("Trading Lab run", () => {
     // Re-reading trades already stored does not count them as new.
     const r3 = await runLab(ctx.db, { feedUrl: "https://feed.test/trades-feed", feedToken: "tok", stopFile, fetchImpl: feed(rows.slice(0, 5)).fetchImpl });
     expect(r3.ran && r3.newTrades).toBe(0);
+    // Nothing new: nothing stored, the last playbook stands (an hourly run stays cheap).
+    expect(r3.ran && r3.unchanged).toBe(true);
+    expect((await ctx.ownerDb.query("SELECT 1 FROM trading_lab_playbooks")).rowCount).toBe(1);
+    // The playbook carries the research: out-of-sample, filters and readiness.
+    expect(r.playbook.research?.outOfSample.length).toBeGreaterThan(0);
+    expect(Array.isArray(r.playbook.research?.readiness)).toBe(true);
+  });
+
+  it("sends a new playbook to the bot's endpoint and logs the send, never the token", async () => {
+    const sent: Array<{ url: string; token: string | null; body: Record<string, unknown> }> = [];
+    const rows = [...Array(30).keys()].map((i) => row(100 + i, "ETH", "BB", i % 3 ? 10 : -5));
+    const fetchImpl = (async (url: URL, init: RequestInit) => {
+      if (init.method === "POST") {
+        sent.push({ url: String(url), token: new Headers(init.headers).get("x-playbook-token"), body: JSON.parse(String(init.body)) });
+        return new Response("{}", { status: 200 });
+      }
+      return new Response(JSON.stringify(rows), { status: 200 });
+    }) as unknown as typeof fetch;
+    const r = await runLab(ctx.db, { feedUrl: "https://feed.test/trades-feed", feedToken: "tok", stopFile, fetchImpl, push: { url: "https://app.test/playbook-in", token: "push-secret" } });
+    expect(r.ran && r.pushed).toBe("sent");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.token).toBe("push-secret");
+    expect(Object.keys(sent[0]!.body).sort()).toEqual(["avoid", "dump", "dumpVersions", "filters", "generatedAt", "keep", "note", "readyForRealMoney"]);
+    expect(JSON.stringify(sent[0]!.body)).not.toContain("\"pnl\""); // decisions only, no trades
+    const audit = await lastAudit(ctx.ownerDb);
+    expect(audit).toMatchObject({ action: "trading_lab.playbook_push", outcome: "succeeded" });
+    expect(JSON.stringify(audit)).not.toContain("push-secret");
+
+    // A failing endpoint is logged as failed and does not undo the playbook.
+    const bad = (async (url: URL, init: RequestInit) => (init.method === "POST" ? new Response("no", { status: 500 }) : new Response(JSON.stringify([row(200, "ETH", "BB", 10)]), { status: 200 }))) as unknown as typeof fetch;
+    const r2 = await runLab(ctx.db, { feedUrl: "https://feed.test/trades-feed", feedToken: "tok", stopFile, fetchImpl: bad, push: { url: "https://app.test/playbook-in", token: "push-secret" } });
+    expect(r2.ran && r2.pushed).toBe("failed");
+    expect((await lastAudit(ctx.ownerDb)).outcome).toBe("failed");
   });
 
   it("does not run while the emergency stop file exists", async () => {

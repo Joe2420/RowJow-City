@@ -1,0 +1,304 @@
+import type { FastifyPluginAsync } from "fastify";
+import type pg from "pg";
+import { z } from "zod";
+import type { AppDeps } from "../app.js";
+import { recordAudit } from "../audit.js";
+import { requireOwner } from "../auth.js";
+import { withTransaction } from "../db.js";
+import { PROJECT_COLS, projectSpend, stopRule, type ProjectRow } from "../projects.js";
+import { transitionTask } from "./tasks.js";
+
+/**
+ * Phase 8 groundwork, owner only: the opportunity pipeline and projects.
+ *
+ * An idea collects evidence (by hand, or from a Research task), then the owner
+ * turns it into a project with everything the master prompt asks for. A
+ * project spends nothing until the owner approves it; then it has its own
+ * monthly budget (the gateway's budget chain enforces it) and a stop rule the
+ * Town checks by itself. Pausing is reversible; killing is the owner's call.
+ * Nothing here moves money or talks to anyone outside the Town.
+ */
+
+const Text = (max: number) => z.string().trim().max(max);
+const Lines = z.array(z.string().trim().min(1).max(300)).max(20);
+const Evidence = z.array(z.object({ note: Text(1000).min(3), url: z.string().url().max(500).nullable().default(null), taskId: z.string().uuid().nullable().default(null) })).max(30);
+const Eur = z.coerce.number().min(0).max(1_000_000).transform((n) => Math.round(n * 100) / 100);
+
+const OppFields = z.object({
+  title: Text(200).min(3),
+  problem: Text(2000).default(""),
+  customer: Text(1000).default(""),
+  idea: Text(2000).default(""),
+  departmentId: z.string().uuid().nullable().default(null),
+  evidence: Evidence.default([]),
+  confidence: z.enum(["low", "medium", "high"]).default("low"),
+  expectedCostEur: Eur.nullable().default(null),
+  expectedUpside: Text(1000).default(""),
+  risks: Lines.default([]),
+  validationSteps: Lines.default([]),
+});
+const OppPatch = OppFields.partial().extend({
+  // "approved" only happens by making a project from it.
+  status: z.enum(["idea", "researching", "validating", "parked", "dropped"]).optional(),
+  decisionNote: Text(2000).optional(),
+});
+
+const NewProject = z.object({
+  opportunityId: z.string().uuid().nullable().default(null),
+  name: Text(200).min(3),
+  departmentId: z.string().uuid(),
+  targetProblem: Text(2000).min(10),
+  ownerName: Text(100).min(1),
+  validationMilestone: Text(1000).min(10),
+  successMetrics: Lines.min(1),
+  risks: Lines.min(1),
+  killCriteria: Text(2000).min(10),
+  killBy: z.string().date(),
+  maxSpendEur: Eur,
+  monthlyBudgetEur: Eur,
+}).refine((p) => p.monthlyBudgetEur <= p.maxSpendEur, { message: "the monthly budget can't be more than the total spend limit", path: ["monthlyBudgetEur"] });
+
+const Reason = z.object({ reason: Text(1000).min(3) });
+const Resume = z.object({ killBy: z.string().date().optional(), maxSpendEur: Eur.optional(), note: Text(1000).default("") });
+const Validate = z.object({ note: Text(2000).min(10) });
+const Uuid = z.object({ id: z.string().uuid() });
+
+const OPP_COLUMNS: Record<string, string> = {
+  title: "title", problem: "problem", customer: "customer", idea: "idea", departmentId: "department_id", evidence: "evidence",
+  confidence: "confidence", expectedCostEur: "expected_cost_eur", expectedUpside: "expected_upside", risks: "risks",
+  validationSteps: "validation_steps", status: "status", decisionNote: "decision_note",
+};
+const JSON_COLS = new Set(["evidence", "risks", "validation_steps"]);
+
+export function projectRoutes({ config, db }: AppDeps): FastifyPluginAsync {
+  return async (app) => {
+    app.addHook("preHandler", requireOwner(db));
+    const owner = (req: { principal: { id: string } | null }) => req.principal!.id;
+    const audit = (tx: pg.PoolClient, req: { principal: { id: string } | null }, action: string, type: string, id: string, args: Record<string, unknown>) =>
+      recordAudit(tx, { actorType: "owner", actorId: owner(req), action, targetType: type, targetId: id, args, outcome: "succeeded" });
+
+    // ---- Opportunity pipeline ------------------------------------------------
+    app.get("/opportunities", async () => (await db.query(
+      `SELECT o.*, d.name AS department_name, t.status AS research_status
+         FROM opportunities o LEFT JOIN departments d ON d.id = o.department_id LEFT JOIN tasks t ON t.id = o.research_task_id
+        ORDER BY (o.status IN ('parked','dropped','approved')), o.updated_at DESC LIMIT 200`,
+    )).rows);
+
+    app.post("/opportunities", async (req, reply) => {
+      const b = OppFields.parse(req.body);
+      const row = await withTransaction(db, async (tx) => {
+        const r = await tx.query(
+          `INSERT INTO opportunities (title, problem, customer, idea, department_id, evidence, confidence, expected_cost_eur, expected_upside, risks, validation_steps, created_by)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+          [b.title, b.problem, b.customer, b.idea, b.departmentId, JSON.stringify(b.evidence), b.confidence, b.expectedCostEur, b.expectedUpside, JSON.stringify(b.risks), JSON.stringify(b.validationSteps), `owner:${owner(req)}`],
+        );
+        await audit(tx, req, "opportunity.create", "opportunity", r.rows[0].id, { title: b.title });
+        return r.rows[0];
+      });
+      return reply.code(201).send(row);
+    });
+
+    app.patch("/opportunities/:id", async (req, reply) => {
+      const { id } = Uuid.parse(req.params);
+      const b = OppPatch.parse(req.body);
+      const keys = Object.keys(b).filter((k) => (b as Record<string, unknown>)[k] !== undefined);
+      if (!keys.length) return reply.code(400).send({ error: "nothing_to_change" });
+      const row = await withTransaction(db, async (tx) => {
+        const cur = (await tx.query<{ status: string }>("SELECT status FROM opportunities WHERE id = $1 FOR UPDATE", [id])).rows[0];
+        if (!cur) return null;
+        if (cur.status === "approved") return { error: "already_a_project" as const };
+        const sets = keys.map((k, i) => `${OPP_COLUMNS[k]} = $${i + 2}`);
+        const vals = keys.map((k) => { const v = (b as Record<string, unknown>)[k]; return JSON_COLS.has(OPP_COLUMNS[k]!) ? JSON.stringify(v) : v; });
+        const r = await tx.query(`UPDATE opportunities SET ${sets.join(", ")}, updated_at = now() WHERE id = $1 RETURNING *`, [id, ...vals]);
+        await audit(tx, req, "opportunity.update", "opportunity", id, { fields: keys, ...(b.status ? { status: b.status } : {}) });
+        return r.rows[0];
+      });
+      if (!row) return reply.code(404).send({ error: "opportunity_not_found" });
+      if ("error" in row) return reply.code(409).send(row);
+      return row;
+    });
+
+    // Ask Research and Strategy to check the idea: demand, competitors, costs, risks, and how to test it cheaply.
+    app.post("/opportunities/:id/research", async (req, reply) => {
+      const { id } = Uuid.parse(req.params);
+      const out = await withTransaction(db, async (tx) => {
+        const o = (await tx.query<{ title: string; problem: string; customer: string; idea: string; status: string; research_task_id: string | null }>("SELECT title, problem, customer, idea, status, research_task_id FROM opportunities WHERE id = $1 FOR UPDATE", [id])).rows[0];
+        if (!o) return { code: 404, body: { error: "opportunity_not_found" } };
+        if (["approved", "dropped"].includes(o.status)) return { code: 409, body: { error: "opportunity_closed" } };
+        if (o.research_task_id) {
+          const t = (await tx.query<{ status: string }>("SELECT status FROM tasks WHERE id = $1", [o.research_task_id])).rows[0];
+          if (t && !["completed", "approved", "rejected", "cancelled", "archived"].includes(t.status)) return { code: 409, body: { error: "research_running", taskId: o.research_task_id } };
+        }
+        const d = (await tx.query<{ id: string }>("SELECT id FROM departments WHERE name = 'Research and Strategy'")).rows[0];
+        if (!d) return { code: 404, body: { error: "no_research_department" } };
+        const title = `Check the opportunity: ${o.title}`.slice(0, 200);
+        const purpose = `The owner is weighing a possible project. Find evidence for and against it so the owner can decide. Problem: ${o.problem || "(not given)"}. Who has it: ${o.customer || "(not given)"}. Idea: ${o.idea || "(not given)"}`.slice(0, 2000);
+        const acceptance = [
+          "1. Is the problem real and how big is it? Evidence with sources (forums, reviews, search interest, competitors' traction). Say how sure you are.",
+          "2. Who already solves it, how, and at what price.",
+          "3. What it would cost us to try (tools, hours, fees) as estimates, clearly labelled as estimates.",
+          "4. Risks: legal (licences, finance rules), platform rules, reputation. Selling trading signals or indicators needs a licence: flag anything close to that.",
+          "5. The cheapest way to test demand in 2 to 4 weeks, with a clear pass/fail number.",
+          "Never present estimates as results.",
+        ].join("\n");
+        const t = await tx.query<{ id: string }>(
+          "INSERT INTO tasks (title, purpose, acceptance_criteria, requested_by, department_id, inputs) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+          [title, purpose, acceptance, `owner:${owner(req)}`, d.id, JSON.stringify({ opportunityId: id })],
+        );
+        const taskId = t.rows[0]!.id;
+        await audit(tx, req, "task.create", "task", taskId, { title, via: "opportunity.research", opportunityId: id });
+        const ready = await transitionTask(tx, config.STOP_FILE, taskId, "ready", { kind: "owner" }, { actorType: "owner", actorId: owner(req) });
+        const worker = (await tx.query<{ id: string }>("SELECT id FROM agents WHERE department_id = $1 AND status = 'active' AND role = 'specialist' ORDER BY created_at LIMIT 1", [d.id])).rows[0];
+        let assigned = false;
+        if (ready.ok && worker) {
+          await tx.query("UPDATE tasks SET assignees = $2 WHERE id = $1", [taskId, [worker.id]]);
+          assigned = (await transitionTask(tx, config.STOP_FILE, taskId, "assigned", { kind: "owner" }, { actorType: "owner", actorId: owner(req) })).ok;
+        }
+        await tx.query("UPDATE opportunities SET status = 'researching', research_task_id = $2, updated_at = now() WHERE id = $1", [id, taskId]);
+        return { code: 201, body: { taskId, assigned } };
+      });
+      return reply.code(out.code).send(out.body);
+    });
+
+    // ---- Projects --------------------------------------------------------------
+    app.get("/projects", async () => {
+      const rows = (await db.query<ProjectRow & { department_name: string }>(
+        `SELECT ${PROJECT_COLS}, d.name AS department_name FROM projects p JOIN departments d ON d.id = p.department_id
+          ORDER BY (p.status IN ('killed','archived','completed')), p.created_at DESC LIMIT 200`,
+      )).rows;
+      const spend = await projectSpend(db, rows.map((p) => p.id), config.USD_PER_EUR);
+      const tasks = (await db.query<{ project_id: string; open: string; done: string }>(
+        `SELECT project_id, count(*) FILTER (WHERE status NOT IN ('completed','approved','rejected','cancelled','archived')) AS open,
+                count(*) FILTER (WHERE status IN ('completed','approved')) AS done
+           FROM tasks WHERE project_id = ANY($1::uuid[]) GROUP BY project_id`, [rows.map((p) => p.id)],
+      )).rows;
+      const switches = new Set((await db.query<{ scope_id: string }>("SELECT scope_id FROM kill_switches WHERE active AND scope_type = 'project'")).rows.map((r) => r.scope_id));
+      return rows.map((p) => {
+        const s = spend.get(p.id)!;
+        const t = tasks.find((x) => x.project_id === p.id);
+        return { ...p, spend: s, stopRule: p.status === "active" ? stopRule(p, s) : null, stopped: switches.has(p.id), openTasks: Number(t?.open ?? 0), doneTasks: Number(t?.done ?? 0) };
+      });
+    });
+
+    app.post("/projects", async (req, reply) => {
+      const b = NewProject.parse(req.body);
+      const out = await withTransaction(db, async (tx) => {
+        if (!(await tx.query("SELECT 1 FROM departments WHERE id = $1", [b.departmentId])).rowCount) return { code: 404, body: { error: "department_not_found" } };
+        if (b.opportunityId) {
+          const o = (await tx.query<{ status: string; project_id: string | null }>("SELECT status, project_id FROM opportunities WHERE id = $1 FOR UPDATE", [b.opportunityId])).rows[0];
+          if (!o) return { code: 404, body: { error: "opportunity_not_found" } };
+          if (o.project_id || ["approved", "dropped"].includes(o.status)) return { code: 409, body: { error: "opportunity_closed" } };
+        }
+        const r = await tx.query<{ id: string; status: string; name: string }>(
+          `INSERT INTO projects (department_id, name, target_problem, status, success_metrics, risk_register, kill_criteria, created_by,
+                                 opportunity_id, owner_name, validation_milestone, monthly_budget_eur, kill_by, max_spend_eur)
+           VALUES ($1,$2,$3,'proposed',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id, status, name`,
+          [b.departmentId, b.name, b.targetProblem, JSON.stringify(b.successMetrics), JSON.stringify(b.risks), b.killCriteria, `owner:${owner(req)}`,
+            b.opportunityId, b.ownerName, b.validationMilestone, b.monthlyBudgetEur, b.killBy, b.maxSpendEur],
+        );
+        const p = r.rows[0]!;
+        if (b.opportunityId) await tx.query("UPDATE opportunities SET project_id = $2, updated_at = now() WHERE id = $1", [b.opportunityId, p.id]);
+        await audit(tx, req, "project.create", "project", p.id, { name: b.name, monthlyBudgetEur: b.monthlyBudgetEur, maxSpendEur: b.maxSpendEur, killBy: b.killBy });
+        return { code: 201, body: p };
+      });
+      return reply.code(out.code).send(out.body);
+    });
+
+    /** Loads a project for a change, or answers 404/409. */
+    async function load(tx: pg.PoolClient, id: string, allowed: string[]): Promise<ProjectRow | { code: number; body: { error: string } }> {
+      const p = (await tx.query<ProjectRow>(`SELECT ${PROJECT_COLS} FROM projects p WHERE p.id = $1 FOR UPDATE`, [id])).rows[0];
+      if (!p) return { code: 404, body: { error: "project_not_found" } };
+      if (!allowed.includes(p.status)) return { code: 409, body: { error: `project_is_${p.status}` } };
+      return p;
+    }
+    const isRow = (x: ProjectRow | { code: number }): x is ProjectRow => !("code" in x);
+
+    // Approve: the project may now spend, inside its own monthly budget (hard stop).
+    app.post("/projects/:id/approve", async (req, reply) => {
+      const { id } = Uuid.parse(req.params);
+      const out = await withTransaction(db, async (tx) => {
+        const p = await load(tx, id, ["proposed"]);
+        if (!isRow(p)) return p;
+        await tx.query("UPDATE projects SET status = 'active', approved_at = now(), status_note = '', updated_at = now() WHERE id = $1", [id]);
+        await tx.query(
+          `INSERT INTO budgets (scope_type, scope_id, period, currency, limit_amount, hard_stop, period_start)
+           VALUES ('project', $1, 'monthly', 'EUR', $2, true, date_trunc('month', now())::date)
+           ON CONFLICT (scope_type, scope_id, period) DO UPDATE SET limit_amount = EXCLUDED.limit_amount, status = 'active', updated_at = now()`,
+          [id, p.monthly_budget_eur ?? 0],
+        );
+        if (p.opportunity_id) await tx.query("UPDATE opportunities SET status = 'approved', updated_at = now() WHERE id = $1", [p.opportunity_id]);
+        await audit(tx, req, "project.approve", "project", id, { monthlyBudgetEur: Number(p.monthly_budget_eur ?? 0) });
+        return { code: 200, body: { ok: true } };
+      });
+      return reply.code(out.code).send(out.body);
+    });
+
+    app.post("/projects/:id/pause", async (req, reply) => {
+      const { id } = Uuid.parse(req.params);
+      const { reason } = Reason.parse(req.body);
+      const out = await withTransaction(db, async (tx) => {
+        const p = await load(tx, id, ["active"]);
+        if (!isRow(p)) return p;
+        await tx.query("UPDATE projects SET status = 'paused', status_note = $2, updated_at = now() WHERE id = $1", [id, `Paused by the owner: ${reason}`]);
+        await tx.query("INSERT INTO kill_switches (scope_type, scope_id, reason, set_by) VALUES ('project', $1, $2, $3)", [id, `Paused: ${reason}`, `owner:${owner(req)}`]);
+        await audit(tx, req, "project.pause", "project", id, { reason });
+        return { code: 200, body: { ok: true } };
+      });
+      return reply.code(out.code).send(out.body);
+    });
+
+    // Resume: clears the project's switches. Refused while its stop rule would pause it again.
+    app.post("/projects/:id/resume", async (req, reply) => {
+      const { id } = Uuid.parse(req.params);
+      const b = Resume.parse(req.body ?? {});
+      const out = await withTransaction(db, async (tx) => {
+        const p = await load(tx, id, ["paused"]);
+        if (!isRow(p)) return p;
+        const next = { ...p, kill_by: b.killBy ?? p.kill_by, max_spend_eur: b.maxSpendEur !== undefined ? String(b.maxSpendEur) : p.max_spend_eur };
+        const spend = (await projectSpend(tx, [id], config.USD_PER_EUR)).get(id)!;
+        const still = stopRule(next, spend);
+        if (still) return { code: 409, body: { error: "stop_rule_still_hit", detail: `It ${still}. Give a new deadline or spend limit to resume it.` } };
+        await tx.query("UPDATE projects SET status = 'active', kill_by = $2, max_spend_eur = $3, status_note = $4, updated_at = now() WHERE id = $1", [id, next.kill_by, next.max_spend_eur, b.note ? `Resumed: ${b.note}` : ""]);
+        await tx.query("UPDATE kill_switches SET active = false, cleared_at = now() WHERE active AND scope_type = 'project' AND scope_id = $1", [id]);
+        await audit(tx, req, "project.resume", "project", id, { killBy: next.kill_by, maxSpendEur: next.max_spend_eur, note: b.note });
+        return { code: 200, body: { ok: true } };
+      });
+      return reply.code(out.code).send(out.body);
+    });
+
+    app.post("/projects/:id/validate", async (req, reply) => {
+      const { id } = Uuid.parse(req.params);
+      const { note } = Validate.parse(req.body);
+      const out = await withTransaction(db, async (tx) => {
+        const p = await load(tx, id, ["active", "paused"]);
+        if (!isRow(p)) return p;
+        await tx.query("UPDATE projects SET validated_at = now(), validation_note = $2, updated_at = now() WHERE id = $1", [id, note]);
+        await audit(tx, req, "project.validate", "project", id, { note: note.slice(0, 300) });
+        return { code: 200, body: { ok: true } };
+      });
+      return reply.code(out.code).send(out.body);
+    });
+
+    // Kill: final. The project's switch stays on, its budget closes, open tasks are cancelled.
+    app.post("/projects/:id/kill", async (req, reply) => {
+      const { id } = Uuid.parse(req.params);
+      const { reason } = Reason.parse(req.body);
+      const out = await withTransaction(db, async (tx) => {
+        const p = await load(tx, id, ["proposed", "active", "paused"]);
+        if (!isRow(p)) return p;
+        await tx.query("UPDATE projects SET status = 'killed', status_note = $2, updated_at = now() WHERE id = $1", [id, `Killed by the owner: ${reason}`]);
+        if (!(await tx.query("SELECT 1 FROM kill_switches WHERE active AND scope_type = 'project' AND scope_id = $1", [id])).rowCount) {
+          await tx.query("INSERT INTO kill_switches (scope_type, scope_id, reason, set_by) VALUES ('project', $1, $2, $3)", [id, `Killed: ${reason}`, `owner:${owner(req)}`]);
+        }
+        await tx.query("UPDATE budgets SET status = 'closed', updated_at = now() WHERE scope_type = 'project' AND scope_id = $1", [id]);
+        const open = (await tx.query<{ id: string }>("SELECT id FROM tasks WHERE project_id = $1 AND status NOT IN ('completed','approved','rejected','cancelled','archived')", [id])).rows;
+        let cancelled = 0;
+        for (const t of open) if ((await transitionTask(tx, config.STOP_FILE, t.id, "cancelled", { kind: "owner" }, { actorType: "owner", actorId: owner(req) })).ok) cancelled++;
+        await audit(tx, req, "project.kill", "project", id, { reason, cancelledTasks: cancelled });
+        return { code: 200, body: { ok: true, cancelledTasks: cancelled } };
+      });
+      return reply.code(out.code).send(out.body);
+    });
+  };
+}
+

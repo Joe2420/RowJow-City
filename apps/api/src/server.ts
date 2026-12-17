@@ -5,6 +5,9 @@ import { createPool } from "./db.js";
 import { settleOpen } from "./paper/desk.js";
 import { BybitPrices } from "./paper/prices.js";
 import { autopilotTick } from "./autopilot.js";
+import { checkStopRules } from "./projects.js";
+import { runLab } from "./lab.js";
+import { runTrendStudy } from "./media/videolab.js";
 
 loadDotEnv();
 const config = loadConfig();
@@ -24,6 +27,9 @@ const autopilot = setInterval(() => {
   ticking = true;
   autopilotTick(db, config.STOP_FILE, config.USD_PER_EUR)
     .then((r) => { if (r.approved.length || r.calledMeeting || r.closedMeeting || r.idleTasks.length || r.completed.length) app.log.info({ autopilot: r }, "townhall autopilot"); })
+    // Projects whose stop rule is hit are paused (a kill switch on the project); the owner resumes or kills them.
+    .then(() => checkStopRules(db, config.USD_PER_EUR))
+    .then((paused) => { if (paused.length) app.log.warn({ paused }, "projects paused by their stop rule"); })
     .catch((err) => app.log.error(err, "townhall autopilot failed"))
     .finally(() => { ticking = false; });
 }, 60_000);
@@ -43,9 +49,50 @@ if (config.PAPER === "on") {
   }, 60_000);
 }
 
+// Trading Lab: read new trades and rebuild the playbook on its own (joe, 16 Dec 2026: "constantly check").
+// Needs TRADES_FEED_URL and TRADES_FEED_TOKEN; LAB_EVERY_MINUTES=0 turns it off. No model calls, never trades.
+let labTimer: NodeJS.Timeout | null = null;
+const feedUrl = process.env.TRADES_FEED_URL ?? "";
+const feedToken = process.env.TRADES_FEED_TOKEN ?? "";
+const labEvery = Number(process.env.LAB_EVERY_MINUTES ?? "60");
+if (feedUrl && feedToken && Number.isFinite(labEvery) && labEvery > 0) {
+  const push = process.env.PLAYBOOK_PUSH_URL && process.env.PLAYBOOK_PUSH_TOKEN ? { url: process.env.PLAYBOOK_PUSH_URL, token: process.env.PLAYBOOK_PUSH_TOKEN } : undefined;
+  let labBusy = false;
+  const labPass = () => {
+    if (labBusy) return;
+    labBusy = true;
+    runLab(db, { feedUrl, feedToken, stopFile: config.STOP_FILE, ...(push ? { push } : {}) })
+      .then((r) => {
+        if (!r.ran) app.log.info(`trading lab: did not run (${r.reason})`);
+        else if (!r.unchanged) app.log.info(`trading lab: ${r.newTrades} new trade(s), ${r.changes.length} change(s)${r.readiness?.length ? `; ${r.readiness.join("; ")}` : ""}${r.pushed && r.pushed !== "off" ? `; playbook to the bot: ${r.pushed}` : ""}`);
+      })
+      .catch((e) => app.log.warn(`trading lab: ${(e as Error).message}`))
+      .finally(() => { labBusy = false; });
+  };
+  setTimeout(labPass, 30_000);
+  labTimer = setInterval(labPass, Math.max(5, labEvery) * 60_000);
+}
+
+// Video Lab: a trend study once a week when a YouTube key is set (metadata only, no model calls, nothing posted).
+let studyTimer: NodeJS.Timeout | null = null;
+const ytKey = process.env.YOUTUBE_API_KEY ?? "";
+if (ytKey) {
+  const studyIfDue = async () => {
+    const last = (await db.query<{ at: Date | null }>("SELECT max(created_at) AS at FROM media_trend_studies")).rows[0]?.at;
+    if (last && Date.now() - new Date(last).getTime() < 7 * 86_400_000) return;
+    const r = await runTrendStudy(db, { apiKey: ytKey, stopFile: config.STOP_FILE, calledBy: "system:video-lab" });
+    app.log.info(r.ran ? `video lab: studied ${r.videos} shorts` : `video lab: no study (${r.reason})`);
+  };
+  const tick = () => { studyIfDue().catch((e) => app.log.warn(`video lab: ${(e as Error).message.replace(/key=[^&\s]+/g, "key=…")}`)); };
+  setTimeout(tick, 60_000);
+  studyTimer = setInterval(tick, 6 * 3_600_000);
+}
+
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, async () => {
     clearInterval(autopilot);
+    if (labTimer) clearInterval(labTimer);
+    if (studyTimer) clearInterval(studyTimer);
     if (settleTimer) clearInterval(settleTimer);
     await app.close();
     await db.end();

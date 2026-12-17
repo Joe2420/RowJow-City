@@ -173,7 +173,7 @@ describe("townhall (Chief of Staff and Auditor)", () => {
     const chief = town({
       summary: "One report, one proposal.",
       proposals: [
-        { item: 2, department: 2, kind: "implement", title: "Backtest the top indicator with tool X", purpose: "Try it.", gates: [] },
+        { item: 2, department: 2, kind: "implement", title: "Backtest the top indicator with tool X", purpose: "Try it.", gates: [], measure: "finished" },
         { item: 2, department: 9, kind: "decide", title: "Nowhere", purpose: "", gates: ["G1", "G1"] },
       ],
     }, sent);
@@ -183,7 +183,7 @@ describe("townhall (Chief of Staff and Auditor)", () => {
     expect((sent[0] as { user: string }).user).toContain("D2. Trading Lab (part of Trading OS) [no agent yet]");
     expect(sent[1]).toEqual({
       summary: "One report, one proposal.",
-      proposals: [{ itemId: "i2", departmentId: "d2", kind: "implement", title: "Backtest the top indicator with tool X", purpose: "Try it.", gates: [] }],
+      proposals: [{ itemId: "i2", departmentId: "d2", kind: "implement", title: "Backtest the top indicator with tool X", purpose: "Try it.", gates: [], measure: "finished" }],
     });
   });
 

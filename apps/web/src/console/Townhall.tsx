@@ -11,7 +11,11 @@ const STATUS: Record<string, string> = {
   closed: "Closed.",
   cancelled: "Cancelled.",
 };
-const ITEM_KIND: Record<string, string> = { finance: "Money", department_report: "Department", report: "Approved report" };
+const ITEM_KIND: Record<string, string> = { review: "Look back", finance: "Money", department_report: "Department", report: "Approved report" };
+const MEASURE: Record<string, string> = {
+  finished: "more results finished", sentBack: "fewer results sent back", rejected: "fewer results rejected",
+  blockedNow: "fewer tasks blocked", costPerFinishedUsd: "lower cost per result",
+};
 const GATE: Record<string, string> = { G1: "spending", G2: "outside contact", G3: "accounts", G4: "production", G5: "sensitive data", G7: "agents" };
 
 /**
@@ -70,6 +74,9 @@ export function TownhallSection() {
         <>
           <h3>{m.title} {openId && openId !== live?.id ? <button className="small" onClick={() => setOpenId(null)}>Back</button> : null}</h3>
           <p className={m.status === "open" ? "" : "muted"}>{STATUS[m.status]}{d.cost.modelCalls ? ` Cost so far: $${d.cost.usd.toFixed(3)}.` : ""}</p>
+          {d.items.filter((it) => it.kind === "review").map((it) => (
+            <details key={it.id} className="card" open><summary><strong>What worked, what didn't</strong></summary><ReportBody md={it.body_md} /></details>
+          ))}
           {m.chief_summary ? <article className="card"><header><strong>Chief of Staff</strong></header><p>{m.chief_summary}</p></article> : null}
           {m.audit_notes ? <article className="card"><header><strong>Auditor</strong></header><p>{m.audit_notes}</p></article> : null}
           {d.proposals.length ? (
@@ -127,6 +134,7 @@ function ProposalCard({ p, d, busy, note, setNote, decide, openTask }: {
       {p.purpose ? <p>{p.purpose}</p> : null}
       <p className="muted">
         {from ? `From: ${from.title}. ` : ""}
+        {p.measure ? `Should bring ${MEASURE[p.measure] ?? p.measure}; checked at the next Townhall. ` : ""}
         {p.required_gates.length ? `Needs approval for ${p.required_gates.map((g) => `${g} (${GATE[g] ?? g})`).join(", ")}. ` : ""}
         Auditor: {p.auditor_stance === "dissent" ? "dissents" : p.auditor_stance === "agree" ? "agrees" : "not reviewed"}.
       </p>

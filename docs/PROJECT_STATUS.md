@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 14 Dec 2026.
+Last updated: 16 Dec 2026.
 
 | Phase | State | Evidence / gate |
 | --- | --- | --- |
@@ -15,7 +15,68 @@ Last updated: 14 Dec 2026.
 | 8 to 9 | Not started | |
 | Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8, PR 9: bots' demo trades as paper results and evidence) | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
 
-## Townhall autopilot (in review)
+## Projects and ideas, Phase 8 groundwork (in review)
+
+Master prompt Phase 8: opportunity pipeline and projects with budget, owner, problem, validation milestone, metrics, risks and kill criteria. See [DECISIONS/0013](DECISIONS/0013-projects-and-ideas.md).
+
+| Criterion | How it is shown |
+| --- | --- |
+| Owner only; an idea gets a Research task with a fixed brief | `apps/api/test/projects.test.ts` |
+| A project needs every field, spends nothing until approved, then only inside its own budget | Same file |
+| Pause and kill stop the project's agents; killed is final and cancels open tasks | Same file |
+| Stop rule (deadline or spend limit) pauses by itself; resume refused until the rule changes | Same file |
+| Console panel | `apps/web/test/console.test.tsx` |
+
+## Footage edit and quality gate (in review)
+
+joe (16 Dec 2026): real quality, catchy, a hook in the first seconds, crazy edits. See [DECISIONS/0012](DECISIONS/0012-footage-edit.md).
+
+| Criterion | How it is shown |
+| --- | --- |
+| Fast cuts (first by 1.5 s, on the beat), punch-ins, every scene covered exactly | `apps/api/test/footage.test.ts` |
+| Only portrait HD Pexels files, cached, with credits; picture style when a scene finds nothing | Same file |
+| Real FFmpeg render: 1080x1920, voice-only copy, passes its own quality gate | Same file (runs where FFmpeg is installed) |
+| Quality verdict stored and in the report; editing rules tagged for the Video Lab | Same file |
+| Producer rewrites once only for script problems | Same file |
+
+## Video Lab (in review)
+
+joe (16 Dec 2026): find what's viral, learn why, try it, keep what works, drop what doesn't, repeat. See [DECISIONS/0011](DECISIONS/0011-video-lab.md).
+
+| Criterion | How it is shown |
+| --- | --- |
+| Trend study from public stats only, winners vs flops, lift stored per rule, key never logged | `apps/api/test/videolab.test.ts` |
+| The next video tests the most promising rules, never two of a kind, and no editing rule the renderer can't do yet | Same file |
+| Every render is tagged with the rules it really has | Same file |
+| joe's real numbers keep or drop a rule; readings can't be edited | Same file |
+| Console: topics, study, playbook, results entry | `apps/web/test/console.test.tsx` |
+
+## Trading Lab research (in review)
+
+joe (16 Dec 2026): the bot needs to constantly check, try filters and improve; first money route is a tiny real account for a proven bot. See [DECISIONS/0010](DECISIONS/0010-lab-research.md).
+
+| Criterion | How it is shown |
+| --- | --- |
+| Out-of-sample: learn on older 70%, check on newest 30% | `packages/trading-lab/test/research.test.ts` |
+| Filters kept only when they also help on unseen trades | Same file |
+| Ready for a tiny real account: backtest bars judged only on past trades, then a forward test | Same file |
+| Runs by itself; stores nothing when nothing changed | `apps/api/test/lab.test.ts` |
+| Playbook to the bot: decisions only, audited, token never logged | Same file |
+| Console shows readiness and filters | `apps/web/test/console.test.tsx` |
+
+## Townhall look-ahead (in review)
+
+joe (16 Dec 2026): the Townhall should think ahead about what worked and what can be improved, and set agents to work on it. See [DECISIONS/0009](DECISIONS/0009-townhall-lookahead.md).
+
+| Criterion | How it is shown |
+| --- | --- |
+| Scorecard per department from records, stored per meeting and never changed | `apps/api/test/lookahead.test.ts` |
+| Agenda opens with "What worked, what didn't", compared with the last Townhall | Same test, and `phase6.test.ts` |
+| Earlier decisions checked against the number they should move (worked, failed, too early...), final checks not repeated, in the minutes | `lookahead.test.ts` |
+| Idle departments get work aimed at their weakest number | `lookahead.test.ts` |
+| A Townhall is called weekly while work happens, within the budget pace | `lookahead.test.ts` |
+
+## Townhall autopilot (merged, PR 10)
 
 joe (14 Dec 2026): finished work goes to the Townhall, which answers by itself; only what really needs him waits for him; every agent always has something to do. See [DECISIONS/0007](DECISIONS/0007-townhall-autopilot.md).
 
