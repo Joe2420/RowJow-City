@@ -19,6 +19,8 @@ interface State {
   events: TownEvent[];
   live: boolean;
   selection: Selection;
+  /** Where the details window came from, newest last, so "Back" can return there. */
+  trail: Exclude<Selection, null>[];
   error: string | null;
   /** Building or agent ids that just had activity; the town flashes them briefly. */
   pulses: Record<string, number>;
@@ -27,6 +29,8 @@ interface State {
   logout(): Promise<void>;
   refresh(r: Resource[]): Promise<void>;
   select(s: Selection): void;
+  /** Return to the previous details window, if any. */
+  back(): void;
   setError(e: string | null): void;
 }
 
@@ -61,6 +65,7 @@ export const useTown = create<State>((set, get) => ({
   events: [],
   live: false,
   selection: null,
+  trail: [],
   error: null,
   pulses: {},
 
@@ -109,7 +114,7 @@ export const useTown = create<State>((set, get) => ({
     unsubscribe?.();
     unsubscribe = null;
     await api.logout().catch(() => {});
-    set({ me: null, events: [], agents: [], tasks: [], approvals: [], departments: [], meetings: [], pnl: null, selection: null });
+    set({ me: null, events: [], agents: [], tasks: [], approvals: [], departments: [], meetings: [], pnl: null, selection: null, trail: [] });
   },
 
   async refresh(rs) {
@@ -122,6 +127,14 @@ export const useTown = create<State>((set, get) => ({
     }
   },
 
-  select: (selection) => set({ selection }),
+  select: (selection) => set((s) => {
+    if (!selection) return { selection: null, trail: [] };
+    const same = (a: Selection, b: Selection) => !!a && !!b && a.kind === b.kind && ("id" in a ? a.id : "") === ("id" in b ? b.id : "");
+    if (same(s.selection, selection)) return {};
+    // Opened from the town or console (nothing open): a fresh trail. Otherwise remember where we came from.
+    const trail = s.selection ? [...s.trail.filter((x) => !same(x, selection)), s.selection].slice(-12) : [];
+    return { selection, trail };
+  }),
+  back: () => set((s) => (s.trail.length ? { selection: s.trail[s.trail.length - 1]!, trail: s.trail.slice(0, -1) } : { selection: null, trail: [] })),
   setError: (error) => set({ error }),
 }));
