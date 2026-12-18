@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { EDIT, EDIT_RULES, parseQualityLog, planShots, qualityGate, writeEditJob, type Shot } from "../src/media/edit.js";
-import { bestFile, footageQuery, PexelsFootage, PixabayFootage, pixabayFile, stageFootage, type Clip, type FootageSource } from "../src/media/footage.js";
+import { bestFile, footageQuery, PexelsFootage, PixabayFootage, pixabayFile, shotQueries, stageFootage, tagMatch, widerQueries, type Clip, type FootageSource } from "../src/media/footage.js";
 import type { Renderer, Scene } from "../src/media/render.js";
 import { silentWav, type Voice } from "../src/media/voice.js";
 import { setupResearchDepartment, type StaffResult } from "../src/setup-research.js";
@@ -133,7 +133,8 @@ describe("stock footage (Pexels)", () => {
     mkdirSync(job);
     const f = await stageFootage(job, src, [{ heading: "One", footage: "trader desk" }, { heading: "Two", footage: "city night" }], 2);
     expect(f!.scenes.map((c) => c.map((x) => x.id))).toEqual([["pexels_1102", "pexels_1103"], ["pexels_1002", "pexels_1003"]]);
-    expect(calls.filter((c) => c.startsWith("search"))).toEqual(["search:trader desk:key-123", "search:city night:key-123"]);
+    // One search per part of each scene (Pexels has no tags to rank, so the first fit is taken).
+    expect(calls.filter((c) => c.startsWith("search"))).toEqual(["search:trader desk:key-123", "search:trader desk:key-123", "search:city night:key-123", "search:city night:key-123"]);
     expect(calls.filter((c) => c.startsWith("download")).every((c) => c.endsWith("/hd.mp4"))).toBe(true);
     for (const n of ["clip_1_1.mp4", "clip_1_2.mp4", "clip_2_1.mp4", "clip_2_2.mp4", "footage.json", "credits.json"]) expect(existsSync(path.join(job, n))).toBe(true);
     const credits = JSON.parse(readFileSync(path.join(job, "credits.json"), "utf8")) as Array<{ author: string; licence: string }>;
@@ -146,7 +147,7 @@ describe("stock footage (Pexels)", () => {
   });
 
   it("gives up (picture style) when a scene finds nothing", async () => {
-    const src = new PexelsFootage("k", path.join(dir, "cache"), fakePexels([], new Set(["nothing here", "two"])));
+    const src = new PexelsFootage("k", path.join(dir, "cache"), fakePexels([], new Set(["nothing here", "nothing", "two"])));
     const job = path.join(dir, "job2");
     mkdirSync(job);
     expect(await stageFootage(job, src, [{ heading: "One", footage: "trader desk" }, { heading: "Two", footage: "nothing here" }])).toBeNull();
@@ -189,13 +190,43 @@ describe("stock footage (Pixabay)", () => {
     expect(f!.credits[0]).toMatchObject({ author: "Maker2", source: "pixabay" });
     expect(f!.credits[0]!.licence).toContain("Pixabay Content License");
     expect(calls[0]).toBe("search:trader desk:1920");
+    const searches = () => calls.filter((c) => c.startsWith("search")).length;
+    const n = searches();
     await src.find("trader desk", 3, new Set());
-    expect(calls.filter((c) => c.startsWith("search"))).toHaveLength(1); // cached
+    expect(searches()).toBe(n); // cached
     now += 25 * 3_600_000;
     await src.find("trader desk", 3, new Set());
-    expect(calls.filter((c) => c.startsWith("search"))).toHaveLength(2); // a day later, asked again
+    expect(searches()).toBe(n + 1); // a day later, asked again
     const err = await src.find("broken", 1, new Set()).catch((e: Error) => e.message);
     expect(err).toBe("Pixabay answered 400");
+  });
+});
+
+describe("footage that follows the words", () => {
+  it("searches each part of a scene from what is said then, turning money words into things a camera can film", () => {
+    expect(shotQueries({ heading: "Risk one percent", narration: "Never risk more than one percent of your account on a single trade." }, 3)).toEqual(["stop sign", "calculator", "trading screen"]);
+    // The owner's own footage words come first, one per part when several are given.
+    expect(shotQueries({ heading: "x", narration: "Ten losses in a row still leave you money.", footage: "rain window, sad man" }, 3)).toEqual(["rain window", "sad man", "money cash"]);
+  });
+
+  it("ranks Pixabay clips by how well their tags fit, and skips clips that don't fit when asked", async () => {
+    expect(tagMatch("stressed man", "man, stress, worried")).toBe(1);
+    expect(tagMatch("stop sign", "bitcoin, coin")).toBe(0);
+    expect(widerQueries("stock trading screen")).toEqual(["stock trading screen", "stock trading", "stock"]);
+    const dir = mkdtempSync(path.join(tmpdir(), "rowjow-rank-"));
+    const r = (w: number, h: number) => ({ url: `https://cdn.pixabay.com/video/x_${w}x${h}.mp4`, width: w, height: h, size: 5_000_000 });
+    const fake = (async (input: URL | string) => {
+      const u = new URL(String(input));
+      if (u.hostname === "pixabay.com") return new Response(JSON.stringify({ hits: [
+        { id: 1, duration: 9, tags: "bitcoin, coin, gold", videos: { large: r(1080, 1920) } },
+        { id: 2, duration: 9, tags: "stop, sign, road", videos: { large: r(1080, 1920) } },
+      ] }));
+      return new Response(Buffer.alloc(20_000, 1), { headers: { "content-length": "20000" } });
+    }) as typeof fetch;
+    const src = new PixabayFootage("k", path.join(dir, "cache"), fake);
+    expect((await src.find("stop sign", 2, new Set())).map((c) => [c.id, c.match])).toEqual([["pixabay_2", 1], ["pixabay_1", 0]]);
+    expect((await src.find("stop sign", 2, new Set(), { minMatch: 0.5 })).map((c) => c.id)).toEqual(["pixabay_2"]);
+    rmSync(dir, { recursive: true, force: true });
   });
 });
 
@@ -297,7 +328,9 @@ describe("footage renders through the Town", () => {
     const p = townClient(api, staff.agents.producer.token);
     const r = await p.renderMedia(id, script) as Awaited<ReturnType<typeof p.renderMedia>> & { footageClips: number; quality: { score: number; pass: boolean } };
     expect(r).toMatchObject({ ok: true, footageClips: 6, quality: { score: 95, pass: true } });
-    expect(searches.slice(0, 2)).toEqual(["stressed trader screens", "laptop chart night"]);
+    // Each scene's own footage words lead its search; later parts search what is said then.
+    expect(searches[0]).toBe("stressed trader screens");
+    expect(searches).toContain("laptop chart night");
     const row = (await ctx.ownerDb.query("SELECT footage_clips, quality_score, voice_only FROM task_media_renders WHERE task_id = $1", [id])).rows[0];
     expect(row).toEqual({ footage_clips: 6, quality_score: 95, voice_only: true });
     const dir = path.join(mediaDir, id, "v1");
