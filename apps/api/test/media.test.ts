@@ -54,6 +54,8 @@ const model: ModelClient = {
 };
 
 let voiceUp = true;
+/** While set, the voice waits: lets a test see a render that is still running. */
+let hold: Promise<void> | null = null;
 const spoken: string[] = [];
 const voice: Voice = {
   enabled: true,
@@ -63,6 +65,7 @@ const voice: Voice = {
     return silentWav(1000 + text.length * 40);
   },
   speakTimed: async (text) => {
+    if (hold) await hold;
     if (!voiceUp) throw new MediaError("voice_unavailable", "The voice service at http://127.0.0.1:8880 did not answer. Start it with: corepack pnpm media:up");
     spoken.push(text);
     const words = text.split(" ").map((word, i) => ({ word, start: i * 300, end: i * 300 + 250 }));
@@ -337,6 +340,8 @@ describe("Phase 7: Video and Media", () => {
   describe("a video from the owner's own script (no model call)", () => {
     it("makes a finished Video and Media task with the video, without a model call or a Townhall item", async () => {
       const before = (await ctx.ownerDb.query("SELECT count(*)::int AS n FROM cost_entries")).rows[0].n;
+      let release = () => {};
+      hold = new Promise((ok) => { release = ok; });
       const r = await owner("POST", "/api/media/own-script", {
         title: "Three rules before any trade",
         scenes: [
@@ -348,7 +353,10 @@ describe("Phase 7: Video and Media", () => {
       expect(r.statusCode).toBe(202);
       const out = r.json();
       expect(out).toMatchObject({ started: true });
+      expect((await ctx.ownerDb.query("SELECT status_note FROM tasks WHERE id = $1", [out.taskId])).rows[0].status_note).not.toBe("");
       expect((await owner("POST", "/api/media/own-script", { title: "Second", scenes: [{ heading: "h", narration: "Twenty characters or more here." }] })).statusCode).toBe(409);
+      hold = null;
+      release();
       await Promise.all([...ownRenders]);
       expect((await ctx.ownerDb.query("SELECT status_note FROM tasks WHERE id = $1", [out.taskId])).rows[0].status_note).toBe("");
       const t = (await ctx.ownerDb.query("SELECT status, department_id, requested_by, reviewer_outcome, assignees FROM tasks WHERE id = $1", [out.taskId])).rows[0];
