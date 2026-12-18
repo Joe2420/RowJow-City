@@ -184,7 +184,7 @@ export const api = {
   mediaRenders: (taskId: string) => call<MediaRender[]>("GET", `/api/tasks/${encodeURIComponent(taskId)}/media`),
   mediaLibrary: () => call<MediaLibrary>("GET", "/api/media/library"),
   ownScriptVideo: (b: { title: string; voice?: string; music?: string; scenes: OwnScene[] }) =>
-    call<{ taskId: string; version: number; ok: boolean; output: string; footageClips: number; quality: { score: number; pass: boolean } | null }>("POST", "/api/media/own-script", b),
+    call<{ taskId: string; started: boolean }>("POST", "/api/media/own-script", b),
   rerenderMedia: (taskId: string, version: number) => call<{ version: number; ok: boolean; pictures: number; music: string | null; output: string }>("POST", `/api/tasks/${encodeURIComponent(taskId)}/media/${version}/rerender`, {}),
   researchStyleGuide: () => call<{ taskId: string; assigned: boolean }>("POST", "/api/media/style-guide/research", {}),
   financeReport: () => call<{ taskId: string; assigned: boolean }>("POST", "/api/finance/report", {}),

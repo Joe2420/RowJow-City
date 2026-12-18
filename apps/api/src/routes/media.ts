@@ -306,6 +306,10 @@ export function agentMediaRoutes({ config, db, voice, renderer, mediaDir, footag
   };
 }
 
+/** One own-script video at a time (each takes minutes on the PC); tests can wait for the background work. */
+let ownBusy = false;
+export const ownRenders = new Set<Promise<void>>();
+
 export function ownerMediaRoutes({ config, db, mediaDir, voice, renderer, footage }: AppDeps): FastifyPluginAsync {
   return async (app) => {
     app.addHook("preHandler", requireOwner(db));
@@ -423,13 +427,14 @@ export function ownerMediaRoutes({ config, db, mediaDir, voice, renderer, footag
       )).rows[0];
       if (!dept) return reply.code(404).send({ error: "no_media_department" });
       if (!dept.agent_id) return reply.code(409).send({ error: "no_media_agent", detail: "Video and Media has no agent yet; run agents:setup once." });
+      if (ownBusy) return reply.code(409).send({ error: "already_making_a_video", detail: "A video from your own script is still being made. Wait for it to finish (about 3 minutes)." });
       const ownerId = owner(req);
       const taskId = await withTransaction(db, async (tx) => {
         const t = await tx.query<{ id: string }>(
-          `INSERT INTO tasks (title, purpose, requested_by, department_id, status, reviewer_outcome, inputs)
-           VALUES ($1, $2, $3, $4, 'completed', $5, $6) RETURNING id`,
+          `INSERT INTO tasks (title, purpose, requested_by, department_id, status, reviewer_outcome, inputs, status_note)
+           VALUES ($1, $2, $3, $4, 'completed', $5, $6, $7) RETURNING id`,
           [b.title, "A video from your own script. Made by the Town without a model call.", `owner:${ownerId}`, dept.id,
-            JSON.stringify({ verdict: "own_script", notes: "You wrote this script yourself, so no agent or Auditor was involved." }), JSON.stringify({ ownScript: true })],
+            JSON.stringify({ verdict: "own_script", notes: "You wrote this script yourself, so no agent or Auditor was involved." }), JSON.stringify({ ownScript: true }), "Making the video"],
         );
         const id = t.rows[0]!.id;
         await recordAudit(tx, { actorType: "owner", actorId: ownerId, action: "task.create", targetType: "task", targetId: id, args: { title: b.title, via: "media.own_script", scenes: b.scenes.length }, outcome: "succeeded" });
@@ -438,13 +443,23 @@ export function ownerMediaRoutes({ config, db, mediaDir, voice, renderer, footag
       // "auto" prefers energy: a short wants drive, not a calm bed.
       const ENERGY: MusicChoice[] = ["upbeat", "cinematic", "tense", "inspiring", "playful", "calm"];
       const music = (b.music === "auto" ? (ENERGY.find((m) => musicLibrary(mediaDir).some((t) => t.mood === m)) ?? "none") : b.music) as MusicChoice;
-      const out = await renderVersion({ db, voice, renderer, mediaDir, footage }, {
-        taskId, agentId: dept.agent_id, title: b.title, voice: b.voice, format: b.format, theme: b.theme, scenes: b.scenes, music, rerenderOf: null,
-      }, async () => undefined);
-      if (out.voiceDown) return reply.code(424).send({ error: "voice_unavailable", detail: out.voiceDown, taskId });
-      await recordAudit(db, { actorType: "owner", actorId: ownerId, action: "media.render", targetType: "task", targetId: taskId, args: { version: out.version, ownScript: true, format: b.format, scenes: b.scenes.length, music: out.music, footageClips: out.footageClips, durationMs: out.durationMs }, outcome: out.ok ? "succeeded" : "failed" });
-      const { voiceDown: _, ...shown } = out;
-      return reply.code(201).send({ taskId, ...shown });
+      // The render takes minutes, so answer at once and make the video in the background, one at a time.
+      ownBusy = true;
+      const done = (async () => {
+        try {
+          const out = await renderVersion({ db, voice, renderer, mediaDir, footage }, {
+            taskId, agentId: dept.agent_id!, title: b.title, voice: b.voice, format: b.format, theme: b.theme, scenes: b.scenes, music, rerenderOf: null,
+          }, async (step) => { await db.query("UPDATE tasks SET status_note = $2, updated_at = now() WHERE id = $1", [taskId, step.slice(0, 200)]); });
+          await recordAudit(db, { actorType: "owner", actorId: ownerId, action: "media.render", targetType: "task", targetId: taskId, args: { version: out.version, ownScript: true, format: b.format, scenes: b.scenes.length, music: out.music, footageClips: out.footageClips, durationMs: out.durationMs, ...(out.voiceDown ? { error: "voice_unavailable" } : {}) }, outcome: out.ok ? "succeeded" : "failed" });
+          await db.query("UPDATE tasks SET status_note = $2, updated_at = now() WHERE id = $1", [taskId, out.ok ? "" : `The video failed: ${(out.voiceDown ?? out.output).slice(-180)}`]);
+        } catch (e) {
+          app.log.error(e, "own-script video failed");
+          await db.query("UPDATE tasks SET status_note = $2, updated_at = now() WHERE id = $1", [taskId, `The video failed: ${(e as Error).message.slice(0, 180)}`]).catch(() => undefined);
+        } finally { ownBusy = false; }
+      })();
+      ownRenders.add(done);
+      void done.finally(() => ownRenders.delete(done));
+      return reply.code(202).send({ taskId, started: true });
     });
 
     // The video itself, with byte ranges so the browser can seek.

@@ -12,6 +12,7 @@ import { cleanVisual, pickTrack, pictureJob, scenePictures, stageLook } from "..
 import { mkdirSync } from "node:fs";
 import { MediaError, silentWav, wavDurationMs, type Voice } from "../src/media/voice.js";
 import { setupResearchDepartment } from "../src/setup-research.js";
+import { ownRenders } from "../src/routes/media.js";
 import { townClient } from "../../worker/src/town.js";
 import { workPass } from "../../worker/src/work.js";
 import { fitChart, fitScript } from "../../worker/src/producer.js";
@@ -343,9 +344,13 @@ describe("Phase 7: Video and Media", () => {
           { heading: "Rule two", narration: "Always set the stop before you enter the position." },
         ],
       });
-      expect(r.statusCode).toBe(201);
+      // Answers at once; the video is made in the background, one at a time.
+      expect(r.statusCode).toBe(202);
       const out = r.json();
-      expect(out).toMatchObject({ version: 1, ok: true });
+      expect(out).toMatchObject({ started: true });
+      expect((await owner("POST", "/api/media/own-script", { title: "Second", scenes: [{ heading: "h", narration: "Twenty characters or more here." }] })).statusCode).toBe(409);
+      await Promise.all([...ownRenders]);
+      expect((await ctx.ownerDb.query("SELECT status_note FROM tasks WHERE id = $1", [out.taskId])).rows[0].status_note).toBe("");
       const t = (await ctx.ownerDb.query("SELECT status, department_id, requested_by, reviewer_outcome, assignees FROM tasks WHERE id = $1", [out.taskId])).rows[0];
       expect(t).toMatchObject({ status: "completed", department_id: staff.mediaId, assignees: [] });
       expect(t.requested_by).toMatch(/^owner:/);

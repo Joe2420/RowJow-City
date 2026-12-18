@@ -38,10 +38,18 @@ export function OwnScript() {
     setNote("");
     try {
       const r = await api.ownScriptVideo({ title: title.trim(), voice, music, scenes });
-      if (!r.ok) setError(`The render failed: ${r.output.slice(-200)}`);
-      else setNote(`Made${r.footageClips ? ` from ${r.footageClips} stock clips` : ""}${r.quality ? `, quality ${r.quality.score}/100` : ""}.`);
+      setNote("Started. Making the video takes about 3 minutes; it opens here when it's ready. You can keep using the Town meanwhile.");
       await refresh(["tasks"]);
       select({ kind: "task", id: r.taskId });
+      // Wait for the Town to finish (it clears the task's note), then show the result.
+      for (let i = 0; i < 120; i++) {
+        await new Promise((ok) => setTimeout(ok, 5000));
+        const d = await api.task(r.taskId).catch(() => null);
+        const left = (d?.task as { status_note?: string } | undefined)?.status_note ?? "";
+        if (d && !left) { setNote("Your video is ready."); break; }
+        if (left.startsWith("The video failed")) { setError(left); setNote(""); break; }
+      }
+      await refresh(["tasks"]);
     } catch (e) { setError((e as Error).message.replace(/_/g, " ")); } finally { setBusy(false); }
   };
   return (
@@ -59,7 +67,7 @@ export function OwnScript() {
           {(lib?.moods ?? []).filter((m) => m.tracks > 0).map((m) => <option key={m.mood} value={m.mood}>music: {m.mood}</option>)}
           <option value="none">no music</option>
         </select>
-        <button disabled={busy || !title.trim() || !scenes.length || scenes.length > 10 || !!short} onClick={make}>{busy ? "Making the video… (a few minutes)" : `Make the video (${scenes.length} scene${scenes.length === 1 ? "" : "s"})`}</button>
+        <button disabled={busy || !title.trim() || !scenes.length || scenes.length > 10 || !!short} onClick={make}>{busy ? "Making the video… (about 3 minutes)" : `Make the video (${scenes.length} scene${scenes.length === 1 ? "" : "s"})`}</button>
       </div>
       {short ? <p className="muted">Each scene needs at least 20 characters for the voice ("{short.heading}" is too short).</p> : null}
       {scenes.length > 10 ? <p className="muted">At most 10 scenes.</p> : null}
