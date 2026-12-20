@@ -64,8 +64,9 @@ describe("report view", () => {
 });
 
 describe("console task view", () => {
-  it("opens the report inside the 2D console when a task title is clicked", async () => {
+  it("opens the report in the details window when a task title is clicked in the 2D console", async () => {
     const { Console } = await import("../src/console/Panels");
+    const { SidePanel } = await import("../src/console/Drawer");
     const task = { id: "t9", title: "Backtesting tools", status: "approved", department_id: "d", lead_agent_id: null, assignees: [], priority: 3, risk_level: "low", required_gates: [], reviewer_outcome: { verdict: "accepted" }, updated_at: "x" };
     useTown.setState({ tasks: [task], agents: [], departments: [{ id: "d", name: "Research and Strategy" }], approvals: [], stop: null, selection: null });
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {
@@ -73,7 +74,7 @@ describe("console task view", () => {
       if (url === "/api/costs") return new Response(JSON.stringify({ budgets: [], topTasks: [] }));
       return new Response("[]");
     }));
-    render(<Console />);
+    render(<><Console /><SidePanel /></>);
     fireEvent.click(screen.getByText("Backtesting tools"));
     await screen.findByText("Report v1");
     expect(screen.getByText("Findings")).toBeTruthy();
