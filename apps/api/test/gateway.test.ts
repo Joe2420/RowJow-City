@@ -102,6 +102,23 @@ describe("tool gateway: model calls", () => {
     expect(await lastAudit(ctx.ownerDb)).toMatchObject({ action: "gateway.model.invoke", outcome: "refused" });
   });
 
+  it("agents calling at the same moment cannot slip past the cap together", async () => {
+    const jobs: Array<{ token: string; taskId: string }> = [];
+    for (let i = 0; i < 6; i++) {
+      const r = await agent("specialist", researcherGrants());
+      jobs.push({ token: r.token, taskId: await taskFor(r.id) });
+    }
+    // Room for one worst case (about USD 0.32), not for two.
+    await ctx.ownerDb.query("UPDATE budgets SET spent_actual = 14.6, committed = 0 WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
+    // Open the API's database connections first, so the calls really overlap.
+    await Promise.all(jobs.map(() => ctx.db.query("SELECT pg_sleep(0.2)")));
+    const all = await Promise.all(jobs.map((j) => call(j.token, "/agent/model", { taskId: j.taskId, purpose: "write", system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 16000 })));
+    expect(all.map((x) => x.statusCode).sort()).toEqual([200, 409, 409, 409, 409, 409]);
+    const b = await ctx.ownerDb.query("SELECT spent_actual, committed FROM budgets WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
+    expect(Number(b.rows[0].spent_actual)).toBeLessThanOrEqual(15);
+    expect(Number(b.rows[0].committed)).toBe(0);
+  });
+
   it("rolls the monthly budget over at the start of a new month", async () => {
     const r = await agent("specialist", researcherGrants());
     const taskId = await taskFor(r.id);
