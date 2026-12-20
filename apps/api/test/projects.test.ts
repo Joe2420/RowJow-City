@@ -108,6 +108,11 @@ describe("projects", () => {
     const task = (await ctx.ownerDb.query("SELECT title, status, department_id, project_id, inputs, purpose, acceptance_criteria, assignees FROM tasks WHERE id = $1", [p.json().research.taskId])).rows[0];
     expect(task).toMatchObject({ title: "Fill in the project plan: Animated Robot fights", status: "assigned", department_id: research, project_id: id, assignees: [researcher] });
     expect(task.inputs.projectFill.projectId).toBe(id);
+    // The Researcher's department grant covers the project's task (it was refused on 20 Dec 2026).
+    await owner("POST", `/api/agents/${researcher}/grants`, { capability: "task.update", scopeType: "department", scopeId: research });
+    const rtoken = (await owner("POST", `/api/agents/${researcher}/tokens`)).json().token as string;
+    const start = await ctx.app.inject({ method: "POST", url: `/agent/tasks/${p.json().research.taskId}/transition`, headers: { authorization: `Bearer ${rtoken}` }, payload: { to: "in_progress" } });
+    expect(start.statusCode, start.body).toBe(200);
     // It builds on the idea's accepted research, keeps what joe wrote, and asks for the plan in a fixed shape.
     expect(task.purpose).toContain("cheap 2 to 4 week trailer");
     expect(task.purpose).toContain("Problem: This is a video niche that I used to watch.");
@@ -116,7 +121,7 @@ describe("projects", () => {
     expect(task.acceptance_criteria).not.toContain("### Problem and who has it");
 
     const listed = () => owner("GET", "/api/projects").then((r) => r.json().find((x: { id: string }) => x.id === id));
-    expect(await listed()).toMatchObject({ status: "proposed", researchStatus: "assigned", status_note: expect.stringContaining("Research is filling in") });
+    expect(await listed()).toMatchObject({ status: "proposed", researchStatus: "in_progress", status_note: expect.stringContaining("Research is filling in") });
     const early = await owner("POST", `/api/projects/${id}/approve`, {});
     expect(early.statusCode).toBe(409);
     expect(early.json()).toMatchObject({ error: "plan_incomplete" });

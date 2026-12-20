@@ -264,9 +264,17 @@ export function agentTaskRoutes({ config, db }: AppDeps): FastifyPluginAsync {
         if (!task) return { ok: false as const, status: 404, reason: "task_not_found" };
         // Deciding a task in review is the auditor's dissent.record; everything else is task.update.
         const capability = task.status === "review" ? "dissent.record" : "task.update";
-        const scope = task.project_id ? { type: "project" as const, id: task.project_id } : { type: "department" as const, id: task.department_id };
-        const { input } = await loadPolicyInput(tx, agentId, { capability, scope, payloadHash: actionPayloadHash(capability, { taskId: id, to: b.to }), projectId: task.project_id }, config.STOP_FILE);
-        const decision = checkPolicy(input);
+        // An agent's department grant covers that department's project tasks too; a grant scoped to the project
+        // also works. The project's own kill switch and budget still apply through projectId (20 Dec 2026: the
+        // Researcher was refused "Fill in the project plan" because it only had a department grant).
+        const ask = (scope: { type: "department" | "project"; id: string }) =>
+          loadPolicyInput(tx, agentId, { capability, scope, payloadHash: actionPayloadHash(capability, { taskId: id, to: b.to }), projectId: task.project_id }, config.STOP_FILE);
+        let { input } = await ask({ type: "department", id: task.department_id });
+        let decision = checkPolicy(input);
+        if (task.project_id && decision.outcome === "deny" && decision.reason === "not_granted") {
+          ({ input } = await ask({ type: "project", id: task.project_id }));
+          decision = checkPolicy(input);
+        }
         if (decision.outcome !== "allow") {
           const reason = decision.outcome === "deny" ? decision.reason : "needs_approval";
           await recordAudit(tx, { actorType: "agent", actorId: agentId, action: "task.transition", targetType: "task", targetId: id, args: { to: b.to, reason }, outcome: "refused" });
