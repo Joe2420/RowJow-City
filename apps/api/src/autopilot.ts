@@ -101,15 +101,21 @@ async function autoTasksToday(tx: pg.PoolClient): Promise<number> {
 interface PendingRow { id: string; meeting_id: string; kind: string; required_gates: string[]; auditor_stance: string | null; department_id: string; title: string; waiting_reason: string }
 
 /** Why a proposal must wait for joe, or null if the Townhall may approve it now. */
-export function waitReason(p: Pick<PendingRow, "kind" | "required_gates" | "auditor_stance">, f: { killed: boolean; roomToday: boolean; paceOk: boolean }): string | null {
+/** A department with this many tasks blocked gets no automatic follow-ups until the owner has looked at them. */
+export const MAX_BLOCKED_FOR_AUTO = 2;
+
+export function waitReason(p: Pick<PendingRow, "kind" | "required_gates" | "auditor_stance">, f: { killed: boolean; roomToday: boolean; paceOk: boolean; blocked?: number }): string | null {
   if (p.kind !== "implement") return "a decision for you";
   if (p.required_gates.length) return `needs your approval (${p.required_gates.join(", ")})`;
   if (p.auditor_stance !== "agree") return p.auditor_stance === "dissent" ? "the Auditor disagreed" : "the Auditor gave no view";
   if (f.killed) return "the department's kill switch is on";
+  // Failed tries cost the most money (20 Dec 2026: 53% of the day's spend went to work that ended up blocked).
+  if ((f.blocked ?? 0) >= MAX_BLOCKED_FOR_AUTO) return `the department has ${f.blocked} blocked tasks; look at those first`;
   if (!f.roomToday) return "the daily limit for automatic tasks is reached";
   if (!f.paceOk) return "the month's model budget is ahead of pace";
   return null;
 }
+const BLOCKED_REASON_LIKE = "the department has % blocked tasks; look at those first";
 const RETRYABLE = ["the daily limit for automatic tasks is reached", "the month's model budget is ahead of pace", "the department's kill switch is on"];
 
 async function killed(tx: pg.PoolClient, departmentId: string): Promise<boolean> {
@@ -203,13 +209,14 @@ export async function autopilotTick(db: Db, stopFile: string, usdPerEur: number,
       `SELECT p.id, p.meeting_id, p.kind, p.required_gates, p.auditor_stance, p.department_id, p.title, p.waiting_reason
          FROM townhall_proposals p JOIN townhall_meetings m ON m.id = p.meeting_id
         WHERE p.decision = 'pending' AND m.called_by = $1
-          AND (m.status = 'open' OR (m.status = 'closed' AND p.waiting_reason = ANY($2)))
-        ORDER BY p.created_at`, [AUTOPILOT, RETRYABLE],
+          AND (m.status = 'open' OR (m.status = 'closed' AND (p.waiting_reason = ANY($2) OR p.waiting_reason LIKE $3)))
+        ORDER BY p.created_at`, [AUTOPILOT, RETRYABLE, BLOCKED_REASON_LIKE],
     )).rows;
     let today = await autoTasksToday(tx);
     for (const p of pending) {
       const gates = await ownerGatesAtStart(tx, p.department_id, p.required_gates);
-      const reason = waitReason({ ...p, required_gates: gates }, { killed: await killed(tx, p.department_id), roomToday: today < settings.maxAutoTasksPerDay, paceOk: pace.ok });
+      const blocked = Number((await tx.query<{ n: string }>("SELECT count(*) AS n FROM tasks WHERE department_id = $1 AND status = 'blocked'", [p.department_id])).rows[0]!.n);
+      const reason = waitReason({ ...p, required_gates: gates }, { killed: await killed(tx, p.department_id), roomToday: today < settings.maxAutoTasksPerDay, paceOk: pace.ok, blocked });
       if (reason) {
         if (reason !== p.waiting_reason) await tx.query("UPDATE townhall_proposals SET waiting_reason = $2 WHERE id = $1", [p.id, reason]);
         out.leftForJoe.push(p.title);
