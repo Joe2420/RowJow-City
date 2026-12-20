@@ -114,6 +114,8 @@ export async function authorise(
   tx: pg.PoolClient, agentId: string, stopFile: string, usdPerEur: number,
   req: { capability: string; scope: { type: ScopeType; id: string }; payload: unknown; target: Target; provider?: string; costUsd?: number },
 ): Promise<{ ok: true; value: Authorised } | { ok: false; reason: string }> {
+  // Agents work at the same time: two paid calls must not both read the budget before either holds its worst case.
+  if (req.costUsd !== undefined) await tx.query("SELECT pg_advisory_xact_lock(hashtext('rowjow.budget'))");
   await rollMonthlyBudgets(tx);
   const { input } = await loadPolicyInput(tx, agentId, {
     capability: req.capability, scope: req.scope, payloadHash: actionPayloadHash(req.capability, req.payload),
