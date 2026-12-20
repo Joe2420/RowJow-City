@@ -1,0 +1,153 @@
+import type { Word } from "./style.js";
+
+/**
+ * Caption timing from the voice itself (joe, 20 Dec 2026: the captions
+ * "showed up without good timing"). The voice service's word timings drift
+ * by about half a second per sentence, so the Town now reads where speech
+ * really is in each scene's WAV: it finds the pauses the voice makes at
+ * full stops and commas, pins the script's sentence and clause ends to
+ * them, and spreads each clause's words by their length in syllables.
+ * The captions show the script's own words ("90%", not "ninety percent").
+ * No model is used; it is plain arithmetic on the audio.
+ */
+
+/** Mono samples in -1..1 from a PCM WAV (16-bit integer or 32-bit float). Null if the format is unknown. */
+export function readPcm(buf: Buffer): { samples: Float32Array; rate: number } | null {
+  if (buf.length < 44 || buf.toString("ascii", 0, 4) !== "RIFF" || buf.toString("ascii", 8, 12) !== "WAVE") return null;
+  let off = 12;
+  let fmt: { tag: number; ch: number; rate: number; bits: number } | null = null;
+  while (off + 8 <= buf.length) {
+    const id = buf.toString("ascii", off, off + 4);
+    const size = buf.readUInt32LE(off + 4);
+    if (id === "fmt ") fmt = { tag: buf.readUInt16LE(off + 8), ch: buf.readUInt16LE(off + 10), rate: buf.readUInt32LE(off + 12), bits: buf.readUInt16LE(off + 22) };
+    if (id === "data") {
+      if (!fmt || !fmt.ch) return null;
+      const bytes = Math.min(size, buf.length - off - 8);
+      const step = (fmt.bits / 8) * fmt.ch;
+      const n = Math.floor(bytes / step);
+      const out = new Float32Array(n);
+      const p = off + 8;
+      const float = fmt.tag === 3 && fmt.bits === 32;
+      if (!float && fmt.bits !== 16) return null;
+      for (let i = 0; i < n; i++) out[i] = float ? buf.readFloatLE(p + i * step) : buf.readInt16LE(p + i * step) / 32768;
+      return { samples: out, rate: fmt.rate };
+    }
+    off += 8 + size + (size % 2);
+  }
+  return null;
+}
+
+export interface Span { start: number; end: number }
+
+/**
+ * Where the voice speaks, in ms: 10 ms frames louder than a threshold set from the
+ * loudest part of the scene, with gaps under 60 ms closed.
+ */
+export function speechSpans(samples: Float32Array, rate: number): Span[] {
+  const hop = Math.max(1, Math.round(rate / 100));
+  const db: number[] = [];
+  for (let i = 0; i + hop <= samples.length; i += hop) {
+    let s = 0;
+    for (let k = i; k < i + hop; k++) s += samples[k]! * samples[k]!;
+    db.push(10 * Math.log10(s / hop + 1e-12));
+  }
+  if (!db.length) return [];
+  const sorted = [...db].sort((a, b) => a - b);
+  const loud = sorted[Math.floor(sorted.length * 0.95)]!;
+  const thr = Math.max(-55, loud - 32);
+  const spans: Span[] = [];
+  let cur: Span | null = null;
+  db.forEach((d, i) => {
+    const t = i * 10;
+    if (d > thr) {
+      if (cur && t - cur.end <= 60) cur.end = t + 10;
+      else { cur = { start: t, end: t + 10 }; spans.push(cur); }
+    }
+  });
+  // Drop clicks shorter than 40 ms.
+  return spans.filter((s) => s.end - s.start >= 40);
+}
+
+/** Rough syllable count: how long a word takes to say. Numbers and symbols are counted as spoken. */
+export function syllables(word: string): number {
+  const w = word.toLowerCase();
+  let n = 0;
+  const digits = w.replace(/[^0-9]/g, "");
+  if (digits) n += Math.min(8, digits.length * 1.4 + 0.6);
+  if (/%/.test(w)) n += 2;
+  if (/[$€£]/.test(w)) n += 1.5;
+  const letters = w.replace(/[^a-zà-ÿ]/g, "");
+  if (letters) n += Math.max(1, (letters.match(/[aeiouyà-ÿ]+/g) ?? []).length - (/[^aeiou]e$/.test(letters) && letters.length > 3 ? 1 : 0));
+  return Math.max(1, n);
+}
+
+const clauseEnd = (w: string) => /[.!?…,;:—–]["')\]]*$/.test(w);
+const sentenceEnd = (w: string) => /[.!?…]["')\]]*$/.test(w);
+
+/**
+ * Times for the script's words over one scene's speech. Clause ends are pinned to the
+ * pauses the voice makes (a full stop wants a longer pause than a comma); the words
+ * of a clause share its time by syllables.
+ */
+export function alignWords(text: string, spans: Span[]): Word[] {
+  const words = text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+  if (!words.length || !spans.length) return [];
+  const start = spans[0]!.start;
+  const end = spans.at(-1)!.end;
+  const pauses = spans.slice(1).map((s, i) => ({ start: spans[i]!.end, end: s.start })).filter((p) => p.end - p.start >= 90);
+  // Clauses: runs of words ending in punctuation.
+  const clauses: number[][] = [];
+  let cur: number[] = [];
+  words.forEach((w, i) => { cur.push(i); if (clauseEnd(w)) { clauses.push(cur); cur = []; } });
+  if (cur.length) clauses.push(cur);
+  const weight = (c: number[]) => c.reduce((n, i) => n + syllables(words[i]!), 0);
+  // Pin each clause end to a pause, in order, near where it is expected.
+  const bounds: Array<{ end: number; next: number }> = [];
+  let t = start;
+  let used = -1;
+  for (let c = 0; c < clauses.length - 1; c++) {
+    const left = clauses.slice(c).reduce((n, cl) => n + weight(cl), 0);
+    const expect = t + ((end - t) * weight(clauses[c]!)) / left;
+    const sent = sentenceEnd(words[clauses[c]!.at(-1)!]!);
+    // A full stop's pause is easy to tell apart, so it may be looked for further away.
+    const tol = sent ? Math.max(700, (end - start) * 0.3) : Math.max(450, (end - start) * 0.18);
+    let best = -1;
+    let bestScore = Infinity;
+    pauses.forEach((p, k) => {
+      if (k <= used) return;
+      const mid = (p.start + p.end) / 2;
+      const dist = Math.abs(mid - expect);
+      if (dist > tol) return;
+      // Full stops look for the longer pauses; a comma may have only a short one.
+      const score = dist - (sent ? 2 : 0.5) * Math.min(400, p.end - p.start);
+      if (score < bestScore) { bestScore = score; best = k; }
+    });
+    if (best >= 0) {
+      used = best;
+      bounds.push({ end: pauses[best]!.start, next: pauses[best]!.end });
+      t = pauses[best]!.end;
+    } else {
+      bounds.push({ end: expect, next: expect });
+      t = expect;
+    }
+  }
+  const out: Word[] = [];
+  clauses.forEach((cl, c) => {
+    const s0 = c === 0 ? start : bounds[c - 1]!.next;
+    const e0 = c < bounds.length ? bounds[c]!.end : end;
+    const total = weight(cl);
+    let acc = 0;
+    for (const i of cl) {
+      const a = s0 + ((e0 - s0) * acc) / total;
+      acc += syllables(words[i]!);
+      out.push({ word: words[i]!, start: Math.round(a), end: Math.round(s0 + ((e0 - s0) * acc) / total) });
+    }
+  });
+  return out;
+}
+
+/** Where to cut a scene's voice so no dead air is left before or after the words. */
+export function trimRange(spans: Span[], lengthMs: number, lead = 60, tail = 120): { from: number; to: number } {
+  if (!spans.length) return { from: 0, to: lengthMs };
+  return { from: Math.max(0, spans[0]!.start - lead), to: Math.min(lengthMs, spans.at(-1)!.end + tail) };
+}

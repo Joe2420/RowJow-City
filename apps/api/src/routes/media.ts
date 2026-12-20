@@ -7,6 +7,7 @@ import type { AppDeps } from "../app.js";
 import { recordAudit } from "../audit.js";
 import { requireAgent, requireOwner } from "../auth.js";
 import { withTransaction } from "../db.js";
+import { cleanScene } from "../media/clean.js";
 import { ChartSchema, MANIM_LICENCE } from "../media/chart.js";
 import { MOODS, MUSIC_CHOICES, MUSIC_LICENCE, PICTURE_LICENCE, musicLibrary, pickTrack, pictureJob, scenePictures, stageLook, type MusicChoice } from "../media/look.js";
 import { FORMAT_NAMES, FORMATS, type FormatName, type Scene } from "../media/render.js";
@@ -88,6 +89,8 @@ interface RenderOutcome {
  * and music copies are deleted afterwards; the video and its captions stay.
  */
 async function renderVersion({ db, voice, renderer, mediaDir, footage }: Pick<AppDeps, "db" | "voice" | "renderer" | "mediaDir" | "footage">, job: RenderJob, progress: (step: string) => Promise<void>): Promise<RenderOutcome> {
+  // Markdown and hashtag marks never reach the picture or the voice.
+  job = { ...job, scenes: job.scenes.map(cleanScene) };
   const { taskId: id } = job;
   const v = (await db.query<{ n: number }>("SELECT COALESCE(max(version), 0) + 1 AS n FROM task_media_renders WHERE task_id = $1", [id])).rows[0]!.n;
   const dir = mediaDirFor(mediaDir, id, v);

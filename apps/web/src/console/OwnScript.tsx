@@ -8,7 +8,10 @@ import { useTown } from "../store";
  * while the month's credits are used up. Nothing is posted.
  */
 export function parseScript(text: string): OwnScene[] {
-  return text.split(/\n\s*\n/).map((block) => block.split("\n").map((l) => l.trim()).filter(Boolean)).filter((l) => l.length).map((lines) => {
+  // Markdown marks ("# Heading", "**bold**", bullets) and hashtag-only lines are for posts, not the video.
+  const tidy = (l: string) => l.replace(/^#{1,6}\s*/, "").replace(/^(?:[-+•>]|\d+[.)])\s+/, "").replace(/\*\*([^*]+)\*\*/g, "*$1*").trim();
+  const tagsOnly = (l: string) => /^(?:#[\p{L}\p{N}_]+[\s,]*){2,}$/u.test(l);
+  return text.split(/\n\s*\n/).map((block) => block.split("\n").map((l) => l.trim()).filter((l) => l && !tagsOnly(l)).map(tidy).filter(Boolean)).filter((l) => l.length).map((lines) => {
     const footage = lines.find((l) => /^footage:/i.test(l))?.replace(/^footage:\s*/i, "");
     const rest = lines.filter((l) => !/^footage:/i.test(l));
     const heading = rest[0] ?? "";
