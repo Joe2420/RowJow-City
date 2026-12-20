@@ -1,3 +1,4 @@
+import { ownerGatesAtStart } from "../start-gates.js";
 import { actionPayloadHash, checkPolicy } from "@rowjow/policy";
 import type { FastifyPluginAsync } from "fastify";
 import type pg from "pg";
@@ -286,9 +287,9 @@ export async function decideProposal(
     );
     taskId = t.rows[0]!.id;
     await recordAudit(tx, { ...actor, action: "task.create", targetType: "task", targetId: taskId, args: { title: prop.title, via: "townhall", proposalId: prop.id }, outcome: "succeeded" });
-    // "Implement" work with no approval gates goes straight to the department and its agent.
+    // "Implement" work with no approval gate at its start goes straight to the department and its agent.
     // A "decide" item, or work behind a gate, stays proposed: the owner moves it on by hand.
-    if (prop.kind === "implement" && prop.required_gates.length === 0) {
+    if (prop.kind === "implement" && (await ownerGatesAtStart(tx, prop.department_id, prop.required_gates)).length === 0) {
       assignedTo = await startTask(tx, stopFile, taskId, prop.department_id, by);
     }
   }
