@@ -5,6 +5,7 @@ import type pg from "pg";
 import { z } from "zod";
 import type { AppDeps } from "../app.js";
 import { recordAudit } from "../audit.js";
+import { rollMonthlyBudgets } from "../budgets.js";
 import { requireAgent } from "../auth.js";
 import { withTransaction, type Db } from "../db.js";
 import { loadPolicyInput } from "../facts.js";
@@ -113,10 +114,7 @@ export async function authorise(
   tx: pg.PoolClient, agentId: string, stopFile: string, usdPerEur: number,
   req: { capability: string; scope: { type: ScopeType; id: string }; payload: unknown; target: Target; provider?: string; costUsd?: number },
 ): Promise<{ ok: true; value: Authorised } | { ok: false; reason: string }> {
-  await tx.query(
-    `UPDATE budgets SET spent_actual = 0, committed = 0, period_start = date_trunc('month', now())::date, updated_at = now()
-      WHERE period = 'monthly' AND period_start < date_trunc('month', now())::date`,
-  );
+  await rollMonthlyBudgets(tx);
   const { input } = await loadPolicyInput(tx, agentId, {
     capability: req.capability, scope: req.scope, payloadHash: actionPayloadHash(req.capability, req.payload),
     ...(req.costUsd !== undefined ? { costEstimate: req.costUsd } : {}),
