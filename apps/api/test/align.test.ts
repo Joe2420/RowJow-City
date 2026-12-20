@@ -67,3 +67,45 @@ describe("creator edit input", () => {
     expect(parseNumber("traders")).toBeNull();
   });
 });
+
+describe("music made on this PC (ACE-Step)", () => {
+  it("lines the beat grid up with the track's hits", async () => {
+    const { beatGrid } = await import("../src/media/music.js");
+    // Clicks every 0.5 s (120 BPM) starting at 0.2 s.
+    const hits: Array<[number, number]> = [];
+    for (let t = 200; t < 8000; t += 500) hits.push([t, t + 40]);
+    const p = readPcm(wav(8000, hits))!;
+    const beats = beatGrid(p.samples, p.rate, 120);
+    expect(Math.abs(beats[0]! - 0.2)).toBeLessThanOrEqual(0.02);
+    expect(Math.abs(beats[1]! - beats[0]! - 0.5)).toBeLessThanOrEqual(0.011);
+  });
+
+  it("asks ACE-Step for an instrumental, waits for it and saves it with its beats", async () => {
+    const { aceStepMaker } = await import("../src/media/music.js");
+    const { mkdtempSync, readFileSync, existsSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const path = await import("node:path");
+    const dir = mkdtempSync(path.join(tmpdir(), "rowjow-music-"));
+    const asked: Array<{ url: string; body: unknown }> = [];
+    let polls = 0;
+    const fake = (async (u: string | URL, init?: RequestInit) => {
+      const url = String(u);
+      asked.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null });
+      if (url.endsWith("/release_task")) return Response.json({ data: { task_id: "t1", status: "queued" }, code: 200 });
+      if (url.endsWith("/query_result")) {
+        polls++;
+        return Response.json({ data: [polls < 2 ? { task_id: "t1", status: 0, result: "[]" } : { task_id: "t1", status: 1, result: JSON.stringify([{ file: "/tmp/acestep/out.wav" }]) }] });
+      }
+      if (url.includes("/v1/audio?path=")) return new Response(wav(3000, [[100, 140], [600, 640]]));
+      return new Response("no", { status: 404 });
+    }) as typeof fetch;
+    const file = await aceStepMaker("http://127.0.0.1:8002", { fetchImpl: fake, pollMs: 1 }).make(dir, "upbeat", 20, "abc12345v1");
+    expect(file).toBe(path.join(dir, "music", "upbeat_ace_abc12345v1.wav"));
+    expect(existsSync(file!)).toBe(true);
+    const note = JSON.parse(readFileSync(file!.replace(/\.wav$/, ".json"), "utf8"));
+    expect(note.bpm).toBe(128);
+    expect(note.beats.length).toBeGreaterThan(3);
+    expect(asked[0]!.body).toMatchObject({ lyrics: "[Instrumental]", bpm: 128, audio_duration: 23, audio_format: "wav" });
+    expect(asked.at(-1)!.url).toContain(encodeURIComponent("/tmp/acestep/out.wav"));
+  });
+});

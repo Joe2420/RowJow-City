@@ -66,7 +66,7 @@ export function OwnScript() {
           {(lib?.voices ?? ["am_michael"]).map((v) => <option key={v} value={v}>{v}</option>)}
         </select>
         <select aria-label="Music" value={music} onChange={(e) => setMusic(e.target.value)}>
-          <option value="auto">music: any from my library</option>
+          <option value="auto">music: a new track for this video (or my library)</option>
           {(lib?.moods ?? []).filter((m) => m.tracks > 0).map((m) => <option key={m.mood} value={m.mood}>music: {m.mood}</option>)}
           <option value="none">no music</option>
         </select>

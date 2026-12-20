@@ -78,6 +78,8 @@ const Env = z.object({
   WHISPER_MODEL: z.string().default("Systran/faster-whisper-small"),
   VOICE_URL: z.string().url().default("http://127.0.0.1:8880"),
   MEDIA_IMAGE: z.string().default("rowjow-media:1"),
+  /** ACE-Step 1.5 API on this PC (`uv run acestep-api --port 8002`): a fresh track per video. Empty = library only. */
+  MUSIC_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)).default("http://127.0.0.1:8002"),
   /** The creator edit (Remotion, `pnpm editor:build`). Empty = plain FFmpeg captions only. If the image is missing, the plain edit is used. */
   MEDIA_EDITOR_IMAGE: z.string().default("rowjow-editor:1"),
   /** Manim Community Edition (MIT) for animated chart scenes, pinned by digest. Empty = no charts. */

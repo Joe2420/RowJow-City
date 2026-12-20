@@ -9,13 +9,13 @@ import { requireAgent, requireOwner } from "../auth.js";
 import { withTransaction } from "../db.js";
 import { cleanScene } from "../media/clean.js";
 import { ChartSchema, MANIM_LICENCE } from "../media/chart.js";
-import { MOODS, MUSIC_CHOICES, MUSIC_LICENCE, PICTURE_LICENCE, musicLibrary, pickTrack, pictureJob, scenePictures, stageLook, type MusicChoice } from "../media/look.js";
+import { MOODS, MUSIC_CHOICES, MUSIC_LICENCE, PICTURE_LICENCE, musicLibrary, pickTrack, pictureJob, scenePictures, stageLook, trackBeats, type MusicChoice } from "../media/look.js";
 import { FORMAT_NAMES, FORMATS, type FormatName, type Scene } from "../media/render.js";
 import { QUALITY_BAR, type Quality } from "../media/edit.js";
 import { FOOTAGE_LICENCE, stageFootage } from "../media/footage.js";
 import { THEME_NAMES, type ThemeName } from "../media/style.js";
 import { readStop } from "../stop.js";
-import { MediaError, VOICE_LICENCE, VOICES, type VoiceName } from "../media/voice.js";
+import { MediaError, VOICE_LICENCE, VOICES, wavDurationMs, type VoiceName } from "../media/voice.js";
 import { pickRules, rulesText, tagRender } from "../media/videolab.js";
 import { transitionTask } from "./tasks.js";
 import { authorise, refuse, taskFor, taskTarget } from "./gateway.js";
@@ -88,7 +88,7 @@ interface RenderOutcome {
  * the owner's PC, renders, and records the new version. Narration, pictures
  * and music copies are deleted afterwards; the video and its captions stay.
  */
-async function renderVersion({ db, voice, renderer, mediaDir, footage }: Pick<AppDeps, "db" | "voice" | "renderer" | "mediaDir" | "footage">, job: RenderJob, progress: (step: string) => Promise<void>): Promise<RenderOutcome> {
+async function renderVersion({ db, voice, renderer, mediaDir, footage, music }: Pick<AppDeps, "db" | "voice" | "renderer" | "mediaDir" | "footage" | "music">, job: RenderJob, progress: (step: string) => Promise<void>): Promise<RenderOutcome> {
   // Markdown and hashtag marks never reach the picture or the voice.
   job = { ...job, scenes: job.scenes.map(cleanScene) };
   const { taskId: id } = job;
@@ -101,6 +101,7 @@ async function renderVersion({ db, voice, renderer, mediaDir, footage }: Pick<Ap
   let result: { ok: boolean; durationMs: number; bytes: number; sha: string | null; output: string; runtimeMs: number; charts: number; quality: Quality | null; edits: string[]; voiceOnly: boolean };
   let clips = 0;
   let footageNote = "";
+  let musicNote = "";
   let voiceDown: string | undefined;
   try {
     for (const [i, s] of job.scenes.entries()) {
@@ -110,7 +111,17 @@ async function renderVersion({ db, voice, renderer, mediaDir, footage }: Pick<Ap
       writeFileSync(path.join(dir, `scene_${i + 1}.wav`), spoken.wav);
       if (spoken.words) writeFileSync(path.join(dir, `scene_${i + 1}.words.json`), JSON.stringify(spoken.words));
     }
-    look = stageLook(dir, scenePictures(mediaDir, id, job.scenes.length), pickTrack(mediaDir, job.music, id));
+    // A fresh track for this video from the music maker on this PC; the library is the fallback.
+    let track = pickTrack(mediaDir, job.music, id);
+    if (job.music !== "none" && music.enabled) {
+      await progress("Making the music");
+      const secs = job.scenes.reduce((n, _, i) => n + wavDurationMs(readFileSync(path.join(dir, `scene_${i + 1}.wav`))) / 1000 + 0.4, 0);
+      try {
+        const file = await music.make(mediaDir, job.music, secs, `${id.slice(0, 8)}v${v}`);
+        if (file) { const beats = trackBeats(file); track = { file, mood: job.music, name: path.basename(file), ...(beats ? { beats } : {}) }; }
+      } catch (e) { musicNote = `New music could not be made (${(e as Error).message.slice(0, 160)}), so ${track ? "a library track" : "no music"} was used.\n`; }
+    }
+    look = stageLook(dir, scenePictures(mediaDir, id, job.scenes.length), track);
     // Vertical shorts get real footage when a free Pexels key is set; if any scene finds none, the picture style is used.
     if (footage.enabled && job.format === "vertical") {
       await progress("Finding stock footage");
@@ -125,7 +136,7 @@ async function renderVersion({ db, voice, renderer, mediaDir, footage }: Pick<Ap
     const made = r.exitCode === 0 && existsSync(r.file);
     const data = made ? readFileSync(r.file) : null;
     result = {
-      ok: made, durationMs: r.durationMs, bytes: data?.length ?? 0, sha: data ? createHash("sha256").update(data).digest("hex") : null, output: `${footageNote}${r.output}`.slice(-4000), runtimeMs: r.runtimeMs, charts: made ? r.charts ?? 0 : 0,
+      ok: made, durationMs: r.durationMs, bytes: data?.length ?? 0, sha: data ? createHash("sha256").update(data).digest("hex") : null, output: `${footageNote}${musicNote}${r.output}`.slice(-4000), runtimeMs: r.runtimeMs, charts: made ? r.charts ?? 0 : 0,
       quality: made ? r.quality ?? null : null, edits: made ? r.edits ?? [] : [], voiceOnly: made && existsSync(path.join(dir, "video_voice_only.mp4")),
     };
   } catch (e) {
@@ -145,7 +156,7 @@ async function renderVersion({ db, voice, renderer, mediaDir, footage }: Pick<Ap
   );
   // Video Lab: record which playbook rules this video really has, so real results can judge them.
   if (result.ok && job.scenes[0]) await tagRender(db, id, v, job.scenes[0].heading, result.durationMs, result.edits);
-  return { version: v, ok: result.ok, durationMs: result.durationMs, bytes: result.bytes, output: result.ok ? footageNote : result.output, pictures: look.pictures, charts: result.charts, music: look.music, footageClips: result.ok ? clips : 0, quality: result.quality };
+  return { version: v, ok: result.ok, durationMs: result.durationMs, bytes: result.bytes, output: result.ok ? `${footageNote}${musicNote}` : result.output, pictures: look.pictures, charts: result.charts, music: look.music, footageClips: result.ok ? clips : 0, quality: result.quality };
 }
 
 export const scriptHash = (title: string, voice: string, scenes: Scene[], look: string) => createHash("sha256").update(JSON.stringify({ title, voice, look, scenes })).digest("hex");
@@ -179,7 +190,7 @@ export function mediaDirFor(root: string, taskId: string, version: number): stri
   return path.join(root, z.string().uuid().parse(taskId), `v${version}`);
 }
 
-export function agentMediaRoutes({ config, db, voice, renderer, mediaDir, footage }: AppDeps): FastifyPluginAsync {
+export function agentMediaRoutes({ config, db, voice, renderer, mediaDir, footage, music }: AppDeps): FastifyPluginAsync {
   const usdPerEur = config.USD_PER_EUR;
   return async (app) => {
     app.addHook("preHandler", requireAgent(db));
@@ -223,7 +234,7 @@ export function agentMediaRoutes({ config, db, voice, renderer, mediaDir, footag
         enabled: voice.enabled && renderer.enabled,
         formats: FORMAT_NAMES,
         // Moods that have at least one track in the music library on the owner's PC.
-        music: MOODS.filter((m) => musicLibrary(mediaDir).some((t) => t.mood === m)),
+        music: music.enabled ? [...MOODS] : MOODS.filter((m) => musicLibrary(mediaDir).some((t) => t.mood === m)),
         last: last.rows[0] ? { version: last.rows[0].version, title: last.rows[0].title, voice: last.rows[0].voice, format: last.rows[0].format, scenes: last.rows[0].script, ok: last.rows[0].ok } : null,
       };
     });
@@ -236,7 +247,7 @@ export function agentMediaRoutes({ config, db, voice, renderer, mediaDir, footag
       if (!voice.enabled || !renderer.enabled) return reply.code(424).send({ error: "media_off", detail: "Video and Media is switched off (MEDIA=off)." });
       const ok = await allow(agentId, id, { taskId: id, op: "render", scenes: b.scenes.length });
       if (!ok.ok) return refuse(reply, ok.reason);
-      const out = await renderVersion({ db, voice, renderer, mediaDir, footage }, { taskId: id, agentId, title: b.title, voice: b.voice, format: b.format, theme: b.theme, scenes: b.scenes, music: b.music, rerenderOf: null }, (step) => progress(agentId, id, step));
+      const out = await renderVersion({ db, voice, renderer, mediaDir, footage, music }, { taskId: id, agentId, title: b.title, voice: b.voice, format: b.format, theme: b.theme, scenes: b.scenes, music: b.music, rerenderOf: null }, (step) => progress(agentId, id, step));
       if (out.voiceDown) {
         await recordAudit(db, { actorType: "agent", actorId: agentId, action: "media.render", targetType: "task", targetId: id, args: { version: out.version, error: "voice_unavailable" }, outcome: "failed" });
         return reply.code(424).send({ error: "voice_unavailable", detail: out.voiceDown });
@@ -313,7 +324,7 @@ export function agentMediaRoutes({ config, db, voice, renderer, mediaDir, footag
 let ownBusy = false;
 export const ownRenders = new Set<Promise<void>>();
 
-export function ownerMediaRoutes({ config, db, mediaDir, voice, renderer, footage }: AppDeps): FastifyPluginAsync {
+export function ownerMediaRoutes({ config, db, mediaDir, voice, renderer, footage, music }: AppDeps): FastifyPluginAsync {
   return async (app) => {
     app.addHook("preHandler", requireOwner(db));
     const owner = (req: { principal: { id: string } | null }) => req.principal!.id;
@@ -395,7 +406,7 @@ export function ownerMediaRoutes({ config, db, mediaDir, voice, renderer, footag
     // the voice and FFmpeg run on the PC as before. Not while the Producer is still working on it.
     app.post("/tasks/:id/media/:version/rerender", async (req, reply) => {
       const { id, version } = Version.parse(req.params);
-      const { music } = z.object({ music: z.enum(MUSIC_CHOICES as unknown as [MusicChoice, ...MusicChoice[]]).optional() }).parse(req.body ?? {});
+      const { music: asked } = z.object({ music: z.enum(MUSIC_CHOICES as unknown as [MusicChoice, ...MusicChoice[]]).optional() }).parse(req.body ?? {});
       if (!voice.enabled || !renderer.enabled) return reply.code(424).send({ error: "media_off", detail: "Video and Media is switched off (MEDIA=off)." });
       const stop = await readStop(db, config.STOP_FILE);
       if (stop.globalStop || stop.stopFile) return reply.code(423).send({ error: "emergency_stop", detail: "The emergency stop is on." });
@@ -404,8 +415,8 @@ export function ownerMediaRoutes({ config, db, mediaDir, voice, renderer, footag
       if (["assigned", "in_progress"].includes(task.status)) return reply.code(409).send({ error: "producer_working", detail: "The Producer is still working on this task." });
       const row = (await db.query<RenderRow>("SELECT * FROM task_media_renders WHERE task_id = $1 AND version = $2", [id, version])).rows[0];
       if (!row) return reply.code(404).send({ error: "no_render" });
-      const mood = music ?? (row.music ? (row.music.split(":")[0] as MusicChoice) : (MOODS.find((m) => musicLibrary(mediaDir).some((t) => t.mood === m)) ?? "none"));
-      const out = await renderVersion({ db, voice, renderer, mediaDir, footage }, {
+      const mood = asked ?? (row.music ? (row.music.split(":")[0] as MusicChoice) : (MOODS.find((m) => musicLibrary(mediaDir).some((t) => t.mood === m)) ?? "none"));
+      const out = await renderVersion({ db, voice, renderer, mediaDir, footage, music }, {
         taskId: id, agentId: row.agent_id, title: row.title, voice: row.voice as VoiceName, format: row.format,
         theme: (THEME_NAMES as string[]).includes(row.theme) ? row.theme as ThemeName : "night", scenes: row.script, music: mood, rerenderOf: version,
       }, async () => undefined);
@@ -445,13 +456,13 @@ export function ownerMediaRoutes({ config, db, mediaDir, voice, renderer, footag
       });
       // "auto" prefers energy: a short wants drive, not a calm bed.
       const ENERGY: MusicChoice[] = ["upbeat", "cinematic", "tense", "inspiring", "playful", "calm"];
-      const music = (b.music === "auto" ? (ENERGY.find((m) => musicLibrary(mediaDir).some((t) => t.mood === m)) ?? "none") : b.music) as MusicChoice;
+      const mood = (b.music === "auto" ? (music.enabled ? "upbeat" : (ENERGY.find((m) => musicLibrary(mediaDir).some((t) => t.mood === m)) ?? "none")) : b.music) as MusicChoice;
       // The render takes minutes, so answer at once and make the video in the background, one at a time.
       ownBusy = true;
       const done = (async () => {
         try {
-          const out = await renderVersion({ db, voice, renderer, mediaDir, footage }, {
-            taskId, agentId: dept.agent_id!, title: b.title, voice: b.voice, format: b.format, theme: b.theme, scenes: b.scenes, music, rerenderOf: null,
+          const out = await renderVersion({ db, voice, renderer, mediaDir, footage, music }, {
+            taskId, agentId: dept.agent_id!, title: b.title, voice: b.voice, format: b.format, theme: b.theme, scenes: b.scenes, music: mood, rerenderOf: null,
           }, async (step) => { await db.query("UPDATE tasks SET status_note = $2, updated_at = now() WHERE id = $1", [taskId, step.slice(0, 200)]); });
           await recordAudit(db, { actorType: "owner", actorId: ownerId, action: "media.render", targetType: "task", targetId: taskId, args: { version: out.version, ownScript: true, format: b.format, scenes: b.scenes.length, music: out.music, footageClips: out.footageClips, durationMs: out.durationMs, ...(out.voiceDown ? { error: "voice_unavailable" } : {}) }, outcome: out.ok ? "succeeded" : "failed" });
           await db.query("UPDATE tasks SET status_note = $2, updated_at = now() WHERE id = $1", [taskId, out.ok ? "" : `The video failed: ${(out.voiceDown ?? out.output).slice(-180)}`]);
