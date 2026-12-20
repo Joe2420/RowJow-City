@@ -260,6 +260,35 @@ describe("Townhall autopilot", () => {
     expect((await status()).why).toContain("Starting a Townhall for 1 finished report");
   });
 
+  it("starts no follow-ups in a department with blocked tasks until those are dealt with", async () => {
+    // 20 Dec 2026: over half a day's spend went to Townhall retries of work that ended up blocked.
+    expect(waitReason({ kind: "implement", required_gates: [], auditor_stance: "agree" }, { killed: false, roomToday: true, paceOk: true, blocked: 1 })).toBeNull();
+    await ctx.ownerDb.query("UPDATE townhall_meetings SET status = 'cancelled' WHERE status IN ('preparing','auditing','open')");
+    await ctx.ownerDb.query("UPDATE tasks SET status = 'cancelled' WHERE status NOT IN ('completed','cancelled','archived')");
+    await ctx.ownerDb.query("UPDATE tasks SET created_at = now() - interval '2 days' WHERE requested_by = 'system:townhall-autopilot'");
+    await ctx.ownerDb.query("UPDATE budgets SET spent_actual = 0 WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
+    const blocked = (await ctx.ownerDb.query<{ id: string }>(
+      `INSERT INTO tasks (title, requested_by, department_id, status) SELECT 'Stuck ' || g, 'owner', $1, 'blocked' FROM generate_series(1, 2) g RETURNING id`,
+      [staff.engineeringId],
+    )).rows.map((x) => x.id);
+    const meeting = (await ctx.ownerDb.query<{ id: string }>(
+      "INSERT INTO townhall_meetings (title, called_by, status, period_start) VALUES ('Blocked check', 'system:townhall-autopilot', 'preparing', now()) RETURNING id",
+    )).rows[0]!.id;
+    await prepare(meeting, [
+      { title: "Retry the stuck change another way", stance: "agree", dept: staff.engineeringId },
+      { title: "Read two more sources", stance: "agree" },
+    ]);
+    const r = await tick();
+    expect(r.approved).toEqual(["Read two more sources"]);
+    expect(r.leftForJoe).toEqual(["Retry the stuck change another way"]);
+    const why = (await ctx.ownerDb.query<{ waiting_reason: string }>("SELECT waiting_reason FROM townhall_proposals WHERE title = 'Retry the stuck change another way'")).rows[0]!.waiting_reason;
+    expect(why).toBe("the department has 2 blocked tasks; look at those first");
+
+    // Once joe dealt with one of them, it starts by itself on the next tick.
+    await ctx.ownerDb.query("UPDATE tasks SET status = 'cancelled' WHERE id = $1", [blocked[0]]);
+    expect((await tick()).approved).toEqual(["Retry the stuck change another way"]);
+  });
+
   it("only the owner can change or read the autopilot", async () => {
     expect((await ctx.app.inject({ method: "POST", url: "/api/townhall-autopilot", payload: { autopilot: false } })).statusCode).toBe(401);
     expect((await ctx.app.inject({ method: "GET", url: "/api/townhall-waiting" })).statusCode).toBe(401);
