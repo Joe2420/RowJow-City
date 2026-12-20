@@ -174,9 +174,15 @@ describe("scriptwriter for topic-only videos (free model on the PC)", () => {
   });
 
   it("the example script is long enough to pass its own check", async () => {
-    const { EXAMPLE_SCRIPT, fitWritten, wordCount } = await import("../src/media/writer.js");
+    const { EXAMPLE_SCRIPT, wordCount } = await import("../src/media/writer.js");
     expect(wordCount(EXAMPLE_SCRIPT.scenes)).toBeGreaterThanOrEqual(80);
-    expect(fitWritten(EXAMPLE_SCRIPT).scenes).toHaveLength(5);
+  });
+
+  it("turns down a script that copies the example's lines", async () => {
+    const { EXAMPLE_SCRIPT, fitWritten, copiedFromExample } = await import("../src/media/writer.js");
+    expect(() => fitWritten(EXAMPLE_SCRIPT)).toThrow(/copied the example/);
+    const own = [{ heading: "Ninety Percent Blow Up", narration: "Most new traders risk far too much on one trade, then chase the loss with an even bigger one." }];
+    expect(copiedFromExample(own)).toEqual([]);
   });
 
   it("says so when the model wrote nothing usable", async () => {
