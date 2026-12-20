@@ -391,6 +391,26 @@ function PushControl({ t }: { t: Task }) {
   );
 }
 
+/** After a credit top-up: start the model cap again, on a second click so it never happens by accident. */
+function ResetModelBudget({ limit, onDone }: { limit: string; onDone: () => Promise<void> }) {
+  const act = useAct();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  if (!asking) return <button onClick={() => setAsking(true)}>I topped up my credits</button>;
+  return (
+    <div>
+      <p>Start the model cap again from $0? The agents can then spend up to {limit} more before the month ends. Your cost records stay as they are.</p>
+      <div className="row">
+        <button className="ok" disabled={busy} onClick={() => {
+          setBusy(true);
+          void act(async () => { await api.resetModelBudget(); await onDone(); setAsking(false); }, []).finally(() => setBusy(false));
+        }}>Yes, reset to $0</button>
+        <button disabled={busy} onClick={() => setAsking(false)}>Keep it</button>
+      </div>
+    </div>
+  );
+}
+
 /** Spend this month against each budget; the model cap is the one that matters in v1. */
 export function CostsPanel() {
   const tasks = useTown((s) => s.tasks);
@@ -413,6 +433,9 @@ export function CostsPanel() {
           <div key={`${b.scope_type}:${b.scope_id}`} className="budget">
             <div>{b.scope_type === "provider" ? `Model calls (${b.scope_id})` : `${b.scope_type} ${b.scope_id}`}: <strong>{sym}{spent.toFixed(2)}</strong> of {sym}{lim.toFixed(2)}{held > 0 ? `, ${sym}${held.toFixed(2)} on hold for running calls` : ""}</div>
             <div className="bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} aria-label="Budget used"><i style={{ width: `${pct}%`, background: pct >= b.warn_at_pct ? "#e05050" : "#4caf50" }} /></div>
+            {b.scope_type === "provider" && b.reset_at && new Date(b.reset_at).toISOString().slice(0, 7) === new Date().toISOString().slice(0, 7)
+              ? <p className="muted">Counted since your reset on {new Date(b.reset_at).toLocaleDateString()}. All model calls this month: ${(c.modelUsdThisMonth ?? 0).toFixed(2)}.</p> : null}
+            {b.scope_type === "provider" && b.scope_id === "anthropic" ? <ResetModelBudget limit={`${sym}${lim.toFixed(2)}`} onDone={async () => setC(await api.costs())} /> : null}
           </div>
         );
       })}

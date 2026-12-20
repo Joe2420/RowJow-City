@@ -112,6 +112,34 @@ describe("tool gateway: model calls", () => {
     expect(Number(b.rows[0].spent_actual)).toBeLessThan(1);
   });
 
+  it("lets only the owner start the cap again after a top-up, and keeps the cost records", async () => {
+    const r = await agent("specialist", researcherGrants());
+    const taskId = await taskFor(r.id);
+    const ask = () => call(r.token, "/agent/model", { taskId, purpose: "write", system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 2000 });
+    const entries = async () => Number((await ctx.ownerDb.query("SELECT count(*) AS n FROM cost_entries")).rows[0].n);
+    await ctx.ownerDb.query("UPDATE budgets SET spent_actual = 15, committed = 0.2 WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
+    expect((await ask()).json()).toEqual({ error: "budget_exhausted" });
+
+    const byAgent = await ctx.app.inject({ method: "POST", url: "/api/costs/reset", headers: { authorization: `Bearer ${r.token}` }, payload: {} });
+    expect([401, 403]).toContain(byAgent.statusCode);
+    expect((await ask()).json()).toEqual({ error: "budget_exhausted" });
+
+    const n = await entries();
+    const res = await owner("POST", "/api/costs/reset", {});
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json()).toMatchObject({ ok: true, spentBefore: 15, limit: 15 });
+    expect(await lastAudit(ctx.ownerDb)).toMatchObject({ action: "budget.reset", outcome: "succeeded" });
+    expect(await entries()).toBe(n);
+    const b = (await owner("GET", "/api/costs")).json();
+    const cap = b.budgets.find((x: { scope_id: string }) => x.scope_id === "anthropic");
+    expect(Number(cap.spent_actual)).toBe(0);
+    expect(Number(cap.committed)).toBeCloseTo(0.2, 4); // a running call keeps its hold
+    expect(cap.reset_at).toBeTruthy();
+    expect(b.modelUsdThisMonth).toBeGreaterThan(0);
+    expect((await ask()).statusCode).toBe(200);
+    await ctx.ownerDb.query("UPDATE budgets SET committed = 0, reset_at = NULL WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
+  });
+
   it("an emergency stop refuses model calls", async () => {
     const r = await agent("specialist", researcherGrants());
     const taskId = await taskFor(r.id);

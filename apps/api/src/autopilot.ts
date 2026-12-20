@@ -67,14 +67,19 @@ export async function loadSettings(db: Db | pg.PoolClient): Promise<AutopilotSet
 /** Spreads the monthly model cap over the month, so agents that are always busy cannot spend it in the first week. */
 export async function budgetPace(db: Db | pg.PoolClient, now = new Date()): Promise<Pace> {
   await rollMonthlyBudgets(db);
-  const b = (await db.query<{ limit_amount: string; spent_actual: string; committed: string }>(
-    "SELECT limit_amount, spent_actual, committed FROM budgets WHERE scope_type = 'provider' AND scope_id = 'anthropic' AND status = 'active' LIMIT 1",
+  const b = (await db.query<{ limit_amount: string; spent_actual: string; committed: string; reset_at: Date | null }>(
+    "SELECT limit_amount, spent_actual, committed, reset_at FROM budgets WHERE scope_type = 'provider' AND scope_id = 'anthropic' AND status = 'active' LIMIT 1",
   )).rows[0];
   if (!b) return { ok: true, spent: 0, allowedByToday: 0, cap: null };
   const cap = Number(b.limit_amount);
   const spent = Number(b.spent_actual) + Number(b.committed);
-  const days = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
-  const fraction = (now.getUTCDate() - 1 + (now.getUTCHours() + 1) / 24) / days;
+  const monthStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
+  const monthEnd = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
+  const days = (monthEnd - monthStart) / 86_400_000;
+  let fraction = (now.getUTCDate() - 1 + (now.getUTCHours() + 1) / 24) / days;
+  // After a top-up the fresh cap is spread over the days that are left, not over the whole month.
+  const reset = b.reset_at?.getTime() ?? 0;
+  if (reset >= monthStart && reset <= now.getTime()) fraction = (now.getTime() - reset + 3_600_000) / (monthEnd - reset);
   const allowedByToday = Math.min(cap, cap * fraction + 0.5);
   return { ok: spent < allowedByToday, spent: Math.round(spent * 100) / 100, allowedByToday: Math.round(allowedByToday * 100) / 100, cap };
 }
