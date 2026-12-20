@@ -176,14 +176,35 @@ export function taskRoutes({ config, db }: AppDeps): FastifyPluginAsync {
     // Spend this month against every budget, plus the most expensive tasks.
     app.get("/costs", async () => {
       const budgets = await db.query(
-        "SELECT scope_type, scope_id, period, currency, limit_amount, spent_actual, committed, warn_at_pct, hard_stop, period_start FROM budgets WHERE status = 'active' ORDER BY scope_type, scope_id",
+        "SELECT scope_type, scope_id, period, currency, limit_amount, spent_actual, committed, warn_at_pct, hard_stop, period_start, reset_at FROM budgets WHERE status = 'active' ORDER BY scope_type, scope_id",
+      );
+      // From the cost records, so it still counts what was spent before a reset.
+      const month = await db.query<{ usd: string }>(
+        "SELECT COALESCE(sum(amount), 0) AS usd FROM cost_entries WHERE kind = 'actual' AND currency = 'USD' AND provider = 'anthropic' AND occurred_at >= date_trunc('month', now())",
       );
       const tasks = await db.query(
         `SELECT t.id, t.title, sum(c.amount) AS usd, count(*) AS calls FROM cost_entries c JOIN tasks t ON t.id = c.task_id
           WHERE c.kind = 'actual' AND c.currency = 'USD' AND c.occurred_at >= date_trunc('month', now())
           GROUP BY t.id, t.title ORDER BY usd DESC LIMIT 10`,
       );
-      return { budgets: budgets.rows, topTasks: tasks.rows };
+      return { budgets: budgets.rows, topTasks: tasks.rows, modelUsdThisMonth: Number(month.rows[0]!.usd) };
+    });
+
+    // The owner topped up model credits: start the model cap again from zero. Owner only, audited.
+    // Holds for calls still running stay, and the cost records are not changed.
+    app.post("/costs/reset", async (req, reply) => {
+      const done = await withTransaction(db, async (tx) => {
+        const before = await tx.query<{ id: string; spent_actual: string; limit_amount: string }>(
+          "SELECT id, spent_actual, limit_amount FROM budgets WHERE scope_type = 'provider' AND scope_id = 'anthropic' AND period = 'monthly' AND status = 'active' FOR UPDATE",
+        );
+        const b = before.rows[0];
+        if (!b) return null;
+        await tx.query("UPDATE budgets SET spent_actual = 0, period_start = date_trunc('month', now())::date, reset_at = now(), updated_at = now() WHERE id = $1", [b.id]);
+        const spentBefore = Number(b.spent_actual);
+        await recordAudit(tx, { actorType: "owner", actorId: owner(req), action: "budget.reset", targetType: "provider", targetId: "anthropic", args: { spentBefore, limit: Number(b.limit_amount) }, outcome: "succeeded" });
+        return { ok: true, spentBefore, limit: Number(b.limit_amount) };
+      });
+      return done ?? reply.code(404).send({ error: "budget_not_found" });
     });
 
     app.post("/tasks", async (req, reply) => {

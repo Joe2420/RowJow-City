@@ -140,6 +140,17 @@ describe("Townhall autopilot", () => {
     await ctx.ownerDb.query("UPDATE budgets SET spent_actual = 0 WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
   });
 
+  it("spreads a topped-up budget over the days that are left", async () => {
+    await ctx.ownerDb.query("UPDATE budgets SET reset_at = '2026-12-20T12:00:00Z' WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
+    // 11.5 days are left: one day later about a twelfth is free, not two thirds of the cap.
+    const next = await budgetPace(ctx.db, new Date("2026-12-21T12:00:00Z"));
+    expect(next.allowedByToday).toBeCloseTo(15 * (25 / (11.5 * 24)) + 0.5, 1);
+    // A reset in an earlier month no longer counts.
+    const jan = await budgetPace(ctx.db, new Date("2027-01-15T23:00:00Z"));
+    expect(jan.allowedByToday).toBeCloseTo(15 * (15 / 31) + 0.5, 1);
+    await ctx.ownerDb.query("UPDATE budgets SET reset_at = NULL WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
+  });
+
   it("gives an idle department with an agent one improvement task, within the daily limit", async () => {
     await ctx.app.inject({ method: "POST", url: "/api/townhall-autopilot", payload: { maxAutoTasksPerDay: 3 }, headers: { cookie } });
     const r = await tick();

@@ -34,8 +34,10 @@ export interface TaskDetail {
 export interface Budget {
   scope_type: string; scope_id: string; period: string; currency: string; limit_amount: string;
   spent_actual: string; committed: string; warn_at_pct: number; hard_stop: boolean;
+  /** When the owner last started this cap again after a top-up. */
+  reset_at?: string | null;
 }
-export interface Costs { budgets: Budget[]; topTasks: { id: string; title: string; usd: string; calls: string }[] }
+export interface Costs { budgets: Budget[]; topTasks: { id: string; title: string; usd: string; calls: string }[]; modelUsdThisMonth?: number }
 /** Video and Media: each render, newest first; the newest also says how many scene pictures are waiting on the PC. */
 export interface MediaRender { version: number; title: string; format: "vertical" | "landscape"; ok: boolean; duration_ms: number; script: unknown[]; music: string | null; pictures: number; charts?: number; rerender_of: number | null; picturesReady?: number;
   /** Footage edit: stock clips used, the quality gate, and whether a voice-only copy exists. */
@@ -175,6 +177,7 @@ export const api = {
   moveTask: (id: string, to: string, note?: string) => call("POST", `/api/tasks/${id}/transition`, note ? { to, note } : { to }),
   task: (id: string) => call<TaskDetail>("GET", `/api/tasks/${id}`),
   costs: () => call<Costs>("GET", "/api/costs"),
+  resetModelBudget: () => call<{ ok: true; spentBefore: number; limit: number }>("POST", "/api/costs/reset", {}),
   assign: (id: string, agentId: string) => call("POST", `/api/tasks/${id}/assign`, { assignees: [agentId] }),
   createTask: (title: string, departmentId: string) => call<Task>("POST", "/api/tasks", { title, departmentId }),
   code: (id: string) => call<CodeInfo>("GET", `/api/tasks/${id}/code`),
