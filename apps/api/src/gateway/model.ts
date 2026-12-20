@@ -10,6 +10,26 @@ export interface ModelRequest {
   jsonSchema?: Record<string, unknown> | undefined;
   /** Set by the Town (never the agent): a cheaper model for simple steps. Empty = the main model. */
   model?: string | undefined;
+  /**
+   * The first that many characters of the first message are the same on the next call of this task
+   * (a draft's sources before its revision), so they are cached: the revision reads them at a
+   * twentieth of the input price. Empty = only the system prompt is cached.
+   */
+  cacheChars?: number | undefined;
+}
+
+/** Below this, a cache entry costs more to write than it saves (and the API would not cache it anyway). */
+export const MIN_CACHE_CHARS = 8_000;
+
+/** The messages as sent: the first message split at cacheChars with a cache breakpoint, when worth it. */
+export function withCacheBreak(messages: ModelRequest["messages"], cacheChars?: number) {
+  const [first, ...rest] = messages;
+  if (!first || !cacheChars || cacheChars < MIN_CACHE_CHARS || cacheChars >= first.content.length) return messages;
+  const content = [
+    { type: "text" as const, text: first.content.slice(0, cacheChars), cache_control: { type: "ephemeral" as const } },
+    { type: "text" as const, text: first.content.slice(cacheChars) },
+  ];
+  return [{ role: first.role, content }, ...rest];
 }
 
 export interface ModelResult {
@@ -55,7 +75,7 @@ export class AnthropicModel implements ModelClient {
       max_tokens: req.maxTokens,
       ...(HAS_SERVER_FALLBACK.test(model) ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
       system: [{ type: "text", text: req.system, cache_control: { type: "ephemeral" } }],
-      messages: req.messages,
+      messages: withCacheBreak(req.messages, req.cacheChars),
       output_config: {
         effort: req.effort,
         ...(req.jsonSchema ? { format: { type: "json_schema", schema: req.jsonSchema } } : {}),

@@ -4,7 +4,7 @@ import { runReview } from "../src/review.js";
 import { TownError, type StoredReport, type StoredSource, type TaskInfo, type Town } from "../src/town.js";
 import { workPass } from "../src/work.js";
 import { lanePass } from "../src/serve.js";
-import { fitIdeas, runPaper } from "../src/paper-trader.js";
+import { fitIdeas, pickByRules, runPaper } from "../src/paper-trader.js";
 import type { PaperBrief, PaperIdea } from "../src/town.js";
 
 /** A fake Town that records what the worker does; the model answers from a script. */
@@ -68,6 +68,18 @@ describe("research worker", () => {
     expect(f.prompts).toEqual(["plan", "pick sources", "write report", "revise report"]);
     expect(out.check?.ok).toBe(true);
     expect(f.moves.at(-1)).toBe("review");
+  });
+
+  it("puts the sources first and marks them for the cache, so the revision reads them cheaply", async () => {
+    const f = fakeTown([UNCITED, GOOD]);
+    const seen: Array<{ user: string; cacheChars?: number }> = [];
+    const model = f.town.model;
+    f.town.model = async (r) => { seen.push({ user: r.user, ...(r.cacheChars ? { cacheChars: r.cacheChars } : {}) }); return model(r); };
+    await runResearch(f.town, "t");
+    const [write, revise] = seen.slice(-2);
+    expect(write!.cacheChars).toBeGreaterThan(0);
+    expect(revise!.user.slice(0, revise!.cacheChars)).toBe(write!.user.slice(0, write!.cacheChars));
+    expect(revise!.user.slice(revise!.cacheChars)).toContain("failed these checks");
   });
 
   it("gives up revising after two tries and lets the auditor decide", async () => {
@@ -355,18 +367,48 @@ describe("paper trader", () => {
     expect(fitIdeas([idea("BTCUSDT")], brief({ open: Array.from({ length: 5 }, () => ({}) as never) }))).toEqual([]);
   });
 
-  it("asks the model, opens the checked trades, and hands in for review", async () => {
-    const f = fakeTown([JSON.stringify({ ideas: [idea("BTCUSDT"), idea("SOLUSDT")], summary: "# Paper desk\n\nOne paper long on BTC from the range low." })]);
+  /** 48 hourly candles that drift from `from` to `to`, each with a 0.5% range. */
+  const drift = (from: number, to: number): Array<[number, number, number, number, number]> =>
+    Array.from({ length: 48 }, (_, i) => { const c = from + ((to - from) * i) / 47; return [i, c, c * 1.0025, c * 0.9975, c]; });
+
+  it("picks a trend-following trade by the desk's rule, with no model call", () => {
+    const up = drift(90, 100);
+    const { ideas, skipped } = pickByRules(brief({ markets: [{ asset: "BTCUSDT", symbol: "BTCUSDT", price: 100, candles1h: up }, { asset: "ETHUSDT", symbol: "ETHUSDT", price: 50, candles1h: drift(50, 50) }] }));
+    expect(ideas).toHaveLength(1);
+    const i = ideas[0]!;
+    expect(i).toMatchObject({ asset: "BTCUSDT", direction: "long", indicators: "ROWJOW 30min" });
+    const low = Math.min(...up.slice(-24).map((k) => k[3]));
+    expect(i.stop).toBeLessThan(low);
+    expect((i.target - 100) / (100 - i.stop)).toBeCloseTo(2, 1);
+    expect(i.thesis).toContain("Rule pick");
+    expect(skipped.join(" ")).toContain("ETHUSDT: no clear trend");
+  });
+
+  it("goes short in a falling market, skips losing patterns and stops that are too wide", () => {
+    const down = drift(110, 100);
+    expect(pickByRules(brief({ markets: [{ asset: "BTCUSDT", symbol: "BTCUSDT", price: 100, candles1h: down }] })).ideas[0]).toMatchObject({ direction: "short" });
+    const avoid = [{ asset: "BTCUSDT", indicators: "ROWJOW 30min", direction: "short", losses: 5, trades: 6 }];
+    const r = pickByRules(brief({ avoid, markets: [{ asset: "BTCUSDT", symbol: "BTCUSDT", price: 100, candles1h: down }] }));
+    expect(r.ideas).toEqual([]);
+    expect(r.skipped[0]).toContain("losing pattern");
+    const wild = drift(90, 100).map((k, n) => (n === 30 ? [k[0], k[1], k[2], 70, k[4]] : k)) as Array<[number, number, number, number, number]>;
+    expect(pickByRules(brief({ markets: [{ asset: "BTCUSDT", symbol: "BTCUSDT", price: 100, candles1h: wild }] })).skipped[0]).toContain("too wide");
+  });
+
+  it("opens the rule's trades without a model call and hands in for review", async () => {
+    const f = fakeTown([]);
     const opened: PaperIdea[][] = [];
     let handed = "";
-    f.town.paperBrief = async () => brief();
+    f.town.paperBrief = async () => brief({ markets: [{ asset: "BTCUSDT", symbol: "BTCUSDT", price: 100, candles1h: drift(90, 100) }] });
     f.town.openPaper = async (_t, ideas) => { opened.push(ideas); return { opened: ideas.map((i) => ({ id: "p", symbol: i.asset, entry: 100, openedAt: "", closedAt: null, reason: null, r: null, ...i })), refused: [] }; };
     f.town.submitPaper = async (_t, md) => { handed = md; return { id: "r", version: 1, body_md: md, checks: { ok: true, problems: [], kind: "paper" } }; };
     const out = await runPaper(f.town, "t");
-    expect(opened).toEqual([[idea("BTCUSDT")]]);
-    expect(handed).toContain("paper long on BTC");
+    expect(f.prompts).toEqual([]);
+    expect(out.costUsd).toBe(0);
+    expect(opened[0]!.map((i) => i.asset)).toEqual(["BTCUSDT"]);
+    expect(handed).toContain("paper trades only");
     expect(f.moves).toEqual(["in_progress", "review"]);
-    expect(out.log[0]).toContain("Opened paper long BTCUSDT");
+    expect(out.log.some((l) => l.includes("Opened paper long BTCUSDT"))).toBe(true);
   });
 
   it("hands in without a model call when the Lab has no setups", async () => {

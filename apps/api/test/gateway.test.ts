@@ -1,10 +1,11 @@
 import type { ModelSpan, Tracer } from "../src/gateway/trace.js";
 import { rmSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ModelUnavailable, type ModelClient, type ModelRequest } from "../src/gateway/model.js";
+import { ModelUnavailable, withCacheBreak, type ModelClient, type ModelRequest } from "../src/gateway/model.js";
 import { GatewayError, htmlToText, isPrivateAddress, readableText, safeFetch, type SearchClient } from "../src/gateway/web.js";
 import { doclingReader } from "../src/gateway/pdf.js";
 import { costUsd } from "../src/pricing.js";
+import { modelFor } from "../src/routes/gateway.js";
 import { makePdf } from "./pdf-fixture.js";
 import { lastAudit, login, setup, type TestCtx } from "./helpers.js";
 
@@ -246,6 +247,31 @@ describe("tool gateway: the cheap model for simple steps", () => {
     expect(seen.at(-1)!.model).toBeUndefined();
     const c = await ctx.ownerDb.query("SELECT model FROM cost_entries WHERE task_id = $1 ORDER BY occurred_at", [taskId]);
     expect(c.rows.map((x) => x.model)).toEqual(["claude-haiku-5-5", "claude-opus-5-5"]);
+  });
+
+  it("caches the part of a prompt that stays the same on the next draft, only when it is big enough", () => {
+    const content = `${"s".repeat(10_000)}notes`;
+    const out = withCacheBreak([{ role: "user", content }], 10_000);
+    expect(out[0]!.content).toEqual([
+      { type: "text", text: "s".repeat(10_000), cache_control: { type: "ephemeral" } },
+      { type: "text", text: "notes" },
+    ]);
+    expect(withCacheBreak([{ role: "user", content: "short" }], 3)).toEqual([{ role: "user", content: "short" }]);
+    expect(withCacheBreak([{ role: "user", content }], undefined)[0]!.content).toBe(content);
+  });
+
+  it("runs reviews on the review model (joe's smart split); writing stays on the main model", async () => {
+    expect(modelFor("audit review", { AGENT_MODEL_LIGHT: "claude-haiku-5-5", AGENT_MODEL_REVIEW: "claude-sonnet-5-5" })).toBe("claude-sonnet-5-5");
+    expect(modelFor("townhall audit", { AGENT_MODEL_REVIEW: "claude-sonnet-5-5" })).toBe("claude-sonnet-5-5");
+    expect(modelFor("townhall proposals", { AGENT_MODEL_REVIEW: "claude-sonnet-5-5" })).toBeUndefined();
+    expect(modelFor("write code change", { AGENT_MODEL_REVIEW: "claude-sonnet-5-5" })).toBeUndefined();
+    expect(modelFor("audit review", { AGENT_MODEL_REVIEW: "" })).toBeUndefined();
+    const r = await agent("specialist", researcherGrants());
+    const taskId = await taskFor(r.id);
+    const review = await call(r.token, "/agent/model", { taskId, purpose: "audit review", system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 1000 });
+    expect(review.statusCode, review.body).toBe(200);
+    expect(review.json()).toMatchObject({ model: "claude-sonnet-5-5", costUsd: costUsd("claude-sonnet-5-5", { input_tokens: 10_000, output_tokens: 2_000 }) });
+    expect(seen.at(-1)!.model).toBe("claude-sonnet-5-5");
   });
 
   it("a decline on the light model is done again on the main model, and both calls are booked", async () => {
