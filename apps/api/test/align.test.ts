@@ -135,10 +135,10 @@ describe("cartoon acts", () => {
 });
 
 describe("scriptwriter for topic-only videos (free model on the PC)", () => {
-  it("asks Ollama for a JSON script, frees the graphics card, and tidies what comes back", async () => {
+  it("asks Ollama for a JSON script with an example, sends a short one back, frees the graphics card, and tidies the result", async () => {
     const { ollamaWriter } = await import("../src/media/writer.js");
-    let sent: Record<string, unknown> = {};
-    const script = {
+    const sent: Array<{ url: string; body: Record<string, unknown> }> = [];
+    const short = {
       title: "Why traders blow up", music: "tense",
       scenes: [
         { heading: "# 90% Blow Up", narration: "Ninety percent of traders *blow* their account. #trading #forex" },
@@ -147,15 +147,36 @@ describe("scriptwriter for topic-only videos (free model on the PC)", () => {
         { heading: "Tiny", narration: "Too short." },
       ],
     };
-    const fake = (async (_u: string | URL, init?: RequestInit) => {
-      sent = JSON.parse(String(init?.body));
-      return Response.json({ message: { content: JSON.stringify(script) } });
+    const long = {
+      ...short,
+      scenes: [
+        short.scenes[0]!,
+        { heading: "The real reason", narration: "They bet too big on one perfect looking setup. One candle goes the wrong way and half the account is gone before lunch." },
+        { heading: "Why it feels right", narration: "A big win feels close, so the size creeps up. Fear of missing out does the maths for you, and it is always wrong." },
+        { heading: "The fix", narration: "Risk *one percent* per trade, never more than that. Small losses keep you in the game long enough to learn. Comment if you did this too." },
+      ],
+    };
+    const fake = (async (u: string | URL, init?: RequestInit) => {
+      sent.push({ url: String(u), body: JSON.parse(String(init?.body)) });
+      const chats = sent.filter((x) => x.url.endsWith("/api/chat")).length;
+      return Response.json({ message: { content: JSON.stringify(chats === 1 ? short : long) } });
     }) as typeof fetch;
     const w = await ollamaWriter("http://127.0.0.1:11434", "qwen3:8b", { fetchImpl: fake }).write("why traders blow up accounts", "");
-    expect(sent).toMatchObject({ model: "qwen3:8b", stream: false, keep_alive: 0, think: false });
+    const chats = sent.filter((x) => x.url.endsWith("/api/chat"));
+    expect(chats).toHaveLength(2);
+    expect(chats[0]!.body).toMatchObject({ model: "qwen3:8b", stream: false, think: false });
+    expect((chats[0]!.body.messages as unknown[]).length).toBe(4); // system, example ask, example script, the real ask
+    expect(JSON.stringify(chats[1]!.body.messages)).toContain("words. Rewrite it");
+    expect(sent.at(-1)).toMatchObject({ url: "http://127.0.0.1:11434/api/generate", body: { model: "qwen3:8b", keep_alive: 0 } });
     expect(w.music).toBe("tense");
-    expect(w.scenes).toHaveLength(3);
+    expect(w.scenes).toHaveLength(4);
     expect(w.scenes[0]).toEqual({ heading: "90% Blow Up", narration: "Ninety percent of traders *blow* their account." });
+  });
+
+  it("the example script is long enough to pass its own check", async () => {
+    const { EXAMPLE_SCRIPT, fitWritten, wordCount } = await import("../src/media/writer.js");
+    expect(wordCount(EXAMPLE_SCRIPT.scenes)).toBeGreaterThanOrEqual(80);
+    expect(fitWritten(EXAMPLE_SCRIPT).scenes).toHaveLength(5);
   });
 
   it("says so when the model wrote nothing usable", async () => {

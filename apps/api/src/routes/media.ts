@@ -134,8 +134,9 @@ async function renderVersion({ db, voice, renderer, mediaDir, footage, music }: 
     }
     look = stageLook(dir, scenePictures(mediaDir, id, job.scenes.length), track);
     // Vertical shorts get real footage when a free Pexels key is set; if any scene finds none, the picture style is used.
-    // The cartoon (default since joe's 20 Dec ask): the mascot acts the script out, no stock footage.
-    const cartoon = (job.look ?? "cartoon") === "cartoon" && job.format === "vertical";
+    // The cartoon (default for the "Make a video" card since joe's 20 Dec ask): the mascot acts it out, no stock footage. Agent renders keep footage until they ask for it.
+    const cartoon = job.look === "cartoon" && job.format === "vertical";
+    writeFileSync(path.join(dir, "look.txt"), cartoon ? "cartoon" : "footage"); // kept, so a re-render keeps the look
     if (cartoon) writeFileSync(path.join(dir, "cartoon.on"), "1");
     else if (footage.enabled && job.format === "vertical") {
       await progress("Finding stock footage");
@@ -171,6 +172,11 @@ async function renderVersion({ db, voice, renderer, mediaDir, footage, music }: 
   // Video Lab: record which playbook rules this video really has, so real results can judge them.
   if (result.ok && job.scenes[0]) await tagRender(db, id, v, job.scenes[0].heading, result.durationMs, result.edits);
   return { version: v, ok: result.ok, durationMs: result.durationMs, bytes: result.bytes, output: result.ok ? `${footageNote}${musicNote}` : result.output, pictures: look.pictures, charts: result.charts, music: look.music, footageClips: result.ok ? clips : 0, quality: result.quality };
+}
+
+/** The look a version was made in (older versions have no note: footage). */
+function lookOf(dir: string): "cartoon" | "footage" {
+  try { return readFileSync(path.join(dir, "look.txt"), "utf8").trim() === "cartoon" ? "cartoon" : "footage"; } catch { return "footage"; }
 }
 
 export const scriptHash = (title: string, voice: string, scenes: Scene[], look: string) => createHash("sha256").update(JSON.stringify({ title, voice, look, scenes })).digest("hex");
@@ -433,6 +439,7 @@ export function ownerMediaRoutes({ config, db, mediaDir, voice, renderer, footag
       const out = await renderVersion({ db, voice, renderer, mediaDir, footage, music }, {
         taskId: id, agentId: row.agent_id, title: row.title, voice: row.voice as VoiceName, format: row.format,
         theme: (THEME_NAMES as string[]).includes(row.theme) ? row.theme as ThemeName : "night", scenes: row.script, music: mood, rerenderOf: version,
+        look: lookOf(mediaDirFor(mediaDir, id, version)),
       }, async () => undefined);
       if (out.voiceDown) return reply.code(424).send({ error: "voice_unavailable", detail: out.voiceDown });
       await recordAudit(db, { actorType: "owner", actorId: owner(req), action: "media.render", targetType: "task", targetId: id, args: { version: out.version, rerenderOf: version, music: out.music, pictures: out.pictures, durationMs: out.durationMs }, outcome: out.ok ? "succeeded" : "failed" });
