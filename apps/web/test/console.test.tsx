@@ -284,7 +284,7 @@ describe("townhall", () => {
     expect(await screen.findByText("Next up, starts by itself (1)")).toBeTruthy();
     expect(screen.getAllByText("Waiting for you (1)").length).toBeGreaterThan(0);
     expect(screen.getByText(/Starts by itself once there is room: the daily limit/)).toBeTruthy();
-    expect(screen.getByText(/Finished reports still get one Townhall a day/)).toBeTruthy();
+    expect(screen.getByText(/Finished reports still get their Townhall/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Start now" })).toBeTruthy();
     expect(screen.getByText("No finished reports are waiting.")).toBeTruthy();
   });

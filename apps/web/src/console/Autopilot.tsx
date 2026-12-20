@@ -57,7 +57,7 @@ export function AutopilotBox() {
       </div>
       <p className="muted">
         {st.autopilot ? `Today: ${st.autoTasksToday} of ${st.maxAutoTasksPerDay} automatic tasks. ` : "Off: every decision waits for you. "}
-        {st.pace.cap !== null ? `Model spend $${st.pace.spent.toFixed(2)} of $${st.pace.allowedByToday.toFixed(2)} allowed by today${st.pace.ok ? "." : ", so new work is paused until the month catches up. Finished reports still get one Townhall a day."}` : ""}
+        {st.pace.cap !== null ? `Model spend $${st.pace.spent.toFixed(2)} of $${st.pace.allowedByToday.toFixed(2)} allowed by today${st.pace.ok ? "." : ", so new work is paused until the month catches up. Finished reports still get their Townhall; its new tasks wait."}` : ""}
       </p>
       {st.nextTownhall ? <p><strong>Next Townhall:</strong> {st.nextTownhall.why}</p> : null}
       <h3>Waiting for you ({forYou.length})</h3>

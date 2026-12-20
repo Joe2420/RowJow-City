@@ -23,10 +23,10 @@ import { readStop } from "./stop.js";
  *   5. No live meeting and approved work waiting, or a week since the last
  *      Townhall with work done since: call a Townhall (it opens with what
  *      worked and what didn't, and checks earlier decisions). Finished
- *      reports get one Townhall a day even while spending is ahead of pace,
- *      if the hard cap still has room for it, so finished plans always turn
- *      into next steps (joe, 20 Dec 2026). Its follow-ups then wait in a
- *      queue and start by themselves once the pace and daily limit allow.
+ *      reports get a Townhall even while spending is ahead of pace (up to
+ *      AHEAD_OF_PACE_TOWNHALLS_PER_DAY), if the hard cap still has room, so
+ *      finished plans always turn into next steps (joe, 20 Dec 2026). Its
+ *      follow-ups wait in a queue and start once the pace and daily limit allow.
  *   6. A department with an agent and nothing to do gets one improvement
  *      task aimed at its weakest number (see scorecard.ts).
  *
@@ -118,6 +118,12 @@ async function killed(tx: pg.PoolClient, departmentId: string): Promise<boolean>
 
 /** Room kept under the hard cap for a Townhall called ahead of pace (the Chief of Staff's and the Auditor's calls, worst case). */
 export const TOWNHALL_RESERVE_USD = 0.75;
+/**
+ * Townhalls the autopilot may call in one day while spending is ahead of pace (joe, 20 Dec 2026: Townhalls
+ * run whenever finished reports wait; only new tasks follow the pace). A meeting needs new finished reports,
+ * so this only guards against a loop.
+ */
+export const AHEAD_OF_PACE_TOWNHALLS_PER_DAY = 4;
 
 /** A Townhall that looks back and ahead is called at least this often while work is happening. */
 export const LOOKAHEAD_DAYS = 7;
@@ -134,8 +140,8 @@ export interface Trigger {
 /**
  * What starts the next Townhall, and what it waits for right now. A Townhall is called when no other
  * is running, a Chief of Staff exists, and either finished reports are waiting or a week has passed
- * with work done. It costs model calls, so it follows the budget pace; ahead of pace, waiting reports
- * still get one Townhall a day while the hard cap has room (joe, 20 Dec 2026).
+ * with work done. A Townhall is cheap and turns finished work into next steps, so it runs ahead of pace
+ * too while the hard cap has room; only the new tasks it creates wait for the pace (joe, 20 Dec 2026).
  */
 export async function townhallTrigger(q: Db | pg.PoolClient, pace: Pace, now = new Date()): Promise<Trigger> {
   const live = (await q.query<{ status: string; called_by: string; pending: string }>(
@@ -167,14 +173,14 @@ export async function townhallTrigger(q: Db | pg.PoolClient, pace: Pace, now = n
   if (pace.cap !== null && pace.cap - pace.spent < TOWNHALL_RESERVE_USD) {
     return { call: false, why: `${r} wait, but less than $${TOWNHALL_RESERVE_USD.toFixed(2)} is left under the monthly cap.`, reportsWaiting };
   }
-  const today = await q.query(
-    "SELECT 1 FROM townhall_meetings WHERE called_by = $1 AND status <> 'cancelled' AND created_at >= date_trunc('day', $2::timestamptz) LIMIT 1",
+  const today = Number((await q.query<{ n: string }>(
+    "SELECT count(*) AS n FROM townhall_meetings WHERE called_by = $1 AND status <> 'cancelled' AND created_at >= date_trunc('day', $2::timestamptz)",
     [AUTOPILOT, now.toISOString()],
-  );
-  if (today.rowCount) {
-    return { call: false, why: `${r} wait. Spending is ahead of pace and today's extra Townhall was used, so the next one starts after midnight UTC, or sooner once spending is back on pace.`, reportsWaiting };
+  )).rows[0]!.n);
+  if (today >= AHEAD_OF_PACE_TOWNHALLS_PER_DAY) {
+    return { call: false, why: `${r} wait. Today's ${AHEAD_OF_PACE_TOWNHALLS_PER_DAY} Townhalls are used while spending is ahead of pace, so the next one starts after midnight UTC, or sooner once spending is back on pace.`, reportsWaiting };
   }
-  return { call: true, why: `Starting today's Townhall for ${r} (spending is ahead of pace, so one a day).`, reportsWaiting };
+  return { call: true, why: `Starting a Townhall for ${r}. Spending is ahead of pace, so its new tasks start once the pace allows (or press Start now).`, reportsWaiting };
 }
 
 export async function autopilotTick(db: Db, stopFile: string, usdPerEur: number, now = new Date()): Promise<TickResult> {

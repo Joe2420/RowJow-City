@@ -167,7 +167,7 @@ describe("Townhall autopilot", () => {
     await ctx.ownerDb.query("UPDATE budgets SET reset_at = NULL WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
   });
 
-  it("ahead of pace, finished reports still get one Townhall a day, while the hard cap has room", async () => {
+  it("ahead of pace, finished reports still get a Townhall (a few a day at most), while the hard cap has room", async () => {
     // joe, 20 Dec 2026: a top-up at noon, $3.10 spent within the hour, and six finished reports waited two days.
     const at = new Date("2026-12-28T13:00:00Z");
     await ctx.ownerDb.query("UPDATE townhall_meetings SET status = 'cancelled' WHERE status IN ('preparing','auditing','open')");
@@ -180,10 +180,18 @@ describe("Townhall autopilot", () => {
     // New paid work still waits for the pace: no idle tasks.
     expect(r.idleTasks).toEqual([]);
 
-    // Only one such Townhall a day.
+    // Another report later that day gets its own Townhall, up to the daily loop guard.
     await ctx.ownerDb.query("UPDATE townhall_meetings SET status = 'closed', closed_at = $2, created_at = $2 WHERE id = $1", [r.calledMeeting, at.toISOString()]);
     await approvedReport("Compare two editing tools");
-    expect((await autopilotTick(ctx.db, STOP, 1.1, new Date("2026-12-28T20:00:00Z"))).calledMeeting).toBeNull();
+    const second = await autopilotTick(ctx.db, STOP, 1.1, new Date("2026-12-28T20:00:00Z"));
+    expect(second.calledMeeting).toBeTruthy();
+    await ctx.ownerDb.query("UPDATE townhall_meetings SET status = 'closed', closed_at = $2, created_at = $2 WHERE id = $1", [second.calledMeeting, at.toISOString()]);
+    await ctx.ownerDb.query(
+      "INSERT INTO townhall_meetings (title, called_by, status, period_start, created_at, closed_at) SELECT 'Earlier', $1, 'closed', now(), $2, $2 FROM generate_series(1, 2)",
+      ["system:townhall-autopilot", at.toISOString()],
+    );
+    await approvedReport("A fifth report that day");
+    expect((await autopilotTick(ctx.db, STOP, 1.1, new Date("2026-12-28T21:00:00Z"))).calledMeeting).toBeNull();
     // The next day it may run again, but never when the cap has no room left for it.
     await ctx.ownerDb.query("UPDATE budgets SET spent_actual = 14.5 WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
     expect((await autopilotTick(ctx.db, STOP, 1.1, new Date("2026-12-29T09:00:00Z"))).calledMeeting).toBeNull();
