@@ -84,6 +84,40 @@ function Particles({ act, frame }: { act: EditAct; frame: number }) {
   );
 }
 
+/** Where the eyes look: a new random target every ~1.4 s, eased in fast like a real eye dart. */
+function gazeAt(frame: number): { x: number; y: number } {
+  const block = Math.floor(frame / 42);
+  const k = Math.min(1, (frame % 42) / 4);
+  const at = (b: number) => (b % 3 === 0 ? { x: 0, y: 0 } : { x: random(`gx${b}`) * 2 - 1, y: (random(`gy${b}`) * 2 - 1) * 0.6 });
+  const a = at(block - 1);
+  const b = at(block);
+  return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
+}
+
+/** Mouth shape from the vowel being said: 0 "ah", 1 "oo", 2 "ee". */
+function shapeAt(words: EditProps["words"], t: number): number {
+  const wd = words.find((x) => x.start <= t && t < x.end);
+  if (!wd) return 0;
+  const vowels = wd.word.toLowerCase().replace(/[^a-z]/g, "").match(/[aeiouy]+/g) ?? ["a"];
+  const v = vowels[Math.min(vowels.length - 1, Math.floor(((t - wd.start) / Math.max(1, wd.end - wd.start)) * vowels.length))]!;
+  return /^(o|u|oo|ou|ow)/.test(v) ? 1 : /^(e|i|y|ee|ea|ie)/.test(v) ? 2 : 0;
+}
+
+/** A gesture beat on stressed words: 0..1 bump over ~320 ms from the word's start. */
+function beatAt(words: EditProps["words"], t: number): number {
+  const wd = words.find((x) => x.strong && x.start - 60 <= t && t < x.start + 320);
+  if (!wd) return 0;
+  return Math.sin(Math.min(1, Math.max(0, (t - wd.start + 60) / 380)) * Math.PI);
+}
+
+/** Squash and stretch for the hop at the start of an act: crouch, stretch up, land squashed. */
+function squashAt(since: number): number {
+  if (since < 70) return 1 - (since / 70) * 0.08;
+  if (since < 260) return 0.92 + Math.sin(((since - 70) / 190) * Math.PI) * 0.18 + ((since - 70) / 190) * 0.08;
+  if (since < 400) return 1 - Math.sin(((since - 260) / 140) * Math.PI) * 0.07;
+  return 1;
+}
+
 /** Blinks: a short blink about every three seconds, at moments that differ per video. */
 function blinkAt(frame: number): number {
   const k = frame % 97;
@@ -99,14 +133,24 @@ export function CartoonStage({ p }: { p: EditProps }) {
   const act = acts[i]!;
   const prev = acts[i - 1] ?? act;
   const since = t - act.start;
-  const into = spring({ frame: Math.round((since / 1000) * fps), fps, config: { damping: 14, stiffness: 170 } });
+  const into = spring({ frame: Math.round((since / 1000) * fps), fps, config: { damping: 9, stiffness: 190 } });
   const pose = blend(POSES[prev.pose] ?? POSES.talk!, POSES[act.pose] ?? POSES.talk!, Math.min(1, into));
   const talk = p.mouth[frame] ?? 0;
   // Life: breathing, a nod with the voice, a small hop when an act starts.
   const breathe = Math.sin(frame / 14) * 6;
   const nod = talk * 10;
   const hop = since < 260 ? -Math.sin((since / 260) * Math.PI) * 40 : 0;
-  const lively = { ...pose, tilt: pose.tilt + Math.sin(frame / 9) * talk * 5, lean: pose.lean + Math.sin(frame / 23) * 2 };
+  // Gestures land on stressed words: the front arm lifts, the head nods into the word.
+  const beat = beatAt(p.words, t);
+  const lively = {
+    ...pose,
+    lArm: pose.lArm + beat * 26,
+    lElbow: pose.lElbow - beat * 22,
+    rArm: pose.rArm + beat * 8,
+    tilt: pose.tilt + Math.sin(frame / 9) * talk * 5 + beat * 6,
+    lean: pose.lean + Math.sin(frame / 23) * 2 + beat * 3,
+    raise: Math.min(1, pose.raise + beat * 0.5),
+  };
   // Camera per shot, with a slow push during the act.
   const push = interpolate(since, [0, act.end - act.start], [0, 0.06], { extrapolateRight: "clamp" });
   const shot = act.shot;
@@ -119,6 +163,16 @@ export function CartoonStage({ p }: { p: EditProps }) {
   const pop = spring({ frame: Math.round((since / 1000) * fps) - 4, fps, config: { damping: 9, stiffness: 180 } });
   const bob = Math.sin(frame / 12) * 10;
   const look = shot === "prop" ? (act.side === 1 ? -1 : 1) : shot === "wide" ? (act.side === 1 ? 1 : -1) * 0.6 : 0;
+  const gaze = gazeAt(frame);
+  const face = {
+    turn: look * 0.55 + Math.sin(frame / 50) * 0.15,
+    gazeX: gaze.x * 0.7,
+    gazeY: gaze.y,
+    shape: shapeAt(p.words, t),
+    squash: squashAt(since),
+    rim: MOOD[act.mood].glow,
+    swing: Math.sin(frame / 6) * (4 + talk * 6) + (hop / 40) * 14 + beat * 10,
+  };
   // A whip between acts: quick zoom blur.
   const whip = since < 180 && i > 0 ? 1 - since / 180 : 0;
   return (
@@ -132,7 +186,7 @@ export function CartoonStage({ p }: { p: EditProps }) {
           </g>
         ) : null}
         <g transform={`translate(${charX} ${charY + breathe + hop + nod}) scale(${charScale})`}>
-          <Character pose={lively} talk={talk} blink={blinkAt(frame)} hoodie="#6b5cff" accent={p.accent} look={look} />
+          <Character pose={lively} talk={talk} blink={blinkAt(frame)} hoodie="#6b5cff" accent={p.accent} look={look} face={face} />
         </g>
         {act.prop && shot === "close" ? (
           <g transform={`translate(${w * (act.side === 1 ? 0.8 : 0.2)} ${h * 0.34 + bob}) scale(${0.62 * pop}) rotate(${act.side * 8})`}>
