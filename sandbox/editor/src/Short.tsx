@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { AbsoluteFill, continueRender, delayRender, Easing, interpolate, OffthreadVideo, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { CartoonStage } from "./cartoon/Stage";
 import type { EditChapter, EditNumber, EditProps, EditWord } from "./props";
 
 /**
@@ -234,14 +235,15 @@ export function Short(p: EditProps) {
   const numbers = p.numbers.filter((n) => n.start >= p.hook.end || !p.hook.lines.length);
   return (
     <AbsoluteFill style={{ backgroundColor: "#000", overflow: "hidden" }}>
-      <Footage p={p} />
+      {p.style === "cartoon" ? <CartoonStage p={p} /> : <Footage p={p} />}
       <Shade />
       <SceneFlash p={p} />
       <Grain />
       {hookOn || t < p.hook.end + 200 ? <Hook p={p} /> : null}
-      {p.chapters.map((c) => <Chapter key={c.n} c={c} p={p} />)}
+      {/* In the cartoon the stage is busy, so a chapter title shows for its first 2.2 seconds only. */}
+      {p.chapters.map((c) => <Chapter key={c.n} c={p.style === "cartoon" ? { ...c, end: Math.min(c.end, c.start + 2200) } : c} p={p} />)}
       {numbers.map((n, i) => <NumberPop key={i} n={n} p={p} />)}
-      <Captions p={p} />
+      <Captions p={p.style === "cartoon" ? { ...p, captionY: Math.round(p.height * 0.8) } : p} />
       <ProgressBar p={p} />
     </AbsoluteFill>
   );

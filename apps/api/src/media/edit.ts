@@ -6,6 +6,7 @@ import { FORMATS, finalAudioGraph, LOUDNESS, srt, wrap } from "./render.js";
 import { estimateWords, gluePunctuation, groupWords, headingEvents, isStrong, popCaptions, starredWords, THEMES, type ThemeName, type Word } from "./style.js";
 import { wavDurationMs } from "./voice.js";
 import { alignWords, readPcm, speechSpans, trimRange } from "./align.js";
+import { mouthTrack, planActs, type Act } from "./cartoon.js";
 
 /**
  * The footage edit (joe, 16 Dec 2026: "real quality ... catchy vibes, first
@@ -32,6 +33,7 @@ export function parseNumber(word: string): { value: number; prefix: string; suff
 
 /** The creator edit's input (edit.json): all from the checked script and the measured voice. */
 export function editProps(o: {
+  style?: "footage" | "cartoon"; acts?: Act[]; mouth?: number[];
   f: Layout; theme: { accent: string; text: string }; total: number; words: Word[]; starred: Set<string>; sceneStarts: number[]; sceneMs: number[]; beats: number[];
   hook: { lines: string[]; end: number }; chapters: Array<{ n: number; lines: string[]; start: number; end: number }>;
 }) {
@@ -48,6 +50,7 @@ export function editProps(o: {
     return end - w.start >= 600 ? [{ text: w.word, ...n, start: w.start, end }] : [];
   });
   return {
+    style: o.style ?? "footage", acts: o.acts ?? [], mouth: o.mouth ?? [],
     width: o.f.w, height: o.f.h, fps: 30, durationMs: o.total, video: "joined.mp4", accent: o.theme.accent, text: o.theme.text,
     hook: { lines: o.hook.lines.map((l) => l.toUpperCase()), end: o.hook.end },
     chapters: o.chapters.map((c) => ({ ...c, lines: c.lines.map((l) => l.toUpperCase()) })),
@@ -159,17 +162,19 @@ export function motion(move: Move, durS: number): { zoom: string; x: string; y: 
 export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName = "vertical", themeName: ThemeName = "night"): { durationMs: number; timings: SceneTiming[]; shots: Shot[]; allCaptions: string } {
   const f: Layout = FORMATS[format];
   const theme = THEMES[themeName] ?? THEMES.night;
-  const footage = JSON.parse(readFileSync(path.join(jobDir, "footage.json"), "utf8")) as { scenes: Array<Array<{ id: string; durationS: number }>> };
+  // No footage staged: the cartoon edit (the mascot acts the script out), drawn by the editor.
+  const cartoon = !existsSync(path.join(jobDir, "footage.json"));
+  const footage = cartoon ? { scenes: [] as Array<Array<{ id: string; durationS: number }>> } : JSON.parse(readFileSync(path.join(jobDir, "footage.json"), "utf8")) as { scenes: Array<Array<{ id: string; durationS: number }>> };
   // Where each scene's voice really speaks: dead air before and after is cut, captions follow the speech.
   const heard = scenes.map((sc, i) => {
     const wav = readFileSync(path.join(jobDir, `scene_${i + 1}.wav`));
     const full = wavDurationMs(wav);
     const pcm = readPcm(wav);
     const spans = pcm ? speechSpans(pcm.samples, pcm.rate) : [];
-    if (!spans.length) return { full, from: 0, to: full, words: null as Word[] | null };
+    if (!spans.length) return { full, from: 0, to: full, words: null as Word[] | null, mouth: [] as number[] };
     const { from, to } = trimRange(spans, full);
     const words = alignWords(sc.narration.replace(/\*/g, ""), spans).map((w) => ({ ...w, start: w.start - from, end: w.end - from }));
-    return { full, from, to, words: words.length ? words : null };
+    return { full, from, to, words: words.length ? words : null, mouth: pcm ? mouthTrack(pcm.samples, pcm.rate, from, to) : [] };
   });
   const speech = heard.map((h) => h.to - h.from);
   let beats: number[] = [];
@@ -178,7 +183,7 @@ export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName
   const pad = 350;
   const sceneMs = speech.map((s) => s + pad);
   const total = sceneMs.reduce((a, b) => a + b, 0);
-  const shots = planShots(sceneMs, footage.scenes, beats);
+  let shots = cartoon ? [] : planShots(sceneMs, footage.scenes, beats);
   const lines = ["set -e", "cd /job"];
 
   // 1. Every shot: cut from its clip, filled to the frame, punched in or not, graded, 30 fps.
@@ -258,8 +263,10 @@ export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName
   const secs = (total / 1000).toFixed(3);
   const finish: string[] = [];
   const picture: string[] = [];
-  lines.push(
-    "ffmpeg -nostdin -y -v error -f concat -safe 0 -i shots.txt -c copy joined.mp4",
+  // The cartoon has no footage: a plain moving backdrop stands in for it in the fallback edit.
+  lines.push(cartoon
+    ? `ffmpeg -nostdin -y -v error -f lavfi -i "gradients=s=${f.w}x${f.h}:c0=${theme.top.replace("#", "0x")}:c1=${theme.bottom.replace("#", "0x")}:x0=0:y0=0:x1=${f.w}:y1=${f.h}:speed=0.02:r=30:d=${(total / 1000).toFixed(3)}" -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p joined.mp4`
+    : "ffmpeg -nostdin -y -v error -f concat -safe 0 -i shots.txt -c copy joined.mp4",
     "ffmpeg -nostdin -y -v error -f concat -safe 0 -i voice.txt -c pcm_s16le voice_dry.wav",
     // The sound effects are made here from noise and tones (no files to license), then mixed under the voice.
     "ffmpeg -nostdin -y -v error -f lavfi -i \"anoisesrc=color=pink:duration=0.5:amplitude=0.5:sample_rate=48000\" -af \"highpass=f=500,lowpass=f=7000,afade=t=in:d=0.32:curve=exp,afade=t=out:st=0.32:d=0.18,volume=0.55\" -ac 2 sfx_whoosh.wav",
@@ -285,7 +292,17 @@ export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName
   writeFileSync(path.join(jobDir, "picture.sh"), `${["set -e", "cd /job", ...picture].join("\n")}\n`);
   writeFileSync(path.join(jobDir, "finish.sh"), `${["set -e", "cd /job", "test -s picture.mp4", ...finish].join("\n")}\n`);
   writeFileSync(path.join(jobDir, "render.sh"), `${[...lines, ...picture, ...finish].join("\n")}\n`);
+  // The cartoon's acts double as its shots: the camera changes on each one.
+  const acts: Act[] = cartoon ? planActs(words, total) : [];
+  if (cartoon) shots = acts.map((a, i) => ({ scene: 1 + Math.max(0, sceneStarts.findLastIndex((st) => st <= a.start)), clip: 0, startMs: a.start, durMs: a.end - a.start, offsetMs: 0, zoom: 1, move: i === 0 ? "slam" : "push" }));
+  const mouth: number[] = [];
+  if (cartoon) heard.forEach((h, i) => {
+    const at = Math.round((sceneStarts[i]! / 1000) * 30);
+    while (mouth.length < at) mouth.push(0);
+    mouth.push(...h.mouth);
+  });
   writeFileSync(path.join(jobDir, "edit.json"), JSON.stringify(editProps({
+    style: cartoon ? "cartoon" : "footage", acts, mouth,
     f, theme, total, words, starred, sceneStarts, sceneMs, beats,
     hook: headings[0] ? { lines: hookFit(scenes[0]!.heading, f.hookWrap), end: headings[0].endMs } : { lines: [], end: 0 },
     chapters: chapters.map((c, k) => ({ n: k + 2, lines: c.lines, start: c.startMs, end: c.endMs })),

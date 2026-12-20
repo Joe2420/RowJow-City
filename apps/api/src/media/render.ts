@@ -314,7 +314,9 @@ export class DockerRenderer implements Renderer {
     }
     // Real footage staged (footage.json): the fast-cut edit. Otherwise the slide video.
     const footage = existsSync(path.join(jobDir, "footage.json"));
-    const edit = footage ? writeEditJob(jobDir, scenes, format, theme) : null;
+    // The cartoon needs the editor to draw the mascot; without it, the slide video is made instead.
+    const cartoon = !footage && !!this.editorImage && existsSync(path.join(jobDir, "cartoon.on"));
+    const edit = footage || cartoon ? writeEditJob(jobDir, scenes, format, theme) : null;
     const job = edit ?? writeJob(jobDir, scenes, format, theme);
     const ffmpeg = (script: string) => runDocker([
       "--network", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",

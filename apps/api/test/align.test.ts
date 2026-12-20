@@ -67,3 +67,99 @@ describe("creator edit input", () => {
     expect(parseNumber("traders")).toBeNull();
   });
 });
+
+describe("music made on this PC (ACE-Step)", () => {
+  it("lines the beat grid up with the track's hits", async () => {
+    const { beatGrid } = await import("../src/media/music.js");
+    // Clicks every 0.5 s (120 BPM) starting at 0.2 s.
+    const hits: Array<[number, number]> = [];
+    for (let t = 200; t < 8000; t += 500) hits.push([t, t + 40]);
+    const p = readPcm(wav(8000, hits))!;
+    const beats = beatGrid(p.samples, p.rate, 120);
+    expect(Math.abs(beats[0]! - 0.2)).toBeLessThanOrEqual(0.02);
+    expect(Math.abs(beats[1]! - beats[0]! - 0.5)).toBeLessThanOrEqual(0.011);
+  });
+
+  it("asks ACE-Step for an instrumental, waits for it and saves it with its beats", async () => {
+    const { aceStepMaker } = await import("../src/media/music.js");
+    const { mkdtempSync, readFileSync, existsSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const path = await import("node:path");
+    const dir = mkdtempSync(path.join(tmpdir(), "rowjow-music-"));
+    const asked: Array<{ url: string; body: unknown }> = [];
+    let polls = 0;
+    const fake = (async (u: string | URL, init?: RequestInit) => {
+      const url = String(u);
+      asked.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null });
+      if (url.endsWith("/release_task")) return Response.json({ data: { task_id: "t1", status: "queued" }, code: 200 });
+      if (url.endsWith("/query_result")) {
+        polls++;
+        return Response.json({ data: [polls < 2 ? { task_id: "t1", status: 0, result: "[]" } : { task_id: "t1", status: 1, result: JSON.stringify([{ file: "/tmp/acestep/out.wav" }]) }] });
+      }
+      if (url.includes("/v1/audio?path=")) return new Response(wav(3000, [[100, 140], [600, 640]]));
+      return new Response("no", { status: 404 });
+    }) as typeof fetch;
+    const file = await aceStepMaker("http://127.0.0.1:8002", { fetchImpl: fake, pollMs: 1 }).make(dir, "upbeat", 20, "abc12345v1");
+    expect(file).toBe(path.join(dir, "music", "upbeat_ace_abc12345v1.wav"));
+    expect(existsSync(file!)).toBe(true);
+    const note = JSON.parse(readFileSync(file!.replace(/\.wav$/, ".json"), "utf8"));
+    expect(note.bpm).toBe(128);
+    expect(note.beats.length).toBeGreaterThan(3);
+    expect(asked[0]!.body).toMatchObject({ lyrics: "[Instrumental]", bpm: 128, audio_duration: 23, audio_format: "wav" });
+    expect(asked.at(-1)!.url).toContain(encodeURIComponent("/tmp/acestep/out.wav"));
+  });
+});
+
+describe("cartoon acts", () => {
+  it("turns clauses into short acts with a pose, a prop and a changing shot", async () => {
+    const { planActs, propFor, moodFor, mouthTrack } = await import("../src/media/cartoon.js");
+    const words = "Most traders lose money fast. They see a perfect setup, go all in, and one bad candle wipes out the account. Never risk more than one percent.".split(" ")
+      .map((word, i) => ({ word, start: i * 300, end: i * 300 + 250 }));
+    const acts = planActs(words, 8400);
+    expect(acts.length).toBeGreaterThanOrEqual(4);
+    expect(acts[0]).toMatchObject({ start: 0, shot: "close", mood: "bad" });
+    for (let i = 1; i < acts.length; i++) {
+      expect(acts[i]!.start).toBe(acts[i - 1]!.end);
+      expect(acts[i]!.end - acts[i]!.start).toBeLessThanOrEqual(3000);
+    }
+    expect(acts.at(-1)!.end).toBe(8400);
+    expect(new Set(acts.map((a) => a.shot)).size).toBeGreaterThan(1);
+    expect(propFor("Never risk more than one percent.", moodFor("Never risk more than one percent."))).toBe("percent");
+    expect(propFor("Set a stop loss first", "neutral")).toBe("shield");
+    const p = readPcm(wav(1000, [[0, 500]]))!;
+    const m = mouthTrack(p.samples, p.rate, 0, 1000);
+    expect(m.length).toBe(30);
+    expect(m[5]).toBeGreaterThan(0.5);
+    expect(m[25]).toBe(0);
+  });
+});
+
+describe("scriptwriter for topic-only videos (free model on the PC)", () => {
+  it("asks Ollama for a JSON script, frees the graphics card, and tidies what comes back", async () => {
+    const { ollamaWriter } = await import("../src/media/writer.js");
+    let sent: Record<string, unknown> = {};
+    const script = {
+      title: "Why traders blow up", music: "tense",
+      scenes: [
+        { heading: "# 90% Blow Up", narration: "Ninety percent of traders *blow* their account. #trading #forex" },
+        { heading: "The real reason", narration: "They bet too big on one perfect looking setup." },
+        { heading: "The fix", narration: "Risk *one percent* per trade, never more than that." },
+        { heading: "Tiny", narration: "Too short." },
+      ],
+    };
+    const fake = (async (_u: string | URL, init?: RequestInit) => {
+      sent = JSON.parse(String(init?.body));
+      return Response.json({ message: { content: JSON.stringify(script) } });
+    }) as typeof fetch;
+    const w = await ollamaWriter("http://127.0.0.1:11434", "qwen3:8b", { fetchImpl: fake }).write("why traders blow up accounts", "");
+    expect(sent).toMatchObject({ model: "qwen3:8b", stream: false, keep_alive: 0, think: false });
+    expect(w.music).toBe("tense");
+    expect(w.scenes).toHaveLength(3);
+    expect(w.scenes[0]).toEqual({ heading: "90% Blow Up", narration: "Ninety percent of traders *blow* their account." });
+  });
+
+  it("says so when the model wrote nothing usable", async () => {
+    const { fitWritten } = await import("../src/media/writer.js");
+    expect(() => fitWritten({ title: "x", music: "calm", scenes: [] })).toThrow();
+  });
+});
