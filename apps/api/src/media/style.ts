@@ -231,14 +231,15 @@ export function popCaptions(words: Word[], o: { w: number; h: number; x: number;
 }
 
 /** Each scene's heading as a big title over its first moments, popping in; the last line in the accent colour. */
-export function headingEvents(headings: Array<{ lines: string[]; startMs: number; endMs: number }>, o: { x: number; y: number; size: number; theme: Theme; font?: string }): string {
+export function headingEvents(headings: Array<{ lines: string[]; startMs: number; endMs: number }>, o: { x: number; y: number; size: number; theme: Theme; font?: string; style?: string }): string {
   const font = o.font ?? "Anton";
-  const style = `Style: Head,${font},${o.size},&H00FFFFFF,&H00FFFFFF,&H00000000,&HAA000000,0,0,0,0,100,100,2,0,1,${Math.round(o.size / 12)},${Math.round(o.size / 16)},8,60,60,0,1`;
+  const name = o.style ?? "Head";
+  const style = `Style: ${name},${font},${o.size},&H00FFFFFF,&H00FFFFFF,&H00000000,&HAA000000,0,0,0,0,100,100,2,0,1,${Math.round(o.size / 12)},${Math.round(o.size / 16)},8,60,60,0,1`;
   const ev = headings.flatMap((h) => h.lines.map((l, k) => {
     const c = k === h.lines.length - 1 && h.lines.length > 1 ? `\\c${ass(o.theme.accent)}` : "";
     const delay = k * 70;
     const t0 = h.startMs + delay;
-    return `Dialogue: 1,${assTime(t0)},${assTime(h.endMs)},Head,,0,0,0,,{\\an8\\pos(${o.x},${o.y + k * Math.round(o.size * 1.05)})${c}\\fscx160\\fscy160\\alpha&HFF&\\t(0,140,\\fscx96\\fscy96\\alpha&H00&)\\t(140,220,\\fscx100\\fscy100)\\fad(0,160)}${l.toUpperCase()}`;
+    return `Dialogue: 1,${assTime(t0)},${assTime(h.endMs)},${name},,0,0,0,,{\\an8\\pos(${o.x},${o.y + k * Math.round(o.size * 1.05)})${c}\\fscx160\\fscy160\\alpha&HFF&\\t(0,140,\\fscx96\\fscy96\\alpha&H00&)\\t(140,220,\\fscx100\\fscy100)\\fad(0,160)}${l.toUpperCase()}`;
   }));
   return `${style}\n${ev.join("\n")}`;
 }

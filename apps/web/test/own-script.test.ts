@@ -10,4 +10,11 @@ describe("own script", () => {
     expect(parseScript("Only one line here")).toEqual([{ heading: "Only one line here", narration: "Only one line here" }]);
     expect(parseScript("  \n\n ")).toEqual([]);
   });
+
+  it("drops Markdown marks and hashtag lines, so no # ends up in the video", () => {
+    expect(parseScript("# Stop losing money\n**Most** traders blow up.\n#trading #forex\n\n## - The 1% rule\nRisk one percent.")).toEqual([
+      { heading: "Stop losing money", narration: "*Most* traders blow up." },
+      { heading: "The 1% rule", narration: "Risk one percent." },
+    ]);
+  });
 });

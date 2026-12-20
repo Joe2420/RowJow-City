@@ -5,6 +5,7 @@ import type { FormatName, Layout, Scene, SceneTiming } from "./render.js";
 import { FORMATS, finalAudioGraph, LOUDNESS, srt, wrap } from "./render.js";
 import { estimateWords, gluePunctuation, groupWords, headingEvents, isStrong, popCaptions, starredWords, THEMES, type ThemeName, type Word } from "./style.js";
 import { wavDurationMs } from "./voice.js";
+import { alignWords, readPcm, speechSpans, trimRange } from "./align.js";
 
 /**
  * The footage edit (joe, 16 Dec 2026: "real quality ... catchy vibes, first
@@ -20,6 +21,22 @@ import { wavDurationMs } from "./voice.js";
  * Everything is written by the Town as files; nothing the model wrote is run.
  */
 
+/** One line if it fits, else two lines of about the same length (no lonely last word). */
+export function balanced(text: string, width: number): string[] {
+  const t = text.replace(/\s+/g, " ").trim();
+  if (t.length <= width) return t ? [t] : [];
+  const words = t.split(" ");
+  let best = 1;
+  let diff = Infinity;
+  for (let i = 1; i < words.length; i++) {
+    const d = Math.abs(words.slice(0, i).join(" ").length - words.slice(i).join(" ").length);
+    if (d < diff) { diff = d; best = i; }
+  }
+  return [words.slice(0, best).join(" "), words.slice(best).join(" ")];
+}
+
+/** Captions appear this much before their word is heard. */
+export const CAPTION_LEAD_MS = 70;
 export const EDIT = { minShotMs: 1200, maxShotMs: 2200, firstCutMs: 1500, punch: 1.12 } as const;
 /** Editing rules this edit applies (Video Lab rule keys). */
 export const EDIT_RULES = ["edit_fast_cuts", "edit_zoom_punch", "edit_big_captions"] as const;
@@ -102,7 +119,18 @@ export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName
   const f: Layout = FORMATS[format];
   const theme = THEMES[themeName] ?? THEMES.night;
   const footage = JSON.parse(readFileSync(path.join(jobDir, "footage.json"), "utf8")) as { scenes: Array<Array<{ id: string; durationS: number }>> };
-  const speech = scenes.map((_, i) => wavDurationMs(readFileSync(path.join(jobDir, `scene_${i + 1}.wav`))));
+  // Where each scene's voice really speaks: dead air before and after is cut, captions follow the speech.
+  const heard = scenes.map((sc, i) => {
+    const wav = readFileSync(path.join(jobDir, `scene_${i + 1}.wav`));
+    const full = wavDurationMs(wav);
+    const pcm = readPcm(wav);
+    const spans = pcm ? speechSpans(pcm.samples, pcm.rate) : [];
+    if (!spans.length) return { full, from: 0, to: full, words: null as Word[] | null };
+    const { from, to } = trimRange(spans, full);
+    const words = alignWords(sc.narration.replace(/\*/g, ""), spans).map((w) => ({ ...w, start: w.start - from, end: w.end - from }));
+    return { full, from, to, words: words.length ? words : null };
+  });
+  const speech = heard.map((h) => h.to - h.from);
   let beats: number[] = [];
   try { beats = ((JSON.parse(readFileSync(path.join(jobDir, "beats.json"), "utf8")) as { beats?: number[] }).beats ?? []).map((b) => Math.round(b * 1000)); } catch { /* no music beats */ }
   // Short pauses between scenes keep the pace up.
@@ -129,7 +157,9 @@ export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName
   // 2. The voice: each scene's narration plus a short pause, joined.
   const voiceList: string[] = [];
   scenes.forEach((_, i) => {
-    lines.push(`ffmpeg -nostdin -y -v error -i scene_${i + 1}.wav -af "aresample=48000,apad=pad_dur=${(pad / 1000).toFixed(3)}" -ac 2 voice_${i + 1}.wav`);
+    const h = heard[i]!;
+    const trim = h.from > 0 || h.to < h.full ? `atrim=start=${(h.from / 1000).toFixed(3)}:end=${(h.to / 1000).toFixed(3)},asetpts=PTS-STARTPTS,` : "";
+    lines.push(`ffmpeg -nostdin -y -v error -i scene_${i + 1}.wav -af "${trim}aresample=48000,apad=pad_dur=${(pad / 1000).toFixed(3)}" -ac 2 voice_${i + 1}.wav`);
     voiceList.push(`file 'voice_${i + 1}.wav'`);
   });
   writeFileSync(path.join(jobDir, "voice.txt"), `${voiceList.join("\n")}\n`);
@@ -144,21 +174,29 @@ export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName
     sceneStarts.push(off);
     for (const w of starredWords(sc.narration)) starred.add(w);
     let w: Word[];
-    try { w = JSON.parse(readFileSync(path.join(jobDir, `scene_${i + 1}.words.json`), "utf8")) as Word[]; } catch { w = estimateWords(sc.narration.replace(/\*/g, ""), speech[i]!); }
+    if (heard[i]!.words) w = heard[i]!.words!;
+    else try { w = JSON.parse(readFileSync(path.join(jobDir, `scene_${i + 1}.words.json`), "utf8")) as Word[]; } catch { w = estimateWords(sc.narration.replace(/\*/g, ""), speech[i]!); }
+    // Each caption comes in a moment before its word is heard, so it reads as on time.
+    w = w.map((x) => ({ ...x, start: Math.max(0, x.start - CAPTION_LEAD_MS) }));
     w = gluePunctuation(w.map((x) => ({ word: x.word.replace(/[{}\\]/g, ""), start: x.start + off, end: x.end + off })).filter((x) => x.word));
     words.push(...w);
     for (const g of groupWords(w, f.capWords)) all.push({ start: g[0]!.start, end: g.at(-1)!.end, text: g.map((x) => x.word).join(" ") });
     off += sceneMs[i]!;
   });
-  // 4. Every scene's heading as a big title over its first moments; scene 1's is the hook.
-  const headings = scenes.map((sc, i) => {
-    const start = sceneStarts[i]!;
-    const len = i === 0 ? Math.min(2400, Math.max(1600, speech[0] ?? 2000)) : Math.min(1500, sceneMs[i]! - 200);
-    return { lines: wrap(sc.heading, f.hookWrap).slice(0, 3), startMs: start, endMs: start + Math.max(600, len) };
+  // 4. Scene 1's heading is the hook: big, from the first frame, held for the scene's first sentence or so.
+  //    Later headings stay up for their whole scene as a smaller title, so text never flashes past.
+  const hookLines = wrap(scenes[0]?.heading ?? "", f.hookWrap).slice(0, 3);
+  const headings = hookLines.length && hookLines[0] ? [{ lines: hookLines, startMs: 0, endMs: Math.min(sceneMs[0]! - 150, Math.max(2200, Math.min(3800, speech[0] ?? 2200))) }] : [];
+  const chapters = scenes.slice(1).map((sc, k) => {
+    const i = k + 1;
+    return { lines: balanced(sc.heading, Math.round(f.hookWrap * 1.5)), startMs: sceneStarts[i]!, endMs: sceneStarts[i]! + sceneMs[i]! - 120 };
   }).filter((h) => h.lines.length && h.lines[0]);
   const caps = popCaptions(words, { w: f.w, h: f.h, x: Math.round(f.w / 2), y: f.capY, size: Math.round(f.capSize * 1.4), theme, endMs: total, starred });
   const heads = headingEvents(headings, { x: Math.round(f.w / 2), y: f.hookY, size: Math.round(f.hookSize * 1.25), theme });
-  writeFileSync(path.join(jobDir, "captions.ass"), caps.replace("\n[Events]", `\n${heads.split("\n")[0]}\n\n[Events]`) + `${heads.split("\n").slice(1).join("\n")}\n`);
+  const chaps = headingEvents(chapters, { x: Math.round(f.w / 2), y: f.hookY, size: Math.round(f.hookSize * 0.8), theme, style: "Chap" });
+  const styleLines = `${heads.split("\n")[0]}\n${chaps.split("\n")[0]}`;
+  const events = [...heads.split("\n").slice(1), ...chaps.split("\n").slice(1)].filter(Boolean).join("\n");
+  writeFileSync(path.join(jobDir, "captions.ass"), caps.replace("\n[Events]", `\n${styleLines}\n\n[Events]`) + `${events}\n`);
   // The heavy display fonts travel with the job, since the renderer has no network.
   mkdirSync(path.join(jobDir, "fonts"), { recursive: true });
   if (existsSync(FONTS_DIR)) for (const fn of readdirSync(FONTS_DIR).filter((x) => x.endsWith(".ttf"))) copyFileSync(path.join(FONTS_DIR, fn), path.join(jobDir, "fonts", fn));
