@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { AbsoluteFill, continueRender, delayRender, Easing, interpolate, OffthreadVideo, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
-import { CartoonStage } from "./cartoon/Stage";
+import { CartoonStage, Ink } from "./cartoon/Stage";
+import { KineticStage } from "./kinetic/Kinetic";
 import type { EditChapter, EditNumber, EditProps, EditWord } from "./props";
 
 /**
@@ -164,18 +165,8 @@ function Chapter({ c, p }: { c: EditChapter; p: EditProps }) {
   );
 }
 
-/** Caption groups: at most 3 words, a strong word starts its own group, punctuation ends one. */
-export function groupWords(words: EditWord[]): EditWord[][] {
-  const groups: EditWord[][] = [];
-  let cur: EditWord[] = [];
-  for (const w of words) {
-    if (cur.length && w.strong && !cur.at(-1)!.strong) { groups.push(cur); cur = []; }
-    cur.push(w);
-    if (cur.length >= 3 || /[.!?,;:]$/.test(w.word)) { groups.push(cur); cur = []; }
-  }
-  if (cur.length) groups.push(cur);
-  return groups;
-}
+export { groupWords } from "./words";
+import { groupWords } from "./words";
 
 function Captions({ p }: { p: EditProps }) {
   const frame = useCurrentFrame();
@@ -225,6 +216,83 @@ function NumberPop({ n, p }: { n: EditNumber; p: EditProps }) {
   );
 }
 
+/** Sketchbook text: dark ink on paper, the hook's last line under a yellow highlighter, strong words circled
+ * in red marker, the active word underlined as it is said, chapter numbers in a hand-drawn circle. */
+const INKC = "#1d1b22";
+const RED = "#e63946";
+function SketchText({ p }: { p: EditProps }) {
+  const frame = useCurrentFrame();
+  const { fps, width, height } = useVideoConfig();
+  const t = ms(frame, fps);
+  const out: ReactNode[] = [];
+  if (t < p.hook.end + 150 && p.hook.lines.length) {
+    const size = Math.round(width * 0.115);
+    const fade = interpolate(t, [p.hook.end - 120, p.hook.end + 150], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+    out.push(
+      <AbsoluteFill key="hook" style={{ top: height * 0.1, alignItems: "center", opacity: fade }}>
+        {p.hook.lines.map((l, li) => {
+          const last = li === p.hook.lines.length - 1;
+          const hi = interpolate(t, [250 + li * 200, 650 + li * 200], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+          const s = spring({ frame: frame - li * 5, fps, config: { damping: 14, stiffness: 160 } });
+          return (
+            <div key={li} style={{ position: "relative", fontFamily: ANTON, fontSize: size, lineHeight: 1.08, color: INKC, transform: `rotate(${li % 2 ? 1.5 : -1.5}deg) translateY(${(1 - s) * 30}px)`, opacity: s }}>
+              {last ? <div style={{ position: "absolute", left: -18, right: -18, top: "38%", height: "52%", backgroundColor: "#ffe14d", opacity: 0.85, transform: `scaleX(${hi}) skewX(-8deg)`, transformOrigin: "left", mixBlendMode: "multiply", borderRadius: 6 }} /> : null}
+              <span style={{ position: "relative" }}>{l}</span>
+            </div>
+          );
+        })}
+      </AbsoluteFill>,
+    );
+  }
+  for (const c of p.chapters) {
+    if (t < c.start || t > Math.min(c.end, c.start + 2400)) continue;
+    const k = interpolate(t - c.start, [0, 450], [0, 1], { extrapolateRight: "clamp" });
+    const fade = interpolate(t - c.start, [2100, 2400], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+    const size = Math.round(width * 0.075);
+    out.push(
+      <AbsoluteFill key={`c${c.n}`} style={{ top: height * 0.1, alignItems: "center", opacity: fade }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 26 }}>
+          <svg width={size * 1.7} height={size * 1.7} viewBox="0 0 100 100" style={{ overflow: "visible" }}>
+            <Ink d="M 50 6 C 90 4, 98 50, 86 76 C 70 102, 18 98, 8 62 C -2 30, 30 4, 58 10" k={k} color={RED} width={5} />
+            <text x={50} y={66} textAnchor="middle" fontFamily={ANTON} fontSize={46} fill={INKC} opacity={k}>{c.n}</text>
+          </svg>
+          <div>
+            {c.lines.map((l, i) => <div key={i} style={{ fontFamily: ANTON, fontSize: size, lineHeight: 1.05, color: INKC, clipPath: `inset(0 ${(1 - Math.min(1, k * 1.4 - i * 0.2)) * 100}% 0 0)` }}>{l}</div>)}
+          </div>
+        </div>
+      </AbsoluteFill>,
+    );
+  }
+  const groups = groupWords(p.words);
+  const gi = groups.findIndex((g, i) => t >= g[0]!.start && (i + 1 >= groups.length ? t < g.at(-1)!.end + 400 : t < groups[i + 1]![0]!.start));
+  if (gi >= 0) {
+    const g = groups[gi]!;
+    const size = Math.round(width * 0.078);
+    out.push(
+      <AbsoluteFill key="cap" style={{ top: height * 0.8 - size, alignItems: "center" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", columnGap: size * 0.4, maxWidth: width * 0.88, padding: "10px 30px", backgroundColor: "#f4eddfee", borderRadius: 20 }}>
+          {g.map((w, i) => {
+            const said = t >= w.start;
+            // One marker circle per caption at most (the longest strong word), or it turns into scribble.
+            const circled = w.strong && w === g.filter((x) => x.strong).sort((a, b) => b.word.length - a.word.length)[0];
+            const active = said && (i + 1 < g.length ? t < g[i + 1]!.start : true);
+            const u = interpolate(t - w.start, [0, 180], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+            return (
+              <span key={i} style={{ position: "relative", display: "inline-block", fontFamily: w.strong ? ANTON : MONT, fontSize: size * (w.strong ? 1.2 : 1), lineHeight: 1.15, textTransform: "uppercase", color: w.strong ? RED : INKC, opacity: said ? 1 : 0.28 }}>
+                {w.word}
+                <svg style={{ position: "absolute", left: "-12%", top: "-18%", width: "124%", height: "136%", overflow: "visible" }} viewBox="0 0 100 100" preserveAspectRatio="none">
+                  {circled ? <Ink d="M 6 50 C 4 8, 96 4, 96 48 C 98 92, 8 98, 4 52 C 2 30, 30 10, 60 12" k={u} color={RED} width={3} /> : active ? <Ink d="M 4 92 Q 50 84 96 92" k={u} color={INKC} width={4} /> : null}
+                </svg>
+              </span>
+            );
+          })}
+        </div>
+      </AbsoluteFill>,
+    );
+  }
+  return <>{out}</>;
+}
+
 export function Short(p: EditProps) {
   useFonts();
   const frame = useCurrentFrame();
@@ -233,6 +301,18 @@ export function Short(p: EditProps) {
   const hookOn = t < p.hook.end;
   // No number cards while the hook title is up: they would sit on top of each other.
   const numbers = p.numbers.filter((n) => n.start >= p.hook.end || !p.hook.lines.length);
+  if (p.style === "kinetic") return <KineticStage p={p} />;
+  if (p.style === "sketch") {
+    return (
+      <AbsoluteFill style={{ backgroundColor: "#f4eddf", overflow: "hidden" }}>
+        <CartoonStage p={p} sketch />
+        <SketchText p={p} />
+        <div style={{ position: "absolute", top: 18, left: 0, height: 8, width: `${(t / p.durationMs) * 100}%`, backgroundColor: INKC, borderRadius: 4, opacity: 0.7 }} />
+      </AbsoluteFill>
+    );
+  }
+  // In the cartoon the props sit in the upper third, so the titles go above them.
+  if (p.style === "cartoon") p = { ...p, titleY: Math.round(p.height * 0.13) };
   return (
     <AbsoluteFill style={{ backgroundColor: "#000", overflow: "hidden" }}>
       {p.style === "cartoon" ? <CartoonStage p={p} /> : <Footage p={p} />}

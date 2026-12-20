@@ -9,7 +9,7 @@ export interface EditAct { start: number; end: number; pose: string; prop: strin
 export interface EditChapter { n: number; lines: string[]; start: number; end: number }
 export type EditProps = {
   /** "footage": stock clips cut by FFmpeg; "cartoon": Rowjow acts the script out. */
-  style: "footage" | "cartoon";
+  style: "footage" | "cartoon" | "kinetic" | "sketch";
   acts: EditAct[];
   /** Mouth openness per frame (0..1), from the voice. */
   mouth: number[];

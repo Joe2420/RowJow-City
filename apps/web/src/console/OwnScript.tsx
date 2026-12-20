@@ -83,7 +83,9 @@ export function OwnScript() {
       )}
       <div className="row">
         <select aria-label="Look" value={look} onChange={(e) => setLook(e.target.value)}>
-          <option value="cartoon">look: cartoon (Rowjow acts it out)</option>
+          <option value="cartoon">look: night den (Rowjow cartoon)</option>
+          <option value="kinetic">look: kinetic (bold moving words)</option>
+          <option value="sketch">look: sketchbook (hand-drawn ink)</option>
           <option value="footage">look: stock footage</option>
         </select>
         <select aria-label="Voice" value={voice} onChange={(e) => setVoice(e.target.value)}>
