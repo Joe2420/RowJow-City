@@ -61,6 +61,7 @@ export function AutopilotBox() {
       </p>
       {st.nextTownhall ? <p><strong>Next Townhall:</strong> {st.nextTownhall.why}</p> : null}
       <h3>Waiting for you ({forYou.length})</h3>
+      {!st.pace.ok && st.pace.cap !== null ? <p className="muted">Anything you approve or start here begins right away, even though spending is ahead of pace. ${Math.max(0, st.pace.cap - st.pace.spent).toFixed(2)} is left under the monthly cap.</p> : null}
       {forYou.length ? (
         <ul className="waiting">{forYou.map((w) => <ProposalCard key={w.id} w={w} busy={busy} act={act} queued={false} />)}</ul>
       ) : <p className="muted">Nothing needs you. The Townhall is handling the rest.</p>}

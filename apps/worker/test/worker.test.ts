@@ -292,6 +292,27 @@ describe("engineer", () => {
     expect(testsFor(["apps/web/src/App.tsx"], ["typecheck", "test:web"])).toEqual(["typecheck", "test:web"]);
   });
 
+  it("changes existing files with small edits, and sends a find that doesn't match back as a failed check", async () => {
+    const { runEngineering, applyEdits } = await import("../src/engineer.js");
+    const e = engTown([
+      { summary: "# Add b", changes: [{ path: "apps/worker/src/a.ts", action: "edit", content: "", edits: [{ find: "export const a = 2;", replace: "x" }] }] },
+      { summary: "", changes: [{ path: "apps/worker/src/a.ts", action: "edit", content: "", edits: [{ find: "export const a = 1;\n", replace: "export const a = 1;\nexport const b = 2; // fixed\n" }] }] },
+    ]);
+    const r = await runEngineering(e.town, "e");
+    expect(e.files.get("apps/worker/src/a.ts")).toBe("export const a = 1;\nexport const b = 2; // fixed\n");
+    expect(e.calls.filter((c) => c.startsWith("model:"))).toEqual(["model:plan code change", "model:write code change", "model:fix code change"]);
+    expect(r.outcome).toMatch(/all checks passed/);
+    expect(applyEdits("aa", "f", [{ find: "a", replace: "b" }]).problems[0]).toContain("occurs 2 times");
+    expect(applyEdits("one two", "f", [{ find: "two", replace: "2" }, { find: "one", replace: "1" }])).toEqual({ text: "1 2", problems: [] });
+  });
+
+  it("parks a cut-off answer with a plain reason", async () => {
+    const { runEngineering } = await import("../src/engineer.js");
+    const e = engTown([]);
+    const town: Town = { ...e.town, model: async (r) => (r.purpose === "plan code change" ? { text: JSON.stringify({ approach: "x", read: [] }), costUsd: 0 } : { text: '{"summary":"# B","changes":[{"path":"a","act', costUsd: 0.4 }) };
+    await expect(runEngineering(town, "e")).rejects.toThrow(/too long for one answer/);
+  });
+
   it("the auditor sends back code whose checks failed without asking the model", async () => {
     const f = fakeTown([], true);
     f.setReport("# Change\n\n## Patch");
