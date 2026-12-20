@@ -129,7 +129,13 @@ export async function runEngineering(town: Town, taskId: string): Promise<Engine
       jsonSchema: ENG_WRITE_SCHEMA as unknown as Record<string, unknown>,
     });
     costUsd += w.costUsd;
-    const out = JSON.parse(w.text) as { summary: string; changes: Array<{ path: string; action: "write" | "delete"; content: string }> };
+    let out: { summary: string; changes: Array<{ path: string; action: "write" | "delete"; content: string }> };
+    try {
+      out = JSON.parse(w.text) as typeof out;
+    } catch {
+      // Usually the answer hit its length limit mid-file (20 Dec 2026). Say so plainly instead of "Unexpected end of JSON input".
+      throw new Error("the code change was too long for one answer and was cut off. Send it back with a note to change fewer or smaller files, or split the task into smaller steps.");
+    }
     if (out.summary.trim()) summary = out.summary;
     for (const c of out.changes.slice(0, 10)) {
       await town.writeFile(taskId, c.path, c.action === "delete" ? null : c.content);

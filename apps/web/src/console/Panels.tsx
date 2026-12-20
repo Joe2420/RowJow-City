@@ -201,7 +201,12 @@ export function TaskDetailView({ id, inDrawer = false }: { id: string; inDrawer?
       {t.status === "blocked" && t.status_note ? <p className="error">Blocked: {t.status_note}</p> : null}
       {t.status === "in_progress" && t.status_note ? <p className="muted">Now: {t.status_note}…</p> : null}
       <div className="row"><AssignControl t={t} /></div>
-      {t.status === "approved" ? <button className="ok" onClick={() => act(() => api.moveTask(t.id, "completed"), ["tasks"])}>Accept and complete</button> : null}
+      {t.status === "approved" ? (
+        <p className="muted">
+          The Auditor accepted this, so nothing is needed from you. The next Townhall turns it into next steps and marks it done.{" "}
+          <button className="small" onClick={() => act(() => api.moveTask(t.id, "completed"), ["tasks"])}>Mark done now</button>
+        </p>
+      ) : null}
       {["review", "approved", "completed"].includes(t.status) && t.assignees.length ? <JudgeAnswer t={t} /> : null}
       {t.reviewer_outcome ? (
         <article className="card">

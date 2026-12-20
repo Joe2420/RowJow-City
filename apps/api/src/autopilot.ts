@@ -4,7 +4,7 @@ import { rollMonthlyBudgets } from "./budgets.js";
 import type { Db } from "./db.js";
 import { withTransaction } from "./db.js";
 import { transitionTask } from "./routes/tasks.js";
-import { AUTOPILOT, callMeeting, closeMeeting, decideProposal, startTask } from "./routes/townhall.js";
+import { AUTOPILOT, UNDISCUSSED_SQL, callMeeting, closeMeeting, decideProposal, startTask } from "./routes/townhall.js";
 import { improveFocus } from "./scorecard.js";
 import { readStop } from "./stop.js";
 
@@ -122,6 +122,61 @@ export const TOWNHALL_RESERVE_USD = 0.75;
 /** A Townhall that looks back and ahead is called at least this often while work is happening. */
 export const LOOKAHEAD_DAYS = 7;
 
+export interface Trigger {
+  /** Call a Townhall now. */
+  call: boolean;
+  /** In plain words: what the next Townhall waits for (shown in the console). */
+  why: string;
+  /** Finished reports no Townhall has discussed yet. */
+  reportsWaiting: number;
+}
+
+/**
+ * What starts the next Townhall, and what it waits for right now. A Townhall is called when no other
+ * is running, a Chief of Staff exists, and either finished reports are waiting or a week has passed
+ * with work done. It costs model calls, so it follows the budget pace; ahead of pace, waiting reports
+ * still get one Townhall a day while the hard cap has room (joe, 20 Dec 2026).
+ */
+export async function townhallTrigger(q: Db | pg.PoolClient, pace: Pace, now = new Date()): Promise<Trigger> {
+  const live = (await q.query<{ status: string; called_by: string; pending: string }>(
+    `SELECT m.status, m.called_by, (SELECT count(*) FROM townhall_proposals p WHERE p.meeting_id = m.id AND p.decision = 'pending') AS pending
+       FROM townhall_meetings m WHERE m.status IN ('preparing','auditing','open') ORDER BY m.created_at LIMIT 1`,
+  )).rows[0];
+  const reportsWaiting = Number((await q.query<{ n: string }>(`SELECT count(*) AS n FROM tasks t WHERE ${UNDISCUSSED_SQL}`)).rows[0]!.n);
+  const r = `${reportsWaiting} finished report${reportsWaiting === 1 ? "" : "s"}`;
+  if (live) {
+    const why = live.status === "open"
+      ? `A Townhall is open with ${live.pending} proposal${live.pending === "1" ? "" : "s"} for you to decide; it closes by itself once they are decided.`
+      : live.status === "preparing"
+        ? "The Chief of Staff is preparing a Townhall. It starts once the other agents have finished the tasks they are on."
+        : "The Auditor is reviewing the Chief of Staff's proposals.";
+    return { call: false, why, reportsWaiting };
+  }
+  if (!(await q.query("SELECT 1 FROM agents WHERE status = 'active' AND role = 'chief_of_staff' LIMIT 1")).rowCount) {
+    return { call: false, why: "There is no Chief of Staff to prepare a Townhall. Run pnpm agents:setup.", reportsWaiting };
+  }
+  const last = (await q.query<{ at: Date }>("SELECT max(closed_at) AS at FROM townhall_meetings WHERE status = 'closed'")).rows[0]?.at ?? null;
+  const due = (!last || now.getTime() - new Date(last).getTime() >= LOOKAHEAD_DAYS * 86_400_000)
+    && !!(await q.query(
+      "SELECT 1 FROM audit_events WHERE action = 'task.transition' AND outcome = 'succeeded' AND ($1::timestamptz IS NULL OR occurred_at > $1) LIMIT 1", [last],
+    )).rowCount;
+  if (!reportsWaiting && !due) return { call: false, why: "No finished reports are waiting. The next Townhall starts within a minute of the Auditor accepting one.", reportsWaiting };
+  const what = reportsWaiting ? r : "the weekly look-back";
+  if (pace.ok) return { call: true, why: `Starting a Townhall for ${what}.`, reportsWaiting };
+  if (!reportsWaiting) return { call: false, why: "The weekly look-back waits until spending is back on pace.", reportsWaiting };
+  if (pace.cap !== null && pace.cap - pace.spent < TOWNHALL_RESERVE_USD) {
+    return { call: false, why: `${r} wait, but less than $${TOWNHALL_RESERVE_USD.toFixed(2)} is left under the monthly cap.`, reportsWaiting };
+  }
+  const today = await q.query(
+    "SELECT 1 FROM townhall_meetings WHERE called_by = $1 AND status <> 'cancelled' AND created_at >= date_trunc('day', $2::timestamptz) LIMIT 1",
+    [AUTOPILOT, now.toISOString()],
+  );
+  if (today.rowCount) {
+    return { call: false, why: `${r} wait. Spending is ahead of pace and today's extra Townhall was used, so the next one starts after midnight UTC, or sooner once spending is back on pace.`, reportsWaiting };
+  }
+  return { call: true, why: `Starting today's Townhall for ${r} (spending is ahead of pace, so one a day).`, reportsWaiting };
+}
+
 export async function autopilotTick(db: Db, stopFile: string, usdPerEur: number, now = new Date()): Promise<TickResult> {
   const out: TickResult = { ran: false, approved: [], leftForJoe: [], completed: [], calledMeeting: null, aheadOfPace: false, closedMeeting: null, idleTasks: [], pace: null };
   const stop = await readStop(db, stopFile);
@@ -160,6 +215,15 @@ export async function autopilotTick(db: Db, stopFile: string, usdPerEur: number,
       const c = await closeMeeting(tx, open.id, { kind: "townhall" });
       if (c.ok) out.closedMeeting = open.id;
     }
+    // A Townhall the owner called is closed once he has decided every proposal, so it never blocks the next one.
+    const decided = (await tx.query<{ id: string }>(
+      `SELECT m.id FROM townhall_meetings m WHERE m.status = 'open' AND m.called_by <> $1
+          AND NOT EXISTS (SELECT 1 FROM townhall_proposals p WHERE p.meeting_id = m.id AND p.decision = 'pending')`, [AUTOPILOT],
+    )).rows;
+    for (const m of decided) {
+      const c = await closeMeeting(tx, m.id, { kind: "townhall" });
+      if (c.ok) out.closedMeeting ??= m.id;
+    }
 
     // 4. Approved work that a closed Townhall has discussed is done.
     const discussed = (await tx.query<{ id: string; title: string }>(
@@ -173,31 +237,9 @@ export async function autopilotTick(db: Db, stopFile: string, usdPerEur: number,
       if (r.ok) out.completed.push(t.title);
     }
 
-    // 5. Approved work waiting and no meeting running: call one (it costs model calls, so only on pace).
-    const live = await tx.query("SELECT 1 FROM townhall_meetings WHERE status IN ('preparing','auditing','open')");
-    const waiting = await tx.query(
-      `SELECT 1 FROM tasks t WHERE t.status IN ('approved','completed')
-          AND EXISTS (SELECT 1 FROM task_reports r WHERE r.task_id = t.id)
-          AND NOT EXISTS (SELECT 1 FROM townhall_items i JOIN townhall_meetings m ON m.id = i.meeting_id
-                           WHERE i.source_task_id = t.id AND i.kind = 'report' AND m.status <> 'cancelled')
-        LIMIT 1`,
-    );
-    const chief = await tx.query("SELECT 1 FROM agents WHERE status = 'active' AND role = 'chief_of_staff' LIMIT 1");
-    const last = (await tx.query<{ at: Date }>("SELECT max(closed_at) AS at FROM townhall_meetings WHERE status = 'closed'")).rows[0]?.at ?? null;
-    const due = (!last || now.getTime() - new Date(last).getTime() >= LOOKAHEAD_DAYS * 86_400_000)
-      && !!(await tx.query(
-        "SELECT 1 FROM audit_events WHERE action = 'task.transition' AND outcome = 'succeeded' AND ($1::timestamptz IS NULL OR occurred_at > $1) LIMIT 1", [last],
-      )).rowCount;
-    // Ahead of pace, finished reports still get one Townhall a day, if the hard cap has room for it.
-    let ahead = false;
-    if (!pace.ok && waiting.rowCount && (pace.cap === null || pace.cap - pace.spent >= TOWNHALL_RESERVE_USD)) {
-      const today = await tx.query(
-        "SELECT 1 FROM townhall_meetings WHERE called_by = $1 AND status <> 'cancelled' AND created_at >= date_trunc('day', $2::timestamptz) LIMIT 1",
-        [AUTOPILOT, now.toISOString()],
-      );
-      ahead = !today.rowCount;
-    }
-    if (!live.rowCount && (waiting.rowCount || due) && (pace.ok || ahead) && chief.rowCount) {
+    // 5. Finished work waiting and no meeting running: call one (it costs model calls, so it respects the pace; see townhallTrigger).
+    const trigger = await townhallTrigger(tx, pace, now);
+    if (trigger.call) {
       const c = await callMeeting(tx, usdPerEur, { kind: "townhall" });
       if (c.ok) { out.calledMeeting = c.id; out.aheadOfPace = !pace.ok; }
     }
