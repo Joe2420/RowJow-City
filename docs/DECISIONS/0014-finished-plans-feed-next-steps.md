@@ -1,0 +1,14 @@
+# 0014 Finished plans feed the next steps
+
+Date: 20 Dec 2026. Status: in review.
+
+## Context
+
+joe (20 Dec): "agents made research, came up with a plan, but there is no one creating new plans based upon that to continue the workflow." On his new PC six accepted reports waited for a Townhall, because the autopilot only calls one while model spending is on pace, and after the credit reset at 13:06 UTC the pace allowed about USD 0.60 while USD 3.10 had been spent. It would only have caught up two days later. The same day he asked that the "New project" form be optional: "if not filled out, make them research it".
+
+## Decision
+
+- **Townhall ahead of pace.** When accepted reports are waiting, the autopilot calls one Townhall a day (UTC) even while spending is ahead of pace, if the hard cap still has `TOWNHALL_RESERVE_USD` (USD 0.75) of room. The hard cap in the gateway is unchanged. The meeting's follow-ups that only wait for the pace or the daily limit stay queued and start by themselves once there is room; the console lists them as "Next up, starts by itself", apart from what really needs joe, with a "Start now" button.
+- **Projects need only a name.** Every empty plan field goes to Research and Strategy as one research task ("Fill in the project plan: ..."), with what joe wrote and the idea's accepted research as context. The report ends with a "## Project plan" section in a fixed shape. Once the Auditor accepts it, the Town copies the answers into the fields that are still empty, once (`projects.fill_task_id`, `fill_applied_at`, migration `0042_project_fill.sql`). It never overwrites joe's words, keeps the monthly budget at or below the total, and ignores past dates. Approval is refused (`plan_incomplete`) until the plan is whole. joe can edit a proposed project (`PATCH /api/projects/:id`) or ask Research again (`POST /api/projects/:id/research`).
+- **Researched ideas move on.** When an idea's research is accepted, the idea moves to "validating" with the report as evidence and a hint to make it a project.
+- Copying and moving cost no model calls (they run with the autopilot each minute). The research task costs what any research task costs, under the per-task limits.
