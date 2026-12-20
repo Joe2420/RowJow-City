@@ -1,3 +1,4 @@
+import { ownerGatesAtStart } from "./start-gates.js";
 import type pg from "pg";
 import { recordAudit } from "./audit.js";
 import { rollMonthlyBudgets } from "./budgets.js";
@@ -207,7 +208,8 @@ export async function autopilotTick(db: Db, stopFile: string, usdPerEur: number,
     )).rows;
     let today = await autoTasksToday(tx);
     for (const p of pending) {
-      const reason = waitReason(p, { killed: await killed(tx, p.department_id), roomToday: today < settings.maxAutoTasksPerDay, paceOk: pace.ok });
+      const gates = await ownerGatesAtStart(tx, p.department_id, p.required_gates);
+      const reason = waitReason({ ...p, required_gates: gates }, { killed: await killed(tx, p.department_id), roomToday: today < settings.maxAutoTasksPerDay, paceOk: pace.ok });
       if (reason) {
         if (reason !== p.waiting_reason) await tx.query("UPDATE townhall_proposals SET waiting_reason = $2 WHERE id = $1", [p.id, reason]);
         out.leftForJoe.push(p.title);

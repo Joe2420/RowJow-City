@@ -1,3 +1,4 @@
+import { ownerGatesAtStart } from "../start-gates.js";
 import { actionPayloadHash, checkPolicy, checkTransition, GATES, TASK_STATES, type GateId, type TaskActor, type TaskState } from "@rowjow/policy";
 import type { FastifyPluginAsync } from "fastify";
 import type pg from "pg";
@@ -118,11 +119,13 @@ async function transition(
     reviewerOutcome = { verdict: to === "rejected" ? "rejected" : "changes_requested", notes: `From the owner: ${notes}` };
   }
   const recordsReview = (task.status === "review" || overrules) && reviewerOutcome !== undefined;
+  // Gates that don't stop the start of work in this department (see start-gates.ts) count as satisfied here.
+  const startGates = await ownerGatesAtStart(tx, task.department_id, task.required_gates);
   const decision = checkTransition({
     from: task.status,
     to,
     actor: who,
-    requiredGates: task.required_gates,
+    requiredGates: startGates,
     satisfiedGates: gates.rows.map((g) => g.gate),
     hasReviewerOutcome: ((recordsReview ? reviewerOutcome : task.reviewer_outcome) as { verdict?: string } | null)?.verdict === "accepted",
     stopped: await isStopped(tx, stopFile, task),
@@ -131,7 +134,7 @@ async function transition(
     await recordAudit(tx, { ...actorAudit, action: "task.transition", targetType: "task", targetId: taskId, args: { from: task.status, to, reason: decision.reason }, outcome: "refused" });
     // An agent that wants to start gated work asks the owner, once per gate, in the approval inbox.
     if (decision.reason === "gates_not_satisfied" && who.kind === "agent" && actorAudit.actorId) {
-      const filed = await requestStartApprovals(tx, taskId, actorAudit.actorId, task.required_gates.filter((g) => !gates.rows.some((s) => s.gate === g)));
+      const filed = await requestStartApprovals(tx, taskId, actorAudit.actorId, startGates.filter((g) => !gates.rows.some((s) => s.gate === g)));
       void filed;
       return { ok: false, status: 409, reason: "awaiting_owner_approval" };
     }
