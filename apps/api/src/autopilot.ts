@@ -22,7 +22,11 @@ import { readStop } from "./stop.js";
  *   4. Approved work discussed at a closed meeting is marked completed.
  *   5. No live meeting and approved work waiting, or a week since the last
  *      Townhall with work done since: call a Townhall (it opens with what
- *      worked and what didn't, and checks earlier decisions).
+ *      worked and what didn't, and checks earlier decisions). Finished
+ *      reports get one Townhall a day even while spending is ahead of pace,
+ *      if the hard cap still has room for it, so finished plans always turn
+ *      into next steps (joe, 20 Dec 2026). Its follow-ups then wait in a
+ *      queue and start by themselves once the pace and daily limit allow.
  *   6. A department with an agent and nothing to do gets one improvement
  *      task aimed at its weakest number (see scorecard.ts).
  *
@@ -51,6 +55,8 @@ export interface TickResult {
   leftForJoe: string[];
   completed: string[];
   calledMeeting: string | null;
+  /** The Townhall was called although spending is ahead of pace, because finished reports were waiting. */
+  aheadOfPace: boolean;
   closedMeeting: string | null;
   idleTasks: string[];
   pace: Pace | null;
@@ -110,11 +116,14 @@ async function killed(tx: pg.PoolClient, departmentId: string): Promise<boolean>
   return !!r.rowCount;
 }
 
+/** Room kept under the hard cap for a Townhall called ahead of pace (the Chief of Staff's and the Auditor's calls, worst case). */
+export const TOWNHALL_RESERVE_USD = 0.75;
+
 /** A Townhall that looks back and ahead is called at least this often while work is happening. */
 export const LOOKAHEAD_DAYS = 7;
 
 export async function autopilotTick(db: Db, stopFile: string, usdPerEur: number, now = new Date()): Promise<TickResult> {
-  const out: TickResult = { ran: false, approved: [], leftForJoe: [], completed: [], calledMeeting: null, closedMeeting: null, idleTasks: [], pace: null };
+  const out: TickResult = { ran: false, approved: [], leftForJoe: [], completed: [], calledMeeting: null, aheadOfPace: false, closedMeeting: null, idleTasks: [], pace: null };
   const stop = await readStop(db, stopFile);
   if (stop.globalStop || stop.stopFile) return { ...out, reason: "emergency stop is on" };
   const settings = await loadSettings(db);
@@ -179,9 +188,18 @@ export async function autopilotTick(db: Db, stopFile: string, usdPerEur: number,
       && !!(await tx.query(
         "SELECT 1 FROM audit_events WHERE action = 'task.transition' AND outcome = 'succeeded' AND ($1::timestamptz IS NULL OR occurred_at > $1) LIMIT 1", [last],
       )).rowCount;
-    if (!live.rowCount && (waiting.rowCount || due) && pace.ok && chief.rowCount) {
+    // Ahead of pace, finished reports still get one Townhall a day, if the hard cap has room for it.
+    let ahead = false;
+    if (!pace.ok && waiting.rowCount && (pace.cap === null || pace.cap - pace.spent >= TOWNHALL_RESERVE_USD)) {
+      const today = await tx.query(
+        "SELECT 1 FROM townhall_meetings WHERE called_by = $1 AND status <> 'cancelled' AND created_at >= date_trunc('day', $2::timestamptz) LIMIT 1",
+        [AUTOPILOT, now.toISOString()],
+      );
+      ahead = !today.rowCount;
+    }
+    if (!live.rowCount && (waiting.rowCount || due) && (pace.ok || ahead) && chief.rowCount) {
       const c = await callMeeting(tx, usdPerEur, { kind: "townhall" });
-      if (c.ok) out.calledMeeting = c.id;
+      if (c.ok) { out.calledMeeting = c.id; out.aheadOfPace = !pace.ok; }
     }
 
     // 6. Idle departments: one small improvement or income task each, within the limits.
@@ -214,7 +232,7 @@ export async function autopilotTick(db: Db, stopFile: string, usdPerEur: number,
     if (out.approved.length || out.completed.length || out.calledMeeting || out.closedMeeting || out.idleTasks.length) {
       await recordAudit(tx, {
         actorType: "system", action: "townhall.autopilot", targetType: "townhall", targetId: out.closedMeeting ?? out.calledMeeting, outcome: "succeeded",
-        args: { approved: out.approved, leftForJoe: out.leftForJoe, completed: out.completed, calledMeeting: out.calledMeeting, closedMeeting: out.closedMeeting, idleTasks: out.idleTasks, pace },
+        args: { approved: out.approved, leftForJoe: out.leftForJoe, completed: out.completed, calledMeeting: out.calledMeeting, aheadOfPace: out.aheadOfPace || undefined, closedMeeting: out.closedMeeting, idleTasks: out.idleTasks, pace },
       });
     }
   });

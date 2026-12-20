@@ -253,4 +253,38 @@ describe("townhall", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ask Research to check it" }));
     await waitFor(() => expect(posts).toEqual(["research"]));
   });
+  it("proposes a project with only a name; Research fills the rest and approve waits for a whole plan", async () => {
+    let sent: Record<string, unknown> | null = null;
+    useTown.setState({ departments: [{ id: "d2", name: "Video and Media" }] as never });
+    routes = {
+      "/api/opportunities": () => [200, []],
+      "/api/projects": () => [200, [{ id: "p2", name: "Robot fights", department_id: "d2", department_name: "Video and Media", target_problem: "", status: "proposed", owner_name: "owner", validation_milestone: "", success_metrics: [], risk_register: [], kill_criteria: "", monthly_budget_eur: null, kill_by: null, max_spend_eur: null, validated_at: null, status_note: "Research is filling in the problem.", spend: { totalEur: 0, monthEur: 0 }, stopRule: null, stopped: false, openTasks: 1, doneTasks: 0, missing: ["targetProblem"], fill_task_id: "t5", researchStatus: "in_progress" }]],
+      "POST /api/projects": (_m, b) => { sent = b as Record<string, unknown>; return [201, { id: "p3", research: { taskId: "t6", missing: [] } }]; },
+    };
+    render(<ProjectsPanel />);
+    expect(await screen.findByText("Research is filling in the problem.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Ask Research to fill the rest" })).toBeNull(); // already running
+    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    expect(screen.getByText(/Only the name is needed/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "Animated robot fights" } });
+    fireEvent.click(screen.getByRole("button", { name: "Propose project" }));
+    await waitFor(() => expect(sent).toMatchObject({ name: "Animated robot fights", departmentId: "d2", targetProblem: "", successMetrics: [], killBy: null, maxSpendEur: null, monthlyBudgetEur: null }));
+  });
+  it("keeps proposals that only wait for room apart from what really needs joe", async () => {
+    routes = {
+      ...loggedIn,
+      "/api/townhall-autopilot": () => [200, { autopilot: true, idleWork: false, maxAutoTasksPerDay: 4, autoTasksToday: 4, pace: { ok: false, spent: 3.1, allowedByToday: 0.6, cap: 15 } }],
+      "/api/townhall-waiting": () => [200, [
+        { id: "p1", meeting_id: "m1", meeting_title: "T", meeting_status: "closed", department_id: "d1", department_name: "Trading OS", kind: "implement", title: "Review paper results", purpose: "", required_gates: [], auditor_stance: "agree", waiting_reason: "the daily limit for automatic tasks is reached", created_at: "" },
+        { id: "p2", meeting_id: "m1", meeting_title: "T", meeting_status: "closed", department_id: "d1", department_name: "Software", kind: "decide", title: "Mark demo accounts", purpose: "", required_gates: ["G4"], auditor_stance: "dissent", waiting_reason: "a decision for you", created_at: "" },
+      ]],
+    };
+    render(<App />);
+    expect(await screen.findByText("Next up, starts by itself (1)")).toBeTruthy();
+    expect(screen.getAllByText("Waiting for you (1)").length).toBeGreaterThan(0);
+    expect(screen.getByText(/Starts by itself once there is room: the daily limit/)).toBeTruthy();
+    expect(screen.getByText(/Finished reports still get one Townhall a day/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Start now" })).toBeTruthy();
+  });
 });

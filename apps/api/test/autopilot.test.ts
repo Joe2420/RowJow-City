@@ -167,6 +167,35 @@ describe("Townhall autopilot", () => {
     await ctx.ownerDb.query("UPDATE budgets SET reset_at = NULL WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
   });
 
+  it("ahead of pace, finished reports still get one Townhall a day, while the hard cap has room", async () => {
+    // joe, 20 Dec 2026: a top-up at noon, $3.10 spent within the hour, and six finished reports waited two days.
+    const at = new Date("2026-12-28T13:00:00Z");
+    await ctx.ownerDb.query("UPDATE townhall_meetings SET status = 'cancelled' WHERE status IN ('preparing','auditing','open')");
+    await ctx.ownerDb.query("UPDATE budgets SET reset_at = '2026-12-28T12:00:00Z', spent_actual = 3.1 WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
+    await approvedReport("Check a cheap trailer test");
+    expect((await budgetPace(ctx.db, at)).ok).toBe(false);
+    const r = await autopilotTick(ctx.db, STOP, 1.1, at);
+    expect(r.calledMeeting).toBeTruthy();
+    expect(r.aheadOfPace).toBe(true);
+    // New paid work still waits for the pace: no idle tasks.
+    expect(r.idleTasks).toEqual([]);
+
+    // Only one such Townhall a day.
+    await ctx.ownerDb.query("UPDATE townhall_meetings SET status = 'closed', closed_at = $2, created_at = $2 WHERE id = $1", [r.calledMeeting, at.toISOString()]);
+    await approvedReport("Compare two editing tools");
+    expect((await autopilotTick(ctx.db, STOP, 1.1, new Date("2026-12-28T20:00:00Z"))).calledMeeting).toBeNull();
+    // The next day it may run again, but never when the cap has no room left for it.
+    await ctx.ownerDb.query("UPDATE budgets SET spent_actual = 14.5 WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
+    expect((await autopilotTick(ctx.db, STOP, 1.1, new Date("2026-12-29T09:00:00Z"))).calledMeeting).toBeNull();
+    await ctx.ownerDb.query("UPDATE budgets SET spent_actual = 6 WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
+    const next = await autopilotTick(ctx.db, STOP, 1.1, new Date("2026-12-29T09:00:00Z"));
+    expect(next.calledMeeting).toBeTruthy();
+    expect(next.aheadOfPace).toBe(true);
+    await ctx.ownerDb.query("UPDATE townhall_meetings SET status = 'cancelled' WHERE id = $1", [next.calledMeeting]);
+    await ctx.ownerDb.query("UPDATE tasks SET status = 'completed' WHERE title IN ('Check a cheap trailer test', 'Compare two editing tools')");
+    await ctx.ownerDb.query("UPDATE budgets SET spent_actual = 0, reset_at = NULL WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
+  });
+
   it("gives an idle department with an agent one improvement task, within the daily limit", async () => {
     await ctx.app.inject({ method: "POST", url: "/api/townhall-autopilot", payload: { maxAutoTasksPerDay: 3 }, headers: { cookie } });
     const r = await tick();

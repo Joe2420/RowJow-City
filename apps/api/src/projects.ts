@@ -18,13 +18,13 @@ export interface ProjectRow {
   id: string; name: string; department_id: string; target_problem: string; status: string; owner_name: string;
   validation_milestone: string; success_metrics: string[]; risk_register: string[]; kill_criteria: string;
   monthly_budget_eur: string | null; kill_by: string | null; max_spend_eur: string | null; validated_at: Date | null;
-  validation_note: string; approved_at: Date | null; status_note: string; opportunity_id: string | null; created_at: Date;
+  validation_note: string; approved_at: Date | null; status_note: string; opportunity_id: string | null; created_at: Date; fill_task_id: string | null;
 }
 
 /** Project columns, with dates as plain "YYYY-MM-DD" text so no time zone can shift a deadline. */
 export const PROJECT_COLS = `p.id, p.name, p.department_id, p.target_problem, p.status, p.owner_name, p.validation_milestone, p.success_metrics,
   p.risk_register, p.kill_criteria, p.monthly_budget_eur, p.kill_by::text AS kill_by, p.max_spend_eur, p.validated_at, p.validation_note,
-  p.approved_at, p.status_note, p.opportunity_id, p.created_at, p.updated_at`;
+  p.approved_at, p.status_note, p.opportunity_id, p.created_at, p.updated_at, p.fill_task_id`;
 
 export interface Spend { totalEur: number; monthEur: number }
 
