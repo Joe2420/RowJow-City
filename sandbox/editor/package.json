@@ -1,0 +1,23 @@
+{
+  "name": "rowjow-editor",
+  "private": true,
+  "description": "The creative edit for Video and Media: Remotion composes the footage, animated hook, captions, counters and transitions. Built into the rowjow-editor image; runs with no network.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "bundle": "node bundle.mjs",
+    "studio": "remotion studio src/index.ts"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.550",
+    "@remotion/cli": "4.0.550",
+    "@remotion/renderer": "4.0.550",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.550"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "typescript": "5.9.3"
+  }
+}

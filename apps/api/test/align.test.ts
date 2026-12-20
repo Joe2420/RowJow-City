@@ -57,3 +57,13 @@ describe("captions follow the voice", () => {
     expect(syllables("account")).toBe(2);
   });
 });
+
+describe("creator edit input", () => {
+  it("finds the numbers worth counting up", async () => {
+    const { parseNumber } = await import("../src/media/edit.js");
+    expect(parseNumber("90%")).toEqual({ value: 90, prefix: "", suffix: "%", decimals: 0 });
+    expect(parseNumber("$10,000.")).toEqual({ value: 10000, prefix: "$", suffix: "", decimals: 0 });
+    expect(parseNumber("1.5x")).toEqual({ value: 1.5, prefix: "", suffix: "x", decimals: 1 });
+    expect(parseNumber("traders")).toBeNull();
+  });
+});

@@ -21,6 +21,47 @@ import { alignWords, readPcm, speechSpans, trimRange } from "./align.js";
  * Everything is written by the Town as files; nothing the model wrote is run.
  */
 
+/** A number said in the script, to count up on screen: "90%", "$10,000", "1.5x", "3". */
+export function parseNumber(word: string): { value: number; prefix: string; suffix: string; decimals: number } | null {
+  const m = /^([$€£]?)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(%|x|k|K)?[.!?,;:]*$/.exec(word.replace(/\*/g, ""));
+  if (!m) return null;
+  const value = Number(`${m[2]!.replace(/,/g, "")}${m[3] ? `.${m[3]}` : ""}`);
+  if (!Number.isFinite(value)) return null;
+  return { value, prefix: m[1] ?? "", suffix: m[4] ?? "", decimals: m[3]?.length ?? 0 };
+}
+
+/** The creator edit's input (edit.json): all from the checked script and the measured voice. */
+export function editProps(o: {
+  f: Layout; theme: { accent: string; text: string }; total: number; words: Word[]; starred: Set<string>; sceneStarts: number[]; sceneMs: number[]; beats: number[];
+  hook: { lines: string[]; end: number }; chapters: Array<{ n: number; lines: string[]; start: number; end: number }>;
+}) {
+  const sceneEnd = (t: number) => {
+    const i = o.sceneStarts.findLastIndex((s) => s <= t);
+    return (o.sceneStarts[i] ?? 0) + (o.sceneMs[i] ?? o.total);
+  };
+  const numbers = o.words.flatMap((w, i) => {
+    const n = parseNumber(w.word);
+    if (!n || (n.value < 2 && !n.suffix && !n.prefix)) return [];
+    // A year or a plain small count is not worth a card; money, percentages and big numbers are.
+    if (!n.prefix && !n.suffix && (n.value < 10 || (n.value >= 1900 && n.value <= 2100))) return [];
+    const end = Math.min(w.start + 1600, sceneEnd(w.start) - 100, o.words[i + 6]?.start ?? Infinity);
+    return end - w.start >= 600 ? [{ text: w.word, ...n, start: w.start, end }] : [];
+  });
+  return {
+    width: o.f.w, height: o.f.h, fps: 30, durationMs: o.total, video: "joined.mp4", accent: o.theme.accent, text: o.theme.text,
+    hook: { lines: o.hook.lines.map((l) => l.toUpperCase()), end: o.hook.end },
+    chapters: o.chapters.map((c) => ({ ...c, lines: c.lines.map((l) => l.toUpperCase()) })),
+    words: o.words.map((w) => ({ word: w.word, start: w.start, end: w.end, strong: isStrong(w.word, o.starred) })),
+    numbers, sceneStarts: o.sceneStarts, beats: o.beats, captionY: o.f.capY, titleY: o.f.hookY,
+  };
+}
+
+/** The hook in two even lines when they fit, else up to three. */
+export function hookFit(text: string, width: number): string[] {
+  const two = balanced(text, width);
+  return two.every((l) => l.length <= Math.round(width * 1.4)) ? two : wrap(text, width).slice(0, 3);
+}
+
 /** One line if it fits, else two lines of about the same length (no lonely last word). */
 export function balanced(text: string, width: number): string[] {
   const t = text.replace(/\s+/g, " ").trim();
@@ -215,6 +256,8 @@ export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName
   const music = (() => { try { readFileSync(path.join(jobDir, "music.audio")); return true; } catch { return false; } })();
   writeFileSync(path.join(jobDir, "final.graph"), finalAudioGraph(total / 1000, music));
   const secs = (total / 1000).toFixed(3);
+  const finish: string[] = [];
+  const picture: string[] = [];
   lines.push(
     "ffmpeg -nostdin -y -v error -f concat -safe 0 -i shots.txt -c copy joined.mp4",
     "ffmpeg -nostdin -y -v error -f concat -safe 0 -i voice.txt -c pcm_s16le voice_dry.wav",
@@ -223,7 +266,13 @@ export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName
     "ffmpeg -nostdin -y -v error -f lavfi -i \"sine=frequency=55:duration=0.4:sample_rate=48000\" -f lavfi -i \"anoisesrc=color=brown:duration=0.12:amplitude=0.6:sample_rate=48000\" -filter_complex \"[0:a]volume=1.6,afade=t=out:d=0.4[b];[1:a]afade=t=out:d=0.12[n];[b][n]amix=inputs=2:normalize=0:duration=longest\" -ac 2 sfx_hit.wav",
     "ffmpeg -nostdin -y -v error -f lavfi -i \"sine=frequency=1200:duration=0.07:sample_rate=48000\" -af \"afade=t=out:d=0.07,volume=0.18\" -ac 2 sfx_pop.wav",
     `ffmpeg -nostdin -y -v error -i voice_dry.wav ${sfx.map((x) => `-i ${x.file} `).join("")}-filter_complex_script sfx.graph -map "[a]" -c:a pcm_s16le voice.wav`,
+  );
+  // The picture: the creator edit (Remotion, rowjow-editor image) draws picture.mp4 between prep.sh and
+  // finish.sh; picture.sh is the plain FFmpeg captions, used when the editor is not there or fails.
+  picture.push(
     `ffmpeg -nostdin -y -v error -i joined.mp4 -filter_complex_script video.graph -map "[v]" -t ${secs} -c:v libx264 -preset veryfast -crf 19 -r 30 picture.mp4`,
+  );
+  finish.push(
     // Input order matches finalAudioGraph: voice is [0:a], music [1:a], picture last.
     `ffmpeg -nostdin -y -v error -i voice.wav ${music ? "-stream_loop -1 -i music.audio " : ""}-i picture.mp4 -filter_complex_script final.graph -map ${music ? 2 : 1}:v -map "[a]" -c:v copy -c:a aac -b:a 160k -ar 48000 -ac 2 -t ${secs} -movflags +faststart video.mp4`,
     `ffmpeg -nostdin -y -v error -i voice.wav -i picture.mp4 -filter_complex "[0:a]${LOUDNESS},aresample=48000[a]" -map 1:v -map "[a]" -c:v copy -c:a aac -b:a 160k -ar 48000 -ac 2 -t ${secs} -movflags +faststart video_voice_only.mp4`,
@@ -232,7 +281,15 @@ export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName
     "rm -rf shot_*.mp4 shot_*.graph joined.mp4 picture.mp4 voice_*.wav voice.wav sfx_*.wav fonts",
     "echo rendered",
   );
-  writeFileSync(path.join(jobDir, "render.sh"), `${lines.join("\n")}\n`);
+  writeFileSync(path.join(jobDir, "prep.sh"), `${lines.join("\n")}\n`);
+  writeFileSync(path.join(jobDir, "picture.sh"), `${["set -e", "cd /job", ...picture].join("\n")}\n`);
+  writeFileSync(path.join(jobDir, "finish.sh"), `${["set -e", "cd /job", "test -s picture.mp4", ...finish].join("\n")}\n`);
+  writeFileSync(path.join(jobDir, "render.sh"), `${[...lines, ...picture, ...finish].join("\n")}\n`);
+  writeFileSync(path.join(jobDir, "edit.json"), JSON.stringify(editProps({
+    f, theme, total, words, starred, sceneStarts, sceneMs, beats,
+    hook: headings[0] ? { lines: hookFit(scenes[0]!.heading, f.hookWrap), end: headings[0].endMs } : { lines: [], end: 0 },
+    chapters: chapters.map((c, k) => ({ n: k + 2, lines: c.lines, start: c.startMs, end: c.endMs })),
+  })));
   writeFileSync(path.join(jobDir, "captions.srt"), srt(all));
   writeFileSync(path.join(jobDir, "shots.json"), JSON.stringify(shots));
   return { durationMs: total, timings: sceneMs.map((d, i) => ({ index: i + 1, durationMs: d })), shots, allCaptions: srt(all) };
