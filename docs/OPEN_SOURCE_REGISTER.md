@@ -67,7 +67,6 @@ Status: **approved by the owner, 13 Dec 2026.** Versions from PyPI and npm on 13
 | OpenHands, Aider | Engineering: coding agents | MIT, Apache-2.0 | 1.11.0, 0.86.2 | Reject | Duplicate Claude Code via Paperclip |
 | FFmpeg, faster-whisper | Media: edit, convert, transcribe | LGPL/GPL by build; MIT | Whisper 1.2.1 | In use (faster-whisper optional) | Use an LGPL FFmpeg build. faster-whisper runs inside speaches (below) |
 | speaches | Media: serves faster-whisper over an OpenAI-style API | MIT | 0.8.3-cpu, pinned by digest, 17 Dec 2026 | In use, optional (`pnpm whisper:up`) | CPU, int8, model Systran/faster-whisper-small (downloaded once, about 500 MB); UI off; 127.0.0.1:8001 only |
-| Remotion | Media: videos from code | Source-available Remotion licence | 4.0.549 | Defer | Free up to 3 people; paid automation tier at company size |
 | ComfyUI | Media: image and video generation | GPL-3.0 | Not checked | Defer | Needs GPU; check model licences |
 | FLUX.2 [klein] 4B (diffusers `Flux2KleinPipeline`) | Media: scene pictures, run on Kaggle | Apache-2.0 (4B only; 9B is non-commercial) | Hugging Face, 15 Dec 2026 | Adopt | 4-step distilled; owner runs the notebook and copies the pictures in |
 | ACE-Step 1.5 | Media: instrumental music library, run once on Kaggle | MIT | GitHub, 15 Dec 2026 | Adopt | Python 3.11-3.12; owner listens before use |
