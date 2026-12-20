@@ -274,7 +274,7 @@ describe("townhall", () => {
   it("keeps proposals that only wait for room apart from what really needs joe", async () => {
     routes = {
       ...loggedIn,
-      "/api/townhall-autopilot": () => [200, { autopilot: true, idleWork: false, maxAutoTasksPerDay: 4, autoTasksToday: 4, pace: { ok: false, spent: 3.1, allowedByToday: 0.6, cap: 15 } }],
+      "/api/townhall-autopilot": () => [200, { autopilot: true, idleWork: false, maxAutoTasksPerDay: 4, autoTasksToday: 4, pace: { ok: false, spent: 3.1, allowedByToday: 0.6, cap: 15 }, nextTownhall: { why: "No finished reports are waiting.", reportsWaiting: 0 } }],
       "/api/townhall-waiting": () => [200, [
         { id: "p1", meeting_id: "m1", meeting_title: "T", meeting_status: "closed", department_id: "d1", department_name: "Trading OS", kind: "implement", title: "Review paper results", purpose: "", required_gates: [], auditor_stance: "agree", waiting_reason: "the daily limit for automatic tasks is reached", created_at: "" },
         { id: "p2", meeting_id: "m1", meeting_title: "T", meeting_status: "closed", department_id: "d1", department_name: "Software", kind: "decide", title: "Mark demo accounts", purpose: "", required_gates: ["G4"], auditor_stance: "dissent", waiting_reason: "a decision for you", created_at: "" },
@@ -286,5 +286,6 @@ describe("townhall", () => {
     expect(screen.getByText(/Starts by itself once there is room: the daily limit/)).toBeTruthy();
     expect(screen.getByText(/Finished reports still get one Townhall a day/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Start now" })).toBeTruthy();
+    expect(screen.getByText("No finished reports are waiting.")).toBeTruthy();
   });
 });

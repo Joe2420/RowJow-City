@@ -138,6 +138,8 @@ export interface InternalInput { fromDepartmentId: string; toDepartmentId: strin
 export interface AutopilotStatus {
   autopilot: boolean; idleWork: boolean; maxAutoTasksPerDay: number; autoTasksToday: number;
   pace: { ok: boolean; spent: number; allowedByToday: number; cap: number | null };
+  /** What the next Townhall waits for, in plain words. */
+  nextTownhall?: { why: string; reportsWaiting: number };
 }
 export interface WaitingProposal {
   id: string; meeting_id: string; meeting_title: string; meeting_status: string; department_id: string; department_name: string;

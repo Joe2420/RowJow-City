@@ -210,6 +210,48 @@ describe("Townhall autopilot", () => {
     expect(status).toMatchObject({ autopilot: true, idleWork: true, maxAutoTasksPerDay: 3, autoTasksToday: 3 });
   });
 
+  it("closes a Townhall joe called once he decided everything, and still discusses reports he archived", async () => {
+    // joe, 20 Dec 2026: he called a Townhall, decided all of it, then archived the finished tasks; nothing moved after that.
+    await ctx.ownerDb.query("UPDATE townhall_settings SET idle_work = false");
+    await ctx.ownerDb.query("UPDATE townhall_meetings SET status = 'cancelled' WHERE status IN ('preparing','auditing','open')");
+    await ctx.ownerDb.query("UPDATE tasks SET status = 'cancelled' WHERE status NOT IN ('completed','cancelled','archived')");
+    await ctx.ownerDb.query("UPDATE tasks SET status = 'archived', updated_at = now() - interval '30 days' WHERE status = 'completed'");
+    const mine = (await ctx.ownerDb.query<{ id: string }>(
+      "INSERT INTO townhall_meetings (title, called_by, status, period_start) VALUES ('Townhall by joe', 'owner:x', 'open', now() - interval '1 day') RETURNING id",
+    )).rows[0]!.id;
+    await ctx.ownerDb.query(
+      "INSERT INTO townhall_proposals (meeting_id, proposed_by, department_id, kind, title, decision, decided_by) VALUES ($1, $2, $3, 'implement', 'Already decided', 'approved', 'owner')",
+      [mine, staff.agents.chief.id, staff.departmentId],
+    );
+    const archived = await approvedReport("Research the four open gaps");
+    await ctx.ownerDb.query("UPDATE tasks SET status = 'archived' WHERE id = $1", [archived]);
+    const old = await approvedReport("Archived long ago");
+    await ctx.ownerDb.query("UPDATE tasks SET status = 'archived', updated_at = now() - interval '9 days' WHERE id = $1", [old]);
+
+    const status = async () => (await ctx.app.inject({ method: "GET", url: "/api/townhall-autopilot", headers: { cookie } })).json().nextTownhall;
+    expect(await status()).toMatchObject({ reportsWaiting: 1, why: expect.stringContaining("open with 0 proposals") });
+
+    const r = await tick();
+    expect(r.closedMeeting).toBe(mine);
+    expect(r.calledMeeting).toBeTruthy();
+    const items = (await ctx.ownerDb.query<{ source_task_id: string }>("SELECT source_task_id FROM townhall_items WHERE meeting_id = $1 AND kind = 'report'", [r.calledMeeting])).rows.map((x) => x.source_task_id);
+    expect(items).toContain(archived);
+    expect(items).not.toContain(old);
+    expect(await status()).toMatchObject({ reportsWaiting: 0, why: expect.stringContaining("preparing") });
+
+    // A meeting with something still undecided stays open for joe.
+    await ctx.ownerDb.query("UPDATE townhall_meetings SET status = 'cancelled' WHERE id = $1", [r.calledMeeting]);
+    await ctx.ownerDb.query("UPDATE townhall_meetings SET status = 'open' WHERE id = $1", [mine]);
+    await ctx.ownerDb.query(
+      "INSERT INTO townhall_proposals (meeting_id, proposed_by, department_id, kind, title) VALUES ($1, $2, $3, 'decide', 'Pick an exchange')",
+      [mine, staff.agents.chief.id, staff.departmentId],
+    );
+    expect((await tick()).closedMeeting).toBeNull();
+    expect(await status()).toMatchObject({ why: expect.stringContaining("1 proposal for you to decide") });
+    await ctx.ownerDb.query("UPDATE townhall_meetings SET status = 'cancelled' WHERE id = $1", [mine]);
+    expect((await status()).why).toContain("Starting a Townhall for 1 finished report");
+  });
+
   it("only the owner can change or read the autopilot", async () => {
     expect((await ctx.app.inject({ method: "POST", url: "/api/townhall-autopilot", payload: { autopilot: false } })).statusCode).toBe(401);
     expect((await ctx.app.inject({ method: "GET", url: "/api/townhall-waiting" })).statusCode).toBe(401);

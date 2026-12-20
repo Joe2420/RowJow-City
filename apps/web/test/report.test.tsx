@@ -41,7 +41,7 @@ describe("report view", () => {
     expect(screen.getByText("by Auditor")).toBeTruthy();
     expect(screen.getByText("$0.084")).toBeTruthy();
     expect(screen.getByText("Bad link").getAttribute("href")).toBeNull();
-    fireEvent.click(screen.getByText("Accept and complete"));
+    fireEvent.click(screen.getByText("Mark done now"));
     await waitFor(() => expect(posted[0]).toContain('/api/tasks/t1/transition {"to":"completed"}'));
   });
 
