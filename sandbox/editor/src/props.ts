@@ -5,8 +5,14 @@
  */
 export interface EditWord { word: string; start: number; end: number; strong: boolean }
 export interface EditNumber { text: string; value: number; prefix: string; suffix: string; decimals: number; start: number; end: number }
+export interface EditAct { start: number; end: number; pose: string; prop: string | null; shot: "wide" | "close" | "prop"; side: 1 | -1; mood: "bad" | "good" | "neutral" }
 export interface EditChapter { n: number; lines: string[]; start: number; end: number }
 export type EditProps = {
+  /** "footage": stock clips cut by FFmpeg; "cartoon": Rowjow acts the script out. */
+  style: "footage" | "cartoon";
+  acts: EditAct[];
+  /** Mouth openness per frame (0..1), from the voice. */
+  mouth: number[];
   width: number;
   height: number;
   fps: number;
@@ -30,6 +36,13 @@ export type EditProps = {
 };
 
 export const SAMPLE: EditProps = {
+  style: "cartoon", mouth: [...Array(180)].map((_, i) => Math.abs(Math.sin(i / 2.3))),
+  acts: [
+    { start: 0, end: 1500, pose: "panic", prop: "chartDown", shot: "close", side: 1, mood: "bad" },
+    { start: 1500, end: 3200, pose: "point", prop: "warning", shot: "wide", side: -1, mood: "neutral" },
+    { start: 3200, end: 4600, pose: "serious", prop: "shield", shot: "prop", side: 1, mood: "neutral" },
+    { start: 4600, end: 6000, pose: "win", prop: "chartUp", shot: "wide", side: 1, mood: "good" },
+  ],
   width: 1080, height: 1920, fps: 30, durationMs: 6000, video: "joined.mp4", accent: "#ffd36b", text: "#ffffff",
   hook: { lines: ["STOP LOSING", "MONEY LIKE THIS"], end: 2500 },
   chapters: [{ n: 2, lines: ["MOST TRADERS", "BET TOO BIG"], start: 3200, end: 6000 }],

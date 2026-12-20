@@ -58,6 +58,8 @@ const OwnScriptBody = z.object({
   theme: z.enum(THEME_NAMES as [ThemeName, ...ThemeName[]]).default("night"),
   /** "auto" = the first mood that has a track in the music library on this PC, else none. */
   music: z.enum([...MUSIC_CHOICES, "auto"] as unknown as [string, ...string[]]).default("auto"),
+  /** "cartoon": the mascot acts it out (default); "footage": stock clips. */
+  look: z.enum(["cartoon", "footage"]).default("cartoon"),
   scenes: z.array(OwnScene).min(1).max(10),
 }).refine((b) => b.scenes.reduce((n, s) => n + s.narration.length, 0) <= 6000, { message: "narration is longer than 6000 characters in total" });
 
@@ -76,7 +78,7 @@ export const MEDIA_LICENCES = [VOICE_LICENCE, "FFmpeg (LGPL/GPL build) for rende
 interface RenderRow { id: string; version: number; title: string; script: Scene[]; voice: string; format: FormatName; theme: string; script_hash: string; ok: boolean; duration_ms: number; bytes: string; file_sha256: string | null; output_tail: string; runtime_ms: number; created_at: Date; agent_id: string; music: string | null; pictures: number; charts: number; rerender_of: number | null; footage_clips: number; quality_score: number | null; quality: Quality | null; voice_only: boolean }
 
 /** What one render needs; shared by the Producer's render and the owner's "render again". */
-interface RenderJob { taskId: string; agentId: string; title: string; voice: VoiceName; format: FormatName; theme: ThemeName; scenes: Scene[]; music: MusicChoice; rerenderOf: number | null }
+interface RenderJob { look?: "cartoon" | "footage"; taskId: string; agentId: string; title: string; voice: VoiceName; format: FormatName; theme: ThemeName; scenes: Scene[]; music: MusicChoice; rerenderOf: number | null }
 interface RenderOutcome {
   version: number; ok: boolean; durationMs: number; bytes: number; output: string; pictures: number; charts: number; music: string | null; voiceDown?: string;
   /** Footage edit only: clips used and the quality gate's verdict. */
@@ -123,7 +125,10 @@ async function renderVersion({ db, voice, renderer, mediaDir, footage, music }: 
     }
     look = stageLook(dir, scenePictures(mediaDir, id, job.scenes.length), track);
     // Vertical shorts get real footage when a free Pexels key is set; if any scene finds none, the picture style is used.
-    if (footage.enabled && job.format === "vertical") {
+    // The cartoon (default since joe's 20 Dec ask): the mascot acts the script out, no stock footage.
+    const cartoon = (job.look ?? "cartoon") === "cartoon" && job.format === "vertical";
+    if (cartoon) writeFileSync(path.join(dir, "cartoon.on"), "1");
+    else if (footage.enabled && job.format === "vertical") {
       await progress("Finding stock footage");
       try {
         const got = await stageFootage(dir, footage, job.scenes);
@@ -145,7 +150,7 @@ async function renderVersion({ db, voice, renderer, mediaDir, footage, music }: 
   }
   // Narration files, picture and music copies are only inputs; the video and its captions are what is kept.
   for (const f of readdirSync(dir)) {
-    if (/^scene_\d+(\.(wav|words\.json|png|jpg|webp)|_chart\.mov)$/.test(f) || /^clip_\d+_\d+\.mp4$/.test(f) || ["music.audio", "beats.json", "charts.json", "chart.py", "manim"].includes(f)) rmSync(path.join(dir, f), { recursive: true, force: true });
+    if (/^scene_\d+(\.(wav|words\.json|png|jpg|webp)|_chart\.mov)$/.test(f) || /^clip_\d+_\d+\.mp4$/.test(f) || ["music.audio", "beats.json", "charts.json", "chart.py", "manim", "cartoon.on"].includes(f)) rmSync(path.join(dir, f), { recursive: true, force: true });
   }
   if (voiceDown) return { version: v, ok: false, durationMs: 0, bytes: 0, output: voiceDown, pictures: 0, charts: 0, music: null, voiceDown, footageClips: 0, quality: null };
   await db.query(
@@ -462,7 +467,7 @@ export function ownerMediaRoutes({ config, db, mediaDir, voice, renderer, footag
       const done = (async () => {
         try {
           const out = await renderVersion({ db, voice, renderer, mediaDir, footage, music }, {
-            taskId, agentId: dept.agent_id!, title: b.title, voice: b.voice, format: b.format, theme: b.theme, scenes: b.scenes, music: mood, rerenderOf: null,
+            taskId, agentId: dept.agent_id!, title: b.title, voice: b.voice, format: b.format, theme: b.theme, scenes: b.scenes, music: mood, rerenderOf: null, look: b.look,
           }, async (step) => { await db.query("UPDATE tasks SET status_note = $2, updated_at = now() WHERE id = $1", [taskId, step.slice(0, 200)]); });
           await recordAudit(db, { actorType: "owner", actorId: ownerId, action: "media.render", targetType: "task", targetId: taskId, args: { version: out.version, ownScript: true, format: b.format, scenes: b.scenes.length, music: out.music, footageClips: out.footageClips, durationMs: out.durationMs, ...(out.voiceDown ? { error: "voice_unavailable" } : {}) }, outcome: out.ok ? "succeeded" : "failed" });
           await db.query("UPDATE tasks SET status_note = $2, updated_at = now() WHERE id = $1", [taskId, out.ok ? "" : `The video failed: ${(out.voiceDown ?? out.output).slice(-180)}`]);

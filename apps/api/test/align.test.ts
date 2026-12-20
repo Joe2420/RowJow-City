@@ -109,3 +109,27 @@ describe("music made on this PC (ACE-Step)", () => {
     expect(asked.at(-1)!.url).toContain(encodeURIComponent("/tmp/acestep/out.wav"));
   });
 });
+
+describe("cartoon acts", () => {
+  it("turns clauses into short acts with a pose, a prop and a changing shot", async () => {
+    const { planActs, propFor, moodFor, mouthTrack } = await import("../src/media/cartoon.js");
+    const words = "Most traders lose money fast. They see a perfect setup, go all in, and one bad candle wipes out the account. Never risk more than one percent.".split(" ")
+      .map((word, i) => ({ word, start: i * 300, end: i * 300 + 250 }));
+    const acts = planActs(words, 8400);
+    expect(acts.length).toBeGreaterThanOrEqual(4);
+    expect(acts[0]).toMatchObject({ start: 0, shot: "close", mood: "bad" });
+    for (let i = 1; i < acts.length; i++) {
+      expect(acts[i]!.start).toBe(acts[i - 1]!.end);
+      expect(acts[i]!.end - acts[i]!.start).toBeLessThanOrEqual(3000);
+    }
+    expect(acts.at(-1)!.end).toBe(8400);
+    expect(new Set(acts.map((a) => a.shot)).size).toBeGreaterThan(1);
+    expect(propFor("Never risk more than one percent.", moodFor("Never risk more than one percent."))).toBe("percent");
+    expect(propFor("Set a stop loss first", "neutral")).toBe("shield");
+    const p = readPcm(wav(1000, [[0, 500]]))!;
+    const m = mouthTrack(p.samples, p.rate, 0, 1000);
+    expect(m.length).toBe(30);
+    expect(m[5]).toBeGreaterThan(0.5);
+    expect(m[25]).toBe(0);
+  });
+});
