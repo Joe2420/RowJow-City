@@ -3,6 +3,7 @@ import { runResearch } from "../src/research.js";
 import { runReview } from "../src/review.js";
 import { TownError, type StoredReport, type StoredSource, type TaskInfo, type Town } from "../src/town.js";
 import { workPass } from "../src/work.js";
+import { lanePass } from "../src/serve.js";
 import { fitIdeas, runPaper } from "../src/paper-trader.js";
 import type { PaperBrief, PaperIdea } from "../src/town.js";
 
@@ -136,6 +137,41 @@ describe("work pass (auto-start)", () => {
     const r = await workPass(f.town, idleAuditor(), () => {}, { skip: new Set(["t"]) });
     expect(r.did).toBe(0);
     expect(f.prompts).toEqual([]);
+  });
+});
+
+describe("agents side by side", () => {
+  it("one agent's long task does not hold up another agent", async () => {
+    const slow = fakeTown([]);
+    let release = () => {};
+    slow.town.financeBrief = () => new Promise((_ok, fail) => { release = () => fail(new Error("done waiting")); });
+    const quick = fakeTown([GOOD]);
+    const staff = { analyst: slow.town, researcher: quick.town };
+    const analyst = lanePass("analyst", staff, () => {});
+    const r = await lanePass("researcher", staff, () => {});
+    expect(r.did).toBe(1);
+    expect(quick.moves.at(-1)).toBe("review");
+    expect(slow.moves).not.toContain("review");
+    release();
+    await analyst;
+  });
+
+  it("each loop does only its own agent's work", async () => {
+    const researcher = fakeTown([GOOD]);
+    const auditor = fakeTown([], true);
+    await lanePass("engineer", { researcher: researcher.town, auditor: auditor.town }, () => {});
+    expect([...researcher.moves, ...researcher.prompts, ...auditor.moves, ...auditor.prompts]).toEqual([]);
+  });
+
+  it("the Chief of Staff waits with the Townhall until nobody has work left", async () => {
+    let asked = 0;
+    const chief: Town = { ...fakeTown([]).town, meetings: async () => { asked++; return []; } };
+    const busy = { chief, engineer: fakeTown([]).town };
+    await lanePass("chief", busy, () => {});
+    expect(asked).toBe(0);
+    // A task that waits for the owner or for a retry does not hold up the meeting.
+    await lanePass("chief", busy, () => {}, { skip: new Set(["t"]) });
+    expect(asked).toBe(1);
   });
 });
 
