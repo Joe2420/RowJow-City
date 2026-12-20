@@ -373,6 +373,13 @@ describe("Phase 7: Video and Media", () => {
       expect(audit.rows).toEqual([{ actor_type: "owner" }]);
     });
 
+    it("a topic-only video says so when no local scriptwriter is set up", async () => {
+      const r = await owner("POST", "/api/media/topic", { topic: "why traders blow up their accounts" });
+      expect(r.statusCode).toBe(424);
+      expect(r.json().error).toBe("writer_off");
+      expect((await owner("POST", "/api/media/topic", { topic: "x" })).statusCode).toBe(400);
+    });
+
     it("is owner only, checks the script, and stops under the emergency stop", async () => {
       const body = { title: "x", scenes: [{ heading: "h", narration: "Twenty characters or more here." }] };
       expect((await ctx.app.inject({ method: "POST", url: "/api/media/own-script", headers: { authorization: `Bearer ${staff.agents.producer.token}` }, payload: body })).statusCode).toBe(403);

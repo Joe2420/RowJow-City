@@ -133,3 +133,33 @@ describe("cartoon acts", () => {
     expect(m[25]).toBe(0);
   });
 });
+
+describe("scriptwriter for topic-only videos (free model on the PC)", () => {
+  it("asks Ollama for a JSON script, frees the graphics card, and tidies what comes back", async () => {
+    const { ollamaWriter } = await import("../src/media/writer.js");
+    let sent: Record<string, unknown> = {};
+    const script = {
+      title: "Why traders blow up", music: "tense",
+      scenes: [
+        { heading: "# 90% Blow Up", narration: "Ninety percent of traders *blow* their account. #trading #forex" },
+        { heading: "The real reason", narration: "They bet too big on one perfect looking setup." },
+        { heading: "The fix", narration: "Risk *one percent* per trade, never more than that." },
+        { heading: "Tiny", narration: "Too short." },
+      ],
+    };
+    const fake = (async (_u: string | URL, init?: RequestInit) => {
+      sent = JSON.parse(String(init?.body));
+      return Response.json({ message: { content: JSON.stringify(script) } });
+    }) as typeof fetch;
+    const w = await ollamaWriter("http://127.0.0.1:11434", "qwen3:8b", { fetchImpl: fake }).write("why traders blow up accounts", "");
+    expect(sent).toMatchObject({ model: "qwen3:8b", stream: false, keep_alive: 0, think: false });
+    expect(w.music).toBe("tense");
+    expect(w.scenes).toHaveLength(3);
+    expect(w.scenes[0]).toEqual({ heading: "90% Blow Up", narration: "Ninety percent of traders *blow* their account." });
+  });
+
+  it("says so when the model wrote nothing usable", async () => {
+    const { fitWritten } = await import("../src/media/writer.js");
+    expect(() => fitWritten({ title: "x", music: "calm", scenes: [] })).toThrow();
+  });
+});

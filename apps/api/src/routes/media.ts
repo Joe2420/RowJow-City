@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import type { FastifyPluginAsync } from "fastify";
+import type { FastifyPluginAsync, FastifyReply } from "fastify";
 import { z } from "zod";
 import type { AppDeps } from "../app.js";
 import { recordAudit } from "../audit.js";
@@ -62,6 +62,15 @@ const OwnScriptBody = z.object({
   look: z.enum(["cartoon", "footage"]).default("cartoon"),
   scenes: z.array(OwnScene).min(1).max(10),
 }).refine((b) => b.scenes.reduce((n, s) => n + s.narration.length, 0) <= 6000, { message: "narration is longer than 6000 characters in total" });
+
+/** A video from only a topic: the local scriptwriter writes it. */
+const TopicBody = z.object({
+  topic: z.string().trim().min(3).max(300),
+  notes: z.string().trim().max(1500).default(""),
+  voice: z.enum(VOICES as unknown as [VoiceName, ...VoiceName[]]).default("am_michael"),
+  music: z.enum([...MUSIC_CHOICES, "auto"] as unknown as [string, ...string[]]).default("auto"),
+  look: z.enum(["cartoon", "footage"]).default("cartoon"),
+});
 
 /** Draft posts for each platform. Text only: the Town never posts (social.post and media.publish stay behind G2). */
 const Posts = z.object({
@@ -329,7 +338,7 @@ export function agentMediaRoutes({ config, db, voice, renderer, mediaDir, footag
 let ownBusy = false;
 export const ownRenders = new Set<Promise<void>>();
 
-export function ownerMediaRoutes({ config, db, mediaDir, voice, renderer, footage, music }: AppDeps): FastifyPluginAsync {
+export function ownerMediaRoutes({ config, db, mediaDir, voice, renderer, footage, music, writer }: AppDeps): FastifyPluginAsync {
   return async (app) => {
     app.addHook("preHandler", requireOwner(db));
     const owner = (req: { principal: { id: string } | null }) => req.principal!.id;
@@ -433,8 +442,11 @@ export function ownerMediaRoutes({ config, db, mediaDir, voice, renderer, footag
 
     // A video from the owner's own script: a new Video and Media task, rendered at once. No model call and
     // no Townhall item (it has no report), so it costs nothing but the PC's time. Nothing is posted.
-    app.post("/media/own-script", async (req, reply) => {
-      const b = OwnScriptBody.parse(req.body);
+    /**
+     * Starts a video the owner asked for: from their own script, or from only a topic (the local
+     * scriptwriter writes it first). Answers at once; the video is made in the background, one at a time.
+     */
+    async function startVideo(reply: FastifyReply, ownerId: string, b: z.infer<typeof OwnScriptBody>, topic: { topic: string; notes: string } | null) {
       if (!voice.enabled || !renderer.enabled) return reply.code(424).send({ error: "media_off", detail: "Video and Media is switched off (MEDIA=off)." });
       const stop = await readStop(db, config.STOP_FILE);
       if (stop.globalStop || stop.stopFile) return reply.code(423).send({ error: "emergency_stop", detail: "The emergency stop is on." });
@@ -447,38 +459,55 @@ export function ownerMediaRoutes({ config, db, mediaDir, voice, renderer, footag
       if (!dept) return reply.code(404).send({ error: "no_media_department" });
       if (!dept.agent_id) return reply.code(409).send({ error: "no_media_agent", detail: "Video and Media has no agent yet; run agents:setup once." });
       if (ownBusy) return reply.code(409).send({ error: "already_making_a_video", detail: "A video from your own script is still being made. Wait for it to finish (about 3 minutes)." });
-      const ownerId = owner(req);
       const taskId = await withTransaction(db, async (tx) => {
         const t = await tx.query<{ id: string }>(
           `INSERT INTO tasks (title, purpose, requested_by, department_id, status, reviewer_outcome, inputs, status_note)
            VALUES ($1, $2, $3, $4, 'completed', $5, $6, $7) RETURNING id`,
-          [b.title, "A video from your own script. Made by the Town without a model call.", `owner:${ownerId}`, dept.id,
-            JSON.stringify({ verdict: "own_script", notes: "You wrote this script yourself, so no agent or Auditor was involved." }), JSON.stringify({ ownScript: true }), "Making the video"],
+          [b.title, topic ? `A video about "${topic.topic}". The script is written by the free model on this PC, then animated by the Town.` : "A video from your own script. Made by the Town without a model call.", `owner:${ownerId}`, dept.id,
+            JSON.stringify(topic ? { verdict: "own_topic", notes: "You gave the topic; the free local scriptwriter wrote the script. No agent or Auditor was involved." } : { verdict: "own_script", notes: "You wrote this script yourself, so no agent or Auditor was involved." }),
+            JSON.stringify(topic ? { ownScript: true, topic: topic.topic } : { ownScript: true }), topic ? "Writing the script" : "Making the video"],
         );
         const id = t.rows[0]!.id;
-        await recordAudit(tx, { actorType: "owner", actorId: ownerId, action: "task.create", targetType: "task", targetId: id, args: { title: b.title, via: "media.own_script", scenes: b.scenes.length }, outcome: "succeeded" });
+        await recordAudit(tx, { actorType: "owner", actorId: ownerId, action: "task.create", targetType: "task", targetId: id, args: { title: b.title, via: topic ? "media.topic" : "media.own_script", scenes: b.scenes.length }, outcome: "succeeded" });
         return id;
       });
       // "auto" prefers energy: a short wants drive, not a calm bed.
       const ENERGY: MusicChoice[] = ["upbeat", "cinematic", "tense", "inspiring", "playful", "calm"];
-      const mood = (b.music === "auto" ? (music.enabled ? "upbeat" : (ENERGY.find((m) => musicLibrary(mediaDir).some((t) => t.mood === m)) ?? "none")) : b.music) as MusicChoice;
+      let mood = (b.music === "auto" ? (music.enabled ? "upbeat" : (ENERGY.find((m) => musicLibrary(mediaDir).some((t) => t.mood === m)) ?? "none")) : b.music) as MusicChoice;
       // The render takes minutes, so answer at once and make the video in the background, one at a time.
       ownBusy = true;
       const done = (async () => {
         try {
+          if (topic) {
+            const w = await writer.write(topic.topic, topic.notes);
+            b = { ...b, title: w.title, scenes: w.scenes.map((s) => ({ ...s, bullets: [] })) };
+            if (b.music === "auto" && music.enabled) mood = w.music;
+            await db.query("UPDATE tasks SET title = $2, status_note = 'Making the video', updated_at = now() WHERE id = $1", [taskId, b.title.slice(0, 200)]);
+            await recordAudit(db, { actorType: "owner", actorId: ownerId, action: "media.script_written", targetType: "task", targetId: taskId, args: { writer: "local", scenes: b.scenes.length }, outcome: "succeeded" });
+          }
           const out = await renderVersion({ db, voice, renderer, mediaDir, footage, music }, {
             taskId, agentId: dept.agent_id!, title: b.title, voice: b.voice, format: b.format, theme: b.theme, scenes: b.scenes, music: mood, rerenderOf: null, look: b.look,
           }, async (step) => { await db.query("UPDATE tasks SET status_note = $2, updated_at = now() WHERE id = $1", [taskId, step.slice(0, 200)]); });
           await recordAudit(db, { actorType: "owner", actorId: ownerId, action: "media.render", targetType: "task", targetId: taskId, args: { version: out.version, ownScript: true, format: b.format, scenes: b.scenes.length, music: out.music, footageClips: out.footageClips, durationMs: out.durationMs, ...(out.voiceDown ? { error: "voice_unavailable" } : {}) }, outcome: out.ok ? "succeeded" : "failed" });
           await db.query("UPDATE tasks SET status_note = $2, updated_at = now() WHERE id = $1", [taskId, out.ok ? "" : `The video failed: ${(out.voiceDown ?? out.output).slice(-180)}`]);
         } catch (e) {
-          app.log.error(e, "own-script video failed");
+          app.log.error(e, "owner video failed");
           await db.query("UPDATE tasks SET status_note = $2, updated_at = now() WHERE id = $1", [taskId, `The video failed: ${(e as Error).message.slice(0, 180)}`]).catch(() => undefined);
         } finally { ownBusy = false; }
       })();
       ownRenders.add(done);
       void done.finally(() => ownRenders.delete(done));
       return reply.code(202).send({ taskId, started: true });
+    }
+
+    app.post("/media/own-script", async (req, reply) => startVideo(reply, owner(req), OwnScriptBody.parse(req.body), null));
+
+    // Only a topic: the free scriptwriter on this PC writes a catchy script, then the Town animates it.
+    app.post("/media/topic", async (req, reply) => {
+      const t = TopicBody.parse(req.body);
+      if (!writer.enabled) return reply.code(424).send({ error: "writer_off", detail: "No local scriptwriter is set up (Ollama). Write the script yourself for now." });
+      const b = OwnScriptBody.parse({ title: t.topic.slice(0, 200), voice: t.voice, look: t.look, music: t.music, scenes: [{ heading: t.topic.slice(0, 120), narration: "Written by the local scriptwriter." }] });
+      return startVideo(reply, owner(req), b, { topic: t.topic, notes: t.notes });
     });
 
     // The video itself, with byte ranges so the browser can seek.
