@@ -5,7 +5,7 @@ import type { FormatName, Layout, Scene, SceneTiming } from "./render.js";
 import { FORMATS, finalAudioGraph, LOUDNESS, srt, wrap } from "./render.js";
 import { estimateWords, gluePunctuation, groupWords, headingEvents, isStrong, popCaptions, starredWords, THEMES, type ThemeName, type Word } from "./style.js";
 import { wavDurationMs } from "./voice.js";
-import { alignWords, energyDb, readPcm, speechSpans, trimRange } from "./align.js";
+import { alignWords, energyDb, readPcm, speechSpans, trimRange, alignToHeard } from "./align.js";
 import { mouthTrack, planActs, type Act } from "./cartoon.js";
 
 /**
@@ -218,7 +218,11 @@ export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName
     const spans = pcm ? speechSpans(pcm.samples, pcm.rate) : [];
     if (!spans.length) return { full, from: 0, to: full, words: null as Word[] | null, mouth: [] as number[] };
     const { from, to } = trimRange(spans, full);
-    const words = alignWords(sc.narration.replace(/\*/g, ""), spans, pcm ? energyDb(pcm.samples, pcm.rate) : []).map((w) => ({ ...w, start: w.start - from, end: w.end - from }));
+    // Word times from speech-to-text when the studio listened to the take; otherwise from the pauses.
+    let asr: Array<{ word: string; start: number; end: number }> = [];
+    try { asr = JSON.parse(readFileSync(path.join(jobDir, `scene_${i + 1}.heard.json`), "utf8")); } catch { /* not listened to */ }
+    const fromAsr = asr.length ? alignToHeard(sc.narration.replace(/\*/g, ""), asr) : [];
+    const words = (fromAsr.length ? fromAsr : alignWords(sc.narration.replace(/\*/g, ""), spans, pcm ? energyDb(pcm.samples, pcm.rate) : [])).map((w) => ({ ...w, start: w.start - from, end: w.end - from }));
     return { full, from, to, words: words.length ? words : null, mouth: pcm ? mouthTrack(pcm.samples, pcm.rate, from, to) : [] };
   });
   const speech = heard.map((h) => h.to - h.from);

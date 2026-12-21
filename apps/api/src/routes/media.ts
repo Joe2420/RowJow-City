@@ -134,7 +134,7 @@ export async function renderVersion({ db, voice, renderer, mediaDir, footage, mu
       await progress(`Recording the narration (scene ${i + 1} of ${job.scenes.length})`);
       const said = s.narration.replace(/\*/g, ""); // *stars* only mark words to make big on screen
       const spoken = expressive && plan
-        ? await (async () => { const take = await checkedTake(studio.expressive, studio.ears, said, voiceFor(plan[i]!.emotion, studio.tuning().voiceBoost)); voiceChecks.push(take.wer); return { wav: take.wav, words: null }; })()
+        ? await (async () => { const take = await checkedTake(studio.expressive, studio.ears, said, voiceFor(plan[i]!.emotion, studio.tuning().voiceBoost)); voiceChecks.push(take.wer); if (take.heard?.length) writeFileSync(path.join(dir, `scene_${i + 1}.heard.json`), JSON.stringify(take.heard)); return { wav: take.wav, words: null }; })()
         : voice.speakTimed ? await voice.speakTimed(said, job.voice) : { wav: await voice.speak(said, job.voice), words: null };
       writeFileSync(path.join(dir, `scene_${i + 1}.wav`), spoken.wav);
       if (spoken.words) writeFileSync(path.join(dir, `scene_${i + 1}.words.json`), JSON.stringify(spoken.words));
@@ -225,7 +225,7 @@ export async function renderVersion({ db, voice, renderer, mediaDir, footage, mu
   }
   // Narration files, picture and music copies are only inputs; the video and its captions are what is kept.
   for (const f of readdirSync(dir)) {
-    if (/^scene_\d+(\.(wav|words\.json|png|jpg|webp)|_chart\.mov)$/.test(f) || /^clip_\d+_\d+\.mp4$/.test(f) || ["music.audio", "beats.json", "charts.json", "chart.py", "manim", "cartoon.on"].includes(f)) rmSync(path.join(dir, f), { recursive: true, force: true });
+    if (/^scene_\d+(\.(wav|words\.json|heard\.json|png|jpg|webp)|_chart\.mov)$/.test(f) || /^clip_\d+_\d+\.mp4$/.test(f) || ["music.audio", "beats.json", "charts.json", "chart.py", "manim", "cartoon.on"].includes(f)) rmSync(path.join(dir, f), { recursive: true, force: true });
   }
   if (voiceDown) return { version: v, ok: false, durationMs: 0, bytes: 0, output: voiceDown, pictures: 0, charts: 0, music: null, voiceDown, footageClips: 0, quality: null };
   await db.query(

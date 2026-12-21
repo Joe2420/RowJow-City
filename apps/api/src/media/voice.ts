@@ -153,18 +153,19 @@ export function wordErrorRate(script: string, heard: string): number {
  * "he has a stroke" moment joe heard on 21 Dec) is recorded again with another seed. The best take wins.
  */
 export async function checkedTake(
-  voice: ExpressiveVoice, ears: { enabled: boolean; transcribe(a: Uint8Array, name: string, lang?: string): Promise<{ text: string }> },
+  voice: ExpressiveVoice, ears: { enabled: boolean; transcribe(a: Uint8Array, name: string, lang?: string): Promise<{ text: string; words?: Array<{ word: string; start: number; end: number }> }> },
   text: string, s: { exaggeration: number; cfg_weight: number; temperature: number }, opts: { tries?: number; good?: number } = {},
-): Promise<{ wav: Buffer; wer: number | null; takes: number }> {
+): Promise<{ wav: Buffer; wer: number | null; takes: number; heard?: Array<{ word: string; start: number; end: number }> }> {
   const seeds = [7, 21, 42, 77].slice(0, opts.tries ?? 3);
-  let best: { wav: Buffer; wer: number | null } | null = null;
+  let best: { wav: Buffer; wer: number | null; heard?: Array<{ word: string; start: number; end: number }> } | null = null;
   for (const [k, seed] of seeds.entries()) {
     // Each retake is a touch calmer: wild takes are the ones that slur.
     const wav = await voice.speak(text, { ...s, seed, exaggeration: Math.max(0.3, s.exaggeration - k * 0.1) });
     if (!ears.enabled) return { wav, wer: null, takes: 1 };
     let wer: number;
-    try { wer = wordErrorRate(text, (await ears.transcribe(wav, "take.wav", "en")).text); } catch { return { wav: best?.wav ?? wav, wer: best?.wer ?? null, takes: k + 1 }; }
-    if (!best || best.wer === null || wer < best.wer) best = { wav, wer };
+    let heard: Array<{ word: string; start: number; end: number }> | undefined;
+    try { const t = await ears.transcribe(wav, "take.wav", "en"); wer = wordErrorRate(text, t.text); heard = t.words; } catch { return { wav: best?.wav ?? wav, wer: best?.wer ?? null, takes: k + 1, ...(best?.heard ? { heard: best.heard } : {}) }; }
+    if (!best || best.wer === null || wer < best.wer) best = { wav, wer, ...(heard ? { heard } : {}) };
     if (wer <= (opts.good ?? 0.1)) return { ...best, takes: k + 1 };
   }
   return { ...best!, takes: seeds.length };

@@ -260,6 +260,18 @@ describe("the model studio: director, pictures, story shots (21 Dec)", () => {
     expect(keepTrial(7.4, [7, 7, 7])).toBe(true);
     expect(readChampion("/nowhere")).toEqual(DEFAULT_TUNING);
   });
+  it("locks caption words to the times speech-to-text heard them", async () => {
+    const { alignToHeard } = await import("../src/media/align.js");
+    const heard = [["you", 100, 300], ["lost", 320, 600], ["200", 650, 900], ["dollars", 900, 1300], ["today", 1400, 1800]].map(([word, start, end]) => ({ word: word as string, start: start as number, end: end as number }));
+    const w = alignToHeard("You lost $200 today.", heard);
+    expect(w.map((x) => x.word)).toEqual(["You", "lost", "$200", "today."]);
+    expect(w.map((x) => x.start)).toEqual([100, 320, 650, 1400]);
+    expect(w[2]!.end).toBe(1300);
+    // A word the listener missed gets the time between its neighbours.
+    const gap = alignToHeard("You really lost today.", heard.filter((h) => h.word !== "200" && h.word !== "dollars"));
+    expect(gap[1]!.start).toBeGreaterThanOrEqual(300);
+    expect(gap[1]!.end).toBeLessThanOrEqual(400);
+  });
   it("scores a picture with the local vision model and clamps the score", async () => {
     const { ollamaJudge } = await import("../src/media/director.js");
     let sent: { model?: string; messages?: { images?: string[] }[] } = {};

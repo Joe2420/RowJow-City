@@ -191,3 +191,52 @@ export function trimRange(spans: Span[], lengthMs: number, lead = 60, tail = 120
   if (!spans.length) return { from: 0, to: lengthMs };
   return { from: Math.max(0, spans[0]!.start - lead), to: Math.min(lengthMs, spans.at(-1)!.end + tail) };
 }
+
+/**
+ * Captions locked to what speech-to-text actually heard (joe, 21 Dec: "voice to text is not synced").
+ * The script's words keep their spelling; each takes the time of the heard word it matches (edit
+ * distance on normalised words, so "$200" said as "200 dollars" still lines up). Unmatched script words
+ * share the time between their matched neighbours.
+ */
+export function alignToHeard(script: string, heard: Array<{ word: string; start: number; end: number }>): Word[] {
+  const words = script.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+  if (!words.length || !heard.length) return [];
+  const norm = (w: string) => w.toLowerCase().replace(/[^a-z0-9']/g, "");
+  // Each script word may be said as several heard words ("$200" -> "200 dollars"): match on its first token.
+  const a = words.map((w) => norm(spokenFirst(w)));
+  const b = heard.map((h) => norm(h.word));
+  const n = a.length, m = b.length;
+  const cost = (i: number, j: number) => (a[i] === b[j] ? 0 : a[i] && b[j] && (a[i]!.startsWith(b[j]!) || b[j]!.startsWith(a[i]!)) ? 0.4 : 1);
+  const d: number[][] = Array.from({ length: n + 1 }, (_, i) => Array.from({ length: m + 1 }, (_, j) => (i === 0 ? j * 0.6 : j === 0 ? i : 0)));
+  for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 0.6, d[i - 1]![j - 1]! + cost(i - 1, j - 1));
+  const match: Array<number | null> = Array(n).fill(null);
+  for (let i = n, j = m; i > 0 && j > 0;) {
+    if (d[i]![j] === d[i - 1]![j - 1]! + cost(i - 1, j - 1)) { if (cost(i - 1, j - 1) < 1) match[i - 1] = j - 1; i--; j--; }
+    else if (d[i]![j] === d[i - 1]![j]! + 1) i--;
+    else j--;
+  }
+  const out: Word[] = words.map((word, i) => {
+    const j = match[i];
+    if (j == null) return { word, start: -1, end: -1 };
+    // A script word said as several heard words ends where the last of them ends.
+    const nextJ = match.slice(i + 1).find((x) => x != null);
+    const lastJ = nextJ != null ? Math.max(j, nextJ - 1) : j;
+    return { word, start: heard[j]!.start, end: heard[Math.min(lastJ, j + 2)]!.end };
+  });
+  // Fill the gaps evenly between known neighbours.
+  for (let i = 0; i < n; i++) {
+    if (out[i]!.start >= 0) continue;
+    let k = i; while (k < n && out[k]!.start < 0) k++;
+    const from = i > 0 ? out[i - 1]!.end : heard[0]!.start;
+    const to = k < n ? out[k]!.start : heard.at(-1)!.end;
+    const step = Math.max(60, (to - from) / (k - i));
+    for (let x = i; x < k; x++) out[x] = { word: out[x]!.word, start: Math.round(from + (x - i) * step), end: Math.round(from + (x - i + 1) * step) };
+  }
+  for (let i = 1; i < n; i++) if (out[i]!.start < out[i - 1]!.start) out[i] = { ...out[i]!, start: out[i - 1]!.start, end: Math.max(out[i]!.end, out[i - 1]!.start + 60) };
+  return out;
+}
+
+function spokenFirst(w: string): string {
+  const m = w.match(/^[$€£]?(\d[\d,.]*)/);
+  return m ? m[1]!.replace(/[,.]$/, "") : w;
+}
