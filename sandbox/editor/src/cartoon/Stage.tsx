@@ -1,7 +1,10 @@
 import { AbsoluteFill, interpolate, random, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import type { EditAct, EditProps } from "../props";
-import { blend, Character, POSES } from "./Character";
+import { blend, Character, POSES, type Face, type Pose } from "./Character";
 import { Prop } from "./Props";
+import { Bull } from "../heroes/Bull";
+import { Byte } from "../heroes/Byte";
+import { Spook } from "../heroes/Spook";
 
 /**
  * The cartoon stage: Rowjow acts out each clause in a trading den at night.
@@ -124,6 +127,14 @@ function blinkAt(frame: number): number {
   return k < 2 ? 1 : k < 4 ? 0.5 : 0;
 }
 
+/** The character for this video: Rowjow, or one of the heroes (BYTE, BULL, SPOOK). */
+function Hero({ hero, ...h }: { hero?: EditProps["hero"]; pose: Pose; talk: number; blink: number; accent: string; look: number; face: Face; frame: number }) {
+  if (hero === "byte") return <Byte {...h} accent="#3ff2ff" />;
+  if (hero === "bull") return <Bull {...h} />;
+  if (hero === "spook") return <Spook {...h} accent="#7dfcff" />;
+  return <Character pose={h.pose} talk={h.talk} blink={h.blink} hoodie="#6b5cff" accent={h.accent} look={h.look} face={h.face} />;
+}
+
 /** The sketchbook page: cream paper, faint ruled lines, a red margin and paper grain. */
 function Paper({ frame }: { frame: number }) {
   const { width: w, height: h } = useVideoConfig();
@@ -177,12 +188,15 @@ export function CartoonStage({ p, sketch = false }: { p: EditProps; sketch?: boo
   // Camera per shot, with a slow push during the act.
   const push = interpolate(since, [0, act.end - act.start], [0, 0.06], { extrapolateRight: "clamp" });
   const shot = act.shot;
-  const charScale = shot === "close" ? 1.75 : shot === "prop" ? 0.62 : 1.0;
-  const charX = shot === "close" ? w / 2 : shot === "prop" ? w * (act.side === 1 ? 0.8 : 0.2) : w * (act.side === 1 ? 0.34 : 0.66);
-  const charY = shot === "close" ? h * 1.3 : shot === "prop" ? h * 0.95 : h * 0.9;
-  const propX = shot === "prop" ? w / 2 : w * (act.side === 1 ? 0.76 : 0.24);
-  const propY = shot === "prop" ? h * 0.45 : shot === "close" ? h * 0.36 : h * 0.5;
-  const propScale = shot === "prop" ? 1.55 : shot === "close" ? 0.75 : 0.85;
+  // The studio look keeps the middle of the screen for the big words: the picture of the fact goes up top,
+  // the character stands low (wide), fills the bottom (close) or waits in a corner (picture shot).
+  const studio = p.style === "studio";
+  const charScale = studio ? (shot === "close" ? 1.45 : shot === "prop" ? 0.52 : 0.8) : shot === "close" ? 1.75 : shot === "prop" ? 0.62 : 1.0;
+  const charX = shot === "close" ? w / 2 : shot === "prop" ? w * (act.side === 1 ? 0.82 : 0.18) : w * (act.side === 1 ? (studio ? 0.3 : 0.34) : (studio ? 0.7 : 0.66));
+  const charY = studio ? (shot === "close" ? h * 1.33 : shot === "prop" ? h * 0.99 : h * 0.99) : shot === "close" ? h * 1.3 : shot === "prop" ? h * 0.95 : h * 0.9;
+  const propX = shot === "prop" ? w / 2 : w * (act.side === 1 ? (studio ? 0.72 : 0.76) : (studio ? 0.28 : 0.24));
+  const propY = studio ? (shot === "prop" ? h * 0.27 : h * 0.25) + (t < p.hook.end ? h * 0.05 : 0) : shot === "prop" ? h * 0.45 : shot === "close" ? h * 0.36 : h * 0.5;
+  const propScale = studio ? (shot === "prop" ? 1.15 : 0.72) : shot === "prop" ? 1.55 : shot === "close" ? 0.75 : 0.85;
   const pop = spring({ frame: Math.round((since / 1000) * fps) - 4, fps, config: { damping: 9, stiffness: 180 } });
   const bob = Math.sin(frame / 12) * 10;
   const look = shot === "prop" ? (act.side === 1 ? -1 : 1) : shot === "wide" ? (act.side === 1 ? 1 : -1) * 0.6 : 0;
@@ -265,10 +279,20 @@ export function CartoonStage({ p, sketch = false }: { p: EditProps; sketch?: boo
             <Prop name={act.prop} t={since / 1000} />
           </g>
         ) : null}
+        {studio && act.label && act.prop ? (
+          // The fact itself, written big next to its picture: "−$200", "1%", "5 BREATHS".
+          <g transform={`translate(${shot === "close" ? propX : propX} ${(shot === "prop" ? propY + 250 : propY + 190)}) scale(${Math.min(1, pop) * (shot === "prop" ? 1 : 0.7)}) rotate(-4)`}>
+            <text textAnchor="middle" fontFamily="RowjowAnton" fontSize={150} fill={act.label.startsWith("−") ? "#ff4d6d" : act.mood === "good" || act.label.startsWith("+") ? "#2ee6a0" : p.accent} stroke="#0b0820" strokeWidth={14} paintOrder="stroke" style={{ filter: "drop-shadow(0 8px 0 #0b0820)" }}>{act.label}</text>
+          </g>
+        ) : null}
         <g transform={`translate(${charX} ${charY + breathe + hop + nod}) scale(${charScale})`}>
-          <Character pose={lively} talk={talk} blink={blinkAt(frame)} hoodie="#6b5cff" accent={p.accent} look={look} face={face} />
+          <Hero hero={p.hero} pose={lively} talk={talk} blink={blinkAt(frame)} accent={p.accent} look={look} face={face} frame={frame} />
         </g>
-        {act.prop && shot === "close" ? (
+        {act.prop && shot === "close" && studio ? (
+          <g transform={`translate(${propX} ${h * 0.25 + bob}) scale(${0.62 * pop})`}>
+            <Prop name={act.prop} t={since / 1000} />
+          </g>
+        ) : act.prop && shot === "close" ? (
           <g transform={`translate(${w * (act.side === 1 ? 0.8 : 0.2)} ${h * 0.34 + bob}) scale(${0.62 * pop}) rotate(${act.side * 8})`}>
             <Prop name={act.prop} t={since / 1000} />
           </g>

@@ -5,11 +5,13 @@
  */
 export interface EditWord { word: string; start: number; end: number; strong: boolean }
 export interface EditNumber { text: string; value: number; prefix: string; suffix: string; decimals: number; start: number; end: number }
-export interface EditAct { start: number; end: number; pose: string; prop: string | null; shot: "wide" | "close" | "prop"; side: 1 | -1; mood: "bad" | "good" | "neutral" }
+export interface EditAct { start: number; end: number; pose: string; prop: string | null; shot: "wide" | "close" | "prop"; side: 1 | -1; mood: "bad" | "good" | "neutral"; label?: string | null }
 export interface EditChapter { n: number; lines: string[]; start: number; end: number }
 export type EditProps = {
   /** "footage": stock clips cut by FFmpeg; "cartoon": Rowjow acts the script out. */
-  style: "footage" | "cartoon" | "kinetic" | "sketch";
+  style: "footage" | "cartoon" | "kinetic" | "sketch" | "studio";
+  /** The character in the drawn looks: Rowjow (default) or one of the heroes. */
+  hero?: "rowjow" | "byte" | "bull" | "spook";
   acts: EditAct[];
   /** Mouth openness per frame (0..1), from the voice. */
   mouth: number[];

@@ -5,7 +5,7 @@ import type { FormatName, Layout, Scene, SceneTiming } from "./render.js";
 import { FORMATS, finalAudioGraph, LOUDNESS, srt, wrap } from "./render.js";
 import { estimateWords, gluePunctuation, groupWords, headingEvents, isStrong, popCaptions, starredWords, THEMES, type ThemeName, type Word } from "./style.js";
 import { wavDurationMs } from "./voice.js";
-import { alignWords, readPcm, speechSpans, trimRange } from "./align.js";
+import { alignWords, energyDb, readPcm, speechSpans, trimRange } from "./align.js";
 import { mouthTrack, planActs, type Act } from "./cartoon.js";
 
 /**
@@ -33,7 +33,7 @@ export function parseNumber(word: string): { value: number; prefix: string; suff
 
 /** The creator edit's input (edit.json): all from the checked script and the measured voice. */
 export function editProps(o: {
-  style?: "footage" | "cartoon" | "kinetic" | "sketch"; acts?: Act[]; mouth?: number[];
+  style?: "footage" | "cartoon" | "kinetic" | "sketch" | "studio"; hero?: string; acts?: Act[]; mouth?: number[];
   f: Layout; theme: { accent: string; text: string }; total: number; words: Word[]; starred: Set<string>; sceneStarts: number[]; sceneMs: number[]; beats: number[];
   hook: { lines: string[]; end: number }; chapters: Array<{ n: number; lines: string[]; start: number; end: number }>;
 }) {
@@ -50,7 +50,7 @@ export function editProps(o: {
     return end - w.start >= 600 ? [{ text: w.word, ...n, start: w.start, end }] : [];
   });
   return {
-    style: o.style ?? "footage", acts: o.acts ?? [], mouth: o.mouth ?? [],
+    style: o.style ?? "footage", ...(o.hero ? { hero: o.hero } : {}), acts: o.acts ?? [], mouth: o.mouth ?? [],
     width: o.f.w, height: o.f.h, fps: 30, durationMs: o.total, video: "joined.mp4", accent: o.theme.accent, text: o.theme.text,
     hook: { lines: o.hook.lines.map((l) => l.toUpperCase()), end: o.hook.end },
     chapters: o.chapters.map((c) => ({ ...c, lines: c.lines.map((l) => l.toUpperCase()) })),
@@ -160,8 +160,12 @@ export function motion(move: Move, durS: number): { zoom: string; x: string; y: 
  * quality pass that measures loudness, black frames and frozen frames.
  */
 /** Which drawn look the job asked for (look.txt from the Town), the night den by default. */
-function drawnLook(jobDir: string): "cartoon" | "kinetic" | "sketch" {
-  try { const l = readFileSync(path.join(jobDir, "look.txt"), "utf8").trim(); return l === "kinetic" || l === "sketch" ? l : "cartoon"; } catch { return "cartoon"; }
+function drawnLook(jobDir: string): { style: "cartoon" | "kinetic" | "sketch" | "studio"; hero?: "byte" | "bull" | "spook" } {
+  let l = "";
+  try { l = readFileSync(path.join(jobDir, "look.txt"), "utf8").trim(); } catch { /* the night den */ }
+  // The studio look (21 Dec): the night den set, big kinetic phrases and one of the new heroes.
+  if (l === "byte" || l === "bull" || l === "spook") return { style: "studio", hero: l };
+  return { style: l === "kinetic" || l === "sketch" ? l : "cartoon" };
 }
 
 /** Which sound each cartoon prop makes when it pops in. */
@@ -196,7 +200,7 @@ export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName
     const spans = pcm ? speechSpans(pcm.samples, pcm.rate) : [];
     if (!spans.length) return { full, from: 0, to: full, words: null as Word[] | null, mouth: [] as number[] };
     const { from, to } = trimRange(spans, full);
-    const words = alignWords(sc.narration.replace(/\*/g, ""), spans).map((w) => ({ ...w, start: w.start - from, end: w.end - from }));
+    const words = alignWords(sc.narration.replace(/\*/g, ""), spans, pcm ? energyDb(pcm.samples, pcm.rate) : []).map((w) => ({ ...w, start: w.start - from, end: w.end - from }));
     return { full, from, to, words: words.length ? words : null, mouth: pcm ? mouthTrack(pcm.samples, pcm.rate, from, to) : [] };
   });
   const speech = heard.map((h) => h.to - h.from);
@@ -336,7 +340,7 @@ export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName
     mouth.push(...h.mouth);
   });
   writeFileSync(path.join(jobDir, "edit.json"), JSON.stringify(editProps({
-    style: cartoon ? drawnLook(jobDir) : "footage", acts, mouth,
+    ...(cartoon ? drawnLook(jobDir) : { style: "footage" as const }), acts, mouth,
     f, theme, total, words, starred, sceneStarts, sceneMs, beats,
     hook: headings[0] ? { lines: hookFit(scenes[0]!.heading, f.hookWrap), end: headings[0].endMs } : { lines: [], end: 0 },
     chapters: chapters.map((c, k) => ({ n: k + 2, lines: c.lines, start: c.startMs, end: c.endMs })),

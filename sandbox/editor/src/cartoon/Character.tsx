@@ -27,6 +27,12 @@ export const POSES: Record<string, Pose> = {
   serious: { lArm: 22, lElbow: -105, rArm: 100, rElbow: 15, lean: 3, tilt: 0, brow: 1, raise: 0, smile: -0.1, eyes: 0.95 },
   think: { lArm: 12, lElbow: -158, rArm: 6, rElbow: -10, lean: 0, tilt: 10, brow: 0.2, raise: 0.6, smile: 0, eyes: 0.9 },
   shrug: { lArm: 50, lElbow: 95, rArm: 50, rElbow: 95, lean: 0, tilt: 6, brow: -0.3, raise: 1, smile: -0.3, eyes: 1 },
+  write: { lArm: 20, lElbow: -110, rArm: 26, rElbow: -96, lean: 3, tilt: 9, brow: 0.3, raise: 0, smile: 0.2, eyes: 0.8 },
+  breathe: { lArm: 42, lElbow: 38, rArm: 42, rElbow: 38, lean: -1, tilt: -4, brow: -0.1, raise: 0.4, smile: 0.4, eyes: 0.35 },
+  calm: { lArm: 26, lElbow: 28, rArm: 26, rElbow: 28, lean: 0, tilt: 3, brow: -0.1, raise: 0.1, smile: 0.6, eyes: 0.8 },
+  stop: { lArm: 82, lElbow: 88, rArm: 10, rElbow: -18, lean: 4, tilt: -2, brow: 1, raise: 0, smile: -0.3, eyes: 1.05 },
+  facepalm: { lArm: 40, lElbow: -150, rArm: 8, rElbow: -10, lean: -2, tilt: 12, brow: -0.9, raise: 0.3, smile: -0.7, eyes: 0.4 },
+  count: { lArm: 58, lElbow: 84, rArm: 12, rElbow: -20, lean: 2, tilt: -3, brow: 0.2, raise: 0.6, smile: 0.5, eyes: 1.05 },
 };
 
 export function blend(a: Pose, b: Pose, k: number): Pose {

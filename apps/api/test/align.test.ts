@@ -190,3 +190,20 @@ describe("scriptwriter for topic-only videos (free model on the PC)", () => {
     expect(() => fitWritten({ title: "x", music: "calm", scenes: [] })).toThrow();
   });
 });
+
+describe("what the voice says (joe, 21 Dec: it said \"dollar 200\")", () => {
+  it("reads money, percentages and ratios the way people say them", async () => {
+    const { spoken } = await import("../src/media/clean.js");
+    expect(spoken("You lost *$200* today.")).toBe("You lost 200 dollars today.");
+    expect(spoken("Risk 1% of $1,000, that's $10.")).toBe("Risk 1 percent of 1,000 dollars, that's 10 dollars.");
+    expect(spoken("€300 gone, a $5k account, 3x more, 1:2 risk & reward, $1 bet")).toBe("300 euros gone, a 5 thousand dollars account, 3 times more, 1 to 2 risk and reward, 1 dollar bet");
+  });
+  it("puts the stated fact on the picture", async () => {
+    const { propFor, labelFor } = await import("../src/media/cartoon.js");
+    expect(propFor("You lost $200 today.", "bad")).toBe("moneyFly");
+    expect(labelFor("You lost $200 today.", "moneyFly", "bad")).toBe("−$200");
+    expect(propFor("Take five deep breaths.", "neutral")).toBe("breath");
+    expect(labelFor("Take five deep breaths.", "breath", "neutral")).toBe("5 BREATHS");
+    expect(propFor("Jot down what went wrong.", "bad")).toBe("notebook");
+  });
+});

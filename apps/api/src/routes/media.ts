@@ -19,7 +19,7 @@ import { MediaError, VOICE_LICENCE, VOICES, wavDurationMs, type VoiceName } from
 import { pickRules, rulesText, tagRender } from "../media/videolab.js";
 import { transitionTask } from "./tasks.js";
 
-const LOOKS = ["cartoon", "kinetic", "sketch", "footage"] as const;
+const LOOKS = ["byte", "bull", "spook", "cartoon", "kinetic", "sketch", "footage"] as const;
 type Look = (typeof LOOKS)[number];
 import { authorise, refuse, taskFor, taskTarget } from "./gateway.js";
 
