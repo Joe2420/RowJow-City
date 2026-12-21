@@ -134,7 +134,7 @@ export async function renderVersion({ db, voice, renderer, mediaDir, footage, mu
       await progress(`Recording the narration (scene ${i + 1} of ${job.scenes.length})`);
       const said = s.narration.replace(/\*/g, ""); // *stars* only mark words to make big on screen
       const spoken = expressive && plan
-        ? await (async () => { const take = await checkedTake(studio.expressive, studio.ears, said, voiceFor(plan[i]!.emotion, studio.tuning().voiceBoost)); voiceChecks.push(take.wer); if (take.heard?.length) writeFileSync(path.join(dir, `scene_${i + 1}.heard.json`), JSON.stringify(take.heard)); return { wav: take.wav, words: null }; })()
+        ? await (async () => { const take = await checkedTake(studio.expressive, studio.ears, said, { ...voiceFor(plan[i]!.emotion, studio.tuning().voiceBoost, character), speaker: job.look }); voiceChecks.push(take.wer); if (take.heard?.length) writeFileSync(path.join(dir, `scene_${i + 1}.heard.json`), JSON.stringify(take.heard)); return { wav: take.wav, words: null }; })()
         : voice.speakTimed ? await voice.speakTimed(said, job.voice) : { wav: await voice.speak(said, job.voice), words: null };
       writeFileSync(path.join(dir, `scene_${i + 1}.wav`), spoken.wav);
       if (spoken.words) writeFileSync(path.join(dir, `scene_${i + 1}.words.json`), JSON.stringify(spoken.words));

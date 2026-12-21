@@ -114,7 +114,7 @@ export function silentWav(ms: number, rate = 24_000): Buffer {
 export interface ExpressiveVoice {
   readonly enabled: boolean;
   up(): Promise<boolean>;
-  speak(text: string, s: { exaggeration: number; cfg_weight: number; temperature: number; seed?: number }): Promise<Buffer>;
+  speak(text: string, s: { exaggeration: number; cfg_weight: number; temperature: number; seed?: number; instruct?: string; speaker?: string }): Promise<Buffer>;
   /** Gives the graphics card back at once. */
   free?(): Promise<void>;
 }
@@ -154,7 +154,7 @@ export function wordErrorRate(script: string, heard: string): number {
  */
 export async function checkedTake(
   voice: ExpressiveVoice, ears: { enabled: boolean; transcribe(a: Uint8Array, name: string, lang?: string): Promise<{ text: string; words?: Array<{ word: string; start: number; end: number }> }> },
-  text: string, s: { exaggeration: number; cfg_weight: number; temperature: number }, opts: { tries?: number; good?: number } = {},
+  text: string, s: { exaggeration: number; cfg_weight: number; temperature: number; instruct?: string; speaker?: string }, opts: { tries?: number; good?: number } = {},
 ): Promise<{ wav: Buffer; wer: number | null; takes: number; heard?: Array<{ word: string; start: number; end: number }> }> {
   const seeds = [7, 21, 42, 77].slice(0, opts.tries ?? 3);
   let best: { wav: Buffer; wer: number | null; heard?: Array<{ word: string; start: number; end: number }> } | null = null;

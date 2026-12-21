@@ -12,7 +12,7 @@ import { z } from "zod";
 export const EMOTIONS = ["shocked", "urgent", "serious", "calm", "warm", "playful", "hyped"] as const;
 export type Emotion = (typeof EMOTIONS)[number];
 
-export interface Character { name: string; look: string; persona?: string }
+export interface Character { name: string; look: string; persona?: string; /** How the voice should sound, for voice models that take a description. */ voice?: string }
 export interface Shot { action: string; setting: string; camera: "close-up" | "medium" | "wide" | "low angle" | "over the shoulder" | "top-down"; text?: string }
 export interface ScenePlan { emotion: Emotion; shots: [Shot, Shot] }
 
@@ -22,8 +22,8 @@ export const FILM_STYLE = "still frame from a premium 2D animated film, bold cle
 /** Characters to choose from (joe, 21 Dec: "new characters", "more fictional, go hard, catchy"). */
 export const CHARACTERS: Record<string, Character> = {
   rex: { name: "Rex", look: "Rex, a cocky anthropomorphic neon-green raptor dinosaur with a gold chain, a black bomber jacket and white sneakers, huge expressive yellow eyes, sharp grin" },
-  koda: { name: "Koda", look: "Koda, a chunky anthropomorphic red panda street hustler with a backwards orange cap, round glasses, a purple hoodie and a striped tail, big expressive eyes", persona: "Koda, a chill, nerdy red panda who explains things with surprising little facts and dry jokes, like a smart older brother" },
-  vexa: { name: "Vexa", look: "Vexa, a sleek anthropomorphic black cat cyber-ninja with a glowing cyan visor pushed up on her head, a short cape, cyan glowing stripes on a dark suit, big golden eyes", persona: "Vexa, a calm, sharp cyber-ninja cat who speaks in short cool lines, a little mysterious, like she is letting you in on a secret" },
+  koda: { name: "Koda", look: "Koda, a chunky anthropomorphic red panda street hustler with a backwards orange cap, round glasses, a purple hoodie and a striped tail, big expressive eyes", persona: "Koda, a chill, nerdy red panda who explains things with surprising little facts and dry jokes, like a smart older brother", voice: "a warm, slightly nasal young man, relaxed and playful, with a dry deadpan wit" },
+  vexa: { name: "Vexa", look: "Vexa, a sleek anthropomorphic black cat cyber-ninja with a glowing cyan visor pushed up on her head, a short cape, cyan glowing stripes on a dark suit, big golden eyes", persona: "Vexa, a calm, sharp cyber-ninja cat who speaks in short cool lines, a little mysterious, like she is letting you in on a secret", voice: "a young woman with a low, smooth, confident voice, cool and controlled, half-whispering the key lines" },
 };
 
 export const DIRECTOR_PROMPT = `You are the director of a viral animated short. You get the script (scenes with narration) and the main character.
@@ -83,10 +83,15 @@ export function shotPrompt(shot: Shot, character: Character, emotion: Emotion, s
 }
 
 /** Chatterbox settings per emotion: how much it exaggerates, how fast it paces (lower cfg = faster, livelier). */
-export function voiceFor(emotion: Emotion, boost = 0): { exaggeration: number; cfg_weight: number; temperature: number } {
+const DELIVERY: Record<Emotion, string> = {
+  shocked: "shocked and breathless, eyes wide, the words tumbling out", urgent: "urgent and intense, leaning in, fast", serious: "serious and grounded, slower, every word weighted",
+  calm: "calm and gentle, soft, unhurried", warm: "warm and kind, smiling", playful: "playful and teasing, bouncy, laughing a little", hyped: "hyped up and loud, high energy, like a sports commentator",
+};
+export function voiceFor(emotion: Emotion, boost = 0, character?: Character): { exaggeration: number; cfg_weight: number; temperature: number; instruct: string } {
   const t: Record<Emotion, [number, number]> = { shocked: [0.95, 0.35], urgent: [0.85, 0.3], serious: [0.55, 0.5], calm: [0.4, 0.5], warm: [0.55, 0.45], playful: [0.8, 0.35], hyped: [1.0, 0.3] };
   const [exaggeration, cfg_weight] = t[emotion];
-  return { exaggeration: Math.min(1.6, Math.max(0.3, exaggeration + boost)), cfg_weight, temperature: 0.8 };
+  // instruct: for voice models that take a spoken-delivery description (Qwen3-TTS); others ignore it.
+  return { exaggeration: Math.min(1.6, Math.max(0.3, exaggeration + boost)), cfg_weight, temperature: 0.8, instruct: `${character?.voice ? `${character.voice}. ` : ""}Delivery: ${DELIVERY[emotion]}.` };
 }
 
 export interface Director { readonly enabled: boolean; plan(scenes: Array<{ heading: string; narration: string }>, character: Character): Promise<ScenePlan[]> }
