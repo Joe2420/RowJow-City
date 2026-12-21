@@ -172,51 +172,119 @@ export function ollamaDirector(baseUrl: string, model: string, opts: { fetchImpl
 export interface Judge { readonly enabled: boolean; score(png: Buffer, line: string, brief: string, star?: string): Promise<{ score: number; note: string }>; release?(): Promise<void> }
 export const noJudge: Judge = { enabled: false, score: async () => ({ score: 10, note: "not checked" }) };
 
-export function judgeQuestion(line: string, brief: string, star?: string): string {
-  return `This is one frame of an animated short film.${star ? ` Its star is a cartoon character: ${star}. The star is SUPPOSED to be this cartoon character, never a human; do not take points off for that.` : ""}
-The narrator says: "${line}"
-The frame was meant to show: ${brief}
+/**
+ * 21 Dec night: the one-question judge gave 30 tens out of 30, and a checklist version gave every
+ * frame (a wolf photo included) the same 8: shown the brief, a 3B vision model "sees" whatever the
+ * brief says. So the judge now LOOKS BLIND first: the vision model describes the frame, the character
+ * and the objects without knowing what was meant. Then the text model (the director's, a stronger
+ * reasoner) compares that description with the line, the brief and the star's look: it lists the key
+ * objects the brief asks for and ticks the ones that were seen, and rates the line match 1-5.
+ */
+export function lookQuestion(): string {
+  return `You are a harsh film critic looking at one frame of an animated short film. Describe ONLY what is really there.
 Answer in JSON:
-- seen: what the frame actually shows, under 20 words.
-- star: true if the cartoon star is in the frame.
-- objects: how many of the key objects or symbols from "meant to show" are visible: "all", "some" or "none".
-- feeling: does the star's face and pose match the feeling of the line: "yes", "partly" or "no".
-- broken: true only if the image is visibly broken (melted or doubled faces, extra limbs, garbled mess).
+- seen: what the frame shows, under 25 words.
+- character: the main character: species or kind, colours, clothes and accessories, under 25 words ("none" if no character).
+- objects: up to 8 notable objects or symbols you can see, comma-separated.
+- action: what the main character is doing and feeling, under 12 words.
+- anatomy: faces, eyes, hands and limbs: "clean", "minor" (small oddities, extra fingers, smeared details) or "broken" (melted or doubled faces, extra limbs).
+- text: writing in the frame: "none", "readable" (real words, spelled right) or "garbled" (misspelled or nonsense letters).
+- lower_third: the bottom third of the frame, where captions go: "calm" (simple, darker) or "busy" (faces, text or bright detail there).
 Return JSON only.`;
 }
 
-/** The judge's answers as a 0-10 score (21 Dec: a 3B vision model answers simple questions far more reliably than it picks a number). */
-export function judgeScore(a: { star?: boolean; objects?: string; feeling?: string; broken?: boolean }): number {
-  if (a.broken) return 1;
-  const objects = ({ all: 5, some: 3, none: 0 } as Record<string, number>)[a.objects ?? ""] ?? 0;
-  const feeling = ({ yes: 3, partly: 2, no: 0 } as Record<string, number>)[a.feeling ?? ""] ?? 0;
-  return Math.max(0, Math.min(10, objects + feeling + (a.star === false ? 0 : 2)));
+export function judgeQuestion(seen: Look, line: string, brief: string, star?: string): string {
+  return `A frame of an animated short film was described by someone who did NOT know what it was meant to show:
+- shows: ${seen.seen ?? "?"}
+- character: ${seen.character ?? "?"}
+- doing: ${seen.action ?? "?"}
+- objects: ${seen.objects || "none"}
+The narrator says over this frame: "${line}"
+The frame was MEANT to show: ${brief}${star ? `\nThe star MUST look like: ${star}` : ""}
+Be a strict judge and use only the description. Answer in JSON:
+- key_objects: the 2 to 4 most important objects or symbols the brief asks for (short names).
+- found: how many of key_objects appear in the description (synonyms count, vague guesses do not).
+- line_match: 1 to 5. 5 = a viewer would get the line's idea from this frame alone; 4 = the main idea is there; 3 = on topic but generic (just a character with a phone); 2 = barely related; 1 = unrelated.
+- star: ${star ? `"on_model" if the described character is the star (same species and main colours; clothes mostly right), "off_model" if partly (wrong species or colours, or a human), "missing" if there is no such character.` : `"on_model".`}
+Return JSON only.`;
 }
 
-export function ollamaJudge(baseUrl: string, model: string, fetchImpl: typeof fetch = fetch): Judge {
+export interface Look { seen?: string; character?: string; objects?: string; action?: string; anatomy?: string; text?: string; lower_third?: string }
+export interface JudgeAnswers { star?: string | boolean; line_match?: number; key_objects?: string[]; found?: number; anatomy?: string; text?: string; lower_third?: string; broken?: boolean }
+
+/**
+ * The checks as a 0-10 score: line match up to 3 (only 4-5 out of 5 earns much), key objects up to 2,
+ * the star on model 2, clean anatomy 1, no garbled text 1, a calm lower third for the captions 1.
+ */
+export function judgeScore(a: JudgeAnswers): number {
+  const pick = (m: Record<string, number>, k: unknown) => m[String(k ?? "")] ?? 0;
+  const star = typeof a.star === "boolean" ? (a.star ? 2 : 0) : pick({ on_model: 2, off_model: 1 }, a.star);
+  const anatomy = a.broken ? "broken" : a.anatomy;
+  const line = [0, 0, 0, 1, 2, 3][Math.max(0, Math.min(5, Math.round(a.line_match ?? 0)))]!;
+  const want = Math.max(1, a.key_objects?.length ?? 1);
+  const objects = Math.round((2 * Math.max(0, Math.min(want, a.found ?? 0))) / want);
+  let s = line + objects + star + pick({ clean: 1 }, anatomy) + (a.text === "garbled" ? 0 : 1) + pick({ calm: 1 }, a.lower_third);
+  if (anatomy === "broken") s = Math.min(s, 2);
+  if ((a.line_match ?? 0) <= 2) s = Math.min(s, 4);
+  return Math.max(0, Math.min(10, s));
+}
+
+const LOOK_FORMAT = {
+  type: "object", required: ["seen", "character", "objects", "action", "anatomy", "text", "lower_third"],
+  properties: {
+    seen: { type: "string" }, character: { type: "string" }, action: { type: "string" },
+    // A plain string: an array schema with maxItems made each answer take 70-140 s instead of 4 s.
+    objects: { type: "string" },
+    anatomy: { type: "string", enum: ["clean", "minor", "broken"] },
+    text: { type: "string", enum: ["none", "readable", "garbled"] },
+    lower_third: { type: "string", enum: ["calm", "busy"] },
+  },
+};
+const MATCH_FORMAT = {
+  type: "object", required: ["key_objects", "found", "line_match", "star"],
+  properties: {
+    key_objects: { type: "array", items: { type: "string" } },
+    found: { type: "integer", minimum: 0, maximum: 4 },
+    line_match: { type: "integer", minimum: 1, maximum: 5 },
+    star: { type: "string", enum: ["on_model", "off_model", "missing"] },
+  },
+};
+
+/** A short note of what cost points, so a redraw knows what to fix. */
+export function judgeNote(o: JudgeAnswers & { seen?: string }): string {
+  const misses = [
+    `line ${o.line_match ?? "?"}/5`,
+    `objects ${o.found ?? "?"}/${o.key_objects?.length ?? "?"}${o.key_objects?.length ? ` (${o.key_objects.join(", ").slice(0, 60)})` : ""}`,
+    o.star !== "on_model" && `star ${o.star ?? "?"}`,
+    o.anatomy !== "clean" && `anatomy ${o.anatomy ?? "?"}`,
+    o.text === "garbled" && "garbled text",
+    o.lower_third === "busy" && "busy lower third",
+  ].filter(Boolean).join(", ");
+  return `Shows: ${String(o.seen ?? "").replace(/[.\s]+$/, "").slice(0, 110)}. ${misses}.`.slice(0, 260);
+}
+
+/** model: the vision model that looks; textModel: the model that compares (defaults to the vision model). */
+export function ollamaJudge(baseUrl: string, model: string, fetchImpl: typeof fetch = fetch, textModel = model): Judge {
+  const chat = async <T>(m: string, content: string, format: object, png?: Buffer): Promise<T> => {
+    const r = await fetchImpl(new URL("/api/chat", baseUrl).toString(), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model: m, stream: false, think: m === model ? undefined : false, keep_alive: "2m", options: { temperature: 0, num_predict: 400 }, format, messages: [{ role: "user", content, ...(png ? { images: [png.toString("base64")] } : {}) }] }),
+      signal: AbortSignal.timeout(3 * 60_000),
+    });
+    if (!r.ok) throw new Error(`The picture check answered ${r.status}`);
+    const j = (await r.json()) as { message?: { content?: string } };
+    return JSON.parse(j.message?.content ?? "{}") as T;
+  };
+  const unload = (m: string) => fetchImpl(new URL("/api/generate", baseUrl).toString(), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: m, keep_alive: 0 }), signal: AbortSignal.timeout(20_000) }).catch(() => undefined);
   return {
     enabled: true,
-    async release() { await fetchImpl(new URL("/api/generate", baseUrl).toString(), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model, keep_alive: 0 }), signal: AbortSignal.timeout(20_000) }).catch(() => undefined); },
+    async release() { await unload(model); if (textModel !== model) await unload(textModel); },
     async score(png, line, brief, star) {
-      const r = await fetchImpl(new URL("/api/chat", baseUrl).toString(), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          model, stream: false, keep_alive: "2m", options: { temperature: 0 },
-          format: {
-            type: "object", required: ["seen", "star", "objects", "feeling", "broken"],
-            properties: { seen: { type: "string" }, star: { type: "boolean" }, objects: { type: "string", enum: ["all", "some", "none"] }, feeling: { type: "string", enum: ["yes", "partly", "no"] }, broken: { type: "boolean" } },
-          },
-          messages: [{ role: "user", content: judgeQuestion(line, brief, star), images: [png.toString("base64")] }],
-        }),
-        signal: AbortSignal.timeout(3 * 60_000),
-      });
-      if (!r.ok) throw new Error(`The picture check answered ${r.status}`);
-      const j = (await r.json()) as { message?: { content?: string } };
-      const o = JSON.parse(j.message?.content ?? "{}") as { seen?: string; star?: boolean; objects?: string; feeling?: string; broken?: boolean };
-      const missing = o.objects === "all" ? "" : ` Objects shown: ${o.objects ?? "?"}.`;
-      const feel = o.feeling === "yes" ? "" : ` Feeling matches: ${o.feeling ?? "?"}.`;
-      return { score: judgeScore(o), note: `Shows: ${String(o.seen ?? "").replace(/[.\s]+$/, "").slice(0, 140)}.${missing}${feel}${o.broken ? " Broken image." : ""}`.slice(0, 220) };
+      const look = await chat<Look>(model, lookQuestion(), LOOK_FORMAT, png);
+      const match = await chat<JudgeAnswers>(textModel, judgeQuestion(look, line, brief, star), MATCH_FORMAT);
+      const o = { ...look, ...match };
+      return { score: judgeScore(o), note: judgeNote(o) };
     },
   };
 }

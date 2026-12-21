@@ -66,14 +66,22 @@ function BigWords({ p }: { p: EditProps }) {
   const ph = all[i]!;
   const next = all[i + 1]?.[0]!.start ?? ph.at(-1)!.end + 700;
   const exit = interpolate(t, [next - 140, next], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-  const lines: EditWord[][] = [];
-  for (const w of ph) {
-    const last = lines.at(-1);
-    if (last && last.map((x) => x.word).join(" ").length + w.word.length + 1 <= 10) last.push(w);
-    else lines.push([w]);
-  }
+  // 21 Dec: 4-line phrases ran off the bottom ("MORNING" cut at the edge). At most 3 lines (wider lines
+  // if needed), and the font shrinks so the block always ends above 92% of the height.
+  const wrap = (cap: number) => {
+    const ls: EditWord[][] = [];
+    for (const w of ph) {
+      const last = ls.at(-1);
+      if (last && last.map((x) => x.word).join(" ").length + w.word.length + 1 <= cap) last.push(w);
+      else ls.push([w]);
+    }
+    return ls;
+  };
+  let cap = 10;
+  let lines = wrap(cap);
+  while (lines.length > 3 && cap < 40) lines = wrap(++cap);
   const longest = Math.max(...lines.map((l) => l.map((x) => x.word).join(" ").length));
-  const size = Math.min(width * 0.2, (width * 0.9) / Math.max(4, longest * 0.5));
+  const size = Math.min(width * 0.2, (width * 0.9) / Math.max(4, longest * 0.5), (height * (0.92 - 0.6)) / (lines.length * 1.1));
   return (
     <AbsoluteFill style={{ top: height * 0.6, alignItems: "center", opacity: 1 - exit, transform: `translateY(${-exit * 60}px) scale(${1 - exit * 0.05})` }}>
       {lines.map((line, li) => (
@@ -103,7 +111,8 @@ function Hook({ p }: { p: EditProps }) {
   if (t > p.hook.end + 150 || !p.hook.lines.length) return null;
   const out = interpolate(t, [p.hook.end - 120, p.hook.end + 150], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   const words = p.hook.lines.flatMap((l, li) => l.split(" ").map((w) => ({ w, last: li === p.hook.lines.length - 1 })));
-  const size = Math.min(width * 0.22, (width * 0.9) / Math.max(4, Math.max(...words.map((x) => x.w.length)) * 0.5));
+  // One word per line, centred a little high: the stack must fit between 4% and 92% of the height.
+  const size = Math.min(width * 0.22, (width * 0.9) / Math.max(4, Math.max(...words.map((x) => x.w.length)) * 0.5), (height * 0.76) / (words.length * 1.02));
   return (
     <AbsoluteFill style={{ justifyContent: "center", alignItems: "center", opacity: out, top: -height * 0.06 }}>
       {words.map((x, i) => {

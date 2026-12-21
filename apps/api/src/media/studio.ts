@@ -33,7 +33,7 @@ export function studioKit(c: { OLLAMA_URL?: string; OLLAMA_MODEL: string; JUDGE_
   const comfy = c.COMFY_URL;
   return {
     director: c.OLLAMA_URL ? ollamaDirector(c.OLLAMA_URL, c.OLLAMA_MODEL) : noDirector,
-    judge: c.OLLAMA_URL && c.JUDGE_MODEL ? ollamaJudge(c.OLLAMA_URL, c.JUDGE_MODEL) : noJudge,
+    judge: c.OLLAMA_URL && c.JUDGE_MODEL ? ollamaJudge(c.OLLAMA_URL, c.JUDGE_MODEL, fetch, c.OLLAMA_MODEL) : noJudge,
     // Steps and shift come from the practice's current best settings at each picture.
     pictures: comfy ? { enabled: true, free: () => comfyPictureMaker(comfy, { unet: c.COMFY_UNET, clip: c.COMFY_CLIP, vae: c.COMFY_VAE }).free!(), draw: (prompt, o) => { const t = tuning(); return comfyPictureMaker(comfy, { unet: c.COMFY_UNET, clip: c.COMFY_CLIP, vae: c.COMFY_VAE, steps: t.steps, shift: t.shift }).draw(prompt, o); } } : noPictureMaker,
     tuning,

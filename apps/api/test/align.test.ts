@@ -219,9 +219,11 @@ describe("the model studio: director, pictures, story shots (21 Dec)", () => {
     expect(prompt.startsWith("Close-up of Rex")).toBe(true);
     expect(prompt).toContain('"-$200"');
     const { judgeScore, planMusic } = await import("../src/media/director.js");
-    expect(judgeScore({ star: true, objects: "all", feeling: "yes", broken: false })).toBe(10);
-    expect(judgeScore({ star: true, objects: "some", feeling: "no", broken: false })).toBe(5);
-    expect(judgeScore({ star: true, objects: "all", feeling: "yes", broken: true })).toBe(1);
+    const best = { line_match: 5, key_objects: ["phone", "chains"], found: 2, star: "on_model", anatomy: "clean", text: "readable", lower_third: "calm" };
+    expect(judgeScore(best)).toBe(10);
+    expect(judgeScore({ ...best, line_match: 3, found: 1, lower_third: "busy" })).toBe(6);
+    expect(judgeScore({ ...best, line_match: 1, found: 0 })).toBeLessThanOrEqual(4);
+    expect(judgeScore({ ...best, anatomy: "broken" })).toBe(2);
     expect(planMusic({ music: "dreamy synthwave at 95 bpm, airy pads", scenes: [] })).toBe("dreamy synthwave at 95 bpm, airy pads");
     const { briefBpm, musicCaption } = await import("../src/media/music.js");
     expect(briefBpm("dreamy synthwave at 95 bpm")).toBe(95);
@@ -269,18 +271,27 @@ describe("the model studio: director, pictures, story shots (21 Dec)", () => {
     expect(keepTrial(7.4, [7, 7, 7])).toBe(true);
     expect(readChampion("/nowhere")).toEqual(DEFAULT_TUNING);
   });
-  it("scores a picture with the local vision model from its answers to simple questions, and tells it who the star is", async () => {
+  it("judges a picture blind: the vision model describes it, then the text model compares it with the line", async () => {
     const { ollamaJudge } = await import("../src/media/director.js");
-    let sent: { model?: string; messages?: { content?: string; images?: string[] }[] } = {};
+    const sent: Array<{ model?: string; think?: boolean; messages?: { content?: string; images?: string[] }[] }> = [];
     const fake = (async (_u: string | URL, init?: RequestInit) => {
-      sent = JSON.parse(String(init?.body));
-      return Response.json({ message: { content: JSON.stringify({ seen: "a raptor staring at a phone.", star: true, objects: "some", feeling: "yes", broken: false }) } });
+      const body = JSON.parse(String(init?.body));
+      sent.push(body);
+      const answer = body.messages[0].images
+        ? { seen: "a green raptor staring at a phone", character: "green raptor in a black jacket", objects: "phone, desk", action: "staring, shocked", anatomy: "clean", text: "none", lower_third: "busy" }
+        : { key_objects: ["phone", "red chart"], found: 1, line_match: 3, star: "on_model" };
+      return Response.json({ message: { content: JSON.stringify(answer) } });
     }) as typeof fetch;
-    const r = await ollamaJudge("http://127.0.0.1:11434", "qwen2.5vl:3b", fake).score(Buffer.from([1, 2, 3]), "You lost 200 dollars.", "raptor staring at a red chart", "Rex, a green cartoon raptor");
-    expect(r).toEqual({ score: 8, note: "Shows: a raptor staring at a phone. Objects shown: some." });
-    expect(sent.model).toBe("qwen2.5vl:3b");
-    expect(sent.messages?.[0]?.content).toContain("never a human");
-    expect(sent.messages?.[0]?.images?.[0]).toBe("AQID");
+    const r = await ollamaJudge("http://127.0.0.1:11434", "qwen2.5vl:3b", fake, "qwen3:8b").score(Buffer.from([1, 2, 3]), "You lost 200 dollars.", "raptor staring at a red chart", "Rex, a green cartoon raptor");
+    // line 3/5 = 1, objects 1/2 = 1, star 2, anatomy 1, text 1, busy lower third 0
+    expect(r.score).toBe(6);
+    expect(r.note).toBe("Shows: a green raptor staring at a phone. line 3/5, objects 1/2 (phone, red chart), busy lower third.");
+    expect(sent[0]!.model).toBe("qwen2.5vl:3b");
+    expect(sent[0]!.messages?.[0]?.content).not.toContain("red chart");
+    expect(sent[0]!.messages?.[0]?.images?.[0]).toBe("AQID");
+    expect(sent[1]!.model).toBe("qwen3:8b");
+    expect(sent[1]!.think).toBe(false);
+    expect(sent[1]!.messages?.[0]?.content).toContain("Rex, a green cartoon raptor");
   });
   it("cuts each scene's two shots at the clause end nearest halfway", async () => {
     const { storyShots } = await import("../src/media/edit.js");
