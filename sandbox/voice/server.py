@@ -75,6 +75,17 @@ def trim(w, sr, floor_db=-42.0, keep=0.04):
     return w[:, a:b]
 
 
+@app.post("/free")
+def free():
+    """Frees the graphics card at once (the Town calls this before drawing pictures)."""
+    global _model
+    with _lock:
+        _model = None
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+    return {"ok": True}
+
+
 @app.get("/health")
 def health():
     return {"ok": True, "loaded": _model is not None, "cuda": torch.cuda.is_available()}

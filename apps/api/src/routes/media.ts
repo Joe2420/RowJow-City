@@ -139,6 +139,56 @@ export async function renderVersion({ db, voice, renderer, mediaDir, footage, mu
       writeFileSync(path.join(dir, `scene_${i + 1}.wav`), spoken.wav);
       if (spoken.words) writeFileSync(path.join(dir, `scene_${i + 1}.words.json`), JSON.stringify(spoken.words));
     }
+    // Vertical shorts get real footage when a free Pexels key is set; if any scene finds none, the picture style is used.
+    // The cartoon (default for the "Make a video" card since joe's 20 Dec ask): the mascot acts it out, no stock footage. Agent renders keep footage until they ask for it.
+    // All three drawn looks are made by the editor from the same acts; look.txt says which (and is kept, so a re-render keeps it).
+    if (plan && character) {
+      // One 6 GB graphics card: the voice is freed first, then all pictures are drawn, then the picture
+      // model is freed while the vision model checks them, then weak ones are redrawn once and checked again.
+      await studio.expressive.free?.();
+      const story: Array<{ scene: number; shot: number; image: string; camera: string; score: number; note: string }> = [];
+      try {
+        const shots = plan.flatMap((sp, i) => sp.shots.map((shot, k) => ({ i, k, shot, prompt: shotPrompt(shot, character, sp.emotion, STYLES[studio.tuning().style] ?? STYLES[0]), line: job.scenes[i]!.narration.replace(/\*/g, "") })));
+        const pngs: Buffer[] = [];
+        for (const [n, s] of shots.entries()) {
+          await progress(`Drawing picture ${n + 1} of ${shots.length}`);
+          pngs.push(await studio.pictures.draw(s.prompt, { width: 768, height: 1344, seed: 1000 + s.i * 10 + s.k }));
+        }
+        const checks = shots.map(() => ({ score: 10, note: "" }));
+        if (studio.judge.enabled) {
+          await studio.pictures.free?.();
+          try {
+            for (const [n, s] of shots.entries()) { await progress(`Checking picture ${n + 1} of ${shots.length}`); checks[n] = await studio.judge.score(pngs[n]!, s.line, s.shot.action); }
+            const weak = shots.map((_, n) => n).filter((n) => checks[n]!.score < 6);
+            if (weak.length) {
+              await studio.judge.release?.();
+              const again = new Map<number, Buffer>();
+              for (const n of weak) {
+                await progress(`Redrawing picture ${n + 1} (scored ${checks[n]!.score}/10: ${checks[n]!.note.slice(0, 60)})`);
+                again.set(n, await studio.pictures.draw(`${shots[n]!.prompt} Make sure it clearly shows: ${checks[n]!.note}`, { width: 768, height: 1344, seed: 5000 + shots[n]!.i * 10 + shots[n]!.k }));
+              }
+              await studio.pictures.free?.();
+              for (const [n, png] of again) {
+                const second = await studio.judge.score(png, shots[n]!.line, shots[n]!.shot.action);
+                if (second.score > checks[n]!.score) { pngs[n] = png; checks[n] = second; }
+              }
+            }
+          } catch { /* the check is a bonus; the pictures stand */ }
+          await studio.judge.release?.();
+        }
+        await studio.pictures.free?.();
+        for (const [n, s] of shots.entries()) {
+          const image = `shot_${s.i + 1}_${s.k + 1}.png`;
+          writeFileSync(path.join(dir, image), pngs[n]!);
+          story.push({ scene: s.i + 1, shot: s.k + 1, image, camera: s.shot.camera, score: checks[n]!.score, note: checks[n]!.note });
+        }
+        writeFileSync(path.join(dir, "story.json"), JSON.stringify(story));
+        writeFileSync(path.join(dir, "plan.json"), JSON.stringify(plan));
+        // What the practice scores: each voice take's word error rate (null = not checked).
+        writeFileSync(path.join(dir, "voice.json"), JSON.stringify({ wer: voiceChecks, tuning: studio.tuning() }));
+      } catch (e) { footageNote = `The pictures could not all be drawn (${(e as Error).message.slice(0, 120)}), so the drawn look was used.\n`; rmSync(path.join(dir, "story.json"), { force: true }); }
+      if (!existsSync(path.join(dir, "story.json"))) job = { ...job, look: "byte" };
+    }
     // A fresh track for this video from the music maker on this PC; the library is the fallback.
     let track = pickTrack(mediaDir, job.music, id);
     if (job.music !== "none" && music.enabled) {
@@ -150,39 +200,6 @@ export async function renderVersion({ db, voice, renderer, mediaDir, footage, mu
       } catch (e) { musicNote = `New music could not be made (${(e as Error).message.slice(0, 160)}), so ${track ? "a library track" : "no music"} was used.\n`; }
     }
     look = stageLook(dir, scenePictures(mediaDir, id, job.scenes.length), track);
-    // Vertical shorts get real footage when a free Pexels key is set; if any scene finds none, the picture style is used.
-    // The cartoon (default for the "Make a video" card since joe's 20 Dec ask): the mascot acts it out, no stock footage. Agent renders keep footage until they ask for it.
-    // All three drawn looks are made by the editor from the same acts; look.txt says which (and is kept, so a re-render keeps it).
-    if (plan && character) {
-      // Every shot drawn by the picture model on this PC, one at a time.
-      const story: Array<{ scene: number; shot: number; image: string; camera: string }> = [];
-      try {
-        for (const [i, sp] of plan.entries()) for (const [k, shot] of sp.shots.entries()) {
-          await progress(`Drawing picture ${story.length + 1} of ${plan.length * 2}`);
-          const prompt = shotPrompt(shot, character, sp.emotion, STYLES[studio.tuning().style] ?? STYLES[0]);
-          let png = await studio.pictures.draw(prompt, { width: 768, height: 1344, seed: 1000 + i * 10 + k });
-          // The picture check: a weak picture is drawn once more with the judge's note.
-          let check = { score: 10, note: "" };
-          try {
-            check = await studio.judge.score(png, job.scenes[i]!.narration.replace(/\*/g, ""), shot.action);
-            if (check.score < 6) {
-              await progress(`Redrawing picture ${story.length + 1} (scored ${check.score}/10)`);
-              const again = await studio.pictures.draw(`${prompt} Make sure it clearly shows: ${check.note}`, { width: 768, height: 1344, seed: 5000 + i * 10 + k });
-              const second = await studio.judge.score(again, job.scenes[i]!.narration.replace(/\*/g, ""), shot.action);
-              if (second.score > check.score) { png = again; check = second; }
-            }
-          } catch { /* the check is a bonus; the picture stands */ }
-          const image = `shot_${i + 1}_${k + 1}.png`;
-          writeFileSync(path.join(dir, image), png);
-          story.push({ scene: i + 1, shot: k + 1, image, camera: shot.camera, score: check.score, note: check.note } as (typeof story)[number]);
-        }
-        writeFileSync(path.join(dir, "story.json"), JSON.stringify(story));
-        writeFileSync(path.join(dir, "plan.json"), JSON.stringify(plan));
-        // What the practice scores: each voice take's word error rate (null = not checked).
-        writeFileSync(path.join(dir, "voice.json"), JSON.stringify({ wer: voiceChecks, tuning: studio.tuning() }));
-      } catch (e) { footageNote = `The pictures could not all be drawn (${(e as Error).message.slice(0, 120)}), so the drawn look was used.\n`; rmSync(path.join(dir, "story.json"), { force: true }); }
-      if (!existsSync(path.join(dir, "story.json"))) job = { ...job, look: "byte" };
-    }
     const cartoon = !!job.look && job.look !== "footage" && job.format === "vertical";
     writeFileSync(path.join(dir, "look.txt"), cartoon ? job.look! : "footage");
     if (cartoon) writeFileSync(path.join(dir, "cartoon.on"), "1");

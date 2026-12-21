@@ -128,12 +128,13 @@ export function ollamaDirector(baseUrl: string, model: string, opts: { fetchImpl
  * line; a picture under 6 is drawn again with a new seed and the judge's note. Scores are kept with the
  * video, so the Town can see which kinds of shots the picture model gets right and plan better ones.
  */
-export interface Judge { readonly enabled: boolean; score(png: Buffer, line: string, brief: string): Promise<{ score: number; note: string }> }
+export interface Judge { readonly enabled: boolean; score(png: Buffer, line: string, brief: string): Promise<{ score: number; note: string }>; release?(): Promise<void> }
 export const noJudge: Judge = { enabled: false, score: async () => ({ score: 10, note: "not checked" }) };
 
 export function ollamaJudge(baseUrl: string, model: string, fetchImpl: typeof fetch = fetch): Judge {
   return {
     enabled: true,
+    async release() { await fetchImpl(new URL("/api/generate", baseUrl).toString(), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model, keep_alive: 0 }), signal: AbortSignal.timeout(20_000) }).catch(() => undefined); },
     async score(png, line, brief) {
       const r = await fetchImpl(new URL("/api/chat", baseUrl).toString(), {
         method: "POST",

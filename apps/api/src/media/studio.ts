@@ -15,7 +15,7 @@ export function studioKit(c: { OLLAMA_URL?: string; OLLAMA_MODEL: string; JUDGE_
     director: c.OLLAMA_URL ? ollamaDirector(c.OLLAMA_URL, c.OLLAMA_MODEL) : noDirector,
     judge: c.OLLAMA_URL && c.JUDGE_MODEL ? ollamaJudge(c.OLLAMA_URL, c.JUDGE_MODEL) : noJudge,
     // Steps and shift come from the practice's current best settings at each picture.
-    pictures: comfy ? { enabled: true, draw: (prompt, o) => { const t = tuning(); return comfyPictureMaker(comfy, { unet: c.COMFY_UNET, clip: c.COMFY_CLIP, vae: c.COMFY_VAE, steps: t.steps, shift: t.shift }).draw(prompt, o); } } : noPictureMaker,
+    pictures: comfy ? { enabled: true, free: () => comfyPictureMaker(comfy, { unet: c.COMFY_UNET, clip: c.COMFY_CLIP, vae: c.COMFY_VAE }).free!(), draw: (prompt, o) => { const t = tuning(); return comfyPictureMaker(comfy, { unet: c.COMFY_UNET, clip: c.COMFY_CLIP, vae: c.COMFY_VAE, steps: t.steps, shift: t.shift }).draw(prompt, o); } } : noPictureMaker,
     tuning,
     expressive: c.EXPRESSIVE_VOICE_URL ? chatterboxVoice(c.EXPRESSIVE_VOICE_URL) : noExpressiveVoice,
     // The listener for voice retakes: the speech-to-text server, if it runs.

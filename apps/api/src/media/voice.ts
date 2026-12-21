@@ -115,6 +115,8 @@ export interface ExpressiveVoice {
   readonly enabled: boolean;
   up(): Promise<boolean>;
   speak(text: string, s: { exaggeration: number; cfg_weight: number; temperature: number; seed?: number }): Promise<Buffer>;
+  /** Gives the graphics card back at once. */
+  free?(): Promise<void>;
 }
 export const noExpressiveVoice: ExpressiveVoice = { enabled: false, up: async () => false, speak: async () => { throw new MediaError("voice_off", "No expressive voice is set up."); } };
 
@@ -122,6 +124,7 @@ export function chatterboxVoice(baseUrl: string, fetchImpl: typeof fetch = fetch
   const url = (p: string) => new URL(p, baseUrl).toString();
   return {
     enabled: true,
+    async free() { await fetchImpl(url("/free"), { method: "POST", signal: AbortSignal.timeout(20_000) }).catch(() => undefined); },
     async up() { try { return (await fetchImpl(url("/health"), { signal: AbortSignal.timeout(3000) })).ok; } catch { return false; } },
     async speak(text, s) {
       const r = await fetchImpl(url("/tts"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: spoken(text), seed: 7, ...s }), signal: AbortSignal.timeout(5 * 60_000) });

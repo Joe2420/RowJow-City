@@ -8,6 +8,8 @@
 export interface PictureMaker {
   readonly enabled: boolean;
   draw(prompt: string, opts: { width: number; height: number; seed: number }): Promise<Buffer>;
+  /** Gives the graphics card back (the models reload on the next picture). */
+  free?(): Promise<void>;
 }
 
 export const noPictureMaker: PictureMaker = { enabled: false, draw: async () => { throw new Error("No ComfyUI picture maker is set up (COMFY_URL)."); } };
@@ -35,6 +37,7 @@ export function comfyPictureMaker(baseUrl: string, files: ZImageFiles, opts: { f
   const url = (p: string) => new URL(p, baseUrl).toString();
   return {
     enabled: true,
+    async free() { await f(url("/free"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ unload_models: true, free_memory: true }), signal: AbortSignal.timeout(20_000) }).catch(() => undefined); },
     async draw(prompt, o) {
       let r: Response;
       try {
