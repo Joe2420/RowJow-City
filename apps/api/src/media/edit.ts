@@ -33,7 +33,7 @@ export function parseNumber(word: string): { value: number; prefix: string; suff
 
 /** The creator edit's input (edit.json): all from the checked script and the measured voice. */
 export function editProps(o: {
-  style?: "footage" | "cartoon" | "kinetic" | "sketch" | "studio"; hero?: string; acts?: Act[]; mouth?: number[];
+  style?: "footage" | "cartoon" | "kinetic" | "sketch" | "studio" | "story"; hero?: string; story?: Array<{ start: number; end: number; image: string; camera: string }>; acts?: Act[]; mouth?: number[];
   f: Layout; theme: { accent: string; text: string }; total: number; words: Word[]; starred: Set<string>; sceneStarts: number[]; sceneMs: number[]; beats: number[];
   hook: { lines: string[]; end: number }; chapters: Array<{ n: number; lines: string[]; start: number; end: number }>;
 }) {
@@ -50,7 +50,7 @@ export function editProps(o: {
     return end - w.start >= 600 ? [{ text: w.word, ...n, start: w.start, end }] : [];
   });
   return {
-    style: o.style ?? "footage", ...(o.hero ? { hero: o.hero } : {}), acts: o.acts ?? [], mouth: o.mouth ?? [],
+    style: o.style ?? "footage", ...(o.hero ? { hero: o.hero } : {}), ...(o.story ? { story: o.story } : {}), acts: o.acts ?? [], mouth: o.mouth ?? [],
     width: o.f.w, height: o.f.h, fps: 30, durationMs: o.total, video: "joined.mp4", accent: o.theme.accent, text: o.theme.text,
     hook: { lines: o.hook.lines.map((l) => l.toUpperCase()), end: o.hook.end },
     chapters: o.chapters.map((c) => ({ ...c, lines: c.lines.map((l) => l.toUpperCase()) })),
@@ -168,6 +168,24 @@ function drawnLook(jobDir: string): { style: "cartoon" | "kinetic" | "sketch" | 
   return { style: l === "kinetic" || l === "sketch" ? l : "cartoon" };
 }
 
+/** When each of the director's shots is on screen: shot 1 from the scene start, shot 2 from the clause end nearest halfway. */
+export function storyShots(plan: Array<{ scene: number; shot: number; image: string; camera: string }>, words: Word[], sceneStarts: number[], total: number): Array<{ start: number; end: number; image: string; camera: string }> {
+  const out: Array<{ start: number; end: number; image: string; camera: string }> = [];
+  sceneStarts.forEach((st, i) => {
+    const end = sceneStarts[i + 1] ?? total;
+    const own = plan.filter((x) => x.scene === i + 1).sort((a, b) => a.shot - b.shot);
+    if (!own.length) return;
+    const ws = words.filter((w) => w.start >= st - 100 && w.start < end - 100);
+    let cut = Math.floor(ws.length / 2);
+    const ends = ws.map((w, k) => (/[.!?,;:]$/.test(w.word) ? k + 1 : -1)).filter((k) => k > 0 && k < ws.length);
+    if (ends.length) cut = ends.reduce((b, k) => (Math.abs(k - ws.length / 2) < Math.abs(b - ws.length / 2) ? k : b), ends[0]!);
+    const mid = own.length > 1 && ws[cut] ? ws[cut]!.start : end;
+    out.push({ start: i === 0 ? 0 : st, end: mid, image: own[0]!.image, camera: own[0]!.camera });
+    if (own.length > 1 && mid < end) out.push({ start: mid, end, image: own[1]!.image, camera: own[1]!.camera });
+  });
+  return out;
+}
+
 /** Which sound each cartoon prop makes when it pops in. */
 export const PROP_SFX: Record<string, string> = {
   money: "sfx_coin.wav", moneyFly: "sfx_coin.wav", chartUp: "sfx_rise.wav", rocket: "sfx_rise.wav", chartDown: "sfx_fall.wav",
@@ -283,9 +301,14 @@ export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName
   const sfx: Array<{ file: string; atMs: number }> = [{ file: "sfx_hit.wav", atMs: 0 }];
   sceneStarts.slice(1).forEach((st) => sfx.push({ file: "sfx_whoosh.wav", atMs: Math.max(0, st - 260) }));
   for (const h of hits.slice(0, 8)) sfx.push({ file: "sfx_pop.wav", atMs: Math.round(h * 1000) });
+  // The story look: the director's shots, two per scene, cut where the scene's words reach halfway
+  // (at a comma or full stop near the middle when there is one). A whoosh into every shot.
+  const storyPlan = (() => { try { return JSON.parse(readFileSync(path.join(jobDir, "story.json"), "utf8")) as Array<{ scene: number; shot: number; image: string; camera: string }>; } catch { return null; } })();
+  const story = cartoon && storyPlan ? storyShots(storyPlan, words, sceneStarts, total) : null;
+  if (story) story.slice(1).forEach((sh) => { if (!sceneStarts.some((st) => Math.abs(st - sh.start) < 400)) sfx.push({ file: "sfx_whoosh.wav", atMs: Math.max(0, sh.start - 200) }); });
   // The cartoon: a whoosh on each camera change inside a scene, and each prop arrives with its own sound.
-  const acts: Act[] = cartoon ? planActs(words, total) : [];
-  if (cartoon) {
+  const acts: Act[] = cartoon && !story ? planActs(words, total) : [];
+  if (cartoon && !story) {
     acts.slice(1).forEach((a, k) => {
       if (a.shot !== acts[k]!.shot && !sceneStarts.some((st) => Math.abs(st - a.start) < 400)) sfx.push({ file: "sfx_whoosh.wav", atMs: Math.max(0, a.start - 200) });
     });
@@ -340,7 +363,7 @@ export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName
     mouth.push(...h.mouth);
   });
   writeFileSync(path.join(jobDir, "edit.json"), JSON.stringify(editProps({
-    ...(cartoon ? drawnLook(jobDir) : { style: "footage" as const }), acts, mouth,
+    ...(story ? { style: "story" as const, story } : cartoon ? drawnLook(jobDir) : { style: "footage" as const }), acts, mouth,
     f, theme, total, words, starred, sceneStarts, sceneMs, beats,
     hook: headings[0] ? { lines: hookFit(scenes[0]!.heading, f.hookWrap), end: headings[0].endMs } : { lines: [], end: 0 },
     chapters: chapters.map((c, k) => ({ n: k + 2, lines: c.lines, start: c.startMs, end: c.endMs })),

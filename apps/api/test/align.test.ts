@@ -207,3 +207,75 @@ describe("what the voice says (joe, 21 Dec: it said \"dollar 200\")", () => {
     expect(propFor("Jot down what went wrong.", "bad")).toBe("notebook");
   });
 });
+
+describe("the model studio: director, pictures, story shots (21 Dec)", () => {
+  it("fills a short plan to one plan per scene with two shots, and writes picture prompts in the house style", async () => {
+    const { fitPlan, shotPrompt, CHARACTERS, voiceFor } = await import("../src/media/director.js");
+    const plan = fitPlan({ scenes: [{ emotion: "shocked", shots: [{ action: "Rex stares at a phone showing -$200", setting: "dark bedroom", camera: "close-up", text: "-$200" }] }] }, 2);
+    expect(plan).toHaveLength(2);
+    expect(plan[0]!.shots[1]!.camera).toBe("wide");
+    const prompt = shotPrompt(plan[0]!.shots[0]!, CHARACTERS.rex!, "shocked");
+    expect(prompt).toContain("2D animated film");
+    expect(prompt).toContain('"-$200"');
+    expect(voiceFor("hyped").exaggeration).toBeGreaterThan(voiceFor("calm").exaggeration);
+  });
+  it("asks ComfyUI for a picture and downloads it", async () => {
+    const { comfyPictureMaker } = await import("../src/media/comfy.js");
+    const calls: string[] = [];
+    const fake = (async (u: string | URL) => {
+      const url = String(u); calls.push(url);
+      if (url.endsWith("/prompt")) return Response.json({ prompt_id: "p1" });
+      if (url.includes("/history/")) return Response.json({ p1: { status: { status_str: "success" }, outputs: { "10": { images: [{ filename: "a.png", subfolder: "", type: "output" }] } } } });
+      return new Response(new Uint8Array([137, 80, 78, 71]));
+    }) as typeof fetch;
+    const png = await comfyPictureMaker("http://127.0.0.1:8188", { unet: "u", clip: "c", vae: "v" }, { fetchImpl: fake, pollMs: 1 }).draw("a raptor", { width: 768, height: 1344, seed: 1 });
+    expect(png[1]).toBe(80);
+    expect(calls.some((c) => c.includes("/view?filename=a.png"))).toBe(true);
+  });
+  it("spots made-up statistics that the topic and notes don't give", async () => {
+    const { madeUpStats } = await import("../src/media/writer.js");
+    const scenes = [{ narration: "Studies show 20% of people scroll at night." }, { narration: "Take 5 breaths and put the phone down." }];
+    expect(madeUpStats(scenes, "Why you can't stop scrolling")).toEqual(["20%", "Studies show"]);
+    expect(madeUpStats(scenes, "scrolling; a study found 20% do it")).toEqual([]);
+  });
+  it("records a line again when the listener hears it garbled, and keeps the best take", async () => {
+    const { checkedTake, wordErrorRate } = await import("../src/media/voice.js");
+    expect(wordErrorRate("You lost $200 today.", "you lost 200 dollars today")).toBe(0);
+    expect(wordErrorRate("Write it down.", "write it town")).toBeCloseTo(1 / 3);
+    const seeds: number[] = [];
+    const voice = { enabled: true, up: async () => true, speak: async (_t: string, s: { seed?: number }) => { seeds.push(s.seed!); return Buffer.from([s.seed!]); } };
+    const heard = ["write it blrgh", "write it down"];
+    const ears = { enabled: true, transcribe: async () => ({ text: heard.shift()! }) };
+    const r = await checkedTake(voice, ears, "Write it down.", { exaggeration: 0.8, cfg_weight: 0.4, temperature: 0.8 });
+    expect(r).toEqual({ wav: Buffer.from([21]), wer: 0, takes: 2 });
+    expect(seeds).toEqual([7, 21]);
+  });
+  it("practises one setting a day and keeps it only when it clearly wins", async () => {
+    const { DEFAULT_TUNING, keepTrial, trialFor, videoScore, readChampion } = await import("../src/media/practice.js");
+    const changed = [0, 1, 2, 3].map((d) => trialFor(DEFAULT_TUNING, d));
+    expect(changed.map((c) => c.knob)).toEqual(["steps", "shift", "style", "voiceBoost"]);
+    for (const c of changed) expect(Object.entries(c.tuning).filter(([k, v]) => DEFAULT_TUNING[k as keyof typeof DEFAULT_TUNING] !== v)).toHaveLength(1);
+    expect(videoScore([8, 6], [0.1, 0.1])).toBe(6);
+    expect(keepTrial(7.2, [7, 7, 7])).toBe(false);
+    expect(keepTrial(7.4, [7, 7, 7])).toBe(true);
+    expect(readChampion("/nowhere")).toEqual(DEFAULT_TUNING);
+  });
+  it("scores a picture with the local vision model and clamps the score", async () => {
+    const { ollamaJudge } = await import("../src/media/director.js");
+    let sent: { model?: string; messages?: { images?: string[] }[] } = {};
+    const fake = (async (_u: string | URL, init?: RequestInit) => {
+      sent = JSON.parse(String(init?.body));
+      return Response.json({ message: { content: JSON.stringify({ score: 14, note: "coins missing" }) } });
+    }) as typeof fetch;
+    const r = await ollamaJudge("http://127.0.0.1:11434", "qwen2.5vl:3b", fake).score(Buffer.from([1, 2, 3]), "You lost 200 dollars.", "raptor staring at a red chart");
+    expect(r).toEqual({ score: 10, note: "coins missing" });
+    expect(sent.model).toBe("qwen2.5vl:3b");
+    expect(sent.messages?.[0]?.images?.[0]).toBe("AQID");
+  });
+  it("cuts each scene's two shots at the clause end nearest halfway", async () => {
+    const { storyShots } = await import("../src/media/edit.js");
+    const words = ["You", "lost", "today.", "But", "that's", "fine."].map((w, i) => ({ word: w, start: i * 300, end: i * 300 + 280 }));
+    const shots = storyShots([{ scene: 1, shot: 1, image: "a.png", camera: "close-up" }, { scene: 1, shot: 2, image: "b.png", camera: "wide" }], words, [0], 1900);
+    expect(shots).toEqual([{ start: 0, end: 900, image: "a.png", camera: "close-up" }, { start: 900, end: 1900, image: "b.png", camera: "wide" }]);
+  });
+});

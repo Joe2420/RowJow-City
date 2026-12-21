@@ -97,6 +97,22 @@ export function fitWritten(raw: unknown): WrittenScript {
   return { title: o.title.slice(0, 120), music: o.music, scenes: out };
 }
 
+/** Stat-like claims (percentages, "studies show") that the topic and notes don't give: small local models make these up. */
+export function madeUpStats(scenes: Array<{ narration: string }>, source: string): string[] {
+  const src = source.toLowerCase();
+  const out: string[] = [];
+  for (const s of scenes) {
+    const t = s.narration.replace(/\*/g, "");
+    for (const m of t.matchAll(/(\d+(?:\.\d+)?)\s*(%|percent\b)/gi)) if (!src.includes(m[1]!)) out.push(m[0]);
+    for (const m of t.matchAll(/\b(stud(?:y|ies)|research(?:ers)?|scientists|science|data)\s+(shows?|says?|found|proves?)\b/gi)) if (!src.includes(m[1]!.toLowerCase().slice(0, 4))) out.push(m[0]);
+  }
+  return out;
+}
+
+export class MadeUp extends Error {
+  constructor(readonly claims: string[], readonly script: WrittenScript) { super(`The scriptwriter made up facts ("${claims[0]}").`); }
+}
+
 export class Copied extends Error {
   constructor(readonly lines: string[]) { super(`The scriptwriter copied the example script ("${lines[0]}"); try again.`); }
 }
@@ -140,9 +156,17 @@ export function ollamaWriter(baseUrl: string, model: string, opts: { fetchImpl?:
           let parsed: unknown;
           try { parsed = JSON.parse(content.replace(/^[\s\S]*?(\{)/, "$1")); } catch { last = new Error("The local scriptwriter did not return a script."); continue; }
           try {
-            return fitWritten(parsed);
+            const script = fitWritten(parsed);
+            const claims = madeUpStats(script.scenes, `${topic} ${notes}`);
+            if (claims.length) throw new MadeUp(claims, script);
+            return script;
           } catch (e) {
             last = e as Error;
+            if (e instanceof MadeUp) {
+              if (attempt === 2) return e.script; // better a slightly loose script than no video; the claims are rare by now
+              messages.push({ role: "assistant", content }, { role: "user", content: `Remove made-up facts: ${e.claims.slice(0, 3).map((c) => `"${c}"`).join(", ")}. No percentages, studies or numbers that the topic and notes don't give. Say it as a feeling or a picture instead. Same length, same JSON shape.` });
+              continue;
+            }
             if (e instanceof Copied) {
               messages.push({ role: "assistant", content }, { role: "user", content: `You copied lines from the example ("${e.lines.slice(0, 3).join('", "')}"). Write a fully new script about: ${topic.slice(0, 300)}. Every line new, 80 to 110 words, same JSON shape.` });
               continue;

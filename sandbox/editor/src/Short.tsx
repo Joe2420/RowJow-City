@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { AbsoluteFill, continueRender, delayRender, Easing, interpolate, OffthreadVideo, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { CartoonStage, Ink } from "./cartoon/Stage";
 import { KineticStage } from "./kinetic/Kinetic";
+import { StoryStage } from "./story/Story";
 import type { EditChapter, EditNumber, EditProps, EditWord } from "./props";
 
 /**
@@ -362,6 +363,7 @@ export function Short(p: EditProps) {
   // No number cards while the hook title is up: they would sit on top of each other.
   const numbers = p.numbers.filter((n) => n.start >= p.hook.end || !p.hook.lines.length);
   if (p.style === "kinetic") return <KineticStage p={p} />;
+  if (p.style === "story") return <><StoryStage p={p} /><Grain /></>;
   if (p.style === "sketch") {
     return (
       <AbsoluteFill style={{ backgroundColor: "#f4eddf", overflow: "hidden" }}>

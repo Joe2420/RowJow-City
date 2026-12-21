@@ -9,7 +9,9 @@ export interface EditAct { start: number; end: number; pose: string; prop: strin
 export interface EditChapter { n: number; lines: string[]; start: number; end: number }
 export type EditProps = {
   /** "footage": stock clips cut by FFmpeg; "cartoon": Rowjow acts the script out. */
-  style: "footage" | "cartoon" | "kinetic" | "sketch" | "studio";
+  style: "footage" | "cartoon" | "kinetic" | "sketch" | "studio" | "story";
+  /** The story look: one AI picture per shot (job-folder file), shown from start to end with a camera move. */
+  story?: Array<{ start: number; end: number; image: string; camera: string }>;
   /** The character in the drawn looks: Rowjow (default) or one of the heroes. */
   hero?: "rowjow" | "byte" | "bull" | "spook";
   acts: EditAct[];
