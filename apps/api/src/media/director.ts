@@ -17,7 +17,7 @@ export interface Shot { action: string; setting: string; camera: "close-up" | "m
 export interface ScenePlan { emotion: Emotion; shots: [Shot, Shot] }
 
 /** The house style every picture is drawn in: stills from one bold 2D animated film. */
-export const FILM_STYLE = "still frame from a premium 2D animated film, bold clean ink outlines, rich cel shading, cinematic lighting with strong rim light, vivid saturated colors, expressive exaggerated acting, detailed painted background, vertical 9:16 composition, sharp focus";
+export const FILM_STYLE = "still frame from a premium 2D animated film, bold clean ink outlines, rich cel shading, cinematic lighting with strong rim light, vivid saturated colors, expressive exaggerated acting, detailed painted background, vertical 9:16 composition with the main subject in the upper two thirds and a calmer lower third, sharp focus, no subtitles, no watermark";
 
 /** Characters to choose from (joe, 21 Dec: "new characters", "more fictional, go hard, catchy"). */
 export const CHARACTERS: Record<string, Character> = {

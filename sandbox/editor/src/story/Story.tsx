@@ -72,7 +72,7 @@ function BigWords({ p }: { p: EditProps }) {
   const longest = Math.max(...lines.map((l) => l.map((x) => x.word).join(" ").length));
   const size = Math.min(width * 0.2, (width * 0.9) / Math.max(4, longest * 0.5));
   return (
-    <AbsoluteFill style={{ top: height * 0.56, alignItems: "center", opacity: 1 - exit, transform: `translateY(${-exit * 60}px) scale(${1 - exit * 0.05})` }}>
+    <AbsoluteFill style={{ top: height * 0.6, alignItems: "center", opacity: 1 - exit, transform: `translateY(${-exit * 60}px) scale(${1 - exit * 0.05})` }}>
       {lines.map((line, li) => (
         <div key={li} style={{ display: "flex", gap: size * 0.2, justifyContent: "center", lineHeight: 0.98 }}>
           {line.map((w, wi) => {
@@ -153,7 +153,7 @@ export function StoryStage({ p }: { p: EditProps }) {
       {/* light leak on each new scene, vignette and a dark band under the words */}
       {leak < 1 ? <AbsoluteFill style={{ mixBlendMode: "screen", opacity: Math.sin(leak * Math.PI) * 0.8, background: `radial-gradient(circle at ${20 + leak * 60}% 30%, rgba(255,150,60,0.9) 0%, rgba(255,60,140,0.45) 25%, rgba(0,0,0,0) 55%)` }} /> : null}
       <AbsoluteFill style={{ background: "radial-gradient(ellipse at 50% 42%, rgba(0,0,0,0) 50%, rgba(0,0,0,0.55) 100%)" }} />
-      <AbsoluteFill style={{ background: "linear-gradient(180deg, rgba(0,0,0,0) 45%, rgba(0,0,0,0.45) 70%, rgba(0,0,0,0.2) 100%)" }} />
+      <AbsoluteFill style={{ background: "linear-gradient(180deg, rgba(0,0,0,0) 50%, rgba(0,0,0,0.5) 72%, rgba(0,0,0,0.3) 100%)" }} />
       <Hook p={p} />
       <BigWords p={p} />
       <ChapterCard p={p} />
