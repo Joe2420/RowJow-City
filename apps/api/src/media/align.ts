@@ -89,7 +89,45 @@ const sentenceEnd = (w: string) => /[.!?…]["')\]]*$/.test(w);
  * pauses the voice makes (a full stop wants a longer pause than a comma); the words
  * of a clause share its time by syllables.
  */
-export function alignWords(text: string, spans: Span[]): Word[] {
+/** Loudness per 10 ms frame (dB), lightly smoothed (30 ms): the dips are where words usually meet. */
+export function energyDb(samples: Float32Array, rate: number): number[] {
+  const hop = Math.max(1, Math.round(rate / 100));
+  const db: number[] = [];
+  for (let i = 0; i + hop <= samples.length; i += hop) {
+    let s = 0;
+    for (let k = i; k < i + hop; k++) s += samples[k]! * samples[k]!;
+    db.push(10 * Math.log10(s / hop + 1e-12));
+  }
+  return db.map((_, i) => ((db[i - 1] ?? db[i]!) + db[i]! + (db[i + 1] ?? db[i]!)) / 3);
+}
+
+/**
+ * Moves each word start inside a clause to the quietest moment near where the syllable count puts it
+ * (within 90 ms), since that is where one word usually ends and the next begins. Keeps words in order,
+ * each at least 60 ms long. Fixes the captions that ran a little behind the voice mid-sentence (joe, 21 Dec).
+ */
+export function snapToDips(words: Word[], db: number[], firstOfClause: boolean[]): Word[] {
+  if (!db.length) return words;
+  const out = words.map((w) => ({ ...w }));
+  for (let i = 1; i < out.length; i++) {
+    if (firstOfClause[i]) continue;
+    const est = out[i]!.start;
+    const lo = Math.max(out[i - 1]!.start + 60, est - 90);
+    const hi = Math.min((out[i + 1]?.start ?? out[i]!.end) - 60, est + 90, out[i]!.end - 60);
+    if (hi <= lo) continue;
+    let best = est;
+    let bestDb = Infinity;
+    for (let t = Math.ceil(lo / 10) * 10; t <= hi; t += 10) {
+      const d = (db[Math.round(t / 10)] ?? 0) + Math.abs(t - est) * 0.02; // a small pull back to the estimate
+      if (d < bestDb) { bestDb = d; best = t; }
+    }
+    out[i]!.start = best;
+    out[i - 1]!.end = best;
+  }
+  return out;
+}
+
+export function alignWords(text: string, spans: Span[], db: number[] = []): Word[] {
   const words = text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
   if (!words.length || !spans.length) return [];
   const start = spans[0]!.start;
@@ -132,6 +170,7 @@ export function alignWords(text: string, spans: Span[]): Word[] {
     }
   }
   const out: Word[] = [];
+  const first: boolean[] = [];
   clauses.forEach((cl, c) => {
     const s0 = c === 0 ? start : bounds[c - 1]!.next;
     const e0 = c < bounds.length ? bounds[c]!.end : end;
@@ -140,10 +179,11 @@ export function alignWords(text: string, spans: Span[]): Word[] {
     for (const i of cl) {
       const a = s0 + ((e0 - s0) * acc) / total;
       acc += syllables(words[i]!);
+      first.push(i === cl[0]);
       out.push({ word: words[i]!, start: Math.round(a), end: Math.round(s0 + ((e0 - s0) * acc) / total) });
     }
   });
-  return out;
+  return snapToDips(out, db, first);
 }
 
 /** Where to cut a scene's voice so no dead air is left before or after the words. */

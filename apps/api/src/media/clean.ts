@@ -42,3 +42,28 @@ export function cleanScene<T extends { heading: string; narration: string; bulle
   const narration = cleanNarration(s.narration) || heading;
   return { ...s, heading: heading || narration.replace(/\*/g, "").split(/(?<=[.!?])\s/)[0]!.slice(0, 120), narration, ...(s.bullets ? { bullets: s.bullets.map((b) => cleanLine(b)).filter(Boolean) } : {}) };
 }
+
+const CURRENCY: Record<string, [string, string]> = { $: ["dollar", "dollars"], "€": ["euro", "euros"], "£": ["pound", "pounds"] };
+const SCALE: Record<string, string> = { k: "thousand", m: "million", b: "billion" };
+
+/**
+ * What the voice should say for a line the captions show as written (joe, 21 Dec: the voice said
+ * "dollar 200" for "$200"). Money comes out as "200 dollars", "$5k" as "5 thousand dollars",
+ * "10%" as "10 percent", "10x" as "10 times", "1:2" as "1 to 2", "&" as "and". Star marks are dropped.
+ */
+export function spoken(text: string): string {
+  return text
+    .replace(/\*/g, "")
+    .replace(/([$€£])\s?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?:\s?([kmb])\b)?/gi, (_, c: string, n: string, k?: string) => {
+      const [one, many] = CURRENCY[c]!;
+      return `${n}${k ? ` ${SCALE[k.toLowerCase()]}` : ""} ${!k && n === "1" ? one : many}`;
+    })
+    .replace(/(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?:\s?([kmb]))?\s?([$€£])/gi, (_, n: string, k: string | undefined, c: string) => `${n}${k ? ` ${SCALE[k.toLowerCase()]}` : ""} ${!k && n === "1" ? CURRENCY[c]![0] : CURRENCY[c]![1]}`)
+    .replace(/(\d)\s?%/g, "$1 percent")
+    .replace(/\b(\d+(?:\.\d+)?)x\b/gi, "$1 times")
+    .replace(/\bx(\d+)\b/gi, "times $1")
+    .replace(/\b(\d+):(\d+)\b/g, "$1 to $2")
+    .replace(/\s&\s/g, " and ")
+    .replace(/\s+/g, " ")
+    .trim();
+}

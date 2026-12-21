@@ -1,7 +1,10 @@
 import { AbsoluteFill, interpolate, random, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import type { EditAct, EditProps } from "../props";
-import { blend, Character, POSES } from "./Character";
+import { blend, Character, POSES, type Face, type Pose } from "./Character";
 import { Prop } from "./Props";
+import { Bull } from "../heroes/Bull";
+import { Byte } from "../heroes/Byte";
+import { Spook } from "../heroes/Spook";
 
 /**
  * The cartoon stage: Rowjow acts out each clause in a trading den at night.
@@ -124,7 +127,38 @@ function blinkAt(frame: number): number {
   return k < 2 ? 1 : k < 4 ? 0.5 : 0;
 }
 
-export function CartoonStage({ p }: { p: EditProps }) {
+/** The character for this video: Rowjow, or one of the heroes (BYTE, BULL, SPOOK). */
+function Hero({ hero, ...h }: { hero?: EditProps["hero"]; pose: Pose; talk: number; blink: number; accent: string; look: number; face: Face; frame: number }) {
+  if (hero === "byte") return <Byte {...h} accent="#3ff2ff" />;
+  if (hero === "bull") return <Bull {...h} />;
+  if (hero === "spook") return <Spook {...h} accent="#7dfcff" />;
+  return <Character pose={h.pose} talk={h.talk} blink={h.blink} hoodie="#6b5cff" accent={h.accent} look={h.look} face={h.face} />;
+}
+
+/** The sketchbook page: cream paper, faint ruled lines, a red margin and paper grain. */
+function Paper({ frame }: { frame: number }) {
+  const { width: w, height: h } = useVideoConfig();
+  return (
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={{ position: "absolute", inset: 0 }}>
+      <defs>
+        <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed={3} /><feColorMatrix values="0 0 0 0 0.35  0 0 0 0 0.3  0 0 0 0 0.22  0 0 0 0.09 0" /></filter>
+        <radialGradient id="paperShade" cx="0.5" cy="0.4" r="0.8"><stop offset="0.6" stopColor="#000" stopOpacity="0" /><stop offset="1" stopColor="#5a4630" stopOpacity="0.28" /></radialGradient>
+      </defs>
+      <rect width={w} height={h} fill="#f4eddf" />
+      {[...Array(Math.ceil(h / 64))].map((_, i) => <line key={i} x1={0} x2={w} y1={40 + i * 64} y2={40 + i * 64} stroke="#9fb7d6" strokeWidth={2} opacity={0.35} />)}
+      <line x1={120} x2={120} y1={0} y2={h} stroke="#e07a7a" strokeWidth={3} opacity={0.5} />
+      <rect width={w} height={h} filter="url(#grain)" transform={`translate(${(frame % 3) * 2} 0)`} />
+      <rect width={w} height={h} fill="url(#paperShade)" />
+    </svg>
+  );
+}
+
+/** A marker line that draws itself on: d is any path, k 0..1 how much is drawn. */
+export function Ink({ d, k, color = "#e63946", width = 10 }: { d: string; k: number; color?: string; width?: number }) {
+  return <path d={d} pathLength={1} strokeDasharray={1} strokeDashoffset={1 - Math.max(0, Math.min(1, k))} stroke={color} strokeWidth={width} fill="none" strokeLinecap="round" strokeLinejoin="round" />;
+}
+
+export function CartoonStage({ p, sketch = false }: { p: EditProps; sketch?: boolean }) {
   const frame = useCurrentFrame();
   const { fps, width: w, height: h } = useVideoConfig();
   const t = (frame / fps) * 1000;
@@ -154,12 +188,15 @@ export function CartoonStage({ p }: { p: EditProps }) {
   // Camera per shot, with a slow push during the act.
   const push = interpolate(since, [0, act.end - act.start], [0, 0.06], { extrapolateRight: "clamp" });
   const shot = act.shot;
-  const charScale = shot === "close" ? 1.75 : shot === "prop" ? 0.62 : 1.0;
-  const charX = shot === "close" ? w / 2 : shot === "prop" ? w * (act.side === 1 ? 0.8 : 0.2) : w * (act.side === 1 ? 0.34 : 0.66);
-  const charY = shot === "close" ? h * 1.3 : shot === "prop" ? h * 0.95 : h * 0.9;
-  const propX = shot === "prop" ? w / 2 : w * (act.side === 1 ? 0.76 : 0.24);
-  const propY = shot === "prop" ? h * 0.45 : shot === "close" ? h * 0.36 : h * 0.5;
-  const propScale = shot === "prop" ? 1.55 : shot === "close" ? 0.75 : 0.85;
+  // The studio look keeps the middle of the screen for the big words: the picture of the fact goes up top,
+  // the character stands low (wide), fills the bottom (close) or waits in a corner (picture shot).
+  const studio = p.style === "studio";
+  const charScale = studio ? (shot === "close" ? 1.45 : shot === "prop" ? 0.52 : 0.8) : shot === "close" ? 1.75 : shot === "prop" ? 0.62 : 1.0;
+  const charX = shot === "close" ? w / 2 : shot === "prop" ? w * (act.side === 1 ? 0.82 : 0.18) : w * (act.side === 1 ? (studio ? 0.3 : 0.34) : (studio ? 0.7 : 0.66));
+  const charY = studio ? (shot === "close" ? h * 1.33 : shot === "prop" ? h * 0.99 : h * 0.99) : shot === "close" ? h * 1.3 : shot === "prop" ? h * 0.95 : h * 0.9;
+  const propX = shot === "prop" ? w / 2 : w * (act.side === 1 ? (studio ? 0.72 : 0.76) : (studio ? 0.28 : 0.24));
+  const propY = studio ? (shot === "prop" ? h * 0.27 : h * 0.25) + (t < p.hook.end ? h * 0.05 : 0) : shot === "prop" ? h * 0.45 : shot === "close" ? h * 0.36 : h * 0.5;
+  const propScale = studio ? (shot === "prop" ? 1.15 : 0.72) : shot === "prop" ? 1.55 : shot === "close" ? 0.75 : 0.85;
   const pop = spring({ frame: Math.round((since / 1000) * fps) - 4, fps, config: { damping: 9, stiffness: 180 } });
   const bob = Math.sin(frame / 12) * 10;
   const look = shot === "prop" ? (act.side === 1 ? -1 : 1) : shot === "wide" ? (act.side === 1 ? 1 : -1) * 0.6 : 0;
@@ -173,27 +210,96 @@ export function CartoonStage({ p }: { p: EditProps }) {
     rim: MOOD[act.mood].glow,
     swing: Math.sin(frame / 6) * (4 + talk * 6) + (hop / 40) * 14 + beat * 10,
   };
-  // A whip between acts: quick zoom blur.
-  const whip = since < 180 && i > 0 ? 1 - since / 180 : 0;
+  // Transitions between acts take turns, so cuts never feel the same twice in a row:
+  // a whip (zoom blur), a punch-in, an iris opening from the face, a slide from the side.
+  const TR = 220;
+  const kind = i === 0 ? -1 : (i * 7 + (act.mood === "bad" ? 1 : 0)) % 4;
+  const tr = since < TR && i > 0 ? 1 - since / TR : 0;
+  const ease = tr * tr;
+  const whip = kind === 0 ? ease : 0;
+  const punch = kind === 1 ? ease * 0.25 : 0;
+  const iris = kind === 2 && tr > 0 ? Math.max(0, 1 - tr) * 140 + 8 : null;
+  const slide = kind === 3 ? ease * w * 0.35 * act.side : 0;
+  // Depth of field: on close-ups and prop shots the room goes soft, so the eye goes to Rowjow or the prop.
+  const dof = shot === "close" ? 7 : shot === "prop" ? 4 : 0;
+  // Camera kicks a little on stressed words.
+  const kick = beat * 0.018;
+  const glow = MOOD[act.mood].glow;
+  // A light leak sweeps across on each new scene, in the mood's colour.
+  const sceneStart = (p.sceneStarts ?? [0]).findLast((st) => st <= t) ?? 0;
+  const sweep = interpolate(t - sceneStart, [0, 700], [-0.6, 1.4], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  if (sketch) {
+    // Sketchbook: the same acting, drawn in wobbly ink on paper. Lines "boil" (new wobble every 4 frames, as in
+    // hand-drawn animation), each act is drawn on with a wipe from Rowjow outwards, and a red marker circles the prop.
+    const draw = interpolate(since, [0, 320], [0, 1], { extrapolateRight: "clamp", easing: (x) => 1 - (1 - x) ** 3 });
+    const reveal = i === 0 ? 1 : draw;
+    const pageTurn = interpolate(t - sceneStart, [0, 260], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+    const px = act.prop ? (shot === "close" ? w * (act.side === 1 ? 0.8 : 0.2) : propX) : 0;
+    const py = act.prop ? (shot === "close" ? h * 0.34 : propY) : 0;
+    const pr = (shot === "prop" ? 330 : shot === "close" ? 150 : 200);
+    const circle = `M ${px - pr} ${py - 10} C ${px - pr} ${py - pr * 1.05}, ${px + pr * 1.1} ${py - pr}, ${px + pr} ${py} S ${px - pr * 0.2} ${py + pr * 1.05}, ${px - pr * 0.95} ${py + 30}`;
+    return (
+      <AbsoluteFill style={{ transform: `translateY(${pageTurn * pageTurn * h * 0.25}px) rotate(${pageTurn * -3}deg) scale(${1 + push * 0.6 + kick * 0.6})` }}>
+        <Paper frame={frame} />
+        <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={{ position: "absolute", inset: 0 }}>
+          <defs>
+            <filter id="boil" x="-10%" y="-10%" width="120%" height="120%">
+              <feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="2" seed={Math.floor(frame / 4)} result="n" />
+              <feDisplacementMap in="SourceGraphic" in2="n" scale="9" xChannelSelector="R" yChannelSelector="G" />
+            </filter>
+            <clipPath id="drawOn"><circle cx={charX} cy={shot === "close" ? h * 0.55 : h * 0.62} r={reveal * Math.hypot(w, h)} /></clipPath>
+          </defs>
+          <g filter="url(#boil)" clipPath="url(#drawOn)" style={{ filter: "url(#boil) saturate(0.75) contrast(1.05)" }}>
+            <ellipse cx={charX} cy={charY + 4} rx={210 * charScale} ry={26 * charScale} fill="#3b2f2f" opacity={0.18} />
+            {act.prop ? (
+              <g transform={`translate(${px} ${py + bob * 0.5}) scale(${(shot === "close" ? 0.62 : propScale) * pop}) rotate(${shot === "close" ? act.side * 8 : 0})`}>
+                <Prop name={act.prop} t={since / 1000} />
+              </g>
+            ) : null}
+            <g transform={`translate(${charX} ${charY + breathe + hop + nod}) scale(${charScale})`}>
+              <Character pose={lively} talk={talk} blink={blinkAt(frame)} hoodie="#5b8def" accent="#e63946" look={look} face={{ ...face, rim: "#ffffff" }} />
+            </g>
+          </g>
+          {act.prop ? <g filter="url(#boil)"><Ink d={circle} k={interpolate(since, [200, 650], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })} width={12} /></g> : null}
+        </svg>
+      </AbsoluteFill>
+    );
+  }
   return (
-    <AbsoluteFill style={{ transform: `scale(${1 + push + whip * 0.2})`, filter: whip ? `blur(${whip * 10}px)` : undefined }}>
-      <Room act={act} frame={frame} />
-      <Particles act={act} frame={frame} />
+    <AbsoluteFill style={{ transform: `translateX(${slide}px) scale(${1 + push + whip * 0.2 + punch + kick})`, filter: whip ? `blur(${whip * 10}px)` : undefined, clipPath: iris !== null ? `circle(${iris}% at 50% 45%)` : undefined }}>
+      <AbsoluteFill style={{ filter: dof ? `blur(${dof}px)` : undefined, transform: dof ? "scale(1.04)" : undefined }}>
+        <Room act={act} frame={frame} />
+        <Particles act={act} frame={frame} />
+      </AbsoluteFill>
+      {/* a soft glow behind Rowjow, like a key light on a set */}
+      <AbsoluteFill style={{ background: `radial-gradient(circle at ${(charX / w) * 100}% ${shot === "close" ? 55 : 62}%, ${glow}55 0%, ${glow}00 ${shot === "close" ? 55 : 32}%)`, mixBlendMode: "screen" }} />
       <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={{ position: "absolute", inset: 0 }}>
         {act.prop && shot !== "close" ? (
           <g transform={`translate(${propX} ${propY + bob}) scale(${propScale * pop}) rotate(${(1 - Math.min(1, pop)) * -20})`}>
             <Prop name={act.prop} t={since / 1000} />
           </g>
         ) : null}
+        {studio && act.label && act.prop ? (
+          // The fact itself, written big next to its picture: "−$200", "1%", "5 BREATHS".
+          <g transform={`translate(${shot === "close" ? propX : propX} ${(shot === "prop" ? propY + 250 : propY + 190)}) scale(${Math.min(1, pop) * (shot === "prop" ? 1 : 0.7)}) rotate(-4)`}>
+            <text textAnchor="middle" fontFamily="RowjowAnton" fontSize={150} fill={act.label.startsWith("−") ? "#ff4d6d" : act.mood === "good" || act.label.startsWith("+") ? "#2ee6a0" : p.accent} stroke="#0b0820" strokeWidth={14} paintOrder="stroke" style={{ filter: "drop-shadow(0 8px 0 #0b0820)" }}>{act.label}</text>
+          </g>
+        ) : null}
         <g transform={`translate(${charX} ${charY + breathe + hop + nod}) scale(${charScale})`}>
-          <Character pose={lively} talk={talk} blink={blinkAt(frame)} hoodie="#6b5cff" accent={p.accent} look={look} face={face} />
+          <Hero hero={p.hero} pose={lively} talk={talk} blink={blinkAt(frame)} accent={p.accent} look={look} face={face} frame={frame} />
         </g>
-        {act.prop && shot === "close" ? (
+        {act.prop && shot === "close" && studio ? (
+          <g transform={`translate(${propX} ${h * 0.25 + bob}) scale(${0.62 * pop})`}>
+            <Prop name={act.prop} t={since / 1000} />
+          </g>
+        ) : act.prop && shot === "close" ? (
           <g transform={`translate(${w * (act.side === 1 ? 0.8 : 0.2)} ${h * 0.34 + bob}) scale(${0.62 * pop}) rotate(${act.side * 8})`}>
             <Prop name={act.prop} t={since / 1000} />
           </g>
         ) : null}
       </svg>
+      {sweep > -0.5 && sweep < 1.3 ? <AbsoluteFill style={{ background: `linear-gradient(110deg, transparent ${(sweep - 0.25) * 100}%, ${glow}44 ${sweep * 100}%, #ffffff33 ${(sweep + 0.03) * 100}%, transparent ${(sweep + 0.3) * 100}%)`, mixBlendMode: "screen", pointerEvents: "none" }} /> : null}
+      <AbsoluteFill style={{ background: "radial-gradient(ellipse at 50% 45%, transparent 55%, #000000aa 100%)", pointerEvents: "none" }} />
     </AbsoluteFill>
   );
 }

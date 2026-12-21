@@ -4,6 +4,8 @@
  * the CPU; no audio leaves the machine.
  */
 
+import { spoken } from "./clean.js";
+
 /** Voices the Producer may pick from (Kokoro's English voices). */
 export const VOICES = ["af_heart", "af_bella", "am_michael", "am_adam", "bf_emma", "bm_george"] as const;
 export type VoiceName = (typeof VOICES)[number];
@@ -30,7 +32,7 @@ export class KokoroVoice implements Voice {
       r = await fetch(`${this.url.replace(/\/$/, "")}/v1/audio/speech`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ model: "kokoro", input: text, voice, response_format: "wav", speed: 1, stream: false }),
+        body: JSON.stringify({ model: "kokoro", input: spoken(text), voice, response_format: "wav", speed: 1, stream: false }),
         signal: AbortSignal.timeout(this.timeoutMs),
       });
     } catch (e) {
@@ -48,7 +50,7 @@ export class KokoroVoice implements Voice {
       const r = await fetch(`${this.url.replace(/\/$/, "")}/dev/captioned_speech`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ model: "kokoro", input: text, voice, response_format: "wav", speed: 1, stream: false }),
+        body: JSON.stringify({ model: "kokoro", input: spoken(text), voice, response_format: "wav", speed: 1, stream: false }),
         signal: AbortSignal.timeout(this.timeoutMs),
       });
       if (r.ok) {

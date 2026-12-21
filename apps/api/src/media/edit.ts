@@ -5,7 +5,7 @@ import type { FormatName, Layout, Scene, SceneTiming } from "./render.js";
 import { FORMATS, finalAudioGraph, LOUDNESS, srt, wrap } from "./render.js";
 import { estimateWords, gluePunctuation, groupWords, headingEvents, isStrong, popCaptions, starredWords, THEMES, type ThemeName, type Word } from "./style.js";
 import { wavDurationMs } from "./voice.js";
-import { alignWords, readPcm, speechSpans, trimRange } from "./align.js";
+import { alignWords, energyDb, readPcm, speechSpans, trimRange } from "./align.js";
 import { mouthTrack, planActs, type Act } from "./cartoon.js";
 
 /**
@@ -33,7 +33,7 @@ export function parseNumber(word: string): { value: number; prefix: string; suff
 
 /** The creator edit's input (edit.json): all from the checked script and the measured voice. */
 export function editProps(o: {
-  style?: "footage" | "cartoon"; acts?: Act[]; mouth?: number[];
+  style?: "footage" | "cartoon" | "kinetic" | "sketch" | "studio"; hero?: string; acts?: Act[]; mouth?: number[];
   f: Layout; theme: { accent: string; text: string }; total: number; words: Word[]; starred: Set<string>; sceneStarts: number[]; sceneMs: number[]; beats: number[];
   hook: { lines: string[]; end: number }; chapters: Array<{ n: number; lines: string[]; start: number; end: number }>;
 }) {
@@ -50,7 +50,7 @@ export function editProps(o: {
     return end - w.start >= 600 ? [{ text: w.word, ...n, start: w.start, end }] : [];
   });
   return {
-    style: o.style ?? "footage", acts: o.acts ?? [], mouth: o.mouth ?? [],
+    style: o.style ?? "footage", ...(o.hero ? { hero: o.hero } : {}), acts: o.acts ?? [], mouth: o.mouth ?? [],
     width: o.f.w, height: o.f.h, fps: 30, durationMs: o.total, video: "joined.mp4", accent: o.theme.accent, text: o.theme.text,
     hook: { lines: o.hook.lines.map((l) => l.toUpperCase()), end: o.hook.end },
     chapters: o.chapters.map((c) => ({ ...c, lines: c.lines.map((l) => l.toUpperCase()) })),
@@ -159,6 +159,33 @@ export function motion(move: Move, durS: number): { zoom: string; x: string; y: 
  * staged in jobDir: shot list, captions, hook text, and render.sh. Ends with a
  * quality pass that measures loudness, black frames and frozen frames.
  */
+/** Which drawn look the job asked for (look.txt from the Town), the night den by default. */
+function drawnLook(jobDir: string): { style: "cartoon" | "kinetic" | "sketch" | "studio"; hero?: "byte" | "bull" | "spook" } {
+  let l = "";
+  try { l = readFileSync(path.join(jobDir, "look.txt"), "utf8").trim(); } catch { /* the night den */ }
+  // The studio look (21 Dec): the night den set, big kinetic phrases and one of the new heroes.
+  if (l === "byte" || l === "bull" || l === "spook") return { style: "studio", hero: l };
+  return { style: l === "kinetic" || l === "sketch" ? l : "cartoon" };
+}
+
+/** Which sound each cartoon prop makes when it pops in. */
+export const PROP_SFX: Record<string, string> = {
+  money: "sfx_coin.wav", moneyFly: "sfx_coin.wav", chartUp: "sfx_rise.wav", rocket: "sfx_rise.wav", chartDown: "sfx_fall.wav",
+  chart: "sfx_tick.wav", clock: "sfx_tick.wav", calendar: "sfx_tick.wav", warning: "sfx_alarm.wav",
+  shield: "sfx_ding.wav", target: "sfx_ding.wav", brain: "sfx_ding.wav", percent: "sfx_ding.wav",
+};
+
+/** The prop sounds, made from tones (nothing to license), each about half a second. */
+const tone = (inputs: string, graph: string, out: string) => `ffmpeg -nostdin -y -v error ${inputs} -filter_complex "${graph}" -ac 2 ${out}`;
+export const SFX_MAKE: Record<string, string> = {
+  "sfx_coin.wav": tone("-f lavfi -i \"sine=frequency=1319:duration=0.08:sample_rate=48000\" -f lavfi -i \"sine=frequency=1976:duration=0.35:sample_rate=48000\"", "[0:a]volume=0.7[a];[1:a]afade=t=out:st=0.08:d=0.27,volume=0.7[b];[a][b]concat=n=2:v=0:a=1", "sfx_coin.wav"),
+  "sfx_rise.wav": tone("-f lavfi -i \"aevalsrc='0.25*sin(2*PI*(300*t+900*t*t))':d=0.45:s=48000\"", "[0:a]afade=t=in:d=0.05,afade=t=out:st=0.35:d=0.1", "sfx_rise.wav"),
+  "sfx_fall.wav": tone("-f lavfi -i \"aevalsrc='0.25*sin(2*PI*(700*t-500*t*t))':d=0.5:s=48000\"", "[0:a]afade=t=out:st=0.3:d=0.2", "sfx_fall.wav"),
+  "sfx_tick.wav": tone("-f lavfi -i \"aevalsrc='0.4*sin(2*PI*2400*t)*exp(-60*mod(t,0.16))':d=0.48:s=48000\"", "[0:a]volume=0.5", "sfx_tick.wav"),
+  "sfx_alarm.wav": tone("-f lavfi -i \"aevalsrc='0.18*(2*gt(sin(2*PI*880*t),0)-1)*lt(mod(t,0.2),0.1)':d=0.5:s=48000\"", "[0:a]lowpass=f=3000,afade=t=out:st=0.4:d=0.1", "sfx_alarm.wav"),
+  "sfx_ding.wav": tone("-f lavfi -i \"aevalsrc='0.22*(sin(2*PI*1568*t)+0.5*sin(2*PI*3136*t))*exp(-6*t)':d=0.6:s=48000\"", "[0:a]volume=1", "sfx_ding.wav"),
+};
+
 export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName = "vertical", themeName: ThemeName = "night"): { durationMs: number; timings: SceneTiming[]; shots: Shot[]; allCaptions: string } {
   const f: Layout = FORMATS[format];
   const theme = THEMES[themeName] ?? THEMES.night;
@@ -173,7 +200,7 @@ export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName
     const spans = pcm ? speechSpans(pcm.samples, pcm.rate) : [];
     if (!spans.length) return { full, from: 0, to: full, words: null as Word[] | null, mouth: [] as number[] };
     const { from, to } = trimRange(spans, full);
-    const words = alignWords(sc.narration.replace(/\*/g, ""), spans).map((w) => ({ ...w, start: w.start - from, end: w.end - from }));
+    const words = alignWords(sc.narration.replace(/\*/g, ""), spans, pcm ? energyDb(pcm.samples, pcm.rate) : []).map((w) => ({ ...w, start: w.start - from, end: w.end - from }));
     return { full, from, to, words: words.length ? words : null, mouth: pcm ? mouthTrack(pcm.samples, pcm.rate, from, to) : [] };
   });
   const speech = heard.map((h) => h.to - h.from);
@@ -256,6 +283,17 @@ export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName
   const sfx: Array<{ file: string; atMs: number }> = [{ file: "sfx_hit.wav", atMs: 0 }];
   sceneStarts.slice(1).forEach((st) => sfx.push({ file: "sfx_whoosh.wav", atMs: Math.max(0, st - 260) }));
   for (const h of hits.slice(0, 8)) sfx.push({ file: "sfx_pop.wav", atMs: Math.round(h * 1000) });
+  // The cartoon: a whoosh on each camera change inside a scene, and each prop arrives with its own sound.
+  const acts: Act[] = cartoon ? planActs(words, total) : [];
+  if (cartoon) {
+    acts.slice(1).forEach((a, k) => {
+      if (a.shot !== acts[k]!.shot && !sceneStarts.some((st) => Math.abs(st - a.start) < 400)) sfx.push({ file: "sfx_whoosh.wav", atMs: Math.max(0, a.start - 200) });
+    });
+    for (const a of acts.filter((x) => x.prop).slice(0, 14)) {
+      const file = PROP_SFX[a.prop!];
+      if (file) sfx.push({ file, atMs: a.start + 130 });
+    }
+  }
   writeFileSync(path.join(jobDir, "sfx.graph"), `${sfx.map((x, i) => `[${i + 1}:a]adelay=${x.atMs}|${x.atMs}[s${i}]`).join(";")};[0:a]${sfx.map((_, i) => `[s${i}]`).join("")}amix=inputs=${sfx.length + 1}:normalize=0:duration=first[a]`);
   // 5. Join, add the picture's text, then two soundtracks: with music (YouTube) and voice only (add a trending sound in the app).
   const music = (() => { try { readFileSync(path.join(jobDir, "music.audio")); return true; } catch { return false; } })();
@@ -272,6 +310,7 @@ export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName
     "ffmpeg -nostdin -y -v error -f lavfi -i \"anoisesrc=color=pink:duration=0.5:amplitude=0.5:sample_rate=48000\" -af \"highpass=f=500,lowpass=f=7000,afade=t=in:d=0.32:curve=exp,afade=t=out:st=0.32:d=0.18,volume=0.55\" -ac 2 sfx_whoosh.wav",
     "ffmpeg -nostdin -y -v error -f lavfi -i \"sine=frequency=55:duration=0.4:sample_rate=48000\" -f lavfi -i \"anoisesrc=color=brown:duration=0.12:amplitude=0.6:sample_rate=48000\" -filter_complex \"[0:a]volume=1.6,afade=t=out:d=0.4[b];[1:a]afade=t=out:d=0.12[n];[b][n]amix=inputs=2:normalize=0:duration=longest\" -ac 2 sfx_hit.wav",
     "ffmpeg -nostdin -y -v error -f lavfi -i \"sine=frequency=1200:duration=0.07:sample_rate=48000\" -af \"afade=t=out:d=0.07,volume=0.18\" -ac 2 sfx_pop.wav",
+    ...[...new Set(sfx.map((x) => x.file))].filter((x) => SFX_MAKE[x]).map((x) => SFX_MAKE[x]!),
     `ffmpeg -nostdin -y -v error -i voice_dry.wav ${sfx.map((x) => `-i ${x.file} `).join("")}-filter_complex_script sfx.graph -map "[a]" -c:a pcm_s16le voice.wav`,
   );
   // The picture: the creator edit (Remotion, rowjow-editor image) draws picture.mp4 between prep.sh and
@@ -293,7 +332,6 @@ export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName
   writeFileSync(path.join(jobDir, "finish.sh"), `${["set -e", "cd /job", "test -s picture.mp4", ...finish].join("\n")}\n`);
   writeFileSync(path.join(jobDir, "render.sh"), `${[...lines, ...picture, ...finish].join("\n")}\n`);
   // The cartoon's acts double as its shots: the camera changes on each one.
-  const acts: Act[] = cartoon ? planActs(words, total) : [];
   if (cartoon) shots = acts.map((a, i) => ({ scene: 1 + Math.max(0, sceneStarts.findLastIndex((st) => st <= a.start)), clip: 0, startMs: a.start, durMs: a.end - a.start, offsetMs: 0, zoom: 1, move: i === 0 ? "slam" : "push" }));
   const mouth: number[] = [];
   if (cartoon) heard.forEach((h, i) => {
@@ -302,7 +340,7 @@ export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName
     mouth.push(...h.mouth);
   });
   writeFileSync(path.join(jobDir, "edit.json"), JSON.stringify(editProps({
-    style: cartoon ? "cartoon" : "footage", acts, mouth,
+    ...(cartoon ? drawnLook(jobDir) : { style: "footage" as const }), acts, mouth,
     f, theme, total, words, starred, sceneStarts, sceneMs, beats,
     hook: headings[0] ? { lines: hookFit(scenes[0]!.heading, f.hookWrap), end: headings[0].endMs } : { lines: [], end: 0 },
     chapters: chapters.map((c, k) => ({ n: k + 2, lines: c.lines, start: c.startMs, end: c.endMs })),

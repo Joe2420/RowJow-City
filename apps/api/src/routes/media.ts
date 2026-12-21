@@ -18,6 +18,9 @@ import { readStop } from "../stop.js";
 import { MediaError, VOICE_LICENCE, VOICES, wavDurationMs, type VoiceName } from "../media/voice.js";
 import { pickRules, rulesText, tagRender } from "../media/videolab.js";
 import { transitionTask } from "./tasks.js";
+
+const LOOKS = ["byte", "bull", "spook", "cartoon", "kinetic", "sketch", "footage"] as const;
+type Look = (typeof LOOKS)[number];
 import { authorise, refuse, taskFor, taskTarget } from "./gateway.js";
 
 /**
@@ -58,8 +61,9 @@ const OwnScriptBody = z.object({
   theme: z.enum(THEME_NAMES as [ThemeName, ...ThemeName[]]).default("night"),
   /** "auto" = the first mood that has a track in the music library on this PC, else none. */
   music: z.enum([...MUSIC_CHOICES, "auto"] as unknown as [string, ...string[]]).default("auto"),
-  /** "cartoon": the mascot acts it out (default); "footage": stock clips. */
-  look: z.enum(["cartoon", "footage"]).default("cartoon"),
+  /** "cartoon": the mascot in his night den (default); "kinetic": bold motion typography; "sketch": hand-drawn
+   * ink on paper; "footage": stock clips. */
+  look: z.enum(LOOKS).default("cartoon"),
   scenes: z.array(OwnScene).min(1).max(10),
 }).refine((b) => b.scenes.reduce((n, s) => n + s.narration.length, 0) <= 6000, { message: "narration is longer than 6000 characters in total" });
 
@@ -69,7 +73,7 @@ const TopicBody = z.object({
   notes: z.string().trim().max(1500).default(""),
   voice: z.enum(VOICES as unknown as [VoiceName, ...VoiceName[]]).default("am_michael"),
   music: z.enum([...MUSIC_CHOICES, "auto"] as unknown as [string, ...string[]]).default("auto"),
-  look: z.enum(["cartoon", "footage"]).default("cartoon"),
+  look: z.enum(LOOKS).default("cartoon"),
 });
 
 /** Draft posts for each platform. Text only: the Town never posts (social.post and media.publish stay behind G2). */
@@ -87,7 +91,7 @@ export const MEDIA_LICENCES = [VOICE_LICENCE, "FFmpeg (LGPL/GPL build) for rende
 interface RenderRow { id: string; version: number; title: string; script: Scene[]; voice: string; format: FormatName; theme: string; script_hash: string; ok: boolean; duration_ms: number; bytes: string; file_sha256: string | null; output_tail: string; runtime_ms: number; created_at: Date; agent_id: string; music: string | null; pictures: number; charts: number; rerender_of: number | null; footage_clips: number; quality_score: number | null; quality: Quality | null; voice_only: boolean }
 
 /** What one render needs; shared by the Producer's render and the owner's "render again". */
-interface RenderJob { look?: "cartoon" | "footage"; taskId: string; agentId: string; title: string; voice: VoiceName; format: FormatName; theme: ThemeName; scenes: Scene[]; music: MusicChoice; rerenderOf: number | null }
+interface RenderJob { look?: Look; taskId: string; agentId: string; title: string; voice: VoiceName; format: FormatName; theme: ThemeName; scenes: Scene[]; music: MusicChoice; rerenderOf: number | null }
 interface RenderOutcome {
   version: number; ok: boolean; durationMs: number; bytes: number; output: string; pictures: number; charts: number; music: string | null; voiceDown?: string;
   /** Footage edit only: clips used and the quality gate's verdict. */
@@ -135,8 +139,9 @@ async function renderVersion({ db, voice, renderer, mediaDir, footage, music }: 
     look = stageLook(dir, scenePictures(mediaDir, id, job.scenes.length), track);
     // Vertical shorts get real footage when a free Pexels key is set; if any scene finds none, the picture style is used.
     // The cartoon (default for the "Make a video" card since joe's 20 Dec ask): the mascot acts it out, no stock footage. Agent renders keep footage until they ask for it.
-    const cartoon = job.look === "cartoon" && job.format === "vertical";
-    writeFileSync(path.join(dir, "look.txt"), cartoon ? "cartoon" : "footage"); // kept, so a re-render keeps the look
+    // All three drawn looks are made by the editor from the same acts; look.txt says which (and is kept, so a re-render keeps it).
+    const cartoon = !!job.look && job.look !== "footage" && job.format === "vertical";
+    writeFileSync(path.join(dir, "look.txt"), cartoon ? job.look! : "footage");
     if (cartoon) writeFileSync(path.join(dir, "cartoon.on"), "1");
     else if (footage.enabled && job.format === "vertical") {
       await progress("Finding stock footage");
@@ -175,8 +180,8 @@ async function renderVersion({ db, voice, renderer, mediaDir, footage, music }: 
 }
 
 /** The look a version was made in (older versions have no note: footage). */
-function lookOf(dir: string): "cartoon" | "footage" {
-  try { return readFileSync(path.join(dir, "look.txt"), "utf8").trim() === "cartoon" ? "cartoon" : "footage"; } catch { return "footage"; }
+function lookOf(dir: string): Look {
+  try { const l = readFileSync(path.join(dir, "look.txt"), "utf8").trim(); return (LOOKS as readonly string[]).includes(l) ? l as Look : "footage"; } catch { return "footage"; }
 }
 
 export const scriptHash = (title: string, voice: string, scenes: Scene[], look: string) => createHash("sha256").update(JSON.stringify({ title, voice, look, scenes })).digest("hex");
