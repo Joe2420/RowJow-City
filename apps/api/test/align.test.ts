@@ -173,6 +173,18 @@ describe("scriptwriter for topic-only videos (free model on the PC)", () => {
     expect(w.scenes[0]).toEqual({ heading: "90% Blow Up", narration: "Ninety percent of traders *blow* their account." });
   });
 
+  it("uses the longest nearly long enough script after the last try, but never a far too short one", async () => {
+    const { ollamaWriter, wordCount } = await import("../src/media/writer.js");
+    const script = (words: number) => ({ title: `${words}`, music: "tense", scenes: [0, 1, 2, 3].map((i) => ({ heading: `Scene ${i}`, narration: `${Array.from({ length: words / 4 }, (_, k) => `word${i}x${k}`).join(" ")}.` })) });
+    const run = (sizes: number[]) => {
+      let n = 0;
+      const fake = (async (u: string | URL) => Response.json(String(u).endsWith("/api/chat") ? { message: { content: JSON.stringify(script(sizes[n++]!)) } } : {})) as typeof fetch;
+      return ollamaWriter("http://o", "m", { fetchImpl: fake }).write("t", "");
+    };
+    expect(wordCount((await run([72, 76, 40])).scenes)).toBe(76);
+    await expect(run([40, 60, 68])).rejects.toThrow(/only 68 words/);
+  });
+
   it("the example script is long enough to pass its own check", async () => {
     const { EXAMPLE_SCRIPT, wordCount } = await import("../src/media/writer.js");
     expect(wordCount(EXAMPLE_SCRIPT.scenes)).toBeGreaterThanOrEqual(80);

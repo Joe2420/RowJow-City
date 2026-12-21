@@ -75,6 +75,8 @@ export function copiedFromExample(scenes: Array<{ heading: string; narration: st
 /** Spoken words in a script, without the *star* marks. */
 export const wordCount = (scenes: Array<{ narration: string }>) => scenes.reduce((n, s) => n + s.narration.replace(/\*/g, "").split(/\s+/).filter(Boolean).length, 0);
 export const MIN_WORDS = 80;
+/** After the last try a script this long is used anyway: 76 words three times over once cost a whole video (21 Dec). */
+export const NEARLY_WORDS = 70;
 
 const Out = z.object({
   title: z.string().trim().min(1).max(120),
@@ -101,8 +103,9 @@ export function fitWritten(raw: unknown): WrittenScript {
   const copied = copiedFromExample(out);
   if (copied.length) throw new Copied(copied);
   const words = wordCount(out);
-  if (words < MIN_WORDS) throw new TooShort(words);
-  return { title: o.title.slice(0, 120), music: o.music, scenes: out };
+  const script = { title: o.title.slice(0, 120), music: o.music, scenes: out };
+  if (words < MIN_WORDS) throw new TooShort(words, script);
+  return script;
 }
 
 /** Stat-like claims (percentages, "studies show") that the topic and notes don't give: small local models make these up. */
@@ -126,7 +129,7 @@ export class Copied extends Error {
 }
 
 export class TooShort extends Error {
-  constructor(readonly words: number) { super(`The scriptwriter wrote only ${words} words (at least ${MIN_WORDS} are needed); try again or add a few notes.`); }
+  constructor(readonly words: number, readonly script: WrittenScript) { super(`The scriptwriter wrote only ${words} words (at least ${MIN_WORDS} are needed); try again or add a few notes.`); }
 }
 
 export function ollamaWriter(baseUrl: string, model: string, opts: { fetchImpl?: typeof fetch; timeoutMs?: number } = {}): ScriptWriter {
@@ -145,9 +148,10 @@ export function ollamaWriter(baseUrl: string, model: string, opts: { fetchImpl?:
         { role: "system", content: WRITER_PROMPT },
         { role: "user", content: `Topic: ${EXAMPLE_TOPIC}\nNotes: none\nReturn the JSON only.` },
         { role: "assistant", content: JSON.stringify(EXAMPLE_SCRIPT) },
-        { role: "user", content: `Topic: ${topic.slice(0, 300)}\nNotes: ${notes.slice(0, 1500) || "none"}\nA new script on this topic, as long and punchy as the last one (80 to 110 words). Return the JSON only.` },
+        { role: "user", content: `Topic: ${topic.slice(0, 300)}\nNotes: ${notes.slice(0, 5000) || "none"}\nA new script on this topic, as long and punchy as the last one (80 to 110 words). Return the JSON only.` },
       ];
       let last: Error = new Error("The local scriptwriter did not return a script.");
+      let nearly: TooShort | null = null;
       try {
         // Up to three tries: a script that is too short goes back with how many words it had.
         for (let attempt = 0; attempt < 3; attempt++) {
@@ -180,9 +184,11 @@ export function ollamaWriter(baseUrl: string, model: string, opts: { fetchImpl?:
               continue;
             }
             if (!(e instanceof TooShort)) continue;
+            if (e.words >= NEARLY_WORDS && e.words > (nearly?.words ?? 0) && !madeUpStats(e.script.scenes, `${topic} ${notes}`).length) nearly = e;
             messages.push({ role: "assistant", content }, { role: "user", content: `That is only ${e.words} words. Rewrite it at 80 to 110 words: 2 or 3 sentences in every middle scene, same JSON shape.` });
           }
         }
+        if (nearly) return nearly.script;
         throw last;
       } finally {
         // Free the graphics card at once.
