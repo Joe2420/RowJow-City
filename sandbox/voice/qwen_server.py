@@ -29,7 +29,8 @@ _lock = threading.Lock()
 CUSTOM = os.environ.get("QWEN_TTS_CUSTOM", "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice")
 DESIGN = os.environ.get("QWEN_TTS_DESIGN", "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign")
 # The Town's characters on built-in speakers (the README's English voices are Ryan and Aiden).
-CHARACTER_SPEAKERS = {"rex": "Ryan", "koda": "Aiden", "vexa": "Vivian"}
+# The Town also names each narrator by its Chatterbox reference voice, so those names map to the same speakers.
+CHARACTER_SPEAKERS = {"rex": "Ryan", "koda": "Aiden", "vexa": "Vivian", "am_puck": "Ryan", "am_onyx": "Aiden", "af_nova": "Vivian"}
 
 
 class Ask(BaseModel):
@@ -116,7 +117,8 @@ def voices():
 def tts(a: Ask):
     global _last
     design = a.speaker.lower() == "design"
-    speaker = a.speaker if a.speaker and not design else CHARACTER_SPEAKERS.get(a.voice, "Ryan")
+    named = "" if design else a.speaker
+    speaker = CHARACTER_SPEAKERS.get(named) or named or CHARACTER_SPEAKERS.get(a.voice, "Ryan")
     instruct = a.instruct.strip()
     with _lock:
         m = model(DESIGN if design else CUSTOM)

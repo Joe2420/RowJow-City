@@ -271,6 +271,57 @@ describe("the model studio: director, pictures, story shots (21 Dec)", () => {
     expect(keepTrial(7.4, [7, 7, 7])).toBe(true);
     expect(readChampion("/nowhere")).toEqual(DEFAULT_TUNING);
   });
+  it("locks caption words to the times speech-to-text heard them", async () => {
+    const { alignToHeard } = await import("../src/media/align.js");
+    const heard = [["you", 100, 300], ["lost", 320, 600], ["200", 650, 900], ["dollars", 900, 1300], ["today", 1400, 1800]].map(([word, start, end]) => ({ word: word as string, start: start as number, end: end as number }));
+    const w = alignToHeard("You lost $200 today.", heard);
+    expect(w.map((x) => x.word)).toEqual(["You", "lost", "$200", "today."]);
+    expect(w.map((x) => x.start)).toEqual([100, 320, 650, 1400]);
+    expect(w[2]!.end).toBe(1300);
+    // A word the listener missed gets the time between its neighbours.
+    const gap = alignToHeard("You really lost today.", heard.filter((h) => h.word !== "200" && h.word !== "dollars"));
+    expect(gap[1]!.start).toBeGreaterThanOrEqual(300);
+    expect(gap[1]!.end).toBeLessThanOrEqual(400);
+  });
+  it("runs the writers' room: pitch angles, draft, critique, rewrite when a score is weak", async () => {
+    const { writersRoom } = await import("../src/media/room.js");
+    const scene = (n: number, w: string) => ({ heading: `Beat ${n} ${w}`, narration: `${w} line ${n}: your thumb flicks up again, the screen glows, and one more video turns into forty. ${w} keeps it going.` });
+    const script = (w: string) => ({ title: w, music: "playful", scenes: [1, 2, 3, 4].map((n) => scene(n, w)) });
+    const asks: string[] = [];
+    let drafts = 0;
+    const fake = (async (u: string | URL, init?: RequestInit) => {
+      const url = String(u);
+      if (url.endsWith("/api/generate")) return Response.json({});
+      const body = JSON.parse(String(init?.body));
+      const sys = body.messages[0].content as string;
+      asks.push(sys.slice(0, 20));
+      if (sys.startsWith("You are the head writer")) return Response.json({ message: { content: JSON.stringify({ angles: [{ hook: "Your thumb has a mind", insight: "variable rewards", payoff: "Thumb down", score: 8 }, { hook: "meh", insight: "x", payoff: "y", score: 3 }, { hook: "a", insight: "b", payoff: "c", score: 2 }, { hook: "d", insight: "e", payoff: "f", score: 1 }], best: 0 }) } });
+      if (sys.startsWith("You are a ruthless")) return Response.json({ message: { content: JSON.stringify({ scores: { hook: 6, tension: 8, specific: 8, spoken: 8, payoff: 8, true: 9 }, fixes: ["Line 1: start on the thumb"] }) } });
+      drafts++;
+      return Response.json({ message: { content: JSON.stringify(script(drafts === 1 ? "first" : "second")) } });
+    }) as typeof fetch;
+    const room = writersRoom("http://x", "qwen3:30b", { fetchImpl: fake });
+    const out = await room.write("Why you can't stop scrolling", "");
+    expect(out.title).toBe("second");
+    expect(drafts).toBe(2);
+    expect(room.lastNotes?.angle).toContain("Your thumb has a mind");
+  });
+  it("animates a picture through a saved ComfyUI image-to-video workflow", async () => {
+    const { comfyClipMaker, fillWorkflow } = await import("../src/media/comfy.js");
+    expect(fillWorkflow({ a: { inputs: { seed: "{{SEED}}", text: "go {{PROMPT}}", image: "{{IMAGE}}" } } }, { SEED: 7, PROMPT: "run", IMAGE: "x.png" })).toEqual({ a: { inputs: { seed: 7, text: "go run", image: "x.png" } } });
+    let sent: unknown = null;
+    const fake = (async (u: string | URL, init?: RequestInit) => {
+      const url = String(u);
+      if (url.endsWith("/upload/image")) return Response.json({ name: "up.png" });
+      if (url.endsWith("/prompt")) { sent = JSON.parse(String(init?.body)).prompt; return Response.json({ prompt_id: "p" }); }
+      if (url.includes("/history/")) return Response.json({ p: { status: { status_str: "success" }, outputs: { "9": { gifs: [{ filename: "w.mp4", subfolder: "", type: "output" }] } } } });
+      return new Response(new Uint8Array([0, 0, 0, 24]));
+    }) as typeof fetch;
+    const r = await comfyClipMaker("http://c", { "1": { inputs: { image: "{{IMAGE}}", length: "{{FRAMES}}" } } }, { frames: 49, fps: 24, width: 480, height: 832 }, { fetchImpl: fake, pollMs: 1 }).animate(Buffer.from([1]), "Rex jumps", { seed: 3 });
+    expect(sent).toEqual({ "1": { inputs: { image: "up.png", length: 49 } } });
+    expect(r.ms).toBe(2042);
+    expect(r.mp4.length).toBe(4);
+  });
   it("judges a picture blind: the vision model describes it, then the text model compares it with the line", async () => {
     const { ollamaJudge } = await import("../src/media/director.js");
     const sent: Array<{ model?: string; think?: boolean; messages?: { content?: string; images?: string[] }[] }> = [];

@@ -17,7 +17,7 @@ export const CAMERAS = ["extreme close-up", "close-up", "medium", "wide", "low a
 export type Camera = (typeof CAMERAS)[number];
 
 /** A character: how the picture model draws them and the narrator voice they speak with (a Kokoro voice, used as Chatterbox's reference). */
-export interface Character { name: string; look: string; voice: string }
+export interface Character { name: string; look: string; voice: string; /** Who they are, for the writers' room. */ persona?: string; /** How the voice should sound, for voice models that take a description (Qwen3-TTS). */ voiceStyle?: string }
 export interface Shot { action: string; face?: string; setting: string; camera: Camera; text?: string }
 export interface ScenePlan { emotion: Emotion; shots: [Shot, Shot] }
 export interface FilmPlan { scenes: ScenePlan[]; music: string | null }
@@ -30,9 +30,9 @@ export const FILM_STYLE = "Cinematic still from a high-budget stylized 3D animat
 
 /** Characters to choose from (joe, 21 Dec: "new characters", "more fictional, go hard, catchy"). Looks carry no fixed expression: the director sets it per shot. */
 export const CHARACTERS: Record<string, Character> = {
-  rex: { name: "Rex", voice: "am_puck", look: "Rex, a neon-green cartoon raptor dinosaur with huge yellow eyes, wearing a black bomber jacket, a thick gold chain and white sneakers" },
-  koda: { name: "Koda", voice: "am_onyx", look: "Koda, a chunky cartoon red panda with round glasses, a backwards orange cap, a purple hoodie and a striped tail" },
-  vexa: { name: "Vexa", voice: "af_nova", look: "Vexa, a sleek black cartoon cat with big golden eyes, a glowing cyan visor pushed up on her head, a dark suit with glowing cyan stripes and a short cape" },
+  rex: { name: "Rex", voice: "am_puck", persona: "Rex, a cocky, loud, big-hearted raptor who talks like a hyped-up best friend, teases the viewer and makes everything sound like a dare", voiceStyle: "a cocky, high-energy young man with a bright, raspy edge, fast and full of swagger", look: "Rex, a neon-green cartoon raptor dinosaur with huge yellow eyes, wearing a black bomber jacket, a thick gold chain and white sneakers" },
+  koda: { name: "Koda", voice: "am_onyx", persona: "Koda, a chill, nerdy red panda who explains things with surprising little facts and dry jokes, like a smart older brother", voiceStyle: "a warm, slightly nasal young man, relaxed and playful, with a dry deadpan wit", look: "Koda, a chunky cartoon red panda with round glasses, a backwards orange cap, a purple hoodie and a striped tail" },
+  vexa: { name: "Vexa", voice: "af_nova", persona: "Vexa, a calm, sharp cyber-ninja cat who speaks in short cool lines, a little mysterious, like she is letting you in on a secret", voiceStyle: "a young woman with a low, smooth, confident voice, cool and controlled, half-whispering the key lines", look: "Vexa, a sleek black cartoon cat with big golden eyes, a glowing cyan visor pushed up on her head, a dark suit with glowing cyan stripes and a short cape" },
 };
 
 /** What the narrator voices read so Chatterbox can learn each character's voice (synthetic Kokoro voices, Apache-2.0). */
@@ -114,15 +114,21 @@ export function shotPrompt(shot: Shot, character: Character, emotion: Emotion, s
   return `${CAMERA_WORDS[shot.camera] ?? shot.camera} of ${character.look}. ${shot.action.replace(/\.$/, "")}.${face} Setting: ${shot.setting.replace(/\.$/, "")}, ${LIGHT[emotion]}.${text} ${style}.`;
 }
 
+const DELIVERY: Record<Emotion, string> = {
+  shocked: "shocked and breathless, eyes wide, the words tumbling out", urgent: "urgent and intense, leaning in, fast", serious: "serious and grounded, slower, every word weighted",
+  calm: "calm and gentle, soft, unhurried", warm: "warm and kind, smiling", playful: "playful and teasing, bouncy, laughing a little", hyped: "hyped up and loud, high energy, like a sports commentator",
+};
+
 /**
  * Chatterbox settings per emotion: how much it exaggerates, how fast it paces (lower cfg = faster, livelier).
  * 21 Dec evening: joe wants far more emotion ("not as bland"), so every level is pushed up; the voice
  * server splits by sentence, which keeps high settings from slurring.
  */
-export function voiceFor(emotion: Emotion, boost = 0): { exaggeration: number; cfg_weight: number; temperature: number } {
+export function voiceFor(emotion: Emotion, boost = 0, character?: Character): { exaggeration: number; cfg_weight: number; temperature: number; instruct: string } {
   const t: Record<Emotion, [number, number]> = { shocked: [1.15, 0.3], urgent: [1.05, 0.3], serious: [0.8, 0.4], calm: [0.65, 0.45], warm: [0.85, 0.4], playful: [1.05, 0.3], hyped: [1.25, 0.25] };
   const [exaggeration, cfg_weight] = t[emotion];
-  return { exaggeration: Math.min(1.6, Math.max(0.3, exaggeration + boost)), cfg_weight, temperature: 0.8 };
+  // instruct: for voice models that take a spoken-delivery description (Qwen3-TTS); others ignore it.
+  return { exaggeration: Math.min(1.6, Math.max(0.3, exaggeration + boost)), cfg_weight, temperature: 0.8, instruct: `${character?.voiceStyle ? `${character.voiceStyle}. ` : ""}Delivery: ${DELIVERY[emotion]}.` };
 }
 
 export interface Director { readonly enabled: boolean; plan(scenes: Array<{ heading: string; narration: string }>, character: Character): Promise<FilmPlan> }

@@ -140,7 +140,7 @@ export async function renderVersion({ db, voice, renderer, mediaDir, footage, mu
       await progress(`Recording the narration (scene ${i + 1} of ${job.scenes.length})`);
       const said = s.narration.replace(/\*/g, ""); // *stars* only mark words to make big on screen
       const spoken = expressive && plan
-        ? await (async () => { const take = await checkedTake(studio.expressive, studio.ears, said, { ...voiceFor(plan[i]!.emotion, studio.tuning().voiceBoost), ...(narrator ? { voice: narrator } : {}) }); voiceChecks.push(take.wer); return { wav: take.wav, words: null }; })()
+        ? await (async () => { const take = await checkedTake(studio.expressive, studio.ears, said, { ...voiceFor(plan[i]!.emotion, studio.tuning().voiceBoost, character), speaker: job.look, ...(narrator ? { voice: narrator } : {}) }); voiceChecks.push(take.wer); if (take.heard?.length) writeFileSync(path.join(dir, `scene_${i + 1}.heard.json`), JSON.stringify(take.heard)); return { wav: take.wav, words: null }; })()
         : voice.speakTimed ? await voice.speakTimed(said, job.voice) : { wav: await voice.speak(said, job.voice), words: null };
       writeFileSync(path.join(dir, `scene_${i + 1}.wav`), spoken.wav);
       if (spoken.words) writeFileSync(path.join(dir, `scene_${i + 1}.words.json`), JSON.stringify(spoken.words));
@@ -152,7 +152,7 @@ export async function renderVersion({ db, voice, renderer, mediaDir, footage, mu
       // One 6 GB graphics card: the voice is freed first, then all pictures are drawn, then the picture
       // model is freed while the vision model checks them, then weak ones are redrawn once and checked again.
       await studio.expressive.free?.();
-      const story: Array<{ scene: number; shot: number; image: string; camera: string; score: number; note: string }> = [];
+      const story: Array<{ scene: number; shot: number; image: string; camera: string; score: number; note: string; clip?: string; clipMs?: number }> = [];
       try {
         const shots = plan.flatMap((sp, i) => sp.shots.map((shot, k) => ({ i, k, shot, prompt: shotPrompt(shot, character, sp.emotion, STYLES[studio.tuning().style] ?? STYLES[0]), line: job.scenes[i]!.narration.replace(/\*/g, "") })));
         const pngs: Buffer[] = [];
@@ -184,10 +184,26 @@ export async function renderVersion({ db, voice, renderer, mediaDir, footage, mu
           await studio.judge.release?.();
         }
         await studio.pictures.free?.();
+        // Every checked picture is brought to life by the image-to-video model; a shot that fails stays a still.
+        const clips = new Map<number, { file: string; ms: number }>();
+        if (studio.clips.enabled) {
+          await studio.gpuIdle();
+          for (const [n, s] of shots.entries()) {
+            await progress(`Animating shot ${n + 1} of ${shots.length}`);
+            try {
+              const c = await studio.clips.animate(pngs[n]!, `${s.shot.action}. ${character.name} moves expressively and naturally, lively facial expression, cinematic ${s.shot.camera} shot, smooth motion, high quality 3D animation.`, { seed: 2000 + s.i * 10 + s.k });
+              const file = `shot_${s.i + 1}_${s.k + 1}.mp4`;
+              writeFileSync(path.join(dir, file), c.mp4);
+              clips.set(n, { file, ms: c.ms });
+            } catch (e) { footageNote += `Shot ${n + 1} stayed a still (${(e as Error).message.slice(0, 100)}).\n`; }
+          }
+          await studio.clips.free?.();
+        }
         for (const [n, s] of shots.entries()) {
           const image = `shot_${s.i + 1}_${s.k + 1}.png`;
           writeFileSync(path.join(dir, image), pngs[n]!);
-          story.push({ scene: s.i + 1, shot: s.k + 1, image, camera: s.shot.camera, score: checks[n]!.score, note: checks[n]!.note });
+          const clip = clips.get(n);
+          story.push({ scene: s.i + 1, shot: s.k + 1, image, camera: s.shot.camera, score: checks[n]!.score, note: checks[n]!.note, ...(clip ? { clip: clip.file, clipMs: clip.ms } : {}) });
         }
         writeFileSync(path.join(dir, "story.json"), JSON.stringify(story));
         writeFileSync(path.join(dir, "plan.json"), JSON.stringify(plan));
@@ -233,7 +249,7 @@ export async function renderVersion({ db, voice, renderer, mediaDir, footage, mu
   }
   // Narration files, picture and music copies are only inputs; the video and its captions are what is kept.
   for (const f of readdirSync(dir)) {
-    if (/^scene_\d+(\.(wav|words\.json|png|jpg|webp)|_chart\.mov)$/.test(f) || /^clip_\d+_\d+\.mp4$/.test(f) || ["music.audio", "beats.json", "charts.json", "chart.py", "manim", "cartoon.on"].includes(f)) rmSync(path.join(dir, f), { recursive: true, force: true });
+    if (/^scene_\d+(\.(wav|words\.json|heard\.json|png|jpg|webp)|_chart\.mov)$/.test(f) || /^clip_\d+_\d+\.mp4$/.test(f) || ["music.audio", "beats.json", "charts.json", "chart.py", "manim", "cartoon.on"].includes(f)) rmSync(path.join(dir, f), { recursive: true, force: true });
   }
   if (voiceDown) return { version: v, ok: false, durationMs: 0, bytes: 0, output: voiceDown, pictures: 0, charts: 0, music: null, voiceDown, footageClips: 0, quality: null };
   await db.query(

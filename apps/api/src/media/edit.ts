@@ -5,7 +5,7 @@ import type { FormatName, Layout, Scene, SceneTiming } from "./render.js";
 import { FORMATS, finalAudioGraph, LOUDNESS, srt, wrap } from "./render.js";
 import { estimateWords, gluePunctuation, groupWords, headingEvents, isStrong, popCaptions, starredWords, THEMES, type ThemeName, type Word } from "./style.js";
 import { wavDurationMs } from "./voice.js";
-import { alignWords, energyDb, readPcm, speechSpans, trimRange } from "./align.js";
+import { alignWords, energyDb, readPcm, speechSpans, trimRange, alignToHeard } from "./align.js";
 import { mouthTrack, planActs, type Act } from "./cartoon.js";
 
 /**
@@ -33,7 +33,7 @@ export function parseNumber(word: string): { value: number; prefix: string; suff
 
 /** The creator edit's input (edit.json): all from the checked script and the measured voice. */
 export function editProps(o: {
-  style?: "footage" | "cartoon" | "kinetic" | "sketch" | "studio" | "story"; hero?: string; story?: Array<{ start: number; end: number; image: string; camera: string }>; acts?: Act[]; mouth?: number[];
+  style?: "footage" | "cartoon" | "kinetic" | "sketch" | "studio" | "story"; hero?: string; story?: StoryShot[]; acts?: Act[]; mouth?: number[];
   f: Layout; theme: { accent: string; text: string }; total: number; words: Word[]; starred: Set<string>; sceneStarts: number[]; sceneMs: number[]; beats: number[];
   hook: { lines: string[]; end: number }; chapters: Array<{ n: number; lines: string[]; start: number; end: number }>;
 }) {
@@ -169,8 +169,11 @@ function drawnLook(jobDir: string): { style: "cartoon" | "kinetic" | "sketch" | 
 }
 
 /** When each of the director's shots is on screen: shot 1 from the scene start, shot 2 from the clause end nearest halfway. */
-export function storyShots(plan: Array<{ scene: number; shot: number; image: string; camera: string }>, words: Word[], sceneStarts: number[], total: number): Array<{ start: number; end: number; image: string; camera: string }> {
-  const out: Array<{ start: number; end: number; image: string; camera: string }> = [];
+type StoryPlan = { scene: number; shot: number; image: string; camera: string; clip?: string; clipMs?: number };
+type StoryShot = { start: number; end: number; image: string; camera: string; clip?: string; clipMs?: number };
+const withClip = (x: StoryPlan) => (x.clip && x.clipMs ? { clip: x.clip, clipMs: x.clipMs } : {});
+export function storyShots(plan: StoryPlan[], words: Word[], sceneStarts: number[], total: number): StoryShot[] {
+  const out: StoryShot[] = [];
   sceneStarts.forEach((st, i) => {
     const end = sceneStarts[i + 1] ?? total;
     const own = plan.filter((x) => x.scene === i + 1).sort((a, b) => a.shot - b.shot);
@@ -180,8 +183,8 @@ export function storyShots(plan: Array<{ scene: number; shot: number; image: str
     const ends = ws.map((w, k) => (/[.!?,;:]$/.test(w.word) ? k + 1 : -1)).filter((k) => k > 0 && k < ws.length);
     if (ends.length) cut = ends.reduce((b, k) => (Math.abs(k - ws.length / 2) < Math.abs(b - ws.length / 2) ? k : b), ends[0]!);
     const mid = own.length > 1 && ws[cut] ? ws[cut]!.start : end;
-    out.push({ start: i === 0 ? 0 : st, end: mid, image: own[0]!.image, camera: own[0]!.camera });
-    if (own.length > 1 && mid < end) out.push({ start: mid, end, image: own[1]!.image, camera: own[1]!.camera });
+    out.push({ start: i === 0 ? 0 : st, end: mid, image: own[0]!.image, camera: own[0]!.camera, ...withClip(own[0]!) });
+    if (own.length > 1 && mid < end) out.push({ start: mid, end, image: own[1]!.image, camera: own[1]!.camera, ...withClip(own[1]!) });
   });
   return out;
 }
@@ -218,7 +221,11 @@ export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName
     const spans = pcm ? speechSpans(pcm.samples, pcm.rate) : [];
     if (!spans.length) return { full, from: 0, to: full, words: null as Word[] | null, mouth: [] as number[] };
     const { from, to } = trimRange(spans, full);
-    const words = alignWords(sc.narration.replace(/\*/g, ""), spans, pcm ? energyDb(pcm.samples, pcm.rate) : []).map((w) => ({ ...w, start: w.start - from, end: w.end - from }));
+    // Word times from speech-to-text when the studio listened to the take; otherwise from the pauses.
+    let asr: Array<{ word: string; start: number; end: number }> = [];
+    try { asr = JSON.parse(readFileSync(path.join(jobDir, `scene_${i + 1}.heard.json`), "utf8")); } catch { /* not listened to */ }
+    const fromAsr = asr.length ? alignToHeard(sc.narration.replace(/\*/g, ""), asr) : [];
+    const words = (fromAsr.length ? fromAsr : alignWords(sc.narration.replace(/\*/g, ""), spans, pcm ? energyDb(pcm.samples, pcm.rate) : [])).map((w) => ({ ...w, start: w.start - from, end: w.end - from }));
     return { full, from, to, words: words.length ? words : null, mouth: pcm ? mouthTrack(pcm.samples, pcm.rate, from, to) : [] };
   });
   const speech = heard.map((h) => h.to - h.from);
@@ -303,7 +310,7 @@ export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName
   for (const h of hits.slice(0, 8)) sfx.push({ file: "sfx_pop.wav", atMs: Math.round(h * 1000) });
   // The story look: the director's shots, two per scene, cut where the scene's words reach halfway
   // (at a comma or full stop near the middle when there is one). A whoosh into every shot.
-  const storyPlan = (() => { try { return JSON.parse(readFileSync(path.join(jobDir, "story.json"), "utf8")) as Array<{ scene: number; shot: number; image: string; camera: string }>; } catch { return null; } })();
+  const storyPlan = (() => { try { return JSON.parse(readFileSync(path.join(jobDir, "story.json"), "utf8")) as StoryPlan[]; } catch { return null; } })();
   const story = cartoon && storyPlan ? storyShots(storyPlan, words, sceneStarts, total) : null;
   if (story) story.slice(1).forEach((sh) => { if (!sceneStarts.some((st) => Math.abs(st - sh.start) < 400)) sfx.push({ file: "sfx_whoosh.wav", atMs: Math.max(0, sh.start - 200) }); });
   // The cartoon: a whoosh on each camera change inside a scene, and each prop arrives with its own sound.

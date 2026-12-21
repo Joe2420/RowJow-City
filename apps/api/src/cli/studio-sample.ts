@@ -3,7 +3,9 @@ import path from "node:path";
 import { loadConfig } from "../config.js";
 import { loadDotEnv } from "../env.js";
 import { readChampion } from "../media/practice.js";
-import { ollamaWriter, type WrittenScript } from "../media/writer.js";
+import type { WrittenScript } from "../media/writer.js";
+import { pickWriterModel, writersRoom } from "../media/room.js";
+import { CHARACTERS } from "../media/director.js";
 import { clock, makeOne, studioDeps } from "./studio-common.js";
 
 // The model studio end to end, with no Town and no database: every step runs on the models on this PC.
@@ -25,19 +27,22 @@ const deps = studioDeps(config, mediaDir, () => readChampion(mediaDir));
 const say = clock();
 if (!config.OLLAMA_URL) throw new Error("OLLAMA_URL is not set.");
 
-const scriptFile = path.join(out, "script.json");
-let script: WrittenScript;
-if (existsSync(scriptFile) && process.env.NEW_SCRIPT !== "1") {
-  script = JSON.parse(readFileSync(scriptFile, "utf8")) as WrittenScript;
-  say(`Using today's script "${script.title}" (NEW_SCRIPT=1 writes a new one)`);
-} else {
-  say(`Writing a script about "${topic}"`);
-  script = await ollamaWriter(config.OLLAMA_URL, config.OLLAMA_MODEL).write(topic, "");
-  writeFileSync(scriptFile, JSON.stringify(script, null, 2));
-  say(`Script "${script.title}": ${script.scenes.map((s) => s.narration).join(" ")}`);
+const writerModel = await pickWriterModel(config.OLLAMA_URL, config.WRITER_MODEL, config.OLLAMA_MODEL);
+say(`Writers' room on ${writerModel}`);
+// Each character gets its own script, written in its voice (reused today unless NEW_SCRIPT=1).
+async function scriptFor(look: string): Promise<WrittenScript> {
+  const file = path.join(out, `script-${look}.json`);
+  if (existsSync(file) && process.env.NEW_SCRIPT !== "1") return JSON.parse(readFileSync(file, "utf8")) as WrittenScript;
+  say(`${look}: writing a script about "${topic}"`);
+  const room = writersRoom(config.OLLAMA_URL!, writerModel, { host: CHARACTERS[look]?.persona, log: (s) => say(`${look}: ${s}`) });
+  const script = await room.write(topic, "");
+  writeFileSync(file, JSON.stringify({ ...script, room: room.lastNotes }, null, 2));
+  say(`${look}: "${script.title}": ${script.scenes.map((s) => s.narration).join(" ")}`);
+  return script;
 }
 
 for (const [n, look] of looks.entries()) {
+  const script = await scriptFor(look);
   say(`${look}: starting`);
   const file = path.join(out, `${n + 1}-${look.toUpperCase()}.mp4`);
   const r = await makeOne(deps, script, look, n + 1, file, say);

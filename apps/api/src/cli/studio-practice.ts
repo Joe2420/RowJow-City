@@ -4,7 +4,7 @@ import { loadConfig } from "../config.js";
 import { loadDotEnv } from "../env.js";
 import { keepTrial, PRACTICE_TOPICS, practiceDir, readChampion, trialFor, type PracticeDay } from "../media/practice.js";
 import { CHARACTERS } from "../media/director.js";
-import { ollamaWriter } from "../media/writer.js";
+import { pickWriterModel, writersRoom } from "../media/room.js";
 import { clock, makeOne, studioDeps } from "./studio-common.js";
 
 // The studio's daily practice: one video a day with one setting changed; the better settings are kept.
@@ -30,7 +30,8 @@ const look = looks[n % looks.length]!;
 const topic = process.argv[2] ?? PRACTICE_TOPICS[n % PRACTICE_TOPICS.length]!;
 say(`Practice day ${n + 1}: ${look}, "${topic}", trying ${trial.knob} -> ${JSON.stringify(trial.tuning)}`);
 
-const script = await ollamaWriter(config.OLLAMA_URL, config.OLLAMA_MODEL).write(topic, "");
+const writerModel = await pickWriterModel(config.OLLAMA_URL, config.WRITER_MODEL, config.OLLAMA_MODEL);
+const script = await writersRoom(config.OLLAMA_URL, writerModel, { host: CHARACTERS[look]?.persona, log: say }).write(topic, "");
 const day = new Date().toISOString().slice(0, 10);
 const file = path.join(dir, `${day}-${look}.mp4`);
 const r = await makeOne(studioDeps(config, mediaDir, () => trial.tuning), script, look, 9, file, say);

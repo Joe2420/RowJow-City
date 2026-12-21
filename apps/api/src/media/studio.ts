@@ -1,4 +1,5 @@
-import { comfyPictureMaker, noPictureMaker, type PictureMaker } from "./comfy.js";
+import { readFileSync } from "node:fs";
+import { comfyClipMaker, comfyPictureMaker, noClipMaker, noPictureMaker, type ClipMaker, type PictureMaker } from "./comfy.js";
 import { noDirector, noJudge, ollamaDirector, ollamaJudge, type Director, type Judge } from "./director.js";
 import { speachesTranscriber, noTranscriber, type Transcriber } from "./words.js";
 import { DEFAULT_TUNING, type Tuning } from "./practice.js";
@@ -6,12 +7,12 @@ import { chatterboxVoice, noExpressiveVoice, type ExpressiveVoice } from "./voic
 
 /** The owner's own model studio on the PC: the director (Ollama), the pictures (ComfyUI) and the voice with emotion (Chatterbox). */
 export interface StudioKit {
-  director: Director; judge: Judge; pictures: PictureMaker; expressive: ExpressiveVoice; ears: Transcriber; tuning(): Tuning; picturesUp(): Promise<boolean>;
+  director: Director; judge: Judge; pictures: PictureMaker; clips: ClipMaker; expressive: ExpressiveVoice; ears: Transcriber; tuning(): Tuning; picturesUp(): Promise<boolean>;
   /** Waits (up to 30 s) until the language models have left the graphics card, so the next model loads into free memory. */
   gpuIdle(): Promise<void>;
 }
 
-export const noStudio: StudioKit = { director: noDirector, judge: noJudge, pictures: noPictureMaker, expressive: noExpressiveVoice, ears: noTranscriber, tuning: () => DEFAULT_TUNING, picturesUp: async () => false, gpuIdle: async () => undefined };
+export const noStudio: StudioKit = { director: noDirector, judge: noJudge, pictures: noPictureMaker, clips: noClipMaker, expressive: noExpressiveVoice, ears: noTranscriber, tuning: () => DEFAULT_TUNING, picturesUp: async () => false, gpuIdle: async () => undefined };
 
 /**
  * 21 Dec evening: Ollama frees a model a few seconds after it is told to; when the voice model loaded in
@@ -29,7 +30,7 @@ export async function waitOllamaEmpty(baseUrl: string, fetchImpl: typeof fetch =
   }
 }
 
-export function studioKit(c: { OLLAMA_URL?: string; OLLAMA_MODEL: string; JUDGE_MODEL: string; COMFY_URL?: string; COMFY_UNET: string; COMFY_CLIP: string; COMFY_VAE: string; EXPRESSIVE_VOICE_URL?: string; WHISPER_URL?: string; WHISPER_MODEL?: string }, tuning: () => Tuning = () => DEFAULT_TUNING): StudioKit {
+export function studioKit(c: { OLLAMA_URL?: string; OLLAMA_MODEL: string; JUDGE_MODEL: string; COMFY_URL?: string; COMFY_UNET: string; COMFY_CLIP: string; COMFY_VAE: string; COMFY_CLIP_WORKFLOW?: string; COMFY_CLIP_FRAMES?: number; COMFY_CLIP_FPS?: number; EXPRESSIVE_VOICE_URL?: string; WHISPER_URL?: string; WHISPER_MODEL?: string }, tuning: () => Tuning = () => DEFAULT_TUNING): StudioKit {
   const comfy = c.COMFY_URL;
   return {
     director: c.OLLAMA_URL ? ollamaDirector(c.OLLAMA_URL, c.OLLAMA_MODEL) : noDirector,
@@ -37,6 +38,8 @@ export function studioKit(c: { OLLAMA_URL?: string; OLLAMA_MODEL: string; JUDGE_
     // Steps and shift come from the practice's current best settings at each picture.
     pictures: comfy ? { enabled: true, free: () => comfyPictureMaker(comfy, { unet: c.COMFY_UNET, clip: c.COMFY_CLIP, vae: c.COMFY_VAE }).free!(), draw: (prompt, o) => { const t = tuning(); return comfyPictureMaker(comfy, { unet: c.COMFY_UNET, clip: c.COMFY_CLIP, vae: c.COMFY_VAE, steps: t.steps, shift: t.shift }).draw(prompt, o); } } : noPictureMaker,
     tuning,
+    // Animated shots when an image-to-video workflow is saved on the PC.
+    clips: comfy && c.COMFY_CLIP_WORKFLOW ? (() => { try { return comfyClipMaker(comfy, JSON.parse(readFileSync(c.COMFY_CLIP_WORKFLOW!, "utf8")), { frames: c.COMFY_CLIP_FRAMES ?? 49, fps: c.COMFY_CLIP_FPS ?? 24, width: 480, height: 832 }); } catch { return noClipMaker; } })() : noClipMaker,
     expressive: c.EXPRESSIVE_VOICE_URL ? chatterboxVoice(c.EXPRESSIVE_VOICE_URL) : noExpressiveVoice,
     // The listener for voice retakes: the speech-to-text server, if it runs.
     ears: c.WHISPER_URL && c.WHISPER_MODEL ? speachesTranscriber(c.WHISPER_URL, c.WHISPER_MODEL, { timeoutMs: 120_000 }) : noTranscriber,
