@@ -114,9 +114,11 @@ export function silentWav(ms: number, rate = 24_000): Buffer {
 export interface ExpressiveVoice {
   readonly enabled: boolean;
   up(): Promise<boolean>;
-  speak(text: string, s: { exaggeration: number; cfg_weight: number; temperature: number; seed?: number }): Promise<Buffer>;
+  speak(text: string, s: { exaggeration: number; cfg_weight: number; temperature: number; seed?: number; voice?: string }): Promise<Buffer>;
   /** Gives the graphics card back at once. */
   free?(): Promise<void>;
+  /** Makes sure the server has narrator voice `name`, sending it the reference clip `reference()` makes if not; false if it could not. */
+  prepareVoice?(name: string, reference: () => Promise<Buffer>): Promise<boolean>;
 }
 export const noExpressiveVoice: ExpressiveVoice = { enabled: false, up: async () => false, speak: async () => { throw new MediaError("voice_off", "No expressive voice is set up."); } };
 
@@ -126,6 +128,14 @@ export function chatterboxVoice(baseUrl: string, fetchImpl: typeof fetch = fetch
     enabled: true,
     async free() { await fetchImpl(url("/free"), { method: "POST", signal: AbortSignal.timeout(20_000) }).catch(() => undefined); },
     async up() { try { return (await fetchImpl(url("/health"), { signal: AbortSignal.timeout(3000) })).ok; } catch { return false; } },
+    async prepareVoice(name, reference) {
+      try {
+        const have = (await (await fetchImpl(url("/voices"), { signal: AbortSignal.timeout(5000) })).json()) as { voices?: string[] };
+        if (have.voices?.includes(name)) return true;
+        const r = await fetchImpl(url(`/voices/${encodeURIComponent(name)}`), { method: "PUT", headers: { "content-type": "audio/wav" }, body: new Uint8Array(await reference()), signal: AbortSignal.timeout(30_000) });
+        return r.ok;
+      } catch { return false; }
+    },
     async speak(text, s) {
       const r = await fetchImpl(url("/tts"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: spoken(text), seed: 7, ...s }), signal: AbortSignal.timeout(5 * 60_000) });
       if (!r.ok) throw new MediaError("voice_failed", `The expressive voice answered ${r.status}: ${(await r.text()).slice(0, 200)}`);
@@ -154,7 +164,7 @@ export function wordErrorRate(script: string, heard: string): number {
  */
 export async function checkedTake(
   voice: ExpressiveVoice, ears: { enabled: boolean; transcribe(a: Uint8Array, name: string, lang?: string): Promise<{ text: string }> },
-  text: string, s: { exaggeration: number; cfg_weight: number; temperature: number }, opts: { tries?: number; good?: number } = {},
+  text: string, s: { exaggeration: number; cfg_weight: number; temperature: number; voice?: string }, opts: { tries?: number; good?: number } = {},
 ): Promise<{ wav: Buffer; wer: number | null; takes: number }> {
   const seeds = [7, 21, 42, 77].slice(0, opts.tries ?? 3);
   let best: { wav: Buffer; wer: number | null } | null = null;

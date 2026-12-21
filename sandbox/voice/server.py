@@ -5,12 +5,13 @@ with its exaggeration control. Only its built-in voice or voices the owner owns 
 
 Run (from this folder, in its own venv):  python server.py   ->  http://127.0.0.1:8004
 POST /tts {"text": "...", "exaggeration": 0.6, "cfg_weight": 0.4, "temperature": 0.8, "seed": 7}  -> audio/wav
+     optional "voice": "rex" speaks in a saved narrator voice (PUT /voices/rex with a WAV, GET /voices lists them)
 GET  /health
 The model loads on the first request and is freed after 5 idle minutes, so the GPU is free for other jobs.
 """
-import io, re, threading, time
+import io, os, re, threading, time
 import torch, torchaudio
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import Response, JSONResponse
 from pydantic import BaseModel, Field
 import uvicorn
@@ -27,6 +28,8 @@ class Ask(BaseModel):
     cfg_weight: float = Field(0.4, ge=0.0, le=1.0)
     temperature: float = Field(0.8, ge=0.05, le=2.0)
     seed: int = 0
+    # A narrator voice saved with PUT /voices/<name> (a synthetic reference clip); empty = the built-in voice.
+    voice: str = Field("", pattern=r"^[a-z0-9_]{0,32}$")
 
 
 def model():
@@ -86,6 +89,30 @@ def free():
     return {"ok": True}
 
 
+VOICES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "voices")
+
+
+@app.get("/voices")
+def voices():
+    os.makedirs(VOICES, exist_ok=True)
+    return {"voices": sorted(f[:-4] for f in os.listdir(VOICES) if f.endswith(".wav"))}
+
+
+@app.put("/voices/{name}")
+async def put_voice(name: str, request: Request):
+    """Saves a reference clip (5-20 s WAV) for a narrator voice. Only synthetic voices or voices
+    the owner owns or has consent for: the Town sends clips made by its own Kokoro voices."""
+    if not re.fullmatch(r"[a-z0-9_]{1,32}", name):
+        return JSONResponse({"error": "bad name"}, status_code=400)
+    data = await request.body()
+    if len(data) < 1000 or len(data) > 8_000_000 or data[:4] != b"RIFF":
+        return JSONResponse({"error": "send a WAV file under 8 MB"}, status_code=400)
+    os.makedirs(VOICES, exist_ok=True)
+    with open(os.path.join(VOICES, name + ".wav"), "wb") as f:
+        f.write(data)
+    return {"ok": True}
+
+
 @app.get("/health")
 def health():
     return {"ok": True, "loaded": _model is not None, "cuda": torch.cuda.is_available()}
@@ -106,8 +133,17 @@ def tts(a: Ask):
             if a.seed:
                 torch.manual_seed(a.seed + k)
             ex = min(2.0, a.exaggeration + (0.15 if sent.endswith("!") else 0.0))
-            w = m.generate(sent, exaggeration=ex, cfg_weight=a.cfg_weight, temperature=a.temperature)
-            w = trim(w, m.sr)
+            ref = os.path.join(VOICES, a.voice + ".wav") if a.voice else ""
+            kw = {"audio_prompt_path": ref} if ref and os.path.exists(ref) else {}
+            w = trim(m.generate(sent, exaggeration=ex, cfg_weight=a.cfg_weight, temperature=a.temperature, **kw), m.sr)
+            # A take far longer than the words need is a runaway (babble or a stuck sound, more likely at high
+            # exaggeration): say it again with another seed, a little calmer, and keep the shorter take.
+            limit = 1.5 + 0.65 * len(sent.split())
+            if w.shape[1] / m.sr > limit:
+                torch.manual_seed((a.seed or 7) + 100 + k)
+                w2 = trim(m.generate(sent, exaggeration=max(0.25, ex - 0.3), cfg_weight=a.cfg_weight, temperature=a.temperature, **kw), m.sr)
+                if w2.shape[1] < w.shape[1]:
+                    w = w2
             if parts:
                 gap = 0.32 if parts_end[-1] in "!?" else 0.2
                 parts.append(torch.zeros(1, int(m.sr * gap)))

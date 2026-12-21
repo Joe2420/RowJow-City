@@ -22,7 +22,10 @@ function Shot({ image, camera, start, end, k, p }: { image: string; camera: stri
   // Camera moves per kind of shot; every second shot goes the other way.
   const dir = k % 2 ? -1 : 1;
   let scale = 1.08, x = 0, y = 0, rot = 0;
-  if (camera === "close-up") { scale = 1.06 + e * 0.16; y = -e * 20; }
+  if (camera === "extreme close-up") { scale = 1.08 + e * 0.24; y = -e * 30; }
+  else if (camera === "high angle") { scale = 1.14 + e * 0.06; y = -50 + e * 100; }
+  else if (camera === "dutch angle") { scale = 1.16 + e * 0.06; rot = dir * (2.5 + e * 2); }
+  else if (camera === "close-up") { scale = 1.06 + e * 0.16; y = -e * 20; }
   else if (camera === "wide") { scale = 1.16; x = dir * (e * 90 - 45); }
   else if (camera === "low angle") { scale = 1.14 + e * 0.06; y = 50 - e * 100; }
   else if (camera === "top-down") { scale = 1.12 + e * 0.08; rot = dir * (e * 3 - 1.5); }
@@ -82,7 +85,7 @@ function BigWords({ p }: { p: EditProps }) {
             return (
               <span key={wi} style={{ position: "relative", display: "inline-block", fontFamily: ANTON, fontSize: size, color: w.strong ? "#0d0d0d" : "#ffffff", padding: w.strong ? `0 ${size * 0.1}px` : 0, opacity: shown ? 1 : 0, transform: `translateX(${(1 - s) * dirx * 120}px) scale(${interpolate(s, [0, 1], [1.4, 1])})`, WebkitTextStroke: w.strong ? undefined : `${size * 0.07}px #0d0d0d`, paintOrder: "stroke fill", textShadow: w.strong ? undefined : `0 ${size * 0.06}px 0 #0d0d0d` }}>
                 {w.strong ? <span style={{ position: "absolute", inset: `${size * 0.02}px 0`, backgroundColor: p.accent, transform: `scaleX(${s}) rotate(-2deg)`, transformOrigin: dirx > 0 ? "right" : "left", boxShadow: `0 ${size * 0.06}px 0 #0d0d0d` }} /> : null}
-                <span style={{ position: "relative" }}>{w.word.toUpperCase()}</span>
+                <span style={{ position: "relative" }}>{w.word.replace(/[.,;:]+$/, "").toUpperCase()}</span>
               </span>
             );
           })}
@@ -116,7 +119,10 @@ function Hook({ p }: { p: EditProps }) {
   );
 }
 
-/** Chapter card: a colour block sweeps across with the number and title, then wipes away (about 0.8 s). */
+/**
+ * Chapter card: a tilted colour band sweeps across the middle with the number and title, then wipes away
+ * (about 0.8 s). 21 Dec evening: a band, no longer a full-screen block, so the drawn shot stays in view.
+ */
 function ChapterCard({ p }: { p: EditProps }) {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
@@ -126,12 +132,12 @@ function ChapterCard({ p }: { p: EditProps }) {
   const d = t - c.start;
   const inK = interpolate(d, [0, 160], [0, 1], { extrapolateRight: "clamp" });
   const outK = interpolate(d, [720, 900], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-  const size = width * 0.12;
+  const size = width * 0.1;
   return (
     <AbsoluteFill style={{ justifyContent: "center", alignItems: "center", clipPath: `polygon(${outK * 120 - 10}% 0, ${inK * 130}% 0, ${inK * 130 - 20}% 100%, ${outK * 120 - 30}% 100%)` }}>
-      <AbsoluteFill style={{ backgroundColor: p.accent }} />
-      <div style={{ position: "relative", textAlign: "center", top: -height * 0.03 }}>
-        <div style={{ fontFamily: ANTON, fontSize: size * 2.2, lineHeight: 1, color: "transparent", WebkitTextStroke: `8px #0d0d0d` }}>{String(c.n).padStart(2, "0")}</div>
+      <div style={{ position: "absolute", left: -width * 0.1, right: -width * 0.1, top: height * 0.3, height: height * 0.26, backgroundColor: p.accent, transform: "rotate(-4deg)", boxShadow: "0 18px 0 #0d0d0d" }} />
+      <div style={{ position: "relative", textAlign: "center", top: -height * 0.07, transform: "rotate(-4deg)" }}>
+        <div style={{ fontFamily: ANTON, fontSize: size * 1.6, lineHeight: 1, color: "transparent", WebkitTextStroke: `7px #0d0d0d` }}>{String(c.n).padStart(2, "0")}</div>
         {c.lines.map((l, i) => <div key={i} style={{ fontFamily: ANTON, fontSize: size, lineHeight: 1, color: "#0d0d0d" }}>{l}</div>)}
       </div>
     </AbsoluteFill>

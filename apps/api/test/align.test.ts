@@ -215,8 +215,17 @@ describe("the model studio: director, pictures, story shots (21 Dec)", () => {
     expect(plan).toHaveLength(2);
     expect(plan[0]!.shots[1]!.camera).toBe("wide");
     const prompt = shotPrompt(plan[0]!.shots[0]!, CHARACTERS.rex!, "shocked");
-    expect(prompt).toContain("2D animated film");
+    expect(prompt).toContain("3D animated feature film");
+    expect(prompt.startsWith("Close-up of Rex")).toBe(true);
     expect(prompt).toContain('"-$200"');
+    const { judgeScore, planMusic } = await import("../src/media/director.js");
+    expect(judgeScore({ star: true, objects: "all", feeling: "yes", broken: false })).toBe(10);
+    expect(judgeScore({ star: true, objects: "some", feeling: "no", broken: false })).toBe(5);
+    expect(judgeScore({ star: true, objects: "all", feeling: "yes", broken: true })).toBe(1);
+    expect(planMusic({ music: "dreamy synthwave at 95 bpm, airy pads", scenes: [] })).toBe("dreamy synthwave at 95 bpm, airy pads");
+    const { briefBpm, musicCaption } = await import("../src/media/music.js");
+    expect(briefBpm("dreamy synthwave at 95 bpm")).toBe(95);
+    expect(musicCaption("lofi piano.")).toContain("instrumental, no vocals");
     expect(voiceFor("hyped").exaggeration).toBeGreaterThan(voiceFor("calm").exaggeration);
   });
   it("asks ComfyUI for a picture and downloads it", async () => {
@@ -260,16 +269,17 @@ describe("the model studio: director, pictures, story shots (21 Dec)", () => {
     expect(keepTrial(7.4, [7, 7, 7])).toBe(true);
     expect(readChampion("/nowhere")).toEqual(DEFAULT_TUNING);
   });
-  it("scores a picture with the local vision model and clamps the score", async () => {
+  it("scores a picture with the local vision model from its answers to simple questions, and tells it who the star is", async () => {
     const { ollamaJudge } = await import("../src/media/director.js");
-    let sent: { model?: string; messages?: { images?: string[] }[] } = {};
+    let sent: { model?: string; messages?: { content?: string; images?: string[] }[] } = {};
     const fake = (async (_u: string | URL, init?: RequestInit) => {
       sent = JSON.parse(String(init?.body));
-      return Response.json({ message: { content: JSON.stringify({ score: 14, note: "coins missing" }) } });
+      return Response.json({ message: { content: JSON.stringify({ seen: "a raptor staring at a phone.", star: true, objects: "some", feeling: "yes", broken: false }) } });
     }) as typeof fetch;
-    const r = await ollamaJudge("http://127.0.0.1:11434", "qwen2.5vl:3b", fake).score(Buffer.from([1, 2, 3]), "You lost 200 dollars.", "raptor staring at a red chart");
-    expect(r).toEqual({ score: 10, note: "coins missing" });
+    const r = await ollamaJudge("http://127.0.0.1:11434", "qwen2.5vl:3b", fake).score(Buffer.from([1, 2, 3]), "You lost 200 dollars.", "raptor staring at a red chart", "Rex, a green cartoon raptor");
+    expect(r).toEqual({ score: 8, note: "Shows: a raptor staring at a phone. Objects shown: some." });
     expect(sent.model).toBe("qwen2.5vl:3b");
+    expect(sent.messages?.[0]?.content).toContain("never a human");
     expect(sent.messages?.[0]?.images?.[0]).toBe("AQID");
   });
   it("cuts each scene's two shots at the clause end nearest halfway", async () => {

@@ -17,7 +17,8 @@ import { type Mood, musicDir } from "./look.js";
 export interface MusicMaker {
   readonly enabled: boolean;
   /** Makes a track for a video and saves it to the library; returns its file, or null if it could not. */
-  make(mediaDir: string, mood: Mood, seconds: number, tag: string): Promise<string | null>;
+  /** `brief`: the director's description of music for this video's topic; the mood's style is used without one. */
+  make(mediaDir: string, mood: Mood, seconds: number, tag: string, brief?: string): Promise<string | null>;
 }
 
 export const noMusicMaker: MusicMaker = { enabled: false, make: async () => null };
@@ -61,6 +62,18 @@ export function beatGrid(samples: Float32Array, rate: number, bpm: number): numb
   return beats;
 }
 
+/** The music model's caption from the director's brief: instrumental background music, mixed to sit under a voice. */
+export function musicCaption(brief: string): string {
+  return `${brief.replace(/\s+/g, " ").replace(/[.\s]+$/, "").slice(0, 300)}, instrumental, no vocals, background score for a short animated film, leaves room for a narrator, polished modern mix`;
+}
+
+/** A tempo the brief names ("90 bpm"), if any, within a sane range. */
+export function briefBpm(brief: string): number | null {
+  const m = /(\d{2,3})\s*bpm/i.exec(brief);
+  const n = m ? Number(m[1]) : NaN;
+  return n >= 60 && n <= 180 ? n : null;
+}
+
 export function aceStepMaker(baseUrl: string, opts: { fetchImpl?: typeof fetch; timeoutMs?: number; pollMs?: number } = {}): MusicMaker {
   const f = opts.fetchImpl ?? fetch;
   const url = (p: string) => new URL(p, baseUrl).toString();
@@ -71,8 +84,10 @@ export function aceStepMaker(baseUrl: string, opts: { fetchImpl?: typeof fetch; 
   };
   return {
     enabled: true,
-    async make(mediaDir, mood, seconds, tag) {
-      const style = STYLES[mood];
+    async make(mediaDir, mood, seconds, tag, brief) {
+      // 21 Dec evening: joe found the music "way off": a mood bucket gave a scrolling-at-night video
+      // aggressive phonk. The director now writes a brief for this topic; the mood only sets the tempo.
+      const style = brief ? { bpm: briefBpm(brief) ?? STYLES[mood].bpm, prompt: musicCaption(brief) } : STYLES[mood];
       const started = await post("/release_task", {
         prompt: style.prompt, lyrics: "[Instrumental]", bpm: style.bpm, audio_duration: Math.min(120, Math.max(15, Math.ceil(seconds) + 3)),
         inference_steps: 8, thinking: false, use_random_seed: true, batch_size: 1, audio_format: "wav", vocal_language: "en",

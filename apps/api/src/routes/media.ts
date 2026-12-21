@@ -19,7 +19,7 @@ import { checkedTake, MediaError, VOICE_LICENCE, VOICES, wavDurationMs, type Voi
 import { pickRules, rulesText, tagRender } from "../media/videolab.js";
 import { transitionTask } from "./tasks.js";
 import { STYLES } from "../media/practice.js";
-import { CHARACTERS, shotPrompt, voiceFor, type ScenePlan } from "../media/director.js";
+import { CHARACTERS, shotPrompt, VOICE_REFERENCE, voiceFor, type ScenePlan } from "../media/director.js";
 
 const LOOKS = ["rex", "koda", "vexa", "byte", "bull", "spook", "cartoon", "kinetic", "sketch", "footage"] as const;
 type Look = (typeof LOOKS)[number];
@@ -124,17 +124,23 @@ export async function renderVersion({ db, voice, renderer, mediaDir, footage, mu
     // The story look (21 Dec): a character from CHARACTERS, a director's plan, AI pictures and a voice with emotion.
     const character = job.look ? CHARACTERS[job.look] : undefined;
     let plan: ScenePlan[] | null = null;
+    let musicBrief: string | null = null;
     if (character && job.format === "vertical" && studio.director.enabled && await studio.picturesUp()) {
       await progress("Directing: planning the shots and the emotion of each line");
-      try { plan = await studio.director.plan(job.scenes, character); } catch (e) { footageNote = `The director could not plan the shots (${(e as Error).message.slice(0, 120)}), so the drawn look was used.\n`; }
+      try { const film = await studio.director.plan(job.scenes, character); plan = film.scenes; musicBrief = film.music; } catch (e) { footageNote = `The director could not plan the shots (${(e as Error).message.slice(0, 120)}), so the drawn look was used.\n`; }
     }
+    if (plan) await studio.gpuIdle();
     const expressive = plan && await studio.expressive.up();
+    // Each character speaks in their own narrator voice: a synthetic Kokoro voice that the expressive voice
+    // learns from a short clip (21 Dec evening). The built-in voice if that fails.
+    const narrator = expressive && character && await studio.expressive.prepareVoice?.(character.voice, () => voice.speak(VOICE_REFERENCE, character.voice as VoiceName)) ? character.voice : undefined;
+    if (expressive) await progress(`Voice: ${narrator ? `${character!.name}'s own narrator voice` : "the built-in voice"}`);
     const voiceChecks: Array<number | null> = [];
     for (const [i, s] of job.scenes.entries()) {
       await progress(`Recording the narration (scene ${i + 1} of ${job.scenes.length})`);
       const said = s.narration.replace(/\*/g, ""); // *stars* only mark words to make big on screen
       const spoken = expressive && plan
-        ? await (async () => { const take = await checkedTake(studio.expressive, studio.ears, said, voiceFor(plan[i]!.emotion, studio.tuning().voiceBoost)); voiceChecks.push(take.wer); return { wav: take.wav, words: null }; })()
+        ? await (async () => { const take = await checkedTake(studio.expressive, studio.ears, said, { ...voiceFor(plan[i]!.emotion, studio.tuning().voiceBoost), ...(narrator ? { voice: narrator } : {}) }); voiceChecks.push(take.wer); return { wav: take.wav, words: null }; })()
         : voice.speakTimed ? await voice.speakTimed(said, job.voice) : { wav: await voice.speak(said, job.voice), words: null };
       writeFileSync(path.join(dir, `scene_${i + 1}.wav`), spoken.wav);
       if (spoken.words) writeFileSync(path.join(dir, `scene_${i + 1}.words.json`), JSON.stringify(spoken.words));
@@ -158,18 +164,19 @@ export async function renderVersion({ db, voice, renderer, mediaDir, footage, mu
         if (studio.judge.enabled) {
           await studio.pictures.free?.();
           try {
-            for (const [n, s] of shots.entries()) { await progress(`Checking picture ${n + 1} of ${shots.length}`); checks[n] = await studio.judge.score(pngs[n]!, s.line, s.shot.action); }
-            const weak = shots.map((_, n) => n).filter((n) => checks[n]!.score < 6);
+            for (const [n, s] of shots.entries()) { await progress(`Checking picture ${n + 1} of ${shots.length}`); checks[n] = await studio.judge.score(pngs[n]!, s.line, s.shot.action, character.look); }
+            const weak = shots.map((_, n) => n).filter((n) => checks[n]!.score < 8);
             if (weak.length) {
               await studio.judge.release?.();
+              await studio.gpuIdle();
               const again = new Map<number, Buffer>();
               for (const n of weak) {
                 await progress(`Redrawing picture ${n + 1} (scored ${checks[n]!.score}/10: ${checks[n]!.note.slice(0, 60)})`);
-                again.set(n, await studio.pictures.draw(`${shots[n]!.prompt} Make sure it clearly shows: ${checks[n]!.note}`, { width: 768, height: 1344, seed: 5000 + shots[n]!.i * 10 + shots[n]!.k }));
+                again.set(n, await studio.pictures.draw(`${shots[n]!.shot.action.replace(/\.$/, "")}, clearly visible. ${shots[n]!.prompt}`, { width: 768, height: 1344, seed: 5000 + shots[n]!.i * 10 + shots[n]!.k }));
               }
               await studio.pictures.free?.();
               for (const [n, png] of again) {
-                const second = await studio.judge.score(png, shots[n]!.line, shots[n]!.shot.action);
+                const second = await studio.judge.score(png, shots[n]!.line, shots[n]!.shot.action, character.look);
                 if (second.score > checks[n]!.score) { pngs[n] = png; checks[n] = second; }
               }
             }
@@ -193,9 +200,10 @@ export async function renderVersion({ db, voice, renderer, mediaDir, footage, mu
     let track = pickTrack(mediaDir, job.music, id);
     if (job.music !== "none" && music.enabled) {
       await progress("Making the music");
+      await studio.gpuIdle();
       const secs = job.scenes.reduce((n, _, i) => n + wavDurationMs(readFileSync(path.join(dir, `scene_${i + 1}.wav`))) / 1000 + 0.4, 0);
       try {
-        const file = await music.make(mediaDir, job.music, secs, `${id.slice(0, 8)}v${v}`);
+        const file = await music.make(mediaDir, job.music, secs, `${id.slice(0, 8)}v${v}`, musicBrief ?? undefined);
         if (file) { const beats = trackBeats(file); track = { file, mood: job.music, name: path.basename(file), ...(beats ? { beats } : {}) }; }
       } catch (e) { musicNote = `New music could not be made (${(e as Error).message.slice(0, 160)}), so ${track ? "a library track" : "no music"} was used.\n`; }
     }
