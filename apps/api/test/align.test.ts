@@ -272,6 +272,29 @@ describe("the model studio: director, pictures, story shots (21 Dec)", () => {
     expect(gap[1]!.start).toBeGreaterThanOrEqual(300);
     expect(gap[1]!.end).toBeLessThanOrEqual(400);
   });
+  it("runs the writers' room: pitch angles, draft, critique, rewrite when a score is weak", async () => {
+    const { writersRoom } = await import("../src/media/room.js");
+    const scene = (n: number, w: string) => ({ heading: `Beat ${n} ${w}`, narration: `${w} line ${n}: your thumb flicks up again, the screen glows, and one more video turns into forty. ${w} keeps it going.` });
+    const script = (w: string) => ({ title: w, music: "playful", scenes: [1, 2, 3, 4].map((n) => scene(n, w)) });
+    const asks: string[] = [];
+    let drafts = 0;
+    const fake = (async (u: string | URL, init?: RequestInit) => {
+      const url = String(u);
+      if (url.endsWith("/api/generate")) return Response.json({});
+      const body = JSON.parse(String(init?.body));
+      const sys = body.messages[0].content as string;
+      asks.push(sys.slice(0, 20));
+      if (sys.startsWith("You are the head writer")) return Response.json({ message: { content: JSON.stringify({ angles: [{ hook: "Your thumb has a mind", insight: "variable rewards", payoff: "Thumb down", score: 8 }, { hook: "meh", insight: "x", payoff: "y", score: 3 }, { hook: "a", insight: "b", payoff: "c", score: 2 }, { hook: "d", insight: "e", payoff: "f", score: 1 }], best: 0 }) } });
+      if (sys.startsWith("You are a ruthless")) return Response.json({ message: { content: JSON.stringify({ scores: { hook: 6, tension: 8, specific: 8, spoken: 8, payoff: 8, true: 9 }, fixes: ["Line 1: start on the thumb"] }) } });
+      drafts++;
+      return Response.json({ message: { content: JSON.stringify(script(drafts === 1 ? "first" : "second")) } });
+    }) as typeof fetch;
+    const room = writersRoom("http://x", "qwen3:30b", { fetchImpl: fake });
+    const out = await room.write("Why you can't stop scrolling", "");
+    expect(out.title).toBe("second");
+    expect(drafts).toBe(2);
+    expect(room.lastNotes?.angle).toContain("Your thumb has a mind");
+  });
   it("scores a picture with the local vision model and clamps the score", async () => {
     const { ollamaJudge } = await import("../src/media/director.js");
     let sent: { model?: string; messages?: { images?: string[] }[] } = {};

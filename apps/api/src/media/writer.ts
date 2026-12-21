@@ -26,7 +26,15 @@ export const noWriter: ScriptWriter = {
   write: async () => { throw new Error("No local scriptwriter is set up. Install Ollama and run: ollama pull qwen3:8b"); },
 };
 
-export const WRITER_PROMPT = `You write scripts for viral vertical short videos (TikTok, Reels, YouTube Shorts) for an animated cartoon channel. Rowjow, a cartoon trader in a hoodie, acts the script out while a narrator speaks.
+export const WRITER_PROMPT = `You write scripts for viral vertical short videos (TikTok, Reels, YouTube Shorts) for an animated channel. A fictional animated host acts the script out while the voice speaks.
+
+What makes it good (this is what separates a viral short from a boring one):
+- Open on a specific picture or a contradiction the viewer recognises from their own life, never on a definition or "Did you know".
+- Every scene ends on a turn (but, so, until, here's the thing) that pulls into the next one. No scene can be skipped.
+- Explain the real mechanism in plain words, with one vivid comparison a 12-year-old gets. Specific beats general: "your thumb flicks up" beats "you use your phone".
+- Present tense, second person, spoken rhythm: mix 3-word punches with one longer sentence. Read it out loud in your head; cut every filler word.
+- Give the voice something to act: a whisper, a laugh, a pause, a rising "wait...". Use "..." for a dramatic pause and "!" only where it is earned.
+- One line the viewer will remember and repeat. End with a payoff that calls back to the hook.
 
 Write 4 to 6 scenes, 25 to 45 seconds spoken in total (70 to 120 words).
 - Scene 1 is the HOOK. Its heading is a scroll-stopping line under 32 characters (a bold claim, a shocking number or a direct question to the viewer). Its narration is one or two very short sentences, under 3 seconds, that open a loop the viewer needs closed.

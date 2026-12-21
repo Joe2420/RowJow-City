@@ -81,6 +81,8 @@ const Env = z.object({
   /** Free scriptwriter for topic-only videos: Ollama on this PC (joe's choice until the January credits). Empty = off. */
   OLLAMA_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)).default("http://127.0.0.1:11434"),
   OLLAMA_MODEL: z.string().default("qwen3:8b"),
+  /** The bigger local scriptwriter when installed (Qwen3 30B-A3B: only 3B active, runs on GPU + RAM). */
+  WRITER_MODEL: z.string().default("qwen3:30b"),
   // The owner's model studio (21 Dec): ComfyUI pictures (Z-Image-Turbo) and the Chatterbox voice with emotion.
   JUDGE_MODEL: z.string().default("qwen2.5vl:3b"),
   COMFY_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)).default("http://127.0.0.1:8188"),
