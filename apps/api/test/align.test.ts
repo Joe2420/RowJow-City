@@ -232,6 +232,18 @@ describe("the model studio: director, pictures, story shots (21 Dec)", () => {
     expect(png[1]).toBe(80);
     expect(calls.some((c) => c.includes("/view?filename=a.png"))).toBe(true);
   });
+  it("scores a picture with the local vision model and clamps the score", async () => {
+    const { ollamaJudge } = await import("../src/media/director.js");
+    let sent: { model?: string; messages?: { images?: string[] }[] } = {};
+    const fake = (async (_u: string | URL, init?: RequestInit) => {
+      sent = JSON.parse(String(init?.body));
+      return Response.json({ message: { content: JSON.stringify({ score: 14, note: "coins missing" }) } });
+    }) as typeof fetch;
+    const r = await ollamaJudge("http://127.0.0.1:11434", "qwen2.5vl:3b", fake).score(Buffer.from([1, 2, 3]), "You lost 200 dollars.", "raptor staring at a red chart");
+    expect(r).toEqual({ score: 10, note: "coins missing" });
+    expect(sent.model).toBe("qwen2.5vl:3b");
+    expect(sent.messages?.[0]?.images?.[0]).toBe("AQID");
+  });
   it("cuts each scene's two shots at the clause end nearest halfway", async () => {
     const { storyShots } = await import("../src/media/edit.js");
     const words = ["You", "lost", "today.", "But", "that's", "fine."].map((w, i) => ({ word: w, start: i * 300, end: i * 300 + 280 }));

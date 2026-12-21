@@ -82,6 +82,7 @@ const Env = z.object({
   OLLAMA_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)).default("http://127.0.0.1:11434"),
   OLLAMA_MODEL: z.string().default("qwen3:8b"),
   // The owner's model studio (21 Dec): ComfyUI pictures (Z-Image-Turbo) and the Chatterbox voice with emotion.
+  JUDGE_MODEL: z.string().default("qwen2.5vl:3b"),
   COMFY_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)).default("http://127.0.0.1:8188"),
   COMFY_UNET: z.string().default("z_image_turbo_fp8_e4m3fn.safetensors"),
   COMFY_CLIP: z.string().default("qwen_3_4b.safetensors"),

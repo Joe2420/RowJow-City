@@ -121,3 +121,34 @@ export function ollamaDirector(baseUrl: string, model: string, opts: { fetchImpl
     },
   };
 }
+
+/**
+ * The picture check (joe, 21 Dec: the pictures must show what is said). A small vision model on the PC
+ * (Qwen2.5-VL 3B via Ollama, Apache-2.0) looks at each drawn picture and scores 0-10 how well it shows the
+ * line; a picture under 6 is drawn again with a new seed and the judge's note. Scores are kept with the
+ * video, so the Town can see which kinds of shots the picture model gets right and plan better ones.
+ */
+export interface Judge { readonly enabled: boolean; score(png: Buffer, line: string, brief: string): Promise<{ score: number; note: string }> }
+export const noJudge: Judge = { enabled: false, score: async () => ({ score: 10, note: "not checked" }) };
+
+export function ollamaJudge(baseUrl: string, model: string, fetchImpl: typeof fetch = fetch): Judge {
+  return {
+    enabled: true,
+    async score(png, line, brief) {
+      const r = await fetchImpl(new URL("/api/chat", baseUrl).toString(), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          model, stream: false, keep_alive: "2m", options: { temperature: 0 },
+          format: { type: "object", required: ["score", "note"], properties: { score: { type: "integer", minimum: 0, maximum: 10 }, note: { type: "string" } } },
+          messages: [{ role: "user", content: `A narrator says: "${line}". The picture was meant to show: ${brief}\nScore 0-10 how clearly this picture shows what the narrator says (10 = a viewer gets it at a glance; take points off for wrong objects, wrong emotion, garbled text, extra limbs or broken faces). In the note, say in under 20 words what is wrong or missing. Return JSON only.`, images: [png.toString("base64")] }],
+        }),
+        signal: AbortSignal.timeout(3 * 60_000),
+      });
+      if (!r.ok) throw new Error(`The picture check answered ${r.status}`);
+      const j = (await r.json()) as { message?: { content?: string } };
+      const o = JSON.parse(j.message?.content ?? "{}") as { score?: number; note?: string };
+      return { score: Math.max(0, Math.min(10, Number(o.score ?? 0))), note: String(o.note ?? "").slice(0, 200) };
+    },
+  };
+}

@@ -157,10 +157,22 @@ async function renderVersion({ db, voice, renderer, mediaDir, footage, music, st
       try {
         for (const [i, sp] of plan.entries()) for (const [k, shot] of sp.shots.entries()) {
           await progress(`Drawing picture ${story.length + 1} of ${plan.length * 2}`);
-          const png = await studio.pictures.draw(shotPrompt(shot, character, sp.emotion), { width: 768, height: 1344, seed: 1000 + i * 10 + k });
+          const prompt = shotPrompt(shot, character, sp.emotion);
+          let png = await studio.pictures.draw(prompt, { width: 768, height: 1344, seed: 1000 + i * 10 + k });
+          // The picture check: a weak picture is drawn once more with the judge's note.
+          let check = { score: 10, note: "" };
+          try {
+            check = await studio.judge.score(png, job.scenes[i]!.narration.replace(/\*/g, ""), shot.action);
+            if (check.score < 6) {
+              await progress(`Redrawing picture ${story.length + 1} (scored ${check.score}/10)`);
+              const again = await studio.pictures.draw(`${prompt} Make sure it clearly shows: ${check.note}`, { width: 768, height: 1344, seed: 5000 + i * 10 + k });
+              const second = await studio.judge.score(again, job.scenes[i]!.narration.replace(/\*/g, ""), shot.action);
+              if (second.score > check.score) { png = again; check = second; }
+            }
+          } catch { /* the check is a bonus; the picture stands */ }
           const image = `shot_${i + 1}_${k + 1}.png`;
           writeFileSync(path.join(dir, image), png);
-          story.push({ scene: i + 1, shot: k + 1, image, camera: shot.camera });
+          story.push({ scene: i + 1, shot: k + 1, image, camera: shot.camera, score: check.score, note: check.note } as (typeof story)[number]);
         }
         writeFileSync(path.join(dir, "story.json"), JSON.stringify(story));
         writeFileSync(path.join(dir, "plan.json"), JSON.stringify(plan));
