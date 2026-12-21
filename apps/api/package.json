@@ -18,6 +18,7 @@
     "agents:setup": "tsx src/cli/setup-research.ts",
     "eval:research": "tsx --env-file-if-exists=../../.env evals/research.eval.ts",
     "lab": "tsx src/cli/trading-lab.ts",
+    "studio:sample": "tsx src/cli/studio-sample.ts",
     "captions": "tsx src/cli/captions.ts"
   },
   "dependencies": {

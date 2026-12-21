@@ -92,7 +92,7 @@ export const MEDIA_LICENCES = [VOICE_LICENCE, "FFmpeg (LGPL/GPL build) for rende
 interface RenderRow { id: string; version: number; title: string; script: Scene[]; voice: string; format: FormatName; theme: string; script_hash: string; ok: boolean; duration_ms: number; bytes: string; file_sha256: string | null; output_tail: string; runtime_ms: number; created_at: Date; agent_id: string; music: string | null; pictures: number; charts: number; rerender_of: number | null; footage_clips: number; quality_score: number | null; quality: Quality | null; voice_only: boolean }
 
 /** What one render needs; shared by the Producer's render and the owner's "render again". */
-interface RenderJob { look?: Look; taskId: string; agentId: string; title: string; voice: VoiceName; format: FormatName; theme: ThemeName; scenes: Scene[]; music: MusicChoice; rerenderOf: number | null }
+export interface RenderJob { look?: Look; taskId: string; agentId: string; title: string; voice: VoiceName; format: FormatName; theme: ThemeName; scenes: Scene[]; music: MusicChoice; rerenderOf: number | null }
 interface RenderOutcome {
   version: number; ok: boolean; durationMs: number; bytes: number; output: string; pictures: number; charts: number; music: string | null; voiceDown?: string;
   /** Footage edit only: clips used and the quality gate's verdict. */
@@ -104,7 +104,7 @@ interface RenderOutcome {
  * the owner's PC, renders, and records the new version. Narration, pictures
  * and music copies are deleted afterwards; the video and its captions stay.
  */
-async function renderVersion({ db, voice, renderer, mediaDir, footage, music, studio }: Pick<AppDeps, "db" | "voice" | "renderer" | "mediaDir" | "footage" | "music" | "studio">, job: RenderJob, progress: (step: string) => Promise<void>): Promise<RenderOutcome> {
+export async function renderVersion({ db, voice, renderer, mediaDir, footage, music, studio }: Pick<AppDeps, "db" | "voice" | "renderer" | "mediaDir" | "footage" | "music" | "studio">, job: RenderJob, progress: (step: string) => Promise<void>): Promise<RenderOutcome> {
   // Markdown and hashtag marks never reach the picture or the voice.
   job = { ...job, scenes: job.scenes.map(cleanScene) };
   const { taskId: id } = job;

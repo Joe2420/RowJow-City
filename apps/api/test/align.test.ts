@@ -232,6 +232,12 @@ describe("the model studio: director, pictures, story shots (21 Dec)", () => {
     expect(png[1]).toBe(80);
     expect(calls.some((c) => c.includes("/view?filename=a.png"))).toBe(true);
   });
+  it("spots made-up statistics that the topic and notes don't give", async () => {
+    const { madeUpStats } = await import("../src/media/writer.js");
+    const scenes = [{ narration: "Studies show 20% of people scroll at night." }, { narration: "Take 5 breaths and put the phone down." }];
+    expect(madeUpStats(scenes, "Why you can't stop scrolling")).toEqual(["20%", "Studies show"]);
+    expect(madeUpStats(scenes, "scrolling; a study found 20% do it")).toEqual([]);
+  });
   it("scores a picture with the local vision model and clamps the score", async () => {
     const { ollamaJudge } = await import("../src/media/director.js");
     let sent: { model?: string; messages?: { images?: string[] }[] } = {};
