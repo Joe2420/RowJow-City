@@ -207,3 +207,35 @@ describe("what the voice says (joe, 21 Dec: it said \"dollar 200\")", () => {
     expect(propFor("Jot down what went wrong.", "bad")).toBe("notebook");
   });
 });
+
+describe("the model studio: director, pictures, story shots (21 Dec)", () => {
+  it("fills a short plan to one plan per scene with two shots, and writes picture prompts in the house style", async () => {
+    const { fitPlan, shotPrompt, CHARACTERS, voiceFor } = await import("../src/media/director.js");
+    const plan = fitPlan({ scenes: [{ emotion: "shocked", shots: [{ action: "Rex stares at a phone showing -$200", setting: "dark bedroom", camera: "close-up", text: "-$200" }] }] }, 2);
+    expect(plan).toHaveLength(2);
+    expect(plan[0]!.shots[1]!.camera).toBe("wide");
+    const prompt = shotPrompt(plan[0]!.shots[0]!, CHARACTERS.rex!, "shocked");
+    expect(prompt).toContain("2D animated film");
+    expect(prompt).toContain('"-$200"');
+    expect(voiceFor("hyped").exaggeration).toBeGreaterThan(voiceFor("calm").exaggeration);
+  });
+  it("asks ComfyUI for a picture and downloads it", async () => {
+    const { comfyPictureMaker } = await import("../src/media/comfy.js");
+    const calls: string[] = [];
+    const fake = (async (u: string | URL) => {
+      const url = String(u); calls.push(url);
+      if (url.endsWith("/prompt")) return Response.json({ prompt_id: "p1" });
+      if (url.includes("/history/")) return Response.json({ p1: { status: { status_str: "success" }, outputs: { "10": { images: [{ filename: "a.png", subfolder: "", type: "output" }] } } } });
+      return new Response(new Uint8Array([137, 80, 78, 71]));
+    }) as typeof fetch;
+    const png = await comfyPictureMaker("http://127.0.0.1:8188", { unet: "u", clip: "c", vae: "v" }, { fetchImpl: fake, pollMs: 1 }).draw("a raptor", { width: 768, height: 1344, seed: 1 });
+    expect(png[1]).toBe(80);
+    expect(calls.some((c) => c.includes("/view?filename=a.png"))).toBe(true);
+  });
+  it("cuts each scene's two shots at the clause end nearest halfway", async () => {
+    const { storyShots } = await import("../src/media/edit.js");
+    const words = ["You", "lost", "today.", "But", "that's", "fine."].map((w, i) => ({ word: w, start: i * 300, end: i * 300 + 280 }));
+    const shots = storyShots([{ scene: 1, shot: 1, image: "a.png", camera: "close-up" }, { scene: 1, shot: 2, image: "b.png", camera: "wide" }], words, [0], 1900);
+    expect(shots).toEqual([{ start: 0, end: 900, image: "a.png", camera: "close-up" }, { start: 900, end: 1900, image: "b.png", camera: "wide" }]);
+  });
+});

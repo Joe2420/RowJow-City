@@ -105,3 +105,28 @@ export function silentWav(ms: number, rate = 24_000): Buffer {
   h.write("data", 36, "ascii"); h.writeUInt32LE(samples * 2, 40);
   return Buffer.concat([h, Buffer.alloc(samples * 2)]);
 }
+
+/**
+ * Narration with emotion (joe, 21 Dec: "more emotion to what he is saying, not bland"): Chatterbox
+ * (MIT) on the owner's GPU, served by sandbox/voice/server.py. Each scene gets the director's emotion
+ * as an exaggeration setting. Only the built-in voice or voices the owner owns or has consent for.
+ */
+export interface ExpressiveVoice {
+  readonly enabled: boolean;
+  up(): Promise<boolean>;
+  speak(text: string, s: { exaggeration: number; cfg_weight: number; temperature: number }): Promise<Buffer>;
+}
+export const noExpressiveVoice: ExpressiveVoice = { enabled: false, up: async () => false, speak: async () => { throw new MediaError("voice_off", "No expressive voice is set up."); } };
+
+export function chatterboxVoice(baseUrl: string, fetchImpl: typeof fetch = fetch): ExpressiveVoice {
+  const url = (p: string) => new URL(p, baseUrl).toString();
+  return {
+    enabled: true,
+    async up() { try { return (await fetchImpl(url("/health"), { signal: AbortSignal.timeout(3000) })).ok; } catch { return false; } },
+    async speak(text, s) {
+      const r = await fetchImpl(url("/tts"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: spoken(text), ...s, seed: 7 }), signal: AbortSignal.timeout(5 * 60_000) });
+      if (!r.ok) throw new MediaError("voice_failed", `The expressive voice answered ${r.status}: ${(await r.text()).slice(0, 200)}`);
+      return Buffer.from(await r.arrayBuffer());
+    },
+  };
+}

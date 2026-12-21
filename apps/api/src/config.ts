@@ -81,6 +81,12 @@ const Env = z.object({
   /** Free scriptwriter for topic-only videos: Ollama on this PC (joe's choice until the January credits). Empty = off. */
   OLLAMA_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)).default("http://127.0.0.1:11434"),
   OLLAMA_MODEL: z.string().default("qwen3:8b"),
+  // The owner's model studio (21 Dec): ComfyUI pictures (Z-Image-Turbo) and the Chatterbox voice with emotion.
+  COMFY_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)).default("http://127.0.0.1:8188"),
+  COMFY_UNET: z.string().default("z_image_turbo_fp8_e4m3fn.safetensors"),
+  COMFY_CLIP: z.string().default("qwen_3_4b.safetensors"),
+  COMFY_VAE: z.string().default("ae.safetensors"),
+  EXPRESSIVE_VOICE_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)).default("http://127.0.0.1:8004"),
   /** ACE-Step 1.5 API on this PC (`uv run acestep-api --port 8002`): a fresh track per video. Empty = library only. */
   MUSIC_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)).default("http://127.0.0.1:8002"),
   /** The creator edit (Remotion, `pnpm editor:build`). Empty = plain FFmpeg captions only. If the image is missing, the plain edit is used. */
