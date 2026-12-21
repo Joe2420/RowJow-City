@@ -90,7 +90,10 @@ export function writersRoom(baseUrl: string, model: string, opts: { fetchImpl?: 
         }
         log(`critique: ${JSON.stringify(c.scores)}`);
         room.lastNotes = { angle, scores: c.scores, fixes: c.fixes };
-        if (Object.values(c.scores).some((v) => v < 8) && c.fixes.length) {
+        const weak = Object.entries(c.scores).filter(([, v]) => v < 8);
+        if (weak.length) {
+          // Always named, so a critic without a usable fix still gets a rewrite (22 Dec: all sevens, no fixes, no rewrite).
+          c.fixes.push(`The weakest points: ${weak.map(([k, v]) => `${k} ${v}/10`).join(", ")}. Make those clearly stronger, and open on a heading that stops a stranger.`);
           const again = await writer.write(topic, `${brief}\nRewrite this draft, keeping what works and applying every fix.\nDraft:\n${draft.scenes.map((s, i) => `${i + 1}. [${s.heading}] ${s.narration}`).join("\n")}\nFixes:\n- ${c.fixes.join("\n- ")}`, facts);
           draft = again;
         }

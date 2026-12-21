@@ -60,8 +60,29 @@ describe("made-up numbers (Koda, 21 Dec: \"23 minutes per scroll\")", () => {
     expect(madeUpStats(out.scenes, TOPIC)).toEqual([]);
     expect(drafts).toBe(5);
     expect(room.lastNotes?.scores.true).toBe(1);
-    expect(room.lastNotes?.fixes).toHaveLength(1);
+    expect(room.lastNotes?.fixes.join(" ")).not.toContain("say 'You lose");
     expect(asked[4]).toContain('Remove made-up facts: "23 minutes"');
+  });
+});
+
+describe("the writers' room rewrite", () => {
+  it("still rewrites a weak draft when the critic gave no usable fix", async () => {
+    let drafts = 0;
+    let last = "";
+    const beat = (n: number) => ({ heading: `Beat ${n}`, narration: `Beat number ${n} here: your thumb flicks up again, the screen glows, and another video slides in before you even decide anything at all.` });
+    const fake = (async (u: string | URL, init?: RequestInit) => {
+      if (!String(u).endsWith("/api/chat")) return Response.json({});
+      const { messages } = JSON.parse(String(init?.body)) as { messages: Array<{ content: string }> };
+      const json = (o: unknown) => Response.json({ message: { content: JSON.stringify(o) } });
+      if (messages[0]!.content.startsWith("You are the head writer")) return json({ angles: [], best: 0 });
+      if (messages[0]!.content.startsWith("You are a ruthless")) return json({ scores: { hook: 6, tension: 9, specific: 7, spoken: 9, payoff: 9, true: 9 }, fixes: ["Line 1: say 'You lose 23 minutes per scroll.'"] });
+      drafts++;
+      last = messages.at(-1)!.content;
+      return json({ title: `draft ${drafts}`, music: "tense", scenes: [1, 2, 3, 4].map(beat) });
+    }) as typeof fetch;
+    expect((await writersRoom("http://o", "m", { fetchImpl: fake }).write(TOPIC, "")).title).toBe("draft 2");
+    expect(last).toContain("weakest points: hook 6/10, specific 7/10");
+    expect(last).not.toContain("23 minutes");
   });
 });
 
