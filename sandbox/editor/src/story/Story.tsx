@@ -74,6 +74,30 @@ function phrases(words: EditWord[]): EditWord[][] {
   return out.flatMap((ph) => { const n = Math.ceil(ph.length / 4); return [...Array(n)].map((_, k) => ph.slice(Math.round((k * ph.length) / n), Math.round(((k + 1) * ph.length) / n))); });
 }
 
+/** All big text stays below this line, so the face in the upper part of the picture is never covered. */
+const TEXT_TOP = 0.6;
+
+/**
+ * 21 Dec: 4-line phrases ran off the bottom ("MORNING" cut at the edge). At most 3 lines (wider lines if
+ * needed), and the font shrinks so the block always ends above 92% of the height.
+ */
+function fitLines<T>(items: T[], text: (x: T) => string, width: number, height: number): { lines: T[][]; size: number } {
+  const len = (l: T[]) => l.map(text).join(" ").length;
+  const wrap = (cap: number) => {
+    const ls: T[][] = [];
+    for (const w of items) {
+      const last = ls.at(-1);
+      if (last && len(last) + text(w).length + 1 <= cap) last.push(w);
+      else ls.push([w]);
+    }
+    return ls;
+  };
+  let cap = 10;
+  let lines = wrap(cap);
+  while (lines.length > 3 && cap < 40) lines = wrap(++cap);
+  return { lines, size: Math.min(width * 0.2, (width * 0.9) / Math.max(4, Math.max(...lines.map(len)) * 0.5), (height * (0.92 - TEXT_TOP)) / (lines.length * 1.1)) };
+}
+
 function BigWords({ p }: { p: EditProps }) {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
@@ -85,24 +109,9 @@ function BigWords({ p }: { p: EditProps }) {
   const ph = all[i]!;
   const next = all[i + 1]?.[0]!.start ?? ph.at(-1)!.end + 700;
   const exit = interpolate(t, [next - 140, next], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-  // 21 Dec: 4-line phrases ran off the bottom ("MORNING" cut at the edge). At most 3 lines (wider lines
-  // if needed), and the font shrinks so the block always ends above 92% of the height.
-  const wrap = (cap: number) => {
-    const ls: EditWord[][] = [];
-    for (const w of ph) {
-      const last = ls.at(-1);
-      if (last && last.map((x) => x.word).join(" ").length + w.word.length + 1 <= cap) last.push(w);
-      else ls.push([w]);
-    }
-    return ls;
-  };
-  let cap = 10;
-  let lines = wrap(cap);
-  while (lines.length > 3 && cap < 40) lines = wrap(++cap);
-  const longest = Math.max(...lines.map((l) => l.map((x) => x.word).join(" ").length));
-  const size = Math.min(width * 0.2, (width * 0.9) / Math.max(4, longest * 0.5), (height * (0.92 - 0.6)) / (lines.length * 1.1));
+  const { lines, size } = fitLines(ph, (w) => w.word, width, height);
   return (
-    <AbsoluteFill style={{ top: height * 0.6, alignItems: "center", opacity: 1 - exit, transform: `translateY(${-exit * 60}px) scale(${1 - exit * 0.05})` }}>
+    <AbsoluteFill style={{ top: height * TEXT_TOP, alignItems: "center", opacity: 1 - exit, transform: `translateY(${-exit * 60}px) scale(${1 - exit * 0.05})` }}>
       {lines.map((line, li) => (
         <div key={li} style={{ display: "flex", gap: size * 0.2, justifyContent: "center", lineHeight: 0.98 }}>
           {line.map((w, wi) => {
@@ -122,24 +131,29 @@ function BigWords({ p }: { p: EditProps }) {
   );
 }
 
-/** The hook: giant stacked words slammed in one by one over the first shot, the last line on a colour block. */
+/**
+ * The hook: big words slammed in one by one over the first shot, the last line on a colour block. 21 Dec
+ * night: it was a stack over the whole frame and hid the character's face; now it sits where the later words sit.
+ */
 function Hook({ p }: { p: EditProps }) {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
   const t = (frame / fps) * 1000;
   if (t > p.hook.end + 150 || !p.hook.lines.length) return null;
   const out = interpolate(t, [p.hook.end - 120, p.hook.end + 150], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-  const words = p.hook.lines.flatMap((l, li) => l.split(" ").map((w) => ({ w, last: li === p.hook.lines.length - 1 })));
-  // One word per line, centred a little high: the stack must fit between 4% and 92% of the height.
-  const size = Math.min(width * 0.22, (width * 0.9) / Math.max(4, Math.max(...words.map((x) => x.w.length)) * 0.5), (height * 0.76) / (words.length * 1.02));
+  const words = p.hook.lines.flatMap((l) => l.split(" ")).map((w, i) => ({ w, i }));
+  const { lines, size } = fitLines(words, (x) => x.w, width, height);
   return (
-    <AbsoluteFill style={{ justifyContent: "center", alignItems: "center", opacity: out, top: -height * 0.06 }}>
-      {words.map((x, i) => {
-        const s = spring({ frame: frame - i * 4, fps, config: { damping: 12, stiffness: 240, mass: 0.6 } });
+    <AbsoluteFill style={{ alignItems: "center", opacity: out, top: height * TEXT_TOP }}>
+      {lines.map((line, li) => {
+        const last = li === lines.length - 1;
         return (
-          <div key={i} style={{ position: "relative", fontFamily: ANTON, fontSize: size, lineHeight: 0.95, color: x.last ? "#0d0d0d" : "#fff", padding: x.last ? `0 ${size * 0.12}px` : 0, transform: `scale(${interpolate(s, [0, 1], [2.2, 1])}) rotate(${(1 - s) * (i % 2 ? 10 : -10)}deg)`, opacity: s > 0.02 ? 1 : 0, WebkitTextStroke: x.last ? undefined : `${size * 0.07}px #0d0d0d`, paintOrder: "stroke fill", textShadow: x.last ? undefined : `0 ${size * 0.07}px 0 #0d0d0d` }}>
-            {x.last ? <div style={{ position: "absolute", inset: 0, backgroundColor: p.accent, transform: "rotate(-2deg)", boxShadow: `0 ${size * 0.07}px 0 #0d0d0d` }} /> : null}
-            <span style={{ position: "relative" }}>{x.w}</span>
+          <div key={li} style={{ position: "relative", display: "flex", gap: size * 0.2, justifyContent: "center", fontFamily: ANTON, fontSize: size, lineHeight: 0.98, color: last ? "#0d0d0d" : "#fff", padding: last ? `0 ${size * 0.12}px` : 0, WebkitTextStroke: last ? undefined : `${size * 0.07}px #0d0d0d`, paintOrder: "stroke fill", textShadow: last ? undefined : `0 ${size * 0.07}px 0 #0d0d0d` }}>
+            {last ? <div style={{ position: "absolute", inset: 0, backgroundColor: p.accent, transform: `rotate(-2deg) scaleX(${spring({ frame: frame - line[0]!.i * 4, fps, config: { damping: 15, stiffness: 280, mass: 0.5 } })})`, boxShadow: `0 ${size * 0.07}px 0 #0d0d0d` }} /> : null}
+            {line.map(({ w, i }) => {
+              const s = spring({ frame: frame - i * 4, fps, config: { damping: 12, stiffness: 240, mass: 0.6 } });
+              return <span key={i} style={{ position: "relative", display: "inline-block", transform: `scale(${interpolate(s, [0, 1], [2.2, 1])}) rotate(${(1 - s) * (i % 2 ? 10 : -10)}deg)`, opacity: s > 0.02 ? 1 : 0 }}>{w}</span>;
+            })}
           </div>
         );
       })}

@@ -165,10 +165,10 @@ export async function renderVersion({ db, voice, renderer, mediaDir, footage, mu
           await studio.pictures.free?.();
           try {
             const checkAll = async (which: number[], pics: (n: number) => Buffer) => {
-              const items = which.map((n) => ({ png: pics(n), line: shots[n]!.line, brief: shots[n]!.shot.action }));
+              const items = which.map((n) => ({ png: pics(n), line: shots[n]!.line, brief: shots[n]!.shot.action, ...(shots[n]!.shot.text ? { text: shots[n]!.shot.text } : {}) }));
               if (studio.judge.scoreAll) return studio.judge.scoreAll(items, character.look, (what, k) => progress(`${what} picture ${which[k]! + 1} of ${shots.length}`));
               const out: Array<{ score: number; note: string }> = [];
-              for (const [k, it] of items.entries()) { await progress(`Checking picture ${which[k]! + 1} of ${shots.length}`); out.push(await studio.judge.score(it.png, it.line, it.brief, character.look)); }
+              for (const [k, it] of items.entries()) { await progress(`Checking picture ${which[k]! + 1} of ${shots.length}`); out.push(await studio.judge.score(it.png, it.line, it.brief, character.look, it.text)); }
               return out;
             };
             for (const [n, c] of (await checkAll(shots.map((_, n) => n), (n) => pngs[n]!)).entries()) checks[n] = c;

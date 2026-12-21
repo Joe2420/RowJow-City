@@ -1,5 +1,5 @@
 import { MOODS } from "./look.js";
-import { ollamaWriter, type ScriptWriter, type WrittenScript } from "./writer.js";
+import { madeUpStats, ollamaWriter, type ScriptWriter, type WrittenScript } from "./writer.js";
 
 /**
  * The writers' room (joe, 21 Dec: "what a bad script, make an actual good one"). A single pass of a
@@ -27,14 +27,14 @@ const CRITIQUE_SCHEMA = {
 
 export const ANGLES_PROMPT = `You are the head writer of a hit animated short-video channel. For the topic, pitch 5 different angles for a 30-40 second vertical short. Each angle has:
 - hook: the first spoken line, under 12 words, that makes a scrolling viewer stop (a specific picture, a contradiction, or a direct challenge; never "Did you know").
-- insight: the real, true mechanism or surprising idea the video explains (no invented statistics).
+- insight: the real, true mechanism or surprising idea the video explains (no invented statistics, times or amounts).
 - payoff: the final line, which calls back to the hook and leaves the viewer with something to do or repeat.
 - score: 1-10, how likely a viewer watches to the end and shares it. Be harsh; most ideas are a 5.
 Then give "best": the index of the strongest angle. Return JSON only.`;
 
 export const CRITIQUE_PROMPT = `You are a ruthless script editor for viral vertical shorts. Score the draft 1-10 on each:
-hook (would a scrolling stranger stop in the first 2 seconds), tension (does each scene pull into the next), specific (vivid concrete pictures, no generic lines), spoken (sounds natural said out loud, varied rhythm, nothing a voice would stumble on), payoff (satisfying end that calls back to the hook), true (nothing made up or exaggerated).
-A 7 is average; only give 9-10 to work you would put on a top channel. Then list up to 6 concrete fixes, each naming the exact line and what to write instead. Return JSON only.`;
+hook (would a scrolling stranger stop in the first 2 seconds), tension (does each scene pull into the next), specific (vivid concrete pictures, no generic lines), spoken (sounds natural said out loud, varied rhythm, nothing a voice would stumble on), payoff (satisfying end that calls back to the hook), true (nothing made up or exaggerated; any number, amount of time, study or fact that the topic and notes do not give makes this a 1).
+A 7 is average; only give 9-10 to work you would put on a top channel. Then list up to 6 concrete fixes, each naming the exact line and what to write instead; never put a number in a fix that the topic and notes do not give. Return JSON only.`;
 
 async function askJson<T>(baseUrl: string, model: string, system: string, user: string, schema: object, f: typeof fetch): Promise<T> {
   const r = await f(new URL("/api/chat", baseUrl).toString(), {
@@ -75,15 +75,23 @@ export function writersRoom(baseUrl: string, model: string, opts: { fetchImpl?: 
       } catch (e) { log(`angles skipped: ${(e as Error).message.slice(0, 120)}`); }
       // 2. Draft.
       const writer = ollamaWriter(baseUrl, model, { fetchImpl: f });
+      // Numbers may only come from the owner: the angle, the draft and the fixes are the model's own words.
+      const facts = `${topic} ${notes}`;
       const brief = [notes, angle, host.trim()].filter(Boolean).join("\n");
-      let draft: WrittenScript = await writer.write(topic, brief);
+      let draft: WrittenScript = await writer.write(topic, brief, facts);
       // 3. Critique, 4. rewrite once when any score is under 8.
       try {
-        const c = await askJson<{ scores: Record<string, number>; fixes: string[] }>(baseUrl, model, CRITIQUE_PROMPT, `Topic: ${topic}\nDraft:\n${draft.scenes.map((s, i) => `${i + 1}. [${s.heading}] ${s.narration}`).join("\n")}`, CRITIQUE_SCHEMA, f);
+        const c = await askJson<{ scores: Record<string, number>; fixes: string[] }>(baseUrl, model, CRITIQUE_PROMPT, `Topic: ${topic}\nNotes: ${notes.slice(0, 1500) || "none"}\nDraft:\n${draft.scenes.map((s, i) => `${i + 1}. [${s.heading}] ${s.narration}`).join("\n")}`, CRITIQUE_SCHEMA, f);
+        const claims = madeUpStats(draft.scenes, facts);
+        c.fixes = c.fixes.filter((x) => !madeUpStats([{ narration: x }], facts).length);
+        if (claims.length) {
+          c.scores.true = 1;
+          c.fixes.unshift(`Take out the made-up ${claims.map((x) => `"${x}"`).join(", ")}: say it as a feeling or a picture, without a number.`);
+        }
         log(`critique: ${JSON.stringify(c.scores)}`);
         room.lastNotes = { angle, scores: c.scores, fixes: c.fixes };
         if (Object.values(c.scores).some((v) => v < 8) && c.fixes.length) {
-          const again = await writer.write(topic, `${brief}\nRewrite this draft, keeping what works and applying every fix.\nDraft:\n${draft.scenes.map((s, i) => `${i + 1}. [${s.heading}] ${s.narration}`).join("\n")}\nFixes:\n- ${c.fixes.join("\n- ")}`);
+          const again = await writer.write(topic, `${brief}\nRewrite this draft, keeping what works and applying every fix.\nDraft:\n${draft.scenes.map((s, i) => `${i + 1}. [${s.heading}] ${s.narration}`).join("\n")}\nFixes:\n- ${c.fixes.join("\n- ")}`, facts);
           draft = again;
         }
       } catch (e) { log(`critique skipped: ${(e as Error).message.slice(0, 120)}`); }

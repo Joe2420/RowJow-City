@@ -161,7 +161,7 @@ describe("scriptwriter for topic-only videos (free model on the PC)", () => {
       const chats = sent.filter((x) => x.url.endsWith("/api/chat")).length;
       return Response.json({ message: { content: JSON.stringify(chats === 1 ? short : long) } });
     }) as typeof fetch;
-    const w = await ollamaWriter("http://127.0.0.1:11434", "qwen3:8b", { fetchImpl: fake }).write("why traders blow up accounts", "");
+    const w = await ollamaWriter("http://127.0.0.1:11434", "qwen3:8b", { fetchImpl: fake }).write("why traders blow up accounts", "90% of traders blow their account. Risk one percent per trade.");
     const chats = sent.filter((x) => x.url.endsWith("/api/chat"));
     expect(chats).toHaveLength(2);
     expect(chats[0]!.body).toMatchObject({ model: "qwen3:8b", stream: false, think: false });
@@ -310,11 +310,11 @@ describe("the model studio: director, pictures, story shots (21 Dec)", () => {
       if (sys.startsWith("You are the head writer")) return Response.json({ message: { content: JSON.stringify({ angles: [{ hook: "Your thumb has a mind", insight: "variable rewards", payoff: "Thumb down", score: 8 }, { hook: "meh", insight: "x", payoff: "y", score: 3 }, { hook: "a", insight: "b", payoff: "c", score: 2 }, { hook: "d", insight: "e", payoff: "f", score: 1 }], best: 0 }) } });
       if (sys.startsWith("You are a ruthless")) return Response.json({ message: { content: JSON.stringify({ scores: { hook: 6, tension: 8, specific: 8, spoken: 8, payoff: 8, true: 9 }, fixes: ["Line 1: start on the thumb"] }) } });
       drafts++;
-      return Response.json({ message: { content: JSON.stringify(script(drafts === 1 ? "first" : "second")) } });
+      return Response.json({ message: { content: JSON.stringify(script(drafts === 1 ? "first" : "next")) } });
     }) as typeof fetch;
     const room = writersRoom("http://x", "qwen3:30b", { fetchImpl: fake });
     const out = await room.write("Why you can't stop scrolling", "");
-    expect(out.title).toBe("second");
+    expect(out.title).toBe("next");
     expect(drafts).toBe(2);
     expect(room.lastNotes?.angle).toContain("Your thumb has a mind");
   });
@@ -353,12 +353,15 @@ describe("the model studio: director, pictures, story shots (21 Dec)", () => {
     expect(sent[0]!.model).toBe("qwen2.5vl:3b");
     expect(sent[0]!.messages?.[0]?.content).not.toContain("red chart");
     expect(sent[0]!.messages?.[0]?.images?.[0]).toBe("AQID");
-    expect(sent[1]!.model).toBe("qwen3:8b");
-    expect(sent[1]!.think).toBe(false);
+    // Then it only reads the writing, still without being told what was meant.
+    expect(sent[1]!.messages?.[0]?.content).toContain("Write exactly any text visible");
+    expect(sent[1]!.messages?.[0]?.images?.[0]).toBe("AQID");
+    expect(sent[2]!.model).toBe("qwen3:8b");
+    expect(sent[2]!.think).toBe(false);
     // The objects are chosen from the brief alone, before the description is shown.
-    expect(sent[1]!.messages?.[0]?.content).toContain("red chart");
-    expect(sent[1]!.messages?.[0]?.content).not.toContain("staring at a phone");
-    expect(sent[2]!.messages?.[0]?.content).toContain("Rex, a green cartoon raptor");
+    expect(sent[2]!.messages?.[0]?.content).toContain("red chart");
+    expect(sent[2]!.messages?.[0]?.content).not.toContain("staring at a phone");
+    expect(sent[3]!.messages?.[0]?.content).toContain("Rex, a green cartoon raptor");
   });
   it("looks at all pictures before comparing any, so the graphics card swaps models once", async () => {
     const { ollamaJudge } = await import("../src/media/director.js");
@@ -374,7 +377,7 @@ describe("the model studio: director, pictures, story shots (21 Dec)", () => {
       return Response.json({ message: { content: JSON.stringify(answer) } });
     }) as typeof fetch;
     const r = await ollamaJudge("http://o", "see", fake, "think").scoreAll!([1, 2].map((b) => ({ png: Buffer.from([b]), line: "l", brief: "b" })), "Rex");
-    expect(calls).toEqual(["see", "see", "unload see", "think", "think", "think", "think", "unload think"]);
+    expect(calls).toEqual(["see", "see", "see", "see", "unload see", "think", "think", "think", "think", "unload think"]);
     expect(r.map((x) => x.score)).toEqual([10, 4]);
   });
   it("cuts each scene's two shots at the clause end nearest halfway", async () => {

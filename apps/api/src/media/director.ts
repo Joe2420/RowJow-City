@@ -48,7 +48,8 @@ Each shot is ONE frozen frame of a big-budget animated film. Shot 1 shows the fi
 - face: the facial expression in 3 to 8 words that matches the emotion (wide terrified eyes, jaw dropped; exhausted droopy eyes with dark circles; huge triumphant grin). Only smile when the line is happy.
 - setting: where it happens, with lighting and colors that match the emotion. 6 to 15 words.
 - camera: one of ${CAMERAS.join(", ")}. Use at least 4 different cameras in the film, never the same camera twice in a row; use extreme close-up for the strongest feeling and wide or low angle for the big metaphors.
-- text: optional, at most 3 words that appear IN the picture on a screen, sign or note (like "-$200" or "3:00 AM"), only when the narration says a number or a key word. Otherwise leave it out.
+- text: usually left out. Only when the narration says a number or a key word: ONE number or at most 2 short words that appear IN the picture on a screen, sign or note (like "-$200", "3:00 AM" or "CLOSE"). The picture model misspells anything longer.
+- Never put other writing in action or setting: no sentences, messages, comments or labels on screens and signs. Show icons, colours, light and objects instead.
 No logos, no real brands, no real people.
 
 music: one line for a composer describing instrumental background music that fits THIS topic's world and its emotional arc: genre, 3 or 4 instruments, tempo in bpm and mood (for late-night phone scrolling: dreamy synthwave at 95 bpm, airy pads, a ticking-clock hi-hat, soft 808 kick, rising into hopeful chords at the end). Never aggressive phonk, cowbell or heavy metal unless the topic is about racing, fights or anger. Instrumental only, no vocals.`;
@@ -78,6 +79,25 @@ export const DIRECTOR_SCHEMA = {
 const ShotZ = z.object({ action: z.string().trim().min(8).max(400), face: z.string().trim().max(120).optional(), setting: z.string().trim().min(3).max(200), camera: z.enum(CAMERAS), text: z.string().trim().max(24).optional() });
 const PlanZ = z.object({ music: z.string().trim().max(400).optional(), scenes: z.array(z.object({ emotion: z.enum(EMOTIONS), shots: z.array(ShotZ).min(1).max(3) })) });
 
+/** The writing a picture may carry: a number or at most two short words; anything else comes out misspelled ("1 hour scropled", 21 Dec). */
+export function cleanText(text?: string): string | undefined {
+  const t = (text ?? "").replace(/^[\s"'“”‘’]+|[\s"'“”‘’.]+$/g, "").replace(/\s+/g, " ");
+  if (!/[\p{L}\d]/u.test(t) || /^(none|no text|n\/a|null)$/i.test(t)) return undefined;
+  const words = t.split(" ");
+  return words.length <= 2 && words.every((w) => w.replace(/[^\p{L}\d]/gu, "").length <= 9) ? t : undefined;
+}
+
+const letters = (t: string) => t.toLowerCase().replace(/[^\p{L}\d]+/gu, "");
+
+/** One shot with only the writing it can carry: quoted writing in the action that is not the shot's text becomes shapes. */
+function cleanShot(shot: Shot): Shot {
+  const { text: raw, ...rest } = shot;
+  const text = cleanText(raw);
+  const strip = (s: string) => s.replace(/(^|[\s(:])(?:'([^']{1,80})'|"([^"]{1,80})"|“([^”]{1,80})”|‘([^’]{1,80})’)(?![\p{L}\d])/gu, (all, pre: string, ...q: Array<string | undefined>) =>
+    text && letters(q.slice(0, 4).find(Boolean) ?? "") === letters(text) ? all : `${pre}glowing shapes`);
+  return { ...rest, action: strip(rest.action), setting: strip(rest.setting), ...(text ? { text } : {}) };
+}
+
 /** Checks the plan and fills gaps, so there is always one plan per scene with two shots. */
 export function fitPlan(raw: unknown, scenes: number): ScenePlan[] {
   const p = PlanZ.parse(raw);
@@ -85,7 +105,7 @@ export function fitPlan(raw: unknown, scenes: number): ScenePlan[] {
     const s = p.scenes[i] ?? p.scenes.at(-1)!;
     const a = s.shots[0]!;
     const b = s.shots[1] ?? { ...a, camera: a.camera === "close-up" ? "wide" as const : "close-up" as const };
-    return { emotion: s.emotion, shots: [a, b] };
+    return { emotion: s.emotion, shots: [cleanShot(a), cleanShot(b)] };
   });
 }
 
@@ -109,7 +129,7 @@ const LIGHT: Record<Emotion, string> = {
 
 /** The picture model's prompt for one shot: camera and character first (the model weighs the start most), then the action, face, place, light and the house style. */
 export function shotPrompt(shot: Shot, character: Character, emotion: Emotion, style: string = FILM_STYLE): string {
-  const text = shot.text ? ` The words "${shot.text.replace(/"/g, "")}" are clearly written in the scene.` : "";
+  const text = shot.text ? ` The words "${shot.text.replace(/"/g, "")}" are the only writing in the scene, large and spelled exactly like that.` : " No text, letters, numbers or writing anywhere; screens and signs show only light, colours and simple icons.";
   const face = shot.face ? ` ${character.name}'s face: ${shot.face.replace(/\.$/, "")}.` : "";
   return `${CAMERA_WORDS[shot.camera] ?? shot.camera} of ${character.look}. ${shot.action.replace(/\.$/, "")}.${face} Setting: ${shot.setting.replace(/\.$/, "")}, ${LIGHT[emotion]}.${text} ${style}.`;
 }
@@ -175,11 +195,11 @@ export function ollamaDirector(baseUrl: string, model: string, opts: { fetchImpl
  * 21 Dec evening: the first run scored every picture 0 ("a dinosaur, not a human"), so the judge is now
  * told who the cartoon star is, writes its note before the score, and scores against fixed anchors.
  */
-export interface Judge { readonly enabled: boolean; score(png: Buffer, line: string, brief: string, star?: string): Promise<{ score: number; note: string }>; release?(): Promise<void>;
+export interface Judge { readonly enabled: boolean; score(png: Buffer, line: string, brief: string, star?: string, text?: string): Promise<{ score: number; note: string }>; release?(): Promise<void>;
   /** Many pictures at once: all looks first, then all comparisons, so the graphics card swaps models once and not twice per picture. */
-  scoreAll?(items: Array<{ png: Buffer; line: string; brief: string }>, star?: string, onStep?: (what: "Looking at" | "Judging", n: number) => Promise<void> | void): Promise<Array<{ score: number; note: string }>> }
+  scoreAll?(items: Array<{ png: Buffer; line: string; brief: string; text?: string }>, star?: string, onStep?: (what: "Looking at" | "Judging", n: number) => Promise<void> | void): Promise<Array<{ score: number; note: string }>> }
 /** The judge's two halves apart, so many pictures can be looked at first and compared after, with one model swap in all. */
-export interface TwoStepJudge extends Judge { look(png: Buffer): Promise<Look>; compare(look: Look, line: string, brief: string, star?: string): Promise<{ score: number; note: string; answers: JudgeAnswers }>; release(which?: "look" | "compare"): Promise<void> }
+export interface TwoStepJudge extends Judge { look(png: Buffer): Promise<Look>; compare(look: Look, line: string, brief: string, star?: string, text?: string): Promise<{ score: number; note: string; answers: JudgeAnswers }>; release(which?: "look" | "compare"): Promise<void> }
 export const noJudge: Judge = { enabled: false, score: async () => ({ score: 10, note: "not checked" }) };
 
 /**
@@ -201,6 +221,24 @@ Answer in JSON:
 - text: writing in the frame: "none", "readable" (real words, spelled right) or "garbled" (misspelled or nonsense letters).
 - lower_third: the bottom third of the frame, where captions go: "calm" (simple, darker) or "busy" (faces, text or bright detail there).
 Return JSON only.`;
+}
+
+/** Asked on its own: in one question with the description the model calls misspelled writing "readable". */
+export function readQuestion(): string {
+  return `Read this picture like a scanner. Write exactly any text visible in it: every word, number and letter on screens, signs, clocks, clothes and walls, letter by letter as drawn, mistakes included. Do not correct the spelling and do not describe the picture. If there is no writing at all, answer "none".
+Return JSON only: {"written": "..."}`;
+}
+
+/**
+ * Does the writing that was read match what the shot asked for? With no text asked for, digits and stray
+ * letters pass (a clock face), a word does not; with text asked for, it must be there and nothing else.
+ */
+export function textMatches(written: string, want?: string): boolean {
+  const read = /^\W*(none|no (visible )?(text|writing).*)\W*$/i.test(written) ? "" : written;
+  const hasWord = (t: string) => /\p{L}{3,}/u.test(t);
+  if (!want) return !hasWord(read);
+  const w = letters(want);
+  return letters(read).includes(w) && !hasWord(letters(read).replaceAll(w, " "));
 }
 
 /**
@@ -229,12 +267,13 @@ Be a strict judge and use only the description. Answer in JSON:
 Return JSON only.`;
 }
 
-export interface Look { seen?: string; character?: string; objects?: string; action?: string; anatomy?: string; text?: string; lower_third?: string }
-export interface JudgeAnswers { star?: string | boolean; line_match?: number; key_objects?: string[]; found?: number; anatomy?: string; text?: string; lower_third?: string; broken?: boolean }
+export interface Look { seen?: string; character?: string; objects?: string; action?: string; anatomy?: string; text?: string; lower_third?: string; /** The writing in the frame, read on its own. */ written?: string }
+export interface JudgeAnswers { /** false: the writing in the frame is not what the shot asked for. */ text_ok?: boolean; star?: string | boolean; line_match?: number; key_objects?: string[]; found?: number; anatomy?: string; text?: string; lower_third?: string; broken?: boolean }
 
 /**
  * The checks as a 0-10 score: line match up to 3 (only 4-5 out of 5 earns much), the brief's key objects
  * up to 3, the star on model 2, clean anatomy 1, no garbled text and a calm lower third for the captions 1.
+ * Wrong or misspelled writing costs 3 and caps the score at 6, so the shot is drawn again.
  * A frame with none of the brief's objects is another scene: 5 at most.
  */
 export function judgeScore(a: JudgeAnswers): number {
@@ -246,6 +285,7 @@ export function judgeScore(a: JudgeAnswers): number {
   const objects = Math.round((3 * Math.max(0, Math.min(want, a.found ?? 0))) / want);
   let s = line + objects + star + pick({ clean: 1 }, anatomy) + (a.text !== "garbled" && a.lower_third === "calm" ? 1 : 0);
   if (a.key_objects?.length && !a.found) s = Math.min(s, 5);
+  if (a.text_ok === false) s = Math.min(s - 3, 6);
   if (anatomy === "broken") s = Math.min(s, 2);
   if ((a.line_match ?? 0) <= 2) s = Math.min(s, 4);
   return Math.max(0, Math.min(10, s));
@@ -271,16 +311,17 @@ const MATCH_FORMAT = {
   },
 };
 
+const READ_FORMAT = { type: "object", required: ["written"], properties: { written: { type: "string" } } };
 const WANT_FORMAT = { type: "object", required: ["key_objects"], properties: { key_objects: { type: "array", items: { type: "string" } } } };
 
 /** A short note of what cost points, so a redraw knows what to fix. */
-export function judgeNote(o: JudgeAnswers & { seen?: string }): string {
+export function judgeNote(o: JudgeAnswers & { seen?: string; written?: string }, wantText?: string): string {
   const misses = [
     `line ${o.line_match ?? "?"}/5`,
     `objects ${o.found ?? "?"}/${o.key_objects?.length ?? "?"}${o.key_objects?.length ? ` (${o.key_objects.join(", ").slice(0, 60)})` : ""}`,
     o.star !== "on_model" && `star ${o.star ?? "?"}`,
     o.anatomy !== "clean" && `anatomy ${o.anatomy ?? "?"}`,
-    o.text === "garbled" && "garbled text",
+    o.text_ok === false ? `reads "${String(o.written ?? "").slice(0, 40)}", wanted ${wantText ? `"${wantText}"` : "no writing"}` : o.text === "garbled" && "garbled text",
     o.lower_third === "busy" && "busy lower third",
   ].filter(Boolean).join(", ");
   return `Shows: ${String(o.seen ?? "").replace(/[.\s]+$/, "").slice(0, 110)}. ${misses}.`.slice(0, 260);
@@ -300,14 +341,14 @@ export function ollamaJudge(baseUrl: string, model: string, fetchImpl: typeof fe
     return JSON.parse(j.message?.content ?? "{}") as T;
   };
   const unload = (m: string) => fetchImpl(new URL("/api/generate", baseUrl).toString(), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: m, keep_alive: 0 }), signal: AbortSignal.timeout(20_000) }).catch(() => undefined);
-  const look = (png: Buffer) => chat<Look>(model, lookQuestion(), LOOK_FORMAT, png);
-  const compare = async (seen: Look, line: string, brief: string, star?: string) => {
+  const look = (png: Buffer) => chat<Look>(model, lookQuestion(), LOOK_FORMAT, png).then(async (seen): Promise<Look> => ({ ...seen, written: (await chat<{ written?: string }>(model, readQuestion(), READ_FORMAT, png)).written ?? "" }));
+  const compare = async (seen: Look, line: string, brief: string, star?: string, text?: string) => {
     const want = [...new Set((await chat<{ key_objects?: string[] }>(textModel, wantQuestion(brief, star), WANT_FORMAT)).key_objects ?? [])].slice(0, 4);
     const match = await chat<Omit<JudgeAnswers, "found"> & { found?: string[] }>(textModel, judgeQuestion(seen, line, brief, want, star), MATCH_FORMAT);
     // Only names from the list count, whatever else the model writes.
     const low = (match.found ?? []).map((f) => f.toLowerCase().trim());
-    const answers: JudgeAnswers & Look = { ...seen, ...match, key_objects: want, found: want.filter((w) => low.includes(w.toLowerCase().trim())).length };
-    return { score: judgeScore(answers), note: judgeNote(answers), answers };
+    const answers: JudgeAnswers & Look = { ...seen, ...match, ...(seen.written === undefined ? {} : { text_ok: textMatches(seen.written, text) }), key_objects: want, found: want.filter((w) => low.includes(w.toLowerCase().trim())).length };
+    return { score: judgeScore(answers), note: judgeNote(answers, text), answers };
   };
   return {
     enabled: true,
@@ -317,8 +358,8 @@ export function ollamaJudge(baseUrl: string, model: string, fetchImpl: typeof fe
       if (which !== "compare") await unload(model);
       if (which !== "look" && textModel !== model) await unload(textModel);
     },
-    async score(png, line, brief, star) {
-      const { score, note } = await compare(await look(png), line, brief, star);
+    async score(png, line, brief, star, text) {
+      const { score, note } = await compare(await look(png), line, brief, star, text);
       return { score, note };
     },
     async scoreAll(items, star, onStep) {
@@ -326,7 +367,7 @@ export function ollamaJudge(baseUrl: string, model: string, fetchImpl: typeof fe
       for (const [n, it] of items.entries()) { await onStep?.("Looking at", n); looks.push(await look(it.png)); }
       if (textModel !== model) await unload(model);
       const out: Array<{ score: number; note: string }> = [];
-      for (const [n, it] of items.entries()) { await onStep?.("Judging", n); const { score, note } = await compare(looks[n]!, it.line, it.brief, star); out.push({ score, note }); }
+      for (const [n, it] of items.entries()) { await onStep?.("Judging", n); const { score, note } = await compare(looks[n]!, it.line, it.brief, star, it.text); out.push({ score, note }); }
       if (textModel !== model) await unload(textModel);
       return out;
     },
