@@ -30,6 +30,7 @@ import { DockerRenderer, disabledRenderer, type Renderer } from "./media/render.
 import { projectRoutes } from "./routes/projects.js";
 import { noFootage, PexelsFootage, PixabayFootage, type FootageSource } from "./media/footage.js";
 import { aceStepMaker, noMusicMaker, type MusicMaker } from "./media/music.js";
+import { readChampion } from "./media/practice.js";
 import { noWriter, ollamaWriter, type ScriptWriter } from "./media/writer.js";
 import { noStudio, studioKit, type StudioKit } from "./media/studio.js";
 import { KokoroVoice, disabledVoice, type Voice } from "./media/voice.js";
@@ -116,7 +117,7 @@ export async function buildApp(input: {
     : noTracer);
   const music = input.music ?? (media && config.MUSIC_URL ? aceStepMaker(config.MUSIC_URL) : noMusicMaker);
   const writer = input.writer ?? (media && config.OLLAMA_URL ? ollamaWriter(config.OLLAMA_URL, config.OLLAMA_MODEL) : noWriter);
-  const studio = input.studio ?? (media ? studioKit(config) : noStudio);
+  const studio = input.studio ?? (media ? studioKit(config, () => readChampion(mediaDir)) : noStudio);
   const deps: AppDeps = { config, db, runtime, events, model, search, fetchPage: input.fetchPage ?? ((url: string) => safeFetch(url, { readPdf: config.DOCLING_URL ? doclingReader(config.DOCLING_URL) : builtinPdfReader })), workspaces, sandbox, semgrep, osv, tracer, voice, renderer, mediaDir, footage, music, writer, studio, prices };
   const app = Fastify({
     logger: config.NODE_ENV === "test" ? false : { level: "info", redact: ["req.headers.authorization", "req.headers.cookie"] },

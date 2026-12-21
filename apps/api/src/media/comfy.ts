@@ -12,7 +12,7 @@ export interface PictureMaker {
 
 export const noPictureMaker: PictureMaker = { enabled: false, draw: async () => { throw new Error("No ComfyUI picture maker is set up (COMFY_URL)."); } };
 
-export interface ZImageFiles { unet: string; clip: string; vae: string; steps?: number }
+export interface ZImageFiles { unet: string; clip: string; vae: string; steps?: number; shift?: number }
 
 /** The Z-Image-Turbo text-to-image graph in ComfyUI's API format. */
 export function zImageWorkflow(prompt: string, o: { width: number; height: number; seed: number }, files: ZImageFiles): Record<string, unknown> {
@@ -20,7 +20,7 @@ export function zImageWorkflow(prompt: string, o: { width: number; height: numbe
     "1": { class_type: "UNETLoader", inputs: { unet_name: files.unet, weight_dtype: "default" } },
     "2": { class_type: "CLIPLoader", inputs: { clip_name: files.clip, type: "lumina2", device: "default" } },
     "3": { class_type: "VAELoader", inputs: { vae_name: files.vae } },
-    "4": { class_type: "ModelSamplingAuraFlow", inputs: { model: ["1", 0], shift: 3 } },
+    "4": { class_type: "ModelSamplingAuraFlow", inputs: { model: ["1", 0], shift: files.shift ?? 3 } },
     "5": { class_type: "CLIPTextEncode", inputs: { clip: ["2", 0], text: prompt } },
     "6": { class_type: "ConditioningZeroOut", inputs: { conditioning: ["5", 0] } },
     "7": { class_type: "EmptySD3LatentImage", inputs: { width: o.width, height: o.height, batch_size: 1 } },

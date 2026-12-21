@@ -73,20 +73,20 @@ export function fitPlan(raw: unknown, scenes: number): ScenePlan[] {
 }
 
 /** The picture model's prompt for one shot. */
-export function shotPrompt(shot: Shot, character: Character, emotion: Emotion): string {
+export function shotPrompt(shot: Shot, character: Character, emotion: Emotion, style: string = FILM_STYLE): string {
   const light: Record<Emotion, string> = {
     shocked: "harsh red and purple lighting, dramatic shadows", urgent: "hot orange and red lighting, motion energy", serious: "moody blue night lighting",
     calm: "soft teal and warm dawn light", warm: "golden hour light", playful: "bright candy colors", hyped: "electric neon magenta and cyan lighting, sparks",
   };
   const text = shot.text ? `, the words "${shot.text.replace(/"/g, "")}" clearly written in the scene` : "";
-  return `${FILM_STYLE}, ${shot.camera} shot, ${character.look}. ${shot.action.replace(new RegExp(`\\b${character.name}\\b`, "g"), character.name)}. Setting: ${shot.setting}, ${light[emotion]}${text}. No watermark, no extra text.`;
+  return `${style}, ${shot.camera} shot, ${character.look}. ${shot.action.replace(new RegExp(`\\b${character.name}\\b`, "g"), character.name)}. Setting: ${shot.setting}, ${light[emotion]}${text}. No watermark, no extra text.`;
 }
 
 /** Chatterbox settings per emotion: how much it exaggerates, how fast it paces (lower cfg = faster, livelier). */
-export function voiceFor(emotion: Emotion): { exaggeration: number; cfg_weight: number; temperature: number } {
+export function voiceFor(emotion: Emotion, boost = 0): { exaggeration: number; cfg_weight: number; temperature: number } {
   const t: Record<Emotion, [number, number]> = { shocked: [0.95, 0.35], urgent: [0.85, 0.3], serious: [0.55, 0.5], calm: [0.4, 0.5], warm: [0.55, 0.45], playful: [0.8, 0.35], hyped: [1.0, 0.3] };
   const [exaggeration, cfg_weight] = t[emotion];
-  return { exaggeration, cfg_weight, temperature: 0.8 };
+  return { exaggeration: Math.min(1.6, Math.max(0.3, exaggeration + boost)), cfg_weight, temperature: 0.8 };
 }
 
 export interface Director { readonly enabled: boolean; plan(scenes: Array<{ heading: string; narration: string }>, character: Character): Promise<ScenePlan[]> }

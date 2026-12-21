@@ -250,6 +250,16 @@ describe("the model studio: director, pictures, story shots (21 Dec)", () => {
     expect(r).toEqual({ wav: Buffer.from([21]), wer: 0, takes: 2 });
     expect(seeds).toEqual([7, 21]);
   });
+  it("practises one setting a day and keeps it only when it clearly wins", async () => {
+    const { DEFAULT_TUNING, keepTrial, trialFor, videoScore, readChampion } = await import("../src/media/practice.js");
+    const changed = [0, 1, 2, 3].map((d) => trialFor(DEFAULT_TUNING, d));
+    expect(changed.map((c) => c.knob)).toEqual(["steps", "shift", "style", "voiceBoost"]);
+    for (const c of changed) expect(Object.entries(c.tuning).filter(([k, v]) => DEFAULT_TUNING[k as keyof typeof DEFAULT_TUNING] !== v)).toHaveLength(1);
+    expect(videoScore([8, 6], [0.1, 0.1])).toBe(6);
+    expect(keepTrial(7.2, [7, 7, 7])).toBe(false);
+    expect(keepTrial(7.4, [7, 7, 7])).toBe(true);
+    expect(readChampion("/nowhere")).toEqual(DEFAULT_TUNING);
+  });
   it("scores a picture with the local vision model and clamps the score", async () => {
     const { ollamaJudge } = await import("../src/media/director.js");
     let sent: { model?: string; messages?: { images?: string[] }[] } = {};

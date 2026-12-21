@@ -18,6 +18,7 @@ import { readStop } from "../stop.js";
 import { checkedTake, MediaError, VOICE_LICENCE, VOICES, wavDurationMs, type VoiceName } from "../media/voice.js";
 import { pickRules, rulesText, tagRender } from "../media/videolab.js";
 import { transitionTask } from "./tasks.js";
+import { STYLES } from "../media/practice.js";
 import { CHARACTERS, shotPrompt, voiceFor, type ScenePlan } from "../media/director.js";
 
 const LOOKS = ["rex", "koda", "vexa", "byte", "bull", "spook", "cartoon", "kinetic", "sketch", "footage"] as const;
@@ -128,11 +129,12 @@ export async function renderVersion({ db, voice, renderer, mediaDir, footage, mu
       try { plan = await studio.director.plan(job.scenes, character); } catch (e) { footageNote = `The director could not plan the shots (${(e as Error).message.slice(0, 120)}), so the drawn look was used.\n`; }
     }
     const expressive = plan && await studio.expressive.up();
+    const voiceChecks: Array<number | null> = [];
     for (const [i, s] of job.scenes.entries()) {
       await progress(`Recording the narration (scene ${i + 1} of ${job.scenes.length})`);
       const said = s.narration.replace(/\*/g, ""); // *stars* only mark words to make big on screen
       const spoken = expressive && plan
-        ? { wav: (await checkedTake(studio.expressive, studio.ears, said, voiceFor(plan[i]!.emotion))).wav, words: null }
+        ? await (async () => { const take = await checkedTake(studio.expressive, studio.ears, said, voiceFor(plan[i]!.emotion, studio.tuning().voiceBoost)); voiceChecks.push(take.wer); return { wav: take.wav, words: null }; })()
         : voice.speakTimed ? await voice.speakTimed(said, job.voice) : { wav: await voice.speak(said, job.voice), words: null };
       writeFileSync(path.join(dir, `scene_${i + 1}.wav`), spoken.wav);
       if (spoken.words) writeFileSync(path.join(dir, `scene_${i + 1}.words.json`), JSON.stringify(spoken.words));
@@ -157,7 +159,7 @@ export async function renderVersion({ db, voice, renderer, mediaDir, footage, mu
       try {
         for (const [i, sp] of plan.entries()) for (const [k, shot] of sp.shots.entries()) {
           await progress(`Drawing picture ${story.length + 1} of ${plan.length * 2}`);
-          const prompt = shotPrompt(shot, character, sp.emotion);
+          const prompt = shotPrompt(shot, character, sp.emotion, STYLES[studio.tuning().style] ?? STYLES[0]);
           let png = await studio.pictures.draw(prompt, { width: 768, height: 1344, seed: 1000 + i * 10 + k });
           // The picture check: a weak picture is drawn once more with the judge's note.
           let check = { score: 10, note: "" };
@@ -176,6 +178,8 @@ export async function renderVersion({ db, voice, renderer, mediaDir, footage, mu
         }
         writeFileSync(path.join(dir, "story.json"), JSON.stringify(story));
         writeFileSync(path.join(dir, "plan.json"), JSON.stringify(plan));
+        // What the practice scores: each voice take's word error rate (null = not checked).
+        writeFileSync(path.join(dir, "voice.json"), JSON.stringify({ wer: voiceChecks, tuning: studio.tuning() }));
       } catch (e) { footageNote = `The pictures could not all be drawn (${(e as Error).message.slice(0, 120)}), so the drawn look was used.\n`; rmSync(path.join(dir, "story.json"), { force: true }); }
       if (!existsSync(path.join(dir, "story.json"))) job = { ...job, look: "byte" };
     }

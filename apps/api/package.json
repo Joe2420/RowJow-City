@@ -19,6 +19,7 @@
     "eval:research": "tsx --env-file-if-exists=../../.env evals/research.eval.ts",
     "lab": "tsx src/cli/trading-lab.ts",
     "studio:sample": "tsx src/cli/studio-sample.ts",
+    "studio:practice": "tsx src/cli/studio-practice.ts",
     "captions": "tsx src/cli/captions.ts"
   },
   "dependencies": {
