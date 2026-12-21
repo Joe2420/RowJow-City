@@ -27,7 +27,7 @@ export function OwnScript() {
   const [mode, setMode] = useState<"topic" | "script">("topic");
   const [topic, setTopic] = useState("");
   const [notes, setNotes] = useState("");
-  const [look, setLook] = useState("byte");
+  const [look, setLook] = useState("rex");
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   const [voice, setVoice] = useState("am_michael");
@@ -83,6 +83,9 @@ export function OwnScript() {
       )}
       <div className="row">
         <select aria-label="Look" value={look} onChange={(e) => setLook(e.target.value)}>
+          <option value="rex">look: AI film with REX (neon raptor)</option>
+          <option value="koda">look: AI film with KODA (red panda)</option>
+          <option value="vexa">look: AI film with VEXA (cyber cat)</option>
           <option value="byte">look: studio with BYTE (robot)</option>
           <option value="bull">look: studio with BULL</option>
           <option value="spook">look: studio with SPOOK (ghost)</option>
