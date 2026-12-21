@@ -295,6 +295,22 @@ describe("the model studio: director, pictures, story shots (21 Dec)", () => {
     expect(drafts).toBe(2);
     expect(room.lastNotes?.angle).toContain("Your thumb has a mind");
   });
+  it("animates a picture through a saved ComfyUI image-to-video workflow", async () => {
+    const { comfyClipMaker, fillWorkflow } = await import("../src/media/comfy.js");
+    expect(fillWorkflow({ a: { inputs: { seed: "{{SEED}}", text: "go {{PROMPT}}", image: "{{IMAGE}}" } } }, { SEED: 7, PROMPT: "run", IMAGE: "x.png" })).toEqual({ a: { inputs: { seed: 7, text: "go run", image: "x.png" } } });
+    let sent: unknown = null;
+    const fake = (async (u: string | URL, init?: RequestInit) => {
+      const url = String(u);
+      if (url.endsWith("/upload/image")) return Response.json({ name: "up.png" });
+      if (url.endsWith("/prompt")) { sent = JSON.parse(String(init?.body)).prompt; return Response.json({ prompt_id: "p" }); }
+      if (url.includes("/history/")) return Response.json({ p: { status: { status_str: "success" }, outputs: { "9": { gifs: [{ filename: "w.mp4", subfolder: "", type: "output" }] } } } });
+      return new Response(new Uint8Array([0, 0, 0, 24]));
+    }) as typeof fetch;
+    const r = await comfyClipMaker("http://c", { "1": { inputs: { image: "{{IMAGE}}", length: "{{FRAMES}}" } } }, { frames: 49, fps: 24, width: 480, height: 832 }, { fetchImpl: fake, pollMs: 1 }).animate(Buffer.from([1]), "Rex jumps", { seed: 3 });
+    expect(sent).toEqual({ "1": { inputs: { image: "up.png", length: 49 } } });
+    expect(r.ms).toBe(2042);
+    expect(r.mp4.length).toBe(4);
+  });
   it("scores a picture with the local vision model and clamps the score", async () => {
     const { ollamaJudge } = await import("../src/media/director.js");
     let sent: { model?: string; messages?: { images?: string[] }[] } = {};

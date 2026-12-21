@@ -88,6 +88,10 @@ const Env = z.object({
   COMFY_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)).default("http://127.0.0.1:8188"),
   COMFY_UNET: z.string().default("z_image_turbo_int8_convrot.safetensors"),
   COMFY_CLIP: z.string().default("qwen_3_4b_fp8_mixed.safetensors"),
+  /** Image-to-video: path of a ComfyUI API-format workflow JSON with {{IMAGE}} {{PROMPT}} {{SEED}} {{FRAMES}} placeholders; empty = still pictures. */
+  COMFY_CLIP_WORKFLOW: z.string().optional().or(z.literal("").transform(() => undefined)),
+  COMFY_CLIP_FRAMES: z.coerce.number().int().min(9).max(161).default(49),
+  COMFY_CLIP_FPS: z.coerce.number().int().min(8).max(60).default(24),
   COMFY_VAE: z.string().default("ae.safetensors"),
   EXPRESSIVE_VOICE_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)).default("http://127.0.0.1:8004"),
   /** ACE-Step 1.5 API on this PC (`uv run acestep-api --port 8002`): a fresh track per video. Empty = library only. */

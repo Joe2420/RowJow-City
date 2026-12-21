@@ -11,7 +11,7 @@ export type EditProps = {
   /** "footage": stock clips cut by FFmpeg; "cartoon": Rowjow acts the script out. */
   style: "footage" | "cartoon" | "kinetic" | "sketch" | "studio" | "story";
   /** The story look: one AI picture per shot (job-folder file), shown from start to end with a camera move. */
-  story?: Array<{ start: number; end: number; image: string; camera: string }>;
+  story?: Array<{ start: number; end: number; image: string; camera: string; clip?: string; clipMs?: number }>;
   /** The character in the drawn looks: Rowjow (default) or one of the heroes. */
   hero?: "rowjow" | "byte" | "bull" | "spook";
   acts: EditAct[];

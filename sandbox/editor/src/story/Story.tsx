@@ -1,4 +1,4 @@
-import { AbsoluteFill, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Freeze, Img, interpolate, OffthreadVideo, Sequence, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import type { EditProps, EditWord } from "../props";
 
 /**
@@ -13,7 +13,7 @@ const ANTON = "RowjowAnton";
 const MONT = "RowjowMontserrat";
 const f = (ms: number, fps: number) => Math.round((ms / 1000) * fps);
 
-function Shot({ image, camera, start, end, k, p }: { image: string; camera: string; start: number; end: number; k: number; p: EditProps }) {
+function Shot({ image, camera, start, end, k, p, clip, clipMs }: { image: string; camera: string; start: number; end: number; k: number; p: EditProps; clip?: string; clipMs?: number }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const t = (frame / fps) * 1000;
@@ -37,9 +37,28 @@ function Shot({ image, camera, start, end, k, p }: { image: string; camera: stri
   const tr = k > 0 && since < 200 ? 1 - since / 200 : 0;
   return (
     <AbsoluteFill style={{ overflow: "hidden" }}>
-      <Img src={staticFile(image)} style={{ width: "100%", height: "100%", objectFit: "cover", transform: `translate(${x}px, ${y}px) scale(${scale + punch + (kind === 1 ? tr * 0.3 : 0)}) rotate(${rot}deg)`, filter: kind === 0 && tr ? `blur(${tr * 14}px)` : undefined }} />
+      {clip && clipMs ? (
+        // An animated shot (image-to-video on the owner's PC): it plays slowed to fill the shot, then holds
+        // its last frame; the camera move is gentler because the shot already moves.
+        <AbsoluteFill style={{ transform: `translate(${x * 0.4}px, ${y * 0.4}px) scale(${1 + (scale - 1) * 0.5 + punch + (kind === 1 ? tr * 0.3 : 0)})`, filter: kind === 0 && tr ? `blur(${tr * 14}px)` : undefined }}>
+          <ClipPlayer clip={clip} clipMs={clipMs} start={start} end={end} />
+        </AbsoluteFill>
+      ) : <Img src={staticFile(image)} style={{ width: "100%", height: "100%", objectFit: "cover", transform: `translate(${x}px, ${y}px) scale(${scale + punch + (kind === 1 ? tr * 0.3 : 0)}) rotate(${rot}deg)`, filter: kind === 0 && tr ? `blur(${tr * 14}px)` : undefined }} />}
       {kind === 2 && tr ? <AbsoluteFill style={{ backgroundColor: "#fff", opacity: tr * 0.8 }} /> : null}
     </AbsoluteFill>
+  );
+}
+
+function ClipPlayer({ clip, clipMs, start, end }: { clip: string; clipMs: number; start: number; end: number }) {
+  const { fps } = useVideoConfig();
+  const rate = Math.min(1, Math.max(0.55, clipMs / Math.max(1, end - start)));
+  const plays = f(clipMs / rate, fps) - 1;
+  const style = { width: "100%", height: "100%", objectFit: "cover" as const };
+  return (
+    <>
+      <Sequence from={f(start, fps)} durationInFrames={Math.max(1, plays)} layout="none"><OffthreadVideo src={staticFile(clip)} playbackRate={rate} muted style={style} /></Sequence>
+      <Sequence from={f(start, fps) + plays} layout="none"><Freeze frame={Math.max(0, f(clipMs, fps) - 2)}><OffthreadVideo src={staticFile(clip)} muted style={style} /></Freeze></Sequence>
+    </>
   );
 }
 
@@ -149,7 +168,7 @@ export function StoryStage({ p }: { p: EditProps }) {
   const leak = interpolate(t - sceneStart, [0, 600], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   return (
     <AbsoluteFill style={{ backgroundColor: "#000" }}>
-      {s ? <Shot key={k} image={s.image} camera={s.camera} start={s.start} end={s.end} k={k} p={p} /> : null}
+      {s ? <Shot key={k} image={s.image} camera={s.camera} start={s.start} end={s.end} k={k} p={p} {...(s.clip && s.clipMs ? { clip: s.clip, clipMs: s.clipMs } : {})} /> : null}
       {/* light leak on each new scene, vignette and a dark band under the words */}
       {leak < 1 ? <AbsoluteFill style={{ mixBlendMode: "screen", opacity: Math.sin(leak * Math.PI) * 0.8, background: `radial-gradient(circle at ${20 + leak * 60}% 30%, rgba(255,150,60,0.9) 0%, rgba(255,60,140,0.45) 25%, rgba(0,0,0,0) 55%)` }} /> : null}
       <AbsoluteFill style={{ background: "radial-gradient(ellipse at 50% 42%, rgba(0,0,0,0) 50%, rgba(0,0,0,0.55) 100%)" }} />
