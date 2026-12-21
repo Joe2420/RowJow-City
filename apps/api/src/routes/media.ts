@@ -15,7 +15,7 @@ import { QUALITY_BAR, type Quality } from "../media/edit.js";
 import { FOOTAGE_LICENCE, stageFootage } from "../media/footage.js";
 import { THEME_NAMES, type ThemeName } from "../media/style.js";
 import { readStop } from "../stop.js";
-import { MediaError, VOICE_LICENCE, VOICES, wavDurationMs, type VoiceName } from "../media/voice.js";
+import { checkedTake, MediaError, VOICE_LICENCE, VOICES, wavDurationMs, type VoiceName } from "../media/voice.js";
 import { pickRules, rulesText, tagRender } from "../media/videolab.js";
 import { transitionTask } from "./tasks.js";
 import { CHARACTERS, shotPrompt, voiceFor, type ScenePlan } from "../media/director.js";
@@ -132,7 +132,7 @@ export async function renderVersion({ db, voice, renderer, mediaDir, footage, mu
       await progress(`Recording the narration (scene ${i + 1} of ${job.scenes.length})`);
       const said = s.narration.replace(/\*/g, ""); // *stars* only mark words to make big on screen
       const spoken = expressive && plan
-        ? { wav: await studio.expressive.speak(said, voiceFor(plan[i]!.emotion)), words: null }
+        ? { wav: (await checkedTake(studio.expressive, studio.ears, said, voiceFor(plan[i]!.emotion))).wav, words: null }
         : voice.speakTimed ? await voice.speakTimed(said, job.voice) : { wav: await voice.speak(said, job.voice), words: null };
       writeFileSync(path.join(dir, `scene_${i + 1}.wav`), spoken.wav);
       if (spoken.words) writeFileSync(path.join(dir, `scene_${i + 1}.words.json`), JSON.stringify(spoken.words));

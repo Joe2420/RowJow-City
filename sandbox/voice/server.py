@@ -8,7 +8,7 @@ POST /tts {"text": "...", "exaggeration": 0.6, "cfg_weight": 0.4, "temperature":
 GET  /health
 The model loads on the first request and is freed after 5 idle minutes, so the GPU is free for other jobs.
 """
-import io, threading, time
+import io, re, threading, time
 import torch, torchaudio
 from fastapi import FastAPI
 from fastapi.responses import Response, JSONResponse
@@ -48,6 +48,33 @@ def _reaper():
                     torch.cuda.empty_cache()
 
 
+def sentences(text):
+    """Sentences, with very short ones (under 4 words) glued to the next so the voice keeps its flow."""
+    raw = [p.strip() for p in re.split(r"(?<=[.!?])\s+", text.strip()) if p.strip()]
+    out = []
+    for p in raw:
+        if out and len(out[-1].split()) < 4:
+            out[-1] = out[-1] + " " + p
+        else:
+            out.append(p)
+    return out or [text.strip()]
+
+
+def trim(w, sr, floor_db=-42.0, keep=0.04):
+    """Cuts leading and trailing silence, keeping 40 ms either side."""
+    x = w.squeeze(0)
+    frame = int(sr * 0.01)
+    if x.numel() < frame * 4:
+        return w
+    e = x[: (x.numel() // frame) * frame].reshape(-1, frame).pow(2).mean(dim=1).clamp_min(1e-10).log10() * 10
+    loud = (e > floor_db).nonzero()
+    if loud.numel() == 0:
+        return w
+    a = max(0, int(loud[0]) * frame - int(sr * keep))
+    b = min(x.numel(), (int(loud[-1]) + 1) * frame + int(sr * keep))
+    return w[:, a:b]
+
+
 @app.get("/health")
 def health():
     return {"ok": True, "loaded": _model is not None, "cuda": torch.cuda.is_available()}
@@ -58,9 +85,24 @@ def tts(a: Ask):
     global _last
     with _lock:
         m = model()
+        parts_end = []
         if a.seed:
             torch.manual_seed(a.seed)
-        wav = m.generate(a.text, exaggeration=a.exaggeration, cfg_weight=a.cfg_weight, temperature=a.temperature)
+        # One sentence at a time: Chatterbox slurs and invents words on long inputs. Each sentence
+        # is trimmed of its own silence and joined with a short breath; "!" lines get a bit more energy.
+        parts = []
+        for k, sent in enumerate(sentences(a.text)):
+            if a.seed:
+                torch.manual_seed(a.seed + k)
+            ex = min(2.0, a.exaggeration + (0.15 if sent.endswith("!") else 0.0))
+            w = m.generate(sent, exaggeration=ex, cfg_weight=a.cfg_weight, temperature=a.temperature)
+            w = trim(w, m.sr)
+            if parts:
+                gap = 0.32 if parts_end[-1] in "!?" else 0.2
+                parts.append(torch.zeros(1, int(m.sr * gap)))
+            parts.append(w.cpu())
+            parts_end.append(sent[-1])
+        wav = torch.cat(parts, dim=1)
         _last = time.time()
     buf = io.BytesIO()
     torchaudio.save(buf, wav.cpu(), m.sr, format="wav")

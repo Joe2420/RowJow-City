@@ -238,6 +238,18 @@ describe("the model studio: director, pictures, story shots (21 Dec)", () => {
     expect(madeUpStats(scenes, "Why you can't stop scrolling")).toEqual(["20%", "Studies show"]);
     expect(madeUpStats(scenes, "scrolling; a study found 20% do it")).toEqual([]);
   });
+  it("records a line again when the listener hears it garbled, and keeps the best take", async () => {
+    const { checkedTake, wordErrorRate } = await import("../src/media/voice.js");
+    expect(wordErrorRate("You lost $200 today.", "you lost 200 dollars today")).toBe(0);
+    expect(wordErrorRate("Write it down.", "write it town")).toBeCloseTo(1 / 3);
+    const seeds: number[] = [];
+    const voice = { enabled: true, up: async () => true, speak: async (_t: string, s: { seed?: number }) => { seeds.push(s.seed!); return Buffer.from([s.seed!]); } };
+    const heard = ["write it blrgh", "write it down"];
+    const ears = { enabled: true, transcribe: async () => ({ text: heard.shift()! }) };
+    const r = await checkedTake(voice, ears, "Write it down.", { exaggeration: 0.8, cfg_weight: 0.4, temperature: 0.8 });
+    expect(r).toEqual({ wav: Buffer.from([21]), wer: 0, takes: 2 });
+    expect(seeds).toEqual([7, 21]);
+  });
   it("scores a picture with the local vision model and clamps the score", async () => {
     const { ollamaJudge } = await import("../src/media/director.js");
     let sent: { model?: string; messages?: { images?: string[] }[] } = {};
