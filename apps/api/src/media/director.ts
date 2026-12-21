@@ -170,12 +170,16 @@ export function ollamaDirector(baseUrl: string, model: string, opts: { fetchImpl
 /**
  * The picture check (joe, 21 Dec: the pictures must show what is said). A small vision model on the PC
  * (Qwen2.5-VL 3B via Ollama, Apache-2.0) looks at each drawn picture and scores 0-10 how well it shows the
- * line; a picture under 6 is drawn again with a new seed and the judge's note. Scores are kept with the
+ * line; a picture under 7 is drawn again with a new seed and the judge's note. Scores are kept with the
  * video, so the Town can see which kinds of shots the picture model gets right and plan better ones.
  * 21 Dec evening: the first run scored every picture 0 ("a dinosaur, not a human"), so the judge is now
  * told who the cartoon star is, writes its note before the score, and scores against fixed anchors.
  */
-export interface Judge { readonly enabled: boolean; score(png: Buffer, line: string, brief: string, star?: string): Promise<{ score: number; note: string }>; release?(): Promise<void> }
+export interface Judge { readonly enabled: boolean; score(png: Buffer, line: string, brief: string, star?: string): Promise<{ score: number; note: string }>; release?(): Promise<void>;
+  /** Many pictures at once: all looks first, then all comparisons, so the graphics card swaps models once and not twice per picture. */
+  scoreAll?(items: Array<{ png: Buffer; line: string; brief: string }>, star?: string, onStep?: (what: "Looking at" | "Judging", n: number) => Promise<void> | void): Promise<Array<{ score: number; note: string }>> }
+/** The judge's two halves apart, so many pictures can be looked at first and compared after, with one model swap in all. */
+export interface TwoStepJudge extends Judge { look(png: Buffer): Promise<Look>; compare(look: Look, line: string, brief: string, star?: string): Promise<{ score: number; note: string; answers: JudgeAnswers }>; release(which?: "look" | "compare"): Promise<void> }
 export const noJudge: Judge = { enabled: false, score: async () => ({ score: 10, note: "not checked" }) };
 
 /**
@@ -199,7 +203,18 @@ Answer in JSON:
 Return JSON only.`;
 }
 
-export function judgeQuestion(seen: Look, line: string, brief: string, star?: string): string {
+/**
+ * Asked BEFORE the description is shown (22:20, 21 Dec): with both in one question the text model picked
+ * its "key objects" out of the description (gold chain, sneakers), so a frame of another scene scored 9.
+ */
+export function wantQuestion(brief: string, star?: string): string {
+  return `The brief for one frame of an animated short film: ${brief}${star ? `\nThe star of the film: ${star}` : ""}
+Which 2 to 4 things must be visible for this frame to be THIS brief and not some other scene? Choose props, symbols, places and special effects named in the brief, most telling first.
+Never list the star, body parts, clothes or accessories: they are in every frame. Short names, under 5 words each.
+Return JSON only: {"key_objects": [...]}`;
+}
+
+export function judgeQuestion(seen: Look, line: string, brief: string, want: string[], star?: string): string {
   return `A frame of an animated short film was described by someone who did NOT know what it was meant to show:
 - shows: ${seen.seen ?? "?"}
 - character: ${seen.character ?? "?"}
@@ -208,10 +223,9 @@ export function judgeQuestion(seen: Look, line: string, brief: string, star?: st
 The narrator says over this frame: "${line}"
 The frame was MEANT to show: ${brief}${star ? `\nThe star MUST look like: ${star}` : ""}
 Be a strict judge and use only the description. Answer in JSON:
-- key_objects: the 2 to 4 most important objects or symbols the brief asks for (short names).
-- found: how many of key_objects appear in the description (synonyms count, vague guesses do not).
+- found: which of these does the description mention: ${want.map((w) => `"${w}"`).join(", ")}? Copy only the names that are really described (synonyms count, guesses do not); [] if none.
 - line_match: 1 to 5. 5 = a viewer would get the line's idea from this frame alone; 4 = the main idea is there; 3 = on topic but generic (just a character with a phone); 2 = barely related; 1 = unrelated.
-- star: ${star ? `"on_model" if the described character is the star (same species and main colours; clothes mostly right), "off_model" if partly (wrong species or colours, or a human), "missing" if there is no such character.` : `"on_model".`}
+- star: ${star ? `"on_model" if the described character is the star's kind of animal in its main colour (missing or differently named clothes are fine), "off_model" if it is another animal, another colour or a human, "missing" if there is no character.` : `"on_model".`}
 Return JSON only.`;
 }
 
@@ -219,8 +233,9 @@ export interface Look { seen?: string; character?: string; objects?: string; act
 export interface JudgeAnswers { star?: string | boolean; line_match?: number; key_objects?: string[]; found?: number; anatomy?: string; text?: string; lower_third?: string; broken?: boolean }
 
 /**
- * The checks as a 0-10 score: line match up to 3 (only 4-5 out of 5 earns much), key objects up to 2,
- * the star on model 2, clean anatomy 1, no garbled text 1, a calm lower third for the captions 1.
+ * The checks as a 0-10 score: line match up to 3 (only 4-5 out of 5 earns much), the brief's key objects
+ * up to 3, the star on model 2, clean anatomy 1, no garbled text and a calm lower third for the captions 1.
+ * A frame with none of the brief's objects is another scene: 5 at most.
  */
 export function judgeScore(a: JudgeAnswers): number {
   const pick = (m: Record<string, number>, k: unknown) => m[String(k ?? "")] ?? 0;
@@ -228,8 +243,9 @@ export function judgeScore(a: JudgeAnswers): number {
   const anatomy = a.broken ? "broken" : a.anatomy;
   const line = [0, 0, 0, 1, 2, 3][Math.max(0, Math.min(5, Math.round(a.line_match ?? 0)))]!;
   const want = Math.max(1, a.key_objects?.length ?? 1);
-  const objects = Math.round((2 * Math.max(0, Math.min(want, a.found ?? 0))) / want);
-  let s = line + objects + star + pick({ clean: 1 }, anatomy) + (a.text === "garbled" ? 0 : 1) + pick({ calm: 1 }, a.lower_third);
+  const objects = Math.round((3 * Math.max(0, Math.min(want, a.found ?? 0))) / want);
+  let s = line + objects + star + pick({ clean: 1 }, anatomy) + (a.text !== "garbled" && a.lower_third === "calm" ? 1 : 0);
+  if (a.key_objects?.length && !a.found) s = Math.min(s, 5);
   if (anatomy === "broken") s = Math.min(s, 2);
   if ((a.line_match ?? 0) <= 2) s = Math.min(s, 4);
   return Math.max(0, Math.min(10, s));
@@ -247,14 +263,15 @@ const LOOK_FORMAT = {
   },
 };
 const MATCH_FORMAT = {
-  type: "object", required: ["key_objects", "found", "line_match", "star"],
+  type: "object", required: ["found", "line_match", "star"],
   properties: {
-    key_objects: { type: "array", items: { type: "string" } },
-    found: { type: "integer", minimum: 0, maximum: 4 },
+    found: { type: "array", items: { type: "string" } },
     line_match: { type: "integer", minimum: 1, maximum: 5 },
     star: { type: "string", enum: ["on_model", "off_model", "missing"] },
   },
 };
+
+const WANT_FORMAT = { type: "object", required: ["key_objects"], properties: { key_objects: { type: "array", items: { type: "string" } } } };
 
 /** A short note of what cost points, so a redraw knows what to fix. */
 export function judgeNote(o: JudgeAnswers & { seen?: string }): string {
@@ -270,7 +287,7 @@ export function judgeNote(o: JudgeAnswers & { seen?: string }): string {
 }
 
 /** model: the vision model that looks; textModel: the model that compares (defaults to the vision model). */
-export function ollamaJudge(baseUrl: string, model: string, fetchImpl: typeof fetch = fetch, textModel = model): Judge {
+export function ollamaJudge(baseUrl: string, model: string, fetchImpl: typeof fetch = fetch, textModel = model): TwoStepJudge {
   const chat = async <T>(m: string, content: string, format: object, png?: Buffer): Promise<T> => {
     const r = await fetchImpl(new URL("/api/chat", baseUrl).toString(), {
       method: "POST",
@@ -283,14 +300,35 @@ export function ollamaJudge(baseUrl: string, model: string, fetchImpl: typeof fe
     return JSON.parse(j.message?.content ?? "{}") as T;
   };
   const unload = (m: string) => fetchImpl(new URL("/api/generate", baseUrl).toString(), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: m, keep_alive: 0 }), signal: AbortSignal.timeout(20_000) }).catch(() => undefined);
+  const look = (png: Buffer) => chat<Look>(model, lookQuestion(), LOOK_FORMAT, png);
+  const compare = async (seen: Look, line: string, brief: string, star?: string) => {
+    const want = [...new Set((await chat<{ key_objects?: string[] }>(textModel, wantQuestion(brief, star), WANT_FORMAT)).key_objects ?? [])].slice(0, 4);
+    const match = await chat<Omit<JudgeAnswers, "found"> & { found?: string[] }>(textModel, judgeQuestion(seen, line, brief, want, star), MATCH_FORMAT);
+    // Only names from the list count, whatever else the model writes.
+    const low = (match.found ?? []).map((f) => f.toLowerCase().trim());
+    const answers: JudgeAnswers & Look = { ...seen, ...match, key_objects: want, found: want.filter((w) => low.includes(w.toLowerCase().trim())).length };
+    return { score: judgeScore(answers), note: judgeNote(answers), answers };
+  };
   return {
     enabled: true,
-    async release() { await unload(model); if (textModel !== model) await unload(textModel); },
+    look,
+    compare,
+    async release(which) {
+      if (which !== "compare") await unload(model);
+      if (which !== "look" && textModel !== model) await unload(textModel);
+    },
     async score(png, line, brief, star) {
-      const look = await chat<Look>(model, lookQuestion(), LOOK_FORMAT, png);
-      const match = await chat<JudgeAnswers>(textModel, judgeQuestion(look, line, brief, star), MATCH_FORMAT);
-      const o = { ...look, ...match };
-      return { score: judgeScore(o), note: judgeNote(o) };
+      const { score, note } = await compare(await look(png), line, brief, star);
+      return { score, note };
+    },
+    async scoreAll(items, star, onStep) {
+      const looks: Look[] = [];
+      for (const [n, it] of items.entries()) { await onStep?.("Looking at", n); looks.push(await look(it.png)); }
+      if (textModel !== model) await unload(model);
+      const out: Array<{ score: number; note: string }> = [];
+      for (const [n, it] of items.entries()) { await onStep?.("Judging", n); const { score, note } = await compare(looks[n]!, it.line, it.brief, star); out.push({ score, note }); }
+      if (textModel !== model) await unload(textModel);
+      return out;
     },
   };
 }

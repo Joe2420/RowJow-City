@@ -164,8 +164,15 @@ export async function renderVersion({ db, voice, renderer, mediaDir, footage, mu
         if (studio.judge.enabled) {
           await studio.pictures.free?.();
           try {
-            for (const [n, s] of shots.entries()) { await progress(`Checking picture ${n + 1} of ${shots.length}`); checks[n] = await studio.judge.score(pngs[n]!, s.line, s.shot.action, character.look); }
-            const weak = shots.map((_, n) => n).filter((n) => checks[n]!.score < 8);
+            const checkAll = async (which: number[], pics: (n: number) => Buffer) => {
+              const items = which.map((n) => ({ png: pics(n), line: shots[n]!.line, brief: shots[n]!.shot.action }));
+              if (studio.judge.scoreAll) return studio.judge.scoreAll(items, character.look, (what, k) => progress(`${what} picture ${which[k]! + 1} of ${shots.length}`));
+              const out: Array<{ score: number; note: string }> = [];
+              for (const [k, it] of items.entries()) { await progress(`Checking picture ${which[k]! + 1} of ${shots.length}`); out.push(await studio.judge.score(it.png, it.line, it.brief, character.look)); }
+              return out;
+            };
+            for (const [n, c] of (await checkAll(shots.map((_, n) => n), (n) => pngs[n]!)).entries()) checks[n] = c;
+            const weak = shots.map((_, n) => n).filter((n) => checks[n]!.score < 7);
             if (weak.length) {
               await studio.judge.release?.();
               await studio.gpuIdle();
@@ -175,10 +182,8 @@ export async function renderVersion({ db, voice, renderer, mediaDir, footage, mu
                 again.set(n, await studio.pictures.draw(`${shots[n]!.shot.action.replace(/\.$/, "")}, clearly visible. ${shots[n]!.prompt}`, { width: 768, height: 1344, seed: 5000 + shots[n]!.i * 10 + shots[n]!.k }));
               }
               await studio.pictures.free?.();
-              for (const [n, png] of again) {
-                const second = await studio.judge.score(png, shots[n]!.line, shots[n]!.shot.action, character.look);
-                if (second.score > checks[n]!.score) { pngs[n] = png; checks[n] = second; }
-              }
+              const seconds = await checkAll(weak, (n) => again.get(n)!);
+              for (const [k, n] of weak.entries()) if (seconds[k]!.score > checks[n]!.score) { pngs[n] = again.get(n)!; checks[n] = seconds[k]!; }
             }
           } catch { /* the check is a bonus; the pictures stand */ }
           await studio.judge.release?.();

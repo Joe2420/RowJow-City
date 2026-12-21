@@ -330,11 +330,12 @@ describe("the model studio: director, pictures, story shots (21 Dec)", () => {
       sent.push(body);
       const answer = body.messages[0].images
         ? { seen: "a green raptor staring at a phone", character: "green raptor in a black jacket", objects: "phone, desk", action: "staring, shocked", anatomy: "clean", text: "none", lower_third: "busy" }
-        : { key_objects: ["phone", "red chart"], found: 1, line_match: 3, star: "on_model" };
+        : body.messages[0].content.startsWith("The brief") ? { key_objects: ["phone", "red chart"] }
+        : { found: ["Phone", "gold chain"], line_match: 3, star: "on_model" };
       return Response.json({ message: { content: JSON.stringify(answer) } });
     }) as typeof fetch;
     const r = await ollamaJudge("http://127.0.0.1:11434", "qwen2.5vl:3b", fake, "qwen3:8b").score(Buffer.from([1, 2, 3]), "You lost 200 dollars.", "raptor staring at a red chart", "Rex, a green cartoon raptor");
-    // line 3/5 = 1, objects 1/2 = 1, star 2, anatomy 1, text 1, busy lower third 0
+    // line 3/5 = 1, objects 1/2 = 2 (the gold chain was not asked for), star 2, anatomy 1, busy lower third 0
     expect(r.score).toBe(6);
     expect(r.note).toBe("Shows: a green raptor staring at a phone. line 3/5, objects 1/2 (phone, red chart), busy lower third.");
     expect(sent[0]!.model).toBe("qwen2.5vl:3b");
@@ -342,7 +343,27 @@ describe("the model studio: director, pictures, story shots (21 Dec)", () => {
     expect(sent[0]!.messages?.[0]?.images?.[0]).toBe("AQID");
     expect(sent[1]!.model).toBe("qwen3:8b");
     expect(sent[1]!.think).toBe(false);
-    expect(sent[1]!.messages?.[0]?.content).toContain("Rex, a green cartoon raptor");
+    // The objects are chosen from the brief alone, before the description is shown.
+    expect(sent[1]!.messages?.[0]?.content).toContain("red chart");
+    expect(sent[1]!.messages?.[0]?.content).not.toContain("staring at a phone");
+    expect(sent[2]!.messages?.[0]?.content).toContain("Rex, a green cartoon raptor");
+  });
+  it("looks at all pictures before comparing any, so the graphics card swaps models once", async () => {
+    const { ollamaJudge } = await import("../src/media/director.js");
+    const calls: string[] = [];
+    const fake = (async (u: string | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      if (String(u).endsWith("/api/generate")) { calls.push(`unload ${body.model}`); return Response.json({}); }
+      calls.push(body.model);
+      const n = body.messages[0].images?.[0];
+      const answer = n ? { seen: n === "AQ==" ? "one" : "two", character: "raptor", objects: "phone", action: "x", anatomy: "clean", text: "none", lower_third: "calm" }
+        : body.messages[0].content.startsWith("The brief") ? { key_objects: ["phone"] }
+        : { found: ["phone"], star: "on_model", line_match: String(body.messages[0].content).includes("shows: one") ? 5 : 2 };
+      return Response.json({ message: { content: JSON.stringify(answer) } });
+    }) as typeof fetch;
+    const r = await ollamaJudge("http://o", "see", fake, "think").scoreAll!([1, 2].map((b) => ({ png: Buffer.from([b]), line: "l", brief: "b" })), "Rex");
+    expect(calls).toEqual(["see", "see", "unload see", "think", "think", "think", "think", "unload think"]);
+    expect(r.map((x) => x.score)).toEqual([10, 4]);
   });
   it("cuts each scene's two shots at the clause end nearest halfway", async () => {
     const { storyShots } = await import("../src/media/edit.js");
