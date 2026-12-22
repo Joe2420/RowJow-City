@@ -215,6 +215,7 @@ export function taskRoutes({ config, db }: AppDeps): FastifyPluginAsync {
 
     app.post("/tasks", async (req, reply) => {
       const b = NewTask.parse(req.body);
+      if ((await db.query("SELECT 1 FROM departments WHERE id = $1 AND status = 'archived'", [b.departmentId])).rowCount) return reply.code(409).send({ error: "department_is_closed" });
       const row = await withTransaction(db, async (tx) => {
         const r = await tx.query(
           `INSERT INTO tasks (title, purpose, requested_by, lead_agent_id, department_id, project_id, parent_task_id, priority,

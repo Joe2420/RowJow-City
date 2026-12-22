@@ -1,5 +1,5 @@
-import { loadAgents, type AgentsConfig } from "./agents-config.js";
-import { townClient, type Town } from "./town.js";
+import { loadAgents, loadDepartmentAgents, type AgentsConfig } from "./agents-config.js";
+import { TownError, townClient, type Town } from "./town.js";
 import { explain, workPass, type PassResult } from "./work.js";
 
 /**
@@ -26,8 +26,31 @@ export type Lane = (typeof LANES)[number];
 export type Staff = Partial<Record<Lane, Town | null>>;
 type PassOpts = NonNullable<Parameters<typeof workPass>[3]>;
 
+/** An agent hired in the console for a department the owner made. */
+export interface Hired { name: string; town: Town }
+
+/** The hired agents' waiting work, one agent after the other. Halted only when every one of them is. */
+export async function departmentPass(hired: Hired[], say: (line: string) => void, opts: Pick<PassOpts, "skip" | "onFail" | "onWait" | "retries"> = {}): Promise<PassResult> {
+  const out: PassResult = { costUsd: 0, did: 0, halted: null };
+  const halted: string[] = [];
+  for (const h of hired) {
+    try {
+      const r = await workPass(h.town, null, say, { ...opts, researcherName: h.name });
+      out.costUsd += r.costUsd;
+      out.did += r.did;
+      if (r.halted) halted.push(r.halted);
+    } catch (e) {
+      // Paused, or its key was replaced: that is about this agent, not the others.
+      if (!(e instanceof TownError)) throw e;
+      halted.push(`${h.name}: ${explain(e)}`);
+    }
+  }
+  if (hired.length && halted.length === hired.length) out.halted = halted[0]!;
+  return out;
+}
+
 /** One agent's own waiting work. */
-export async function lanePass(lane: Lane, staff: Staff, say: (line: string) => void, opts: Pick<PassOpts, "skip" | "onFail" | "onWait" | "retries"> = {}): Promise<PassResult> {
+export async function lanePass(lane: Lane, staff: Staff, say: (line: string) => void, opts: Pick<PassOpts, "skip" | "onFail" | "onWait" | "retries"> & { departments?: Hired[] } = {}): Promise<PassResult> {
   const me = staff[lane] ?? null;
   if (!me) return { costUsd: 0, did: 0, halted: null };
   // The Townhall discusses what the others finished, so the Chief of Staff prepares it once nobody has work left.
@@ -37,9 +60,14 @@ export async function lanePass(lane: Lane, staff: Staff, say: (line: string) => 
       const open = (await staff[other]?.myTasks()) ?? [];
       if (open.some((t) => !opts.skip?.has(t.id))) return { costUsd: 0, did: 0, halted: null };
     }
+    for (const h of opts.departments ?? []) {
+      const open = await h.town.myTasks().catch((e: unknown) => { if (e instanceof TownError) return []; throw e; });
+      if (open.some((t) => !opts.skip?.has(t.id))) return { costUsd: 0, did: 0, halted: null };
+    }
   }
+  const { departments: _hired, ...pass } = opts;
   return workPass(lane === "researcher" ? me : null, lane === "auditor" ? me : null, say, {
-    ...opts,
+    ...pass,
     ...(lane === "researcher" || lane === "auditor" ? {} : { [lane]: me }),
   });
 }
@@ -52,7 +80,12 @@ function staffOf(cfg: AgentsConfig): Staff {
   }));
 }
 
-async function runLane(lane: Lane, retryAt: Map<string, number>, retries: Map<string, number>): Promise<never> {
+const hiredOf = (cfg: AgentsConfig): Hired[] => {
+  const apiUrl = process.env.TOWN_API ?? cfg.apiUrl;
+  return loadDepartmentAgents().map((a) => ({ name: a.name, town: townClient(apiUrl, a.token) }));
+};
+
+async function runLane(lane: Lane | "departments", retryAt: Map<string, number>, retries: Map<string, number>): Promise<never> {
   let lastNote = "";
   const note = (s: string) => {
     if (s !== lastNote) log(`(${lane}) ${s}`);
@@ -70,12 +103,15 @@ async function runLane(lane: Lane, retryAt: Map<string, number>, retries: Map<st
       }
       const now = Date.now();
       for (const [id, at] of retryAt) if (at <= now) retryAt.delete(id);
-      const r = await lanePass(lane, staffOf(cfg), (line) => log(`(${lane}) ${line}`), {
+      const say = (line: string) => log(`(${lane}) ${line}`);
+      const opts = {
         skip: new Set(retryAt.keys()),
-        onFail: (id) => retryAt.set(id, Date.now() + RETRY_MS),
-        onWait: (id) => retryAt.set(id, Date.now() + WAIT_MS),
+        onFail: (id: string) => retryAt.set(id, Date.now() + RETRY_MS),
+        onWait: (id: string) => retryAt.set(id, Date.now() + WAIT_MS),
         retries,
-      });
+      };
+      const r = lane === "departments" ? await departmentPass(hiredOf(cfg), say, opts)
+        : await lanePass(lane, staffOf(cfg), say, { ...opts, ...(lane === "chief" ? { departments: hiredOf(cfg) } : {}) });
       if (r.did) {
         log(`(${lane}) Finished. Model cost: $${r.costUsd.toFixed(4)}.`);
         lastNote = "";
@@ -101,7 +137,7 @@ export async function serve(): Promise<void> {
   log("Watching for assigned tasks and Townhall meetings. Agents start on their own and work at the same time.");
   const retryAt = new Map<string, number>();
   const retries = new Map<string, number>();
-  await Promise.all(LANES.map((lane) => runLane(lane, retryAt, retries)));
+  await Promise.all(([...LANES, "departments"] as const).map((lane) => runLane(lane, retryAt, retries)));
 }
 
 if (process.argv[1]?.match(/serve\.(ts|js)$/)) {

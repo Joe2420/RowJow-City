@@ -11,6 +11,7 @@ import { withTransaction, type Db } from "../db.js";
 import { loadPolicyInput } from "../facts.js";
 import { activeLessons, recordUses, withLessons } from "../lessons.js";
 import { ModelUnavailable, type ModelResult } from "../gateway/model.js";
+import { BUILT_IN } from "../departments.js";
 import { GatewayError } from "../gateway/web.js";
 import { costUsd, upperBoundUsd } from "../pricing.js";
 
@@ -348,7 +349,9 @@ export function gatewayRoutes({ config, db, model, search, fetchPage, tracer }: 
       if (!on) return refuse(reply, "task_not_found_or_not_yours");
       const { task } = on;
       const fb = await db.query<{ reviewer_outcome: unknown }>("SELECT reviewer_outcome FROM tasks WHERE id = $1", [id]);
-      return { id: task.id, title: task.title, purpose: task.purpose, acceptanceCriteria: task.acceptance_criteria, status: task.status, reviewing: on.reviewing, reviewerOutcome: fb.rows[0]?.reviewer_outcome ?? null };
+      // The built-in departments' agents know their job; a department the owner made has to be explained.
+      const d = (await db.query<{ name: string; purpose: string }>("SELECT name, purpose FROM departments WHERE id = $1", [task.department_id])).rows[0]!;
+      return { ...(BUILT_IN.has(d.name) ? {} : { department: { name: d.name, purpose: d.purpose } }), id: task.id, title: task.title, purpose: task.purpose, acceptanceCriteria: task.acceptance_criteria, status: task.status, reviewing: on.reviewing, reviewerOutcome: fb.rows[0]?.reviewer_outcome ?? null };
     });
 
     app.get("/tasks/:id/sources", async (req, reply) => {

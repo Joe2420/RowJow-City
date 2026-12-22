@@ -204,7 +204,7 @@ export function projectRoutes({ config, db }: AppDeps): FastifyPluginAsync {
         // No department chosen: the idea's, or Research and Strategy.
         const departmentId = b.departmentId ?? opp?.department_id
           ?? (await tx.query<{ id: string }>("SELECT id FROM departments WHERE name = 'Research and Strategy'")).rows[0]?.id ?? null;
-        if (!departmentId || !(await tx.query("SELECT 1 FROM departments WHERE id = $1", [departmentId])).rowCount) return { code: 404, body: { error: "department_not_found" } };
+        if (!departmentId || !(await tx.query("SELECT 1 FROM departments WHERE id = $1 AND status <> 'archived'", [departmentId])).rowCount) return { code: 404, body: { error: "department_not_found" } };
         const r = await tx.query<{ id: string; status: string; name: string }>(
           `INSERT INTO projects (department_id, name, target_problem, status, success_metrics, risk_register, kill_criteria, created_by,
                                  opportunity_id, owner_name, validation_milestone, monthly_budget_eur, kill_by, max_spend_eur)
@@ -235,7 +235,7 @@ export function projectRoutes({ config, db }: AppDeps): FastifyPluginAsync {
         const max = b.maxSpendEur !== undefined ? b.maxSpendEur : p.max_spend_eur === null ? null : Number(p.max_spend_eur);
         const monthly = b.monthlyBudgetEur !== undefined ? b.monthlyBudgetEur : p.monthly_budget_eur === null ? null : Number(p.monthly_budget_eur);
         if (!budgetFits({ maxSpendEur: max, monthlyBudgetEur: monthly })) return { code: 400, body: { error: "monthly_budget_over_total" } };
-        if (b.departmentId && !(await tx.query("SELECT 1 FROM departments WHERE id = $1", [b.departmentId])).rowCount) return { code: 404, body: { error: "department_not_found" } };
+        if (b.departmentId && !(await tx.query("SELECT 1 FROM departments WHERE id = $1 AND status <> 'archived'", [b.departmentId])).rowCount) return { code: 404, body: { error: "department_not_found" } };
         const vals = keys.map((k) => { const v = (b as Record<string, unknown>)[k]; return k === "successMetrics" || k === "risks" ? JSON.stringify(v) : v; });
         await tx.query(`UPDATE projects SET ${keys.map((k, i) => `${EDIT_COLUMNS[k]} = $${i + 2}`).join(", ")}, updated_at = now() WHERE id = $1`, [id, ...vals]);
         const now = (await tx.query<ProjectRow>(`SELECT ${PROJECT_COLS} FROM projects p WHERE p.id = $1`, [id])).rows[0]!;

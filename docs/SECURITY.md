@@ -30,6 +30,7 @@ Threat model: see "The Town: data model, permissions and threat model (v0.1)" (t
 | Reports must cite pages that were actually fetched; the auditor's deterministic check runs before any model verdict | `policy/src/citations.ts`, `worker/src/review.ts` | T6 |
 | An agent can only work on tasks it is assigned to; the author cannot review its own report | `routes/gateway.ts`, task state machine | T3 |
 | Report Markdown is shown as text, never as HTML; only http(s) links are clickable | `web/src/console/Panels.tsx` | T8 |
+| Keys of agents hired in the console go to `.rowjow/department-agents.json` (mode 600, git-ignored); the API never returns or logs them | `departments.ts`, `departments.test.ts` | T2 |
 | Agent tokens are written to `.rowjow/agents.json` (mode 600, git-ignored); re-running setup revokes the old ones | `cli/setup-research.ts` | T2 |
 
 ## Added in Phase 6

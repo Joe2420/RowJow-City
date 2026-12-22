@@ -1,6 +1,6 @@
 # 0017 Income per project, and suggestions to reinvest
 
-Date: 22 Dec 2026. Status: in review.
+Date: 22 Dec 2026. Status: merged (PR 31).
 
 ## Context
 

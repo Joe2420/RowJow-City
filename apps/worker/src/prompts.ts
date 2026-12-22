@@ -64,10 +64,10 @@ export function sourceBlock(n: number, title: string, url: string, text: string,
   return `<source n="${n}" url="${url.replace(/"/g, "%22")}">\n<title>${title.replace(/</g, "&lt;")}</title>\n<untrusted_text>\n${body.replace(/<\/untrusted_text>/gi, "")}\n</untrusted_text>\n</source>`;
 }
 
-export interface BriefInfo { title: string; purpose?: string | null; acceptanceCriteria?: string | null }
+export interface BriefInfo { title: string; purpose?: string | null; acceptanceCriteria?: string | null; department?: { name: string; purpose: string } }
 
 export function briefText(t: BriefInfo): string {
-  return [`Brief: ${t.title}`, t.purpose && `Purpose: ${t.purpose}`, t.acceptanceCriteria && `Acceptance criteria: ${t.acceptanceCriteria}`].filter(Boolean).join("\n");
+  return [t.department && `Department: ${t.department.name}. ${t.department.purpose}`.trim(), `Brief: ${t.title}`, t.purpose && `Purpose: ${t.purpose}`, t.acceptanceCriteria && `Acceptance criteria: ${t.acceptanceCriteria}`].filter(Boolean).join("\n");
 }
 
 /**

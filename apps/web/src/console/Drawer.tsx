@@ -7,6 +7,7 @@ import { MOOD_COLOR, MOOD_LABEL, agentViews, type AgentView } from "../town/sim"
 import { TownhallSection } from "./Townhall";
 import { signText } from "./Money";
 import { LabEvidence } from "./Lab";
+import { DepartmentSettings } from "./Departments";
 import { Lessons } from "./Lessons";
 import { VideoLab } from "./VideoLab";
 import { OwnScript } from "./OwnScript";
@@ -206,6 +207,7 @@ function useDepartmentView(id: string): View {
   const tabs: Tab[] = [{ id: "overview", label: "Overview", body: overview }];
   if (tool) tabs.push({ id: "tool", label: tool.label, body: tool.body });
   tabs.push({ id: "work", label: "Work", count: open.length, body: () => <WorkTab departmentId={id} /> });
+  if (d) tabs.push({ id: "settings", label: "Settings", body: () => <DepartmentSettings key={d.id} d={d} /> });
   return {
     accent,
     eyebrow: parent ? <>Department · <button className="crumb" onClick={() => select({ kind: "department", id: parent.id })}>{parent.name}</button> village</> : subs.length ? "Department · village" : "Department",

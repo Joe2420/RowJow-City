@@ -8,7 +8,7 @@ import { House, VillageGate, VillageGround, VillageHall } from "./village";
 import { Box, Cars, Island, Lamp, NeonTrim, Roads, Tower, glow, lambert } from "./parts";
 import { PixelPass } from "./PixelPass";
 import { DEPT_ACCENTS, LabelLayer, LabelProjector, buildingHeight, useLabelSpecs, type LabelSpec } from "./labels";
-import { MOOD_COLOR, agentViews, type AgentView } from "./sim";
+import { MOOD_COLOR, agentViews, inTown, type AgentView } from "./sim";
 import { errandsFrom } from "./errands";
 
 
@@ -124,7 +124,7 @@ function Scene({ calm, labels }: { calm: boolean; labels: LabelSpec[] }) {
     return () => clearInterval(id);
   }, [errands.size]);
   useEffect(() => setNow(Date.now()), [events]);
-  const views = useMemo(() => agentViews(agents, tasks, stop, meetings, errands), [agents, tasks, stop, meetings, errands]);
+  const views = useMemo(() => agentViews(inTown(agents, departments), tasks, stop, meetings, errands), [agents, departments, tasks, stop, meetings, errands]);
   const plan = useMemo(() => townPlan(departments), [departments]);
   const villageOf = useMemo(() => new Map(plan.villages.map((v) => [v.parentId, v])), [plan]);
   const accentOf = (id: string) => DEPT_ACCENTS[(plan.accentIndex.get(id) ?? 0) % DEPT_ACCENTS.length]!;

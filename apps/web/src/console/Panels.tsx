@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, type ReactElement } from "react";
 import { api, type Approval, type CodeInfo, type Costs, type MediaLibrary, type MediaRender, type Task, type TaskDetail } from "../api";
 import { useTown } from "../store";
-import { MOOD_COLOR, MOOD_LABEL, agentViews, describe } from "../town/sim";
+import { MOOD_COLOR, MOOD_LABEL, agentViews, inTown, describe } from "../town/sim";
 import { TownhallSection } from "./Townhall";
+import { DepartmentsPanel } from "./Departments";
 import { MoneyPanel } from "./Money";
 import { ProjectsPanel } from "./Projects";
 import { LabEvidence } from "./Lab";
@@ -452,7 +453,7 @@ export function CostsPanel() {
 /** The 2D console: everything the town shows, as plain lists. */
 export function Console() {
   const { tasks, approvals, departments, agents, stop, select, meetings } = useTown();
-  const views = useMemo(() => agentViews(agents, tasks, stop, meetings), [agents, tasks, stop, meetings]);
+  const views = useMemo(() => agentViews(inTown(agents, departments), tasks, stop, meetings), [agents, departments, tasks, stop, meetings]);
   const act = useAct();
   const [title, setTitle] = useState("");
   const [picked, setDept] = useState("");
@@ -501,6 +502,7 @@ export function Console() {
         </table>
         {!views.length ? <p className="muted">No agents yet. Run <code>pnpm agents:setup</code> to staff Research &amp; Strategy.</p> : null}
       </section>
+      <DepartmentsPanel />
       <TownhallSection />
       <CostsPanel />
       <MoneyPanel />
