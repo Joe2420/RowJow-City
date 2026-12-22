@@ -1,0 +1,50 @@
+{
+  "look": "koda",
+  "title": "Your Thumb Runs the Night",
+  "music": "calm",
+  "music_brief": "lo-fi chillhop at 78 bpm, soft vinyl crackle, mellow Rhodes chords, light boom-bap drums that drop out for the last scene and come back for the final line",
+  "scenes": [
+    { "heading": "Your thumb did that", "emotion": "playful",
+      "narration": "It's 1 a.m. You said *one more video*... forty videos ago. That wasn't you deciding. That was your *thumb*.",
+      "shots": [
+        { "camera": "close-up", "setting": "dark bedroom at night, only the phone screen lighting Koda's face blue", "action": "Koda lies in bed, eyes half-closed, thumb flicking up on the phone", "motion": "thumb swipes up again and again in a blur, screen light flickers on his glasses, slow dolly in" },
+        { "camera": "medium", "setting": "same bedroom, alarm clock on the nightstand showing 1:00", "action": "Koda glances at the clock and does a slow double take", "motion": "his head turns to the clock, eyes widen behind the glasses, camera whip pans to the clock", "text": "1:00" },
+        { "camera": "extreme close-up", "setting": "macro of a furry red panda paw holding a phone", "action": "the thumb keeps swiping by itself while Koda's other paw tries to stop it", "motion": "the thumb twitches and swipes on its own, the other paw grabs it, playful struggle, camera shakes slightly" }
+      ] },
+    { "heading": "No last page", "emotion": "serious",
+      "narration": "Here's the trick. The feed never ends, so your brain never gets a stopping point. No last page. No credits. Just... *next*.",
+      "shots": [
+        { "camera": "wide", "setting": "surreal endless vertical tower of glowing video tiles disappearing into the dark sky", "action": "tiny Koda stands at the bottom looking up at the endless feed", "motion": "the tiles scroll upward forever, camera cranes up along the tower" },
+        { "camera": "medium", "setting": "an open book on a desk with a clear last page that says THE END", "action": "Koda closes the book with a satisfied nod", "motion": "pages flip and the book claps shut, dust sparkles in lamplight", "text": "THE END" },
+        { "camera": "close-up", "setting": "phone screen glowing in the dark", "action": "Koda reaches for an end that is not there, the screen just shows another video", "motion": "his paw scrolls down looking for the bottom, the feed keeps sliding, camera tilts down endlessly" }
+      ] },
+    { "heading": "A tiny lottery", "emotion": "playful",
+      "narration": "Every swipe is a tiny *lottery ticket*. Maybe boring. Maybe amazing. *Not knowing* is exactly what keeps you pulling.",
+      "shots": [
+        { "camera": "medium", "setting": "neon casino-style room, the phone turned into a slot machine", "action": "Koda pulls a giant slot machine lever shaped like a phone", "motion": "lever slams down, reels spin with video thumbnails, lights blink fast, camera pushes in" },
+        { "camera": "close-up", "setting": "slot reels showing three boring grey thumbnails", "action": "Koda's face drops, unimpressed", "motion": "reels clunk to a stop one by one, Koda sighs and his ears flop down" },
+        { "camera": "low angle", "setting": "the same neon room exploding with confetti and golden light", "action": "jackpot: Koda throws his paws up as glowing hearts and likes burst out of the machine", "motion": "confetti and hearts burst toward the camera, Koda jumps, camera orbits around him" }
+      ] },
+    { "heading": "Fake daylight", "emotion": "calm",
+      "narration": "And that bright screen? It tells your brain it's still *daytime*. So sleep keeps getting pushed back.",
+      "shots": [
+        { "camera": "close-up", "setting": "dark bedroom, phone screen glowing like a tiny sun", "action": "the phone glows so bright it looks like a little sunrise in Koda's paws", "motion": "light rays grow from the screen, Koda squints, warm glow pulses" },
+        { "camera": "wide", "setting": "cosy bedroom where a cartoon sleep cloud with a moon tries to float in through the window", "action": "a small sleepy moon cloud drifts toward Koda but the phone's light pushes it back out", "motion": "the moon cloud drifts in, the beam of light shoves it back out the window, curtains sway" },
+        { "camera": "medium", "setting": "the same bedroom, clock now showing 2:30", "action": "Koda yawns hugely while still holding the phone", "motion": "a huge slow yawn, eyes water, the clock hand ticks forward", "text": "2:30" }
+      ] },
+    { "heading": "Give the night an ending", "emotion": "warm",
+      "narration": "So give your night an *ending*. Phone charges outside the bedroom. One last video, then lights off. Your thumb will complain. *Let it.*",
+      "shots": [
+        { "camera": "medium", "setting": "hallway outside the bedroom with a little charging shelf", "action": "Koda places the phone on a charger in the hallway and pats it goodnight", "motion": "he sets it down gently, the charging light turns on, he waves and backs away" },
+        { "camera": "close-up", "setting": "Koda's paw near the light switch", "action": "Koda flips the light switch off", "motion": "click, the room drops into soft blue moonlight, camera eases back" },
+        { "camera": "close-up", "setting": "Koda tucked in bed in moonlight", "action": "his thumb twitches under the blanket and Koda smirks and tucks it in", "motion": "the thumb wiggles in protest, Koda calmly pulls the blanket over it, smiles, eyes close" }
+      ] },
+    { "heading": "Comment THUMB", "emotion": "playful",
+      "narration": "Comment *THUMB* if yours runs the show.",
+      "shots": [
+        { "camera": "close-up", "setting": "Koda in bed in the morning sunlight, rested", "action": "Koda opens one eye, points at the camera and gives a lazy thumbs up", "motion": "he winks, raises a thumbs up toward the lens, sunlight flares, quick push in" },
+        { "camera": "medium", "setting": "sunny bedroom", "action": "Koda stretches and grins at the camera", "motion": "big stretch, tail swishes, camera tilts up" },
+        { "camera": "extreme close-up", "setting": "a fuzzy thumb with a tiny drawn-on smiley face", "action": "the thumb with a smiley face bows to the camera", "motion": "the thumb bows, a sparkle pops, quick zoom out" }
+      ] }
+  ]
+}
