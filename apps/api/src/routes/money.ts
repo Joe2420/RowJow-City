@@ -20,6 +20,8 @@ const Amount = z.coerce.number().positive().max(1_000_000_000).refine((n) => Mat
 
 const NewEntry = z.object({
   departmentId: z.string().uuid().nullable(),
+  /** The project it belongs to; the row then goes to that project's department. */
+  projectId: z.string().uuid().optional(),
   kind: z.enum(["revenue", "cost", "avoided_cost", "owner_transfer"]),
   status: z.enum(["forecast", "pending", "actual"]),
   amount: Amount,
@@ -47,7 +49,7 @@ const Internal = z.object({
 const Reverse = z.object({ reason: z.string().trim().min(3).max(1000) });
 const Uuid = z.object({ id: z.string().uuid() });
 
-const ENTRY_COLUMNS = `id, seq_no, department_id, kind, status, amount, currency, source, external_ref, product, note,
+const ENTRY_COLUMNS = `id, seq_no, department_id, project_id, kind, status, amount, currency, source, external_ref, product, note,
                        task_id, pair_id, reverses_id, recorded_by, occurred_at, created_at`;
 
 function pgCode(err: unknown): string | undefined {
@@ -71,7 +73,7 @@ export function moneyRoutes({ config, db }: AppDeps): FastifyPluginAsync {
         limit: z.coerce.number().int().min(1).max(500).default(100),
       }).parse(req.query);
       const res = await db.query(
-        `SELECT id, origin, department_id, kind, status, amount, currency, source, external_ref, product, note, task_id, recorded_by, occurred_at
+        `SELECT id, origin, department_id, project_id, kind, status, amount, currency, source, external_ref, product, note, task_id, recorded_by, occurred_at
            FROM department_money WHERE ($1::uuid IS NULL OR department_id = $1)
           ORDER BY occurred_at DESC LIMIT $2`,
         [q.departmentId ?? null, q.limit],
@@ -81,18 +83,25 @@ export function moneyRoutes({ config, db }: AppDeps): FastifyPluginAsync {
 
     app.post("/money/entries", async (req, reply) => {
       const e = NewEntry.parse(req.body);
+      let departmentId = e.departmentId;
+      if (e.projectId) {
+        const p = (await db.query<{ department_id: string }>("SELECT department_id FROM projects WHERE id = $1", [e.projectId])).rows[0];
+        if (!p) return reply.code(400).send({ error: "unknown_project" });
+        if (departmentId && departmentId !== p.department_id) return reply.code(400).send({ error: "project_is_in_another_department" });
+        departmentId = p.department_id;
+      }
       try {
         const row = await withTransaction(db, async (tx) => {
           const res = await tx.query(
-            `INSERT INTO ledger_entries (department_id, kind, status, amount, currency, source, external_ref, product, note, task_id, recorded_by, occurred_at)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'owner',COALESCE($11::timestamptz, now())) RETURNING ${ENTRY_COLUMNS}`,
-            [e.departmentId, e.kind, e.status, e.amount, e.currency, e.source ?? null, e.externalRef ?? null, e.product ?? null,
-              e.note, e.taskId ?? null, e.occurredAt ?? null],
+            `INSERT INTO ledger_entries (department_id, kind, status, amount, currency, source, external_ref, product, note, task_id, recorded_by, occurred_at, project_id)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'owner',COALESCE($11::timestamptz, now()),$12) RETURNING ${ENTRY_COLUMNS}`,
+            [departmentId, e.kind, e.status, e.amount, e.currency, e.source ?? null, e.externalRef ?? null, e.product ?? null,
+              e.note, e.taskId ?? null, e.occurredAt ?? null, e.projectId ?? null],
           );
           const r = res.rows[0];
           await recordAudit(tx, {
-            actorType: "owner", actorId: owner(req), action: "ledger.record", targetType: "department", targetId: e.departmentId ?? "town",
-            args: { entryId: r.id, kind: e.kind, status: e.status, amount: e.amount, currency: e.currency, source: e.source, externalRef: e.externalRef, product: e.product },
+            actorType: "owner", actorId: owner(req), action: "ledger.record", targetType: "department", targetId: departmentId ?? "town",
+            args: { entryId: r.id, projectId: e.projectId, kind: e.kind, status: e.status, amount: e.amount, currency: e.currency, source: e.source, externalRef: e.externalRef, product: e.product },
             outcome: "succeeded",
           });
           return r;
@@ -140,10 +149,10 @@ export function moneyRoutes({ config, db }: AppDeps): FastifyPluginAsync {
           if (!orig) return null;
           if (orig.pair_id || orig.reverses_id) return "not_reversible" as const;
           const res = await tx.query(
-            `INSERT INTO ledger_entries (department_id, kind, status, amount, currency, source, product, note, task_id, reverses_id, recorded_by)
-             VALUES ($1,$2,$3,-$4::numeric,$5,$6,$7,$8,$9,$10,'owner') RETURNING ${ENTRY_COLUMNS}`,
+            `INSERT INTO ledger_entries (department_id, kind, status, amount, currency, source, product, note, task_id, reverses_id, recorded_by, project_id)
+             VALUES ($1,$2,$3,-$4::numeric,$5,$6,$7,$8,$9,$10,'owner',$11) RETURNING ${ENTRY_COLUMNS}`,
             [orig.department_id, orig.kind, orig.status, orig.amount, orig.currency, orig.source ? `reversal of ${orig.source}`.slice(0, 300) : null,
-              orig.product, reason, orig.task_id, orig.id],
+              orig.product, reason, orig.task_id, orig.id, orig.project_id],
           );
           await recordAudit(tx, {
             actorType: "owner", actorId: owner(req), action: "ledger.reverse", targetType: "department", targetId: orig.department_id ?? "town",

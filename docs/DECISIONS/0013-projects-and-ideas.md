@@ -16,4 +16,4 @@ Master prompt, Phase 8 (economic operations): "Maintain an opportunity pipeline 
 
 ## Not yet
 
-Agents proposing ideas (now built, see [0015](0015-the-towns-own-ideas.md)), revenue per project from the ledger, reinvestment rules, a project card in the 3D town.
+Agents proposing ideas (now built, see [0015](0015-the-towns-own-ideas.md)), revenue per project and reinvestment suggestions (now built, see [0017](0017-income-per-project.md)), a project card in the 3D town.

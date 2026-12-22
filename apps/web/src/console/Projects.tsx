@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type Opportunity, type Project } from "../api";
 import { useTown } from "../store";
+import { signText } from "./Money";
 
 /**
  * Phase 8 groundwork: ideas worth checking, and projects with a budget and a
@@ -46,24 +47,33 @@ export function ProjectsPanel() {
   return (
     <section className="projects" aria-label="Projects and ideas">
       <h2>Projects and ideas</h2>
-      <p className="muted">Ideas are checked by Research before they cost anything. A project spends only after you approve it, only inside its own monthly budget, and pauses itself when its stop rule is hit. The Town also suggests its own ideas at Townhalls, tests the best one, and turns it into a project for you to approve or drops it with the reason. An approved project gets its next step by itself. Cost and upside figures on ideas are estimates, not results.</p>
+      <p className="muted">Ideas are checked by Research before they cost anything. A project spends only after you approve it, only inside its own monthly budget, and pauses itself when its stop rule is hit. The Town also suggests its own ideas at Townhalls, tests the best one, and turns it into a project for you to approve or drops it with the reason. An approved project gets its next step by itself. When a project earns or loses real money, the Town suggests a higher or lower budget; you decide. Cost and upside figures on ideas are estimates, not results.</p>
 
       <h3>Projects</h3>
       {projects.length ? (
         <table>
-          <thead><tr><th>Project</th><th>Status</th><th>Spent (total / this month)</th><th>Stop rule</th><th>Tasks</th><th /></tr></thead>
+          <thead><tr><th>Project</th><th>Status</th><th>Spent (total / this month)</th><th>Earned</th><th>Result</th><th>Stop rule</th><th>Tasks</th><th /></tr></thead>
           <tbody>
             {projects.map((p) => (
               <tr key={p.id}>
                 <td><strong>{p.name}</strong><br /><span className="muted">{p.department_name}. Proves itself when: {p.validation_milestone || "not set yet"}</span></td>
                 <td>{PROJECT_STATUS[p.status]}{p.validated_at ? ", proven" : ""}{p.status_note ? <><br /><span className="muted">{p.status_note}</span></> : null}</td>
                 <td className="num">{eur(p.spend.totalEur)} / {eur(p.spend.monthEur)} <span className="muted">of {eur(p.monthly_budget_eur)} a month</span></td>
+                <td className="num">{eur(p.money.earnedEur)}</td>
+                <td className={`num ${p.money.netEur > 0 ? "pos" : p.money.netEur < 0 ? "neg" : ""}`}>{signText(p.money.netEur)}</td>
                 <td>{p.validated_at ? "" : `Proven by ${p.kill_by ?? "–"}, `}at most {eur(p.max_spend_eur)} in total{p.stopRule ? <><br /><span className="error">Hit: {p.stopRule}</span></> : null}</td>
                 <td className="num">{p.openTasks} open, {p.doneTasks} done</td>
                 <td>
                   {p.status === "proposed" ? <button className="ok" disabled={busy || p.missing.length > 0} title={p.missing.length ? "The plan isn't complete yet" : undefined} onClick={() => run(() => api.projectAction(p.id, "approve"))}>Approve</button> : null}
                   {p.status === "proposed" ? <button disabled={busy} onClick={() => editPlan(p)}>Edit plan</button> : null}
                   {p.status === "proposed" && p.missing.length && !(p.researchStatus && RUNNING.includes(p.researchStatus)) ? <button disabled={busy} onClick={() => run(() => api.researchProject(p.id))}>Ask Research to fill the rest</button> : null}
+                  {p.reinvest ? (
+                    <div className="card">
+                      <p>{p.reinvest.why} {p.reinvest.kind === "raise" ? "Put part of the profit back in?" : "Spend less on it?"}{p.reinvest.maxSpendEur > Number(p.max_spend_eur) ? <span className="muted"> Its total spend limit goes up to {eur(p.reinvest.maxSpendEur)} too.</span> : null}</p>
+                      <button className="ok" disabled={busy} onClick={() => run(() => api.answerReinvest(p.id, { accept: true, monthlyBudgetEur: p.reinvest!.to }))}>{p.reinvest.kind === "raise" ? "Raise" : "Lower"} to {eur(p.reinvest.to)} a month</button>
+                      <button disabled={busy} onClick={() => run(() => api.answerReinvest(p.id, { accept: false }))}>Not now</button>
+                    </div>
+                  ) : null}
                   {p.status === "active" ? <button disabled={busy} onClick={() => { const reason = prompt("Why pause it?"); if (reason) void run(() => api.projectAction(p.id, "pause", { reason })); }}>Pause</button> : null}
                   {p.status === "paused" ? <button disabled={busy} onClick={() => { const killBy = p.stopRule || p.status_note.startsWith("Stop rule") ? prompt("New deadline to prove it (YYYY-MM-DD), or leave empty", "") : ""; void run(() => api.projectAction(p.id, "resume", killBy ? { killBy } : {})); }}>Resume</button> : null}
                   {["active", "paused"].includes(p.status) && !p.validated_at ? <button disabled={busy} onClick={() => { const note = prompt("What proves it works? (the numbers)"); if (note) void run(() => api.projectAction(p.id, "validate", { note })); }}>Mark proven</button> : null}

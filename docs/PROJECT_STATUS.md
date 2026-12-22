@@ -12,11 +12,15 @@ Last updated: 22 Dec 2026.
 | 5. Research and Strategy | Done, merged 14 Dec 2026 (PR 3) | Tool gateway, a LangGraph research worker and the Audit & Review step. First real task run on joe's PC. See "Phase 5 acceptance" below. Since then agents start on their own when a task is assigned (PR 5). |
 | 6. Townhall and audit | Done, merged 14 Dec 2026 (PR 5) | joe ran a real Townhall on his PC: it created follow-up tasks from completed reports. See "Phase 6 acceptance" below. |
 | 7. More departments | Done, merged 15 Dec 2026 (PRs 6, 7, 11, 14) | Software and Engineering, Video and Media, the Trading OS paper desk, and Finance and Operations. See "Phase 7 acceptance" and [DECISIONS](DECISIONS/) 0005 to 0008. |
-| 8. Economic operations | **In progress** | Ideas and projects with budgets and stop rules merged 17 Dec 2026 (PR 19), projects that need only a name merged 22 Dec (PR 27), the Town's own ideas and project steps merged 22 Dec (PR 28), agents that learn from sent-back work in review. Still to do: income per project, reinvestment rules, a first real income route. |
+| 8. Economic operations | **In progress** | Ideas and projects with budgets and stop rules merged 17 Dec 2026 (PR 19), projects that need only a name merged 22 Dec (PR 27), the Town's own ideas and project steps merged 22 Dec (PR 28), agents that learn from sent-back work merged 22 Dec (PR 30), income per project and budget suggestions in review. Still to do: a first real income route. |
 | 9. Hardening and scale | Not started | Security review, load test, restore test, failure drills. |
 | Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8, PR 9: bots' demo trades as paper results and evidence) | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
 
-## Agents learn from sent-back work (in review)
+## Income per project (in review)
+
+Money can be booked to a project, and each project shows what it really earned, cost and kept. From those results the Town suggests a higher or lower monthly budget; joe answers. Migration `0045_project_money.sql`. See [DECISIONS/0017](DECISIONS/0017-income-per-project.md).
+
+## Agents learn from sent-back work (merged 22 Dec 2026, PR 30)
 
 When the Auditor sends work back it adds one short rule, in the same model call. The Town tries it on that agent's next 5 tasks and keeps it only if less work comes back. Lessons are in the agent's window, each with a switch. Migration `0044_agent_lessons.sql`. See [DECISIONS/0016](DECISIONS/0016-agents-learn-from-sent-back-work.md).
 
