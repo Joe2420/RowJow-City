@@ -1,0 +1,59 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SidePanel } from "../src/console/Drawer";
+import { useTown } from "../src/store";
+
+const agent = { id: "a1", display_name: "Scout", role: "specialist", department_id: "d1", status: "active", mission: "Finds the best free tools.", parent_agent_id: null, runtime_agent_id: null };
+const task = (id: string, title: string, status: string) => ({ id, title, status, department_id: "d1", lead_agent_id: null, assignees: ["a1"], priority: 3, risk_level: "low", required_gates: [], reviewer_outcome: null, updated_at: "2026-12-17T10:00:00Z" });
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.stubGlobal("fetch", vi.fn(async () => new Response("[]")));
+  useTown.setState({
+    departments: [{ id: "d1", name: "Research and Strategy", purpose: "Looks things up." }],
+    agents: [agent],
+    tasks: [task("t1", "Compare backtesters", "in_progress"), task("t2", "Old digest", "completed")],
+    approvals: [], killSwitches: [], meetings: [], stop: null, pnl: null, selection: null, trail: [],
+  });
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+describe("details window", () => {
+  it("splits a department into tabs and shows its numbers at a glance", () => {
+    render(<SidePanel />);
+    useTown.getState().select({ kind: "department", id: "d1" });
+    return screen.findByRole("heading", { name: "Research and Strategy" }).then(() => {
+      expect(screen.getByRole("tab", { name: "Overview" }).getAttribute("aria-selected")).toBe("true");
+      expect(screen.getByText("open tasks")).toBeTruthy();
+      expect(screen.getByText("Looks things up.")).toBeTruthy();
+      fireEvent.click(screen.getByRole("tab", { name: /Work/ }));
+      expect(screen.getByLabelText("New task for this department")).toBeTruthy();
+      expect(screen.getByText("Compare backtesters")).toBeTruthy();
+    });
+  });
+
+  it("goes from a department to an agent and back again", async () => {
+    render(<SidePanel />);
+    useTown.getState().select({ kind: "department", id: "d1" });
+    // The tab used last time (Work, in the test above) is remembered; go back to Overview.
+    fireEvent.click(await screen.findByRole("tab", { name: "Overview" }));
+    fireEvent.click(screen.getByRole("button", { name: /Scout/ }));
+    expect(await screen.findByRole("heading", { name: "Scout" })).toBeTruthy();
+    expect(screen.getByText("Finds the best free tools.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: /Tasks/ }));
+    expect(within(screen.getByRole("tabpanel")).getByText("Old digest")).toBeTruthy();
+  });
+
+  it("has a Back button, Escape closes it, and the width is remembered", async () => {
+    render(<SidePanel />);
+    useTown.getState().select({ kind: "department", id: "d1" });
+    useTown.getState().select({ kind: "agent", id: "a1" });
+    fireEvent.click(await screen.findByTitle("Back"));
+    expect(await screen.findByRole("heading", { name: "Research and Strategy" })).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole("separator", { name: "Window width" }), { key: "ArrowLeft" });
+    expect(Number(localStorage.getItem("rowjow.drawer.width"))).toBeGreaterThan(0);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(useTown.getState().selection).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
+  });
+});

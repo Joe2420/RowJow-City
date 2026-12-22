@@ -1,3 +1,4 @@
+import { ownerGatesAtStart } from "../start-gates.js";
 import { actionPayloadHash, checkPolicy, checkTransition, GATES, TASK_STATES, type GateId, type TaskActor, type TaskState } from "@rowjow/policy";
 import type { FastifyPluginAsync } from "fastify";
 import type pg from "pg";
@@ -118,11 +119,13 @@ async function transition(
     reviewerOutcome = { verdict: to === "rejected" ? "rejected" : "changes_requested", notes: `From the owner: ${notes}` };
   }
   const recordsReview = (task.status === "review" || overrules) && reviewerOutcome !== undefined;
+  // Gates that don't stop the start of work in this department (see start-gates.ts) count as satisfied here.
+  const startGates = await ownerGatesAtStart(tx, task.department_id, task.required_gates);
   const decision = checkTransition({
     from: task.status,
     to,
     actor: who,
-    requiredGates: task.required_gates,
+    requiredGates: startGates,
     satisfiedGates: gates.rows.map((g) => g.gate),
     hasReviewerOutcome: ((recordsReview ? reviewerOutcome : task.reviewer_outcome) as { verdict?: string } | null)?.verdict === "accepted",
     stopped: await isStopped(tx, stopFile, task),
@@ -131,7 +134,7 @@ async function transition(
     await recordAudit(tx, { ...actorAudit, action: "task.transition", targetType: "task", targetId: taskId, args: { from: task.status, to, reason: decision.reason }, outcome: "refused" });
     // An agent that wants to start gated work asks the owner, once per gate, in the approval inbox.
     if (decision.reason === "gates_not_satisfied" && who.kind === "agent" && actorAudit.actorId) {
-      const filed = await requestStartApprovals(tx, taskId, actorAudit.actorId, task.required_gates.filter((g) => !gates.rows.some((s) => s.gate === g)));
+      const filed = await requestStartApprovals(tx, taskId, actorAudit.actorId, startGates.filter((g) => !gates.rows.some((s) => s.gate === g)));
       void filed;
       return { ok: false, status: 409, reason: "awaiting_owner_approval" };
     }
@@ -178,14 +181,35 @@ export function taskRoutes({ config, db }: AppDeps): FastifyPluginAsync {
     app.get("/costs", async () => {
       await rollMonthlyBudgets(db);
       const budgets = await db.query(
-        "SELECT scope_type, scope_id, period, currency, limit_amount, spent_actual, committed, warn_at_pct, hard_stop, period_start FROM budgets WHERE status = 'active' ORDER BY scope_type, scope_id",
+        "SELECT scope_type, scope_id, period, currency, limit_amount, spent_actual, committed, warn_at_pct, hard_stop, period_start, reset_at FROM budgets WHERE status = 'active' ORDER BY scope_type, scope_id",
+      );
+      // From the cost records, so it still counts what was spent before a reset.
+      const month = await db.query<{ usd: string }>(
+        "SELECT COALESCE(sum(amount), 0) AS usd FROM cost_entries WHERE kind = 'actual' AND currency = 'USD' AND provider = 'anthropic' AND occurred_at >= date_trunc('month', now())",
       );
       const tasks = await db.query(
         `SELECT t.id, t.title, sum(c.amount) AS usd, count(*) AS calls FROM cost_entries c JOIN tasks t ON t.id = c.task_id
           WHERE c.kind = 'actual' AND c.currency = 'USD' AND c.occurred_at >= date_trunc('month', now())
           GROUP BY t.id, t.title ORDER BY usd DESC LIMIT 10`,
       );
-      return { budgets: budgets.rows, topTasks: tasks.rows };
+      return { budgets: budgets.rows, topTasks: tasks.rows, modelUsdThisMonth: Number(month.rows[0]!.usd) };
+    });
+
+    // The owner topped up model credits: start the model cap again from zero. Owner only, audited.
+    // Holds for calls still running stay, and the cost records are not changed.
+    app.post("/costs/reset", async (req, reply) => {
+      const done = await withTransaction(db, async (tx) => {
+        const before = await tx.query<{ id: string; spent_actual: string; limit_amount: string }>(
+          "SELECT id, spent_actual, limit_amount FROM budgets WHERE scope_type = 'provider' AND scope_id = 'anthropic' AND period = 'monthly' AND status = 'active' FOR UPDATE",
+        );
+        const b = before.rows[0];
+        if (!b) return null;
+        await tx.query("UPDATE budgets SET spent_actual = 0, period_start = date_trunc('month', now())::date, reset_at = now(), updated_at = now() WHERE id = $1", [b.id]);
+        const spentBefore = Number(b.spent_actual);
+        await recordAudit(tx, { actorType: "owner", actorId: owner(req), action: "budget.reset", targetType: "provider", targetId: "anthropic", args: { spentBefore, limit: Number(b.limit_amount) }, outcome: "succeeded" });
+        return { ok: true, spentBefore, limit: Number(b.limit_amount) };
+      });
+      return done ?? reply.code(404).send({ error: "budget_not_found" });
     });
 
     app.post("/tasks", async (req, reply) => {
@@ -243,9 +267,17 @@ export function agentTaskRoutes({ config, db }: AppDeps): FastifyPluginAsync {
         if (!task) return { ok: false as const, status: 404, reason: "task_not_found" };
         // Deciding a task in review is the auditor's dissent.record; everything else is task.update.
         const capability = task.status === "review" ? "dissent.record" : "task.update";
-        const scope = task.project_id ? { type: "project" as const, id: task.project_id } : { type: "department" as const, id: task.department_id };
-        const { input } = await loadPolicyInput(tx, agentId, { capability, scope, payloadHash: actionPayloadHash(capability, { taskId: id, to: b.to }), projectId: task.project_id }, config.STOP_FILE);
-        const decision = checkPolicy(input);
+        // An agent's department grant covers that department's project tasks too; a grant scoped to the project
+        // also works. The project's own kill switch and budget still apply through projectId (20 Dec 2026: the
+        // Researcher was refused "Fill in the project plan" because it only had a department grant).
+        const ask = (scope: { type: "department" | "project"; id: string }) =>
+          loadPolicyInput(tx, agentId, { capability, scope, payloadHash: actionPayloadHash(capability, { taskId: id, to: b.to }), projectId: task.project_id }, config.STOP_FILE);
+        let { input } = await ask({ type: "department", id: task.department_id });
+        let decision = checkPolicy(input);
+        if (task.project_id && decision.outcome === "deny" && decision.reason === "not_granted") {
+          ({ input } = await ask({ type: "project", id: task.project_id }));
+          decision = checkPolicy(input);
+        }
         if (decision.outcome !== "allow") {
           const reason = decision.outcome === "deny" ? decision.reason : "needs_approval";
           await recordAudit(tx, { actorType: "agent", actorId: agentId, action: "task.transition", targetType: "task", targetId: id, args: { to: b.to, reason }, outcome: "refused" });

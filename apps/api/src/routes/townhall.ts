@@ -1,3 +1,4 @@
+import { ownerGatesAtStart } from "../start-gates.js";
 import { actionPayloadHash, checkPolicy } from "@rowjow/policy";
 import type { FastifyPluginAsync } from "fastify";
 import type pg from "pg";
@@ -153,9 +154,7 @@ async function buildAgenda(tx: pg.PoolClient, meetingId: string, since: Date, us
   const reports = (await tx.query<{ id: string; title: string; department_id: string; body_md: string; reviewer_outcome: { verdict?: string; notes?: string } | null }>(
     `SELECT t.id, t.title, t.department_id, r.body_md, t.reviewer_outcome
        FROM tasks t JOIN LATERAL (SELECT body_md FROM task_reports WHERE task_id = t.id ORDER BY version DESC LIMIT 1) r ON true
-      WHERE t.status IN ('approved','completed')
-        AND NOT EXISTS (SELECT 1 FROM townhall_items i JOIN townhall_meetings m ON m.id = i.meeting_id
-                         WHERE i.source_task_id = t.id AND i.kind = 'report' AND m.status <> 'cancelled')
+      WHERE ${UNDISCUSSED_SQL}
       ORDER BY t.updated_at`,
   )).rows;
   for (const r of reports) {
@@ -221,6 +220,19 @@ function minutes(view: Row): string {
 /** Who acts: joe, or the Townhall autopilot (the Town itself). */
 export type TownhallActor = { kind: "owner"; id: string } | { kind: "townhall" };
 export const AUTOPILOT = "system:townhall-autopilot";
+
+/**
+ * Finished work a Townhall should discuss: accepted by the Auditor, approved or completed. Work the owner
+ * archived after the Auditor accepted it still counts for a week, so tidying the list never drops a
+ * finished plan before a Townhall has turned it into next steps (joe, 20 Dec 2026). Use with alias t.
+ */
+export const FINISHED_SQL = `(t.status IN ('approved','completed')
+  OR (t.status = 'archived' AND t.reviewer_outcome->>'verdict' = 'accepted' AND t.updated_at > now() - interval '7 days'))`;
+/** ...and not yet on the agenda of a Townhall that wasn't cancelled. Use with alias t. */
+export const UNDISCUSSED_SQL = `${FINISHED_SQL}
+  AND EXISTS (SELECT 1 FROM task_reports r WHERE r.task_id = t.id)
+  AND NOT EXISTS (SELECT 1 FROM townhall_items i JOIN townhall_meetings m ON m.id = i.meeting_id
+                   WHERE i.source_task_id = t.id AND i.kind = 'report' AND m.status <> 'cancelled')`;
 const auditActor = (by: TownhallActor) => (by.kind === "owner" ? { actorType: "owner" as const, actorId: by.id } : { actorType: "system" as const, actorId: null });
 
 type Fail = { ok: false; status: number; reason: string };
@@ -275,9 +287,9 @@ export async function decideProposal(
     );
     taskId = t.rows[0]!.id;
     await recordAudit(tx, { ...actor, action: "task.create", targetType: "task", targetId: taskId, args: { title: prop.title, via: "townhall", proposalId: prop.id }, outcome: "succeeded" });
-    // "Implement" work with no approval gates goes straight to the department and its agent.
+    // "Implement" work with no approval gate at its start goes straight to the department and its agent.
     // A "decide" item, or work behind a gate, stays proposed: the owner moves it on by hand.
-    if (prop.kind === "implement" && prop.required_gates.length === 0) {
+    if (prop.kind === "implement" && (await ownerGatesAtStart(tx, prop.department_id, prop.required_gates)).length === 0) {
       assignedTo = await startTask(tx, stopFile, taskId, prop.department_id, by);
     }
   }

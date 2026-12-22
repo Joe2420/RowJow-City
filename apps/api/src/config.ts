@@ -26,6 +26,13 @@ const Env = z.object({
    * e.g. a research plan or picking sources. Empty = every step uses AGENT_MODEL.
    */
   AGENT_MODEL_LIGHT: z.string().default("claude-haiku-5-5"),
+  /**
+   * The model for reviews: the Auditor's verdicts on reports, code, videos, paper trades and finance,
+   * and its Townhall audit (see REVIEW_PURPOSES in routes/gateway.ts). joe chose this split on
+   * 20 Dec 2026: checklist work on Sonnet 5.5 at half the Opus price; writing stays on AGENT_MODEL.
+   * Empty = reviews use AGENT_MODEL too.
+   */
+  AGENT_MODEL_REVIEW: z.string().default("claude-sonnet-5-5"),
   /** Self-hosted SearXNG for web search, e.g. http://127.0.0.1:8888. Empty = no search. */
   SEARXNG_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)),
   /**

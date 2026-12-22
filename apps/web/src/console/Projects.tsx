@@ -13,6 +13,9 @@ const OPP_STATUS: Record<Opportunity["status"], string> = { idea: "Idea", resear
 const PROJECT_STATUS: Record<Project["status"], string> = { proposed: "Waiting for your approval", active: "Running", paused: "Paused", completed: "Done", killed: "Stopped for good", archived: "Archived" };
 const eur = (n: number | string | null) => (n === null ? "–" : `€${Number(n).toFixed(2)}`);
 const lines = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
+const num = (s: string) => (s.trim() === "" ? null : Number(s.replace(",", ".")));
+type Plan = { opp: Opportunity | null; editing: string | null; name: string; departmentId: string; targetProblem: string; validationMilestone: string; successMetrics: string; risks: string; killCriteria: string; killBy: string; maxSpendEur: string; monthlyBudgetEur: string };
+const RUNNING = ["proposed", "ready", "assigned", "in_progress", "review", "blocked"];
 
 export function ProjectsPanel() {
   const departments = useTown((s) => s.departments);
@@ -20,7 +23,7 @@ export function ProjectsPanel() {
   const [opps, setOpps] = useState<Opportunity[] | null>(null);
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [idea, setIdea] = useState({ title: "", problem: "", customer: "" });
-  const [plan, setPlan] = useState<{ opp: Opportunity | null; name: string; departmentId: string; targetProblem: string; validationMilestone: string; successMetrics: string; risks: string; killCriteria: string; killBy: string; maxSpendEur: string; monthlyBudgetEur: string } | null>(null);
+  const [plan, setPlan] = useState<Plan | null>(null);
   const [busy, setBusy] = useState(false);
   const load = () => Promise.all([api.opportunities(), api.projects()]).then(([o, p]) => { setOpps(o); setProjects(p); }, () => undefined);
   useEffect(() => { void load(); }, []);
@@ -30,8 +33,13 @@ export function ProjectsPanel() {
     setBusy(true);
     try { await fn(); await load(); } catch (e) { setError((e as Error).message.replace(/_/g, " ")); } finally { setBusy(false); }
   };
+  const editPlan = (p: Project) => setPlan({
+    opp: null, editing: p.id, name: p.name, departmentId: p.department_id, targetProblem: p.target_problem, validationMilestone: p.validation_milestone,
+    successMetrics: p.success_metrics.join("\n"), risks: p.risk_register.join("\n"), killCriteria: p.kill_criteria, killBy: p.kill_by ?? "",
+    maxSpendEur: p.max_spend_eur === null ? "" : String(Number(p.max_spend_eur)), monthlyBudgetEur: p.monthly_budget_eur === null ? "" : String(Number(p.monthly_budget_eur)),
+  });
   const startPlan = (o: Opportunity | null) => setPlan({
-    opp: o, name: o?.title ?? "", departmentId: o?.department_id ?? departments[0]?.id ?? "", targetProblem: o?.problem ?? "",
+    opp: o, editing: null, name: o?.title ?? "", departmentId: o?.department_id ?? departments[0]?.id ?? "", targetProblem: o?.problem ?? "",
     validationMilestone: "", successMetrics: "", risks: (o?.risks ?? []).join("\n"), killCriteria: "", killBy: "", maxSpendEur: "", monthlyBudgetEur: "",
   });
 
@@ -47,13 +55,15 @@ export function ProjectsPanel() {
           <tbody>
             {projects.map((p) => (
               <tr key={p.id}>
-                <td><strong>{p.name}</strong><br /><span className="muted">{p.department_name}. Proves itself when: {p.validation_milestone}</span></td>
+                <td><strong>{p.name}</strong><br /><span className="muted">{p.department_name}. Proves itself when: {p.validation_milestone || "not set yet"}</span></td>
                 <td>{PROJECT_STATUS[p.status]}{p.validated_at ? ", proven" : ""}{p.status_note ? <><br /><span className="muted">{p.status_note}</span></> : null}</td>
                 <td className="num">{eur(p.spend.totalEur)} / {eur(p.spend.monthEur)} <span className="muted">of {eur(p.monthly_budget_eur)} a month</span></td>
                 <td>{p.validated_at ? "" : `Proven by ${p.kill_by ?? "–"}, `}at most {eur(p.max_spend_eur)} in total{p.stopRule ? <><br /><span className="error">Hit: {p.stopRule}</span></> : null}</td>
                 <td className="num">{p.openTasks} open, {p.doneTasks} done</td>
                 <td>
-                  {p.status === "proposed" ? <button className="ok" disabled={busy} onClick={() => run(() => api.projectAction(p.id, "approve"))}>Approve</button> : null}
+                  {p.status === "proposed" ? <button className="ok" disabled={busy || p.missing.length > 0} title={p.missing.length ? "The plan isn't complete yet" : undefined} onClick={() => run(() => api.projectAction(p.id, "approve"))}>Approve</button> : null}
+                  {p.status === "proposed" ? <button disabled={busy} onClick={() => editPlan(p)}>Edit plan</button> : null}
+                  {p.status === "proposed" && p.missing.length && !(p.researchStatus && RUNNING.includes(p.researchStatus)) ? <button disabled={busy} onClick={() => run(() => api.researchProject(p.id))}>Ask Research to fill the rest</button> : null}
                   {p.status === "active" ? <button disabled={busy} onClick={() => { const reason = prompt("Why pause it?"); if (reason) void run(() => api.projectAction(p.id, "pause", { reason })); }}>Pause</button> : null}
                   {p.status === "paused" ? <button disabled={busy} onClick={() => { const killBy = p.stopRule || p.status_note.startsWith("Stop rule") ? prompt("New deadline to prove it (YYYY-MM-DD), or leave empty", "") : ""; void run(() => api.projectAction(p.id, "resume", killBy ? { killBy } : {})); }}>Resume</button> : null}
                   {["active", "paused"].includes(p.status) && !p.validated_at ? <button disabled={busy} onClick={() => { const note = prompt("What proves it works? (the numbers)"); if (note) void run(() => api.projectAction(p.id, "validate", { note })); }}>Mark proven</button> : null}
@@ -73,6 +83,7 @@ export function ProjectsPanel() {
               <strong>{o.title}</strong> <span className="muted">({OPP_STATUS[o.status]}, {o.confidence} confidence{o.expected_cost_eur ? `, estimated cost ${eur(o.expected_cost_eur)}` : ""})</span>
               {o.problem ? <div className="muted">Problem: {o.problem}{o.customer ? ` For: ${o.customer}` : ""}</div> : null}
               {o.evidence.length ? <div className="muted">Evidence: {o.evidence.length} note{o.evidence.length === 1 ? "" : "s"}</div> : null}
+              {o.status === "validating" && o.research_status && ["approved", "completed"].includes(o.research_status) ? <div className="muted">Research is done. Next: make it a project; Research fills in whatever you leave empty.</div> : null}
               {!["approved", "dropped"].includes(o.status) ? (
                 <div className="row">
                   {o.status !== "researching" ? <button disabled={busy} onClick={() => run(() => api.researchOpportunity(o.id))}>Ask Research to check it</button> : <span className="muted">Research task: {o.research_status ?? "…"}</span>}
@@ -95,19 +106,23 @@ export function ProjectsPanel() {
       </div>
 
       {plan ? (
-        <form className="card" aria-label="New project" onSubmit={(e) => {
+        <form className="card" aria-label={plan.editing ? "Edit project" : "New project"} onSubmit={(e) => {
           e.preventDefault();
+          const fields = {
+            name: plan.name, departmentId: plan.departmentId || null, targetProblem: plan.targetProblem, validationMilestone: plan.validationMilestone,
+            successMetrics: lines(plan.successMetrics), risks: lines(plan.risks), killCriteria: plan.killCriteria,
+            killBy: plan.killBy || null, maxSpendEur: num(plan.maxSpendEur), monthlyBudgetEur: num(plan.monthlyBudgetEur),
+          };
           void run(async () => {
-            await api.addProject({
-              opportunityId: plan.opp?.id ?? null, name: plan.name, departmentId: plan.departmentId, targetProblem: plan.targetProblem, ownerName: "owner",
-              validationMilestone: plan.validationMilestone, successMetrics: lines(plan.successMetrics), risks: lines(plan.risks), killCriteria: plan.killCriteria,
-              killBy: plan.killBy, maxSpendEur: Number(plan.maxSpendEur), monthlyBudgetEur: Number(plan.monthlyBudgetEur),
-            });
+            if (plan.editing) await api.editProject(plan.editing, fields);
+            else await api.addProject({ ...fields, opportunityId: plan.opp?.id ?? null, ownerName: "owner" });
             setPlan(null);
           });
         }}>
-          <strong>New project{plan.opp ? ` from "${plan.opp.title}"` : ""}</strong>
-          <p className="muted">Every field is needed. It waits for your approval before it can spend anything.</p>
+          <strong>{plan.editing ? `Edit "${plan.name}"` : `New project${plan.opp ? ` from "${plan.opp.title}"` : ""}`}</strong>
+          <p className="muted">{plan.editing
+            ? "Change anything before you approve it. Empty fields can go back to Research."
+            : "Only the name is needed. Anything you leave empty, the Researcher fills in (one research task, usually under $0.75 of model spend), building on the idea's research. It still waits for your approval before it can spend anything."}</p>
           <label>Name <input value={plan.name} onChange={(e) => setPlan({ ...plan, name: e.target.value })} /></label>
           <label>Department <select value={plan.departmentId} onChange={(e) => setPlan({ ...plan, departmentId: e.target.value })}>{departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
           <label>Problem and who has it <textarea value={plan.targetProblem} onChange={(e) => setPlan({ ...plan, targetProblem: e.target.value })} /></label>
@@ -118,7 +133,7 @@ export function ProjectsPanel() {
           <label>Proven by (date) <input type="date" value={plan.killBy} onChange={(e) => setPlan({ ...plan, killBy: e.target.value })} /></label>
           <label>Spend at most, in total (€) <input inputMode="decimal" value={plan.maxSpendEur} onChange={(e) => setPlan({ ...plan, maxSpendEur: e.target.value })} /></label>
           <label>Monthly budget (€) <input inputMode="decimal" value={plan.monthlyBudgetEur} onChange={(e) => setPlan({ ...plan, monthlyBudgetEur: e.target.value })} /></label>
-          <div className="row"><button className="ok" type="submit" disabled={busy}>Propose project</button><button type="button" onClick={() => setPlan(null)}>Cancel</button></div>
+          <div className="row"><button className="ok" type="submit" disabled={busy || plan.name.trim().length < 3}>{plan.editing ? "Save" : "Propose project"}</button><button type="button" onClick={() => setPlan(null)}>Cancel</button></div>
         </form>
       ) : null}
     </section>

@@ -1,10 +1,11 @@
 import type { ModelSpan, Tracer } from "../src/gateway/trace.js";
 import { rmSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ModelUnavailable, type ModelClient, type ModelRequest } from "../src/gateway/model.js";
+import { ModelUnavailable, withCacheBreak, type ModelClient, type ModelRequest } from "../src/gateway/model.js";
 import { GatewayError, htmlToText, isPrivateAddress, readableText, safeFetch, type SearchClient } from "../src/gateway/web.js";
 import { doclingReader } from "../src/gateway/pdf.js";
 import { costUsd } from "../src/pricing.js";
+import { modelFor } from "../src/routes/gateway.js";
 import { makePdf } from "./pdf-fixture.js";
 import { lastAudit, login, setup, type TestCtx } from "./helpers.js";
 
@@ -102,6 +103,23 @@ describe("tool gateway: model calls", () => {
     expect(await lastAudit(ctx.ownerDb)).toMatchObject({ action: "gateway.model.invoke", outcome: "refused" });
   });
 
+  it("agents calling at the same moment cannot slip past the cap together", async () => {
+    const jobs: Array<{ token: string; taskId: string }> = [];
+    for (let i = 0; i < 6; i++) {
+      const r = await agent("specialist", researcherGrants());
+      jobs.push({ token: r.token, taskId: await taskFor(r.id) });
+    }
+    // Room for one worst case (about USD 0.32), not for two.
+    await ctx.ownerDb.query("UPDATE budgets SET spent_actual = 14.6, committed = 0 WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
+    // Open the API's database connections first, so the calls really overlap.
+    await Promise.all(jobs.map(() => ctx.db.query("SELECT pg_sleep(0.2)")));
+    const all = await Promise.all(jobs.map((j) => call(j.token, "/agent/model", { taskId: j.taskId, purpose: "write", system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 16000 })));
+    expect(all.map((x) => x.statusCode).sort()).toEqual([200, 409, 409, 409, 409, 409]);
+    const b = await ctx.ownerDb.query("SELECT spent_actual, committed FROM budgets WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
+    expect(Number(b.rows[0].spent_actual)).toBeLessThanOrEqual(15);
+    expect(Number(b.rows[0].committed)).toBe(0);
+  });
+
   it("rolls the monthly budget over at the start of a new month", async () => {
     const r = await agent("specialist", researcherGrants());
     const taskId = await taskFor(r.id);
@@ -110,6 +128,34 @@ describe("tool gateway: model calls", () => {
     expect(res.statusCode, res.body).toBe(200);
     const b = await ctx.ownerDb.query("SELECT spent_actual FROM budgets WHERE scope_type = 'provider'");
     expect(Number(b.rows[0].spent_actual)).toBeLessThan(1);
+  });
+
+  it("lets only the owner start the cap again after a top-up, and keeps the cost records", async () => {
+    const r = await agent("specialist", researcherGrants());
+    const taskId = await taskFor(r.id);
+    const ask = () => call(r.token, "/agent/model", { taskId, purpose: "write", system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 2000 });
+    const entries = async () => Number((await ctx.ownerDb.query("SELECT count(*) AS n FROM cost_entries")).rows[0].n);
+    await ctx.ownerDb.query("UPDATE budgets SET spent_actual = 15, committed = 0.2 WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
+    expect((await ask()).json()).toEqual({ error: "budget_exhausted" });
+
+    const byAgent = await ctx.app.inject({ method: "POST", url: "/api/costs/reset", headers: { authorization: `Bearer ${r.token}` }, payload: {} });
+    expect([401, 403]).toContain(byAgent.statusCode);
+    expect((await ask()).json()).toEqual({ error: "budget_exhausted" });
+
+    const n = await entries();
+    const res = await owner("POST", "/api/costs/reset", {});
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json()).toMatchObject({ ok: true, spentBefore: 15, limit: 15 });
+    expect(await lastAudit(ctx.ownerDb)).toMatchObject({ action: "budget.reset", outcome: "succeeded" });
+    expect(await entries()).toBe(n);
+    const b = (await owner("GET", "/api/costs")).json();
+    const cap = b.budgets.find((x: { scope_id: string }) => x.scope_id === "anthropic");
+    expect(Number(cap.spent_actual)).toBe(0);
+    expect(Number(cap.committed)).toBeCloseTo(0.2, 4); // a running call keeps its hold
+    expect(cap.reset_at).toBeTruthy();
+    expect(b.modelUsdThisMonth).toBeGreaterThan(0);
+    expect((await ask()).statusCode).toBe(200);
+    await ctx.ownerDb.query("UPDATE budgets SET committed = 0, reset_at = NULL WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
   });
 
   it("an emergency stop refuses model calls", async () => {
@@ -201,6 +247,31 @@ describe("tool gateway: the cheap model for simple steps", () => {
     expect(seen.at(-1)!.model).toBeUndefined();
     const c = await ctx.ownerDb.query("SELECT model FROM cost_entries WHERE task_id = $1 ORDER BY occurred_at", [taskId]);
     expect(c.rows.map((x) => x.model)).toEqual(["claude-haiku-5-5", "claude-opus-5-5"]);
+  });
+
+  it("caches the part of a prompt that stays the same on the next draft, only when it is big enough", () => {
+    const content = `${"s".repeat(10_000)}notes`;
+    const out = withCacheBreak([{ role: "user", content }], 10_000);
+    expect(out[0]!.content).toEqual([
+      { type: "text", text: "s".repeat(10_000), cache_control: { type: "ephemeral" } },
+      { type: "text", text: "notes" },
+    ]);
+    expect(withCacheBreak([{ role: "user", content: "short" }], 3)).toEqual([{ role: "user", content: "short" }]);
+    expect(withCacheBreak([{ role: "user", content }], undefined)[0]!.content).toBe(content);
+  });
+
+  it("runs reviews on the review model (joe's smart split); writing stays on the main model", async () => {
+    expect(modelFor("audit review", { AGENT_MODEL_LIGHT: "claude-haiku-5-5", AGENT_MODEL_REVIEW: "claude-sonnet-5-5" })).toBe("claude-sonnet-5-5");
+    expect(modelFor("townhall audit", { AGENT_MODEL_REVIEW: "claude-sonnet-5-5" })).toBe("claude-sonnet-5-5");
+    expect(modelFor("townhall proposals", { AGENT_MODEL_REVIEW: "claude-sonnet-5-5" })).toBeUndefined();
+    expect(modelFor("write code change", { AGENT_MODEL_REVIEW: "claude-sonnet-5-5" })).toBeUndefined();
+    expect(modelFor("audit review", { AGENT_MODEL_REVIEW: "" })).toBeUndefined();
+    const r = await agent("specialist", researcherGrants());
+    const taskId = await taskFor(r.id);
+    const review = await call(r.token, "/agent/model", { taskId, purpose: "audit review", system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 1000 });
+    expect(review.statusCode, review.body).toBe(200);
+    expect(review.json()).toMatchObject({ model: "claude-sonnet-5-5", costUsd: costUsd("claude-sonnet-5-5", { input_tokens: 10_000, output_tokens: 2_000 }) });
+    expect(seen.at(-1)!.model).toBe("claude-sonnet-5-5");
   });
 
   it("a decline on the light model is done again on the main model, and both calls are booked", async () => {

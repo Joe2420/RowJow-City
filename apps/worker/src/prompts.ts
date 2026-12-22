@@ -69,8 +69,13 @@ export function briefText(t: BriefInfo): string {
   return [`Brief: ${t.title}`, t.purpose && `Purpose: ${t.purpose}`, t.acceptanceCriteria && `Acceptance criteria: ${t.acceptanceCriteria}`].filter(Boolean).join("\n");
 }
 
-/** The writer's user message. Shared by the worker and the Promptfoo evals, so the evals test the real prompt. */
-export function writeUserPrompt(t: BriefInfo, questions: string[], sourceBlocks: string, extra: { auditorNotes?: string; failedChecks?: string[]; previousDraft?: string } = {}): string {
+/**
+ * The writer's user message, in two parts: what stays the same on every draft of this task (brief,
+ * sub-questions, sources) and what changes (notes, failed checks, the previous draft). The stable part
+ * comes first so a revision minutes later reads it from the prompt cache at a twentieth of the price.
+ * Shared by the worker and the Promptfoo evals, so the evals test the real prompt.
+ */
+export function writeUserParts(t: BriefInfo, questions: string[], sourceBlocks: string, extra: { auditorNotes?: string; failedChecks?: string[]; previousDraft?: string } = {}): { stable: string; rest: string } {
   const fb = extra.auditorNotes ? `\n\nThe auditor sent an earlier version back with these notes; address them:\n${extra.auditorNotes}` : "";
   const fix = extra.failedChecks?.length
     ? `\n\nYour previous draft failed these checks; fix them:\n- ${extra.failedChecks.join("\n- ")}\n\nPrevious draft:\n${extra.previousDraft ?? ""}`
@@ -78,7 +83,12 @@ export function writeUserPrompt(t: BriefInfo, questions: string[], sourceBlocks:
       ? `\n\nThe version the auditor sent back (revise it; keep what was fine):\n${extra.previousDraft}`
       : "";
   const qs = questions.length ? `\n\nSub-questions to answer:\n- ${questions.join("\n- ")}` : "";
-  return `${briefText(t)}${fb}${qs}\n\nSources:\n${sourceBlocks}${fix}\n\nWrite the report now, in Markdown.`;
+  return { stable: `${briefText(t)}${qs}\n\nSources:\n${sourceBlocks}`, rest: `${fb}${fix}\n\nWrite the report now, in Markdown.` };
+}
+
+export function writeUserPrompt(...args: Parameters<typeof writeUserParts>): string {
+  const p = writeUserParts(...args);
+  return p.stable + p.rest;
 }
 
 /** The auditor's user message. */

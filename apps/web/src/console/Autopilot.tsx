@@ -7,6 +7,23 @@ import { useTown } from "../store";
  * work and safe follow-ups by itself; only what really needs joe is listed
  * here. Gated work, anything the Auditor disagreed with, and decisions wait.
  */
+/** Proposals that only wait for room (daily limit or budget pace): the Townhall starts them by itself later. */
+export const QUEUED_REASONS = ["the daily limit for automatic tasks is reached", "the month's model budget is ahead of pace"];
+
+function ProposalCard({ w, busy, act, queued }: { w: WaitingProposal; busy: boolean; act: (fn: () => Promise<unknown>) => void; queued: boolean }) {
+  return (
+    <li className="card">
+      <strong>{w.title}</strong> <small className="muted">· {w.department_name}</small>
+      {w.waiting_reason ? <p className="muted">{queued ? `Starts by itself once there is room: ${w.waiting_reason}.` : `Why you: ${w.waiting_reason}.`}</p> : null}
+      {w.purpose ? <p>{w.purpose}</p> : null}
+      <div className="row">
+        <button className="small ok" disabled={busy} onClick={() => act(() => api.decideProposal(w.meeting_id, w.id, "approved"))}>{queued ? "Start now" : "Approve"}</button>
+        <button className="small danger" disabled={busy} onClick={() => act(() => api.decideProposal(w.meeting_id, w.id, "rejected"))}>Reject</button>
+      </div>
+    </li>
+  );
+}
+
 export function AutopilotBox() {
   const meetings = useTown((s) => s.meetings);
   const refresh = useTown((s) => s.refresh);
@@ -28,6 +45,8 @@ export function AutopilotBox() {
     try { await fn(); await refresh(["townhall", "tasks"]); await load(); } catch (e) { setError((e as Error).message.replace(/_/g, " ")); } finally { setBusy(false); }
   };
   if (!st) return null;
+  const queued = waiting.filter((w) => QUEUED_REASONS.includes(w.waiting_reason));
+  const forYou = waiting.filter((w) => !QUEUED_REASONS.includes(w.waiting_reason));
   return (
     <div className="autopilot">
       <div className="row">
@@ -38,24 +57,20 @@ export function AutopilotBox() {
       </div>
       <p className="muted">
         {st.autopilot ? `Today: ${st.autoTasksToday} of ${st.maxAutoTasksPerDay} automatic tasks. ` : "Off: every decision waits for you. "}
-        {st.pace.cap !== null ? `Model spend $${st.pace.spent.toFixed(2)} of $${st.pace.allowedByToday.toFixed(2)} allowed by today${st.pace.ok ? "." : ", so new work is paused until the month catches up."}` : ""}
+        {st.pace.cap !== null ? `Model spend $${st.pace.spent.toFixed(2)} of $${st.pace.allowedByToday.toFixed(2)} allowed by today${st.pace.ok ? "." : ", so new work is paused until the month catches up. Finished reports still get their Townhall; its new tasks wait."}` : ""}
       </p>
-      <h3>Waiting for you ({waiting.length})</h3>
-      {waiting.length ? (
-        <ul className="waiting">
-          {waiting.map((w) => (
-            <li key={w.id} className="card">
-              <strong>{w.title}</strong> <small className="muted">· {w.department_name}</small>
-              {w.waiting_reason ? <p className="muted">Why you: {w.waiting_reason}.</p> : null}
-              {w.purpose ? <p>{w.purpose}</p> : null}
-              <div className="row">
-                <button className="small ok" disabled={busy} onClick={() => act(() => api.decideProposal(w.meeting_id, w.id, "approved"))}>Approve</button>
-                <button className="small danger" disabled={busy} onClick={() => act(() => api.decideProposal(w.meeting_id, w.id, "rejected"))}>Reject</button>
-              </div>
-            </li>
-          ))}
-        </ul>
+      {st.nextTownhall ? <p><strong>Next Townhall:</strong> {st.nextTownhall.why}</p> : null}
+      <h3>Waiting for you ({forYou.length})</h3>
+      {!st.pace.ok && st.pace.cap !== null ? <p className="muted">Anything you approve or start here begins right away, even though spending is ahead of pace. ${Math.max(0, st.pace.cap - st.pace.spent).toFixed(2)} is left under the monthly cap.</p> : null}
+      {forYou.length ? (
+        <ul className="waiting">{forYou.map((w) => <ProposalCard key={w.id} w={w} busy={busy} act={act} queued={false} />)}</ul>
       ) : <p className="muted">Nothing needs you. The Townhall is handling the rest.</p>}
+      {queued.length ? (
+        <>
+          <h3>Next up, starts by itself ({queued.length})</h3>
+          <ul className="waiting">{queued.map((w) => <ProposalCard key={w.id} w={w} busy={busy} act={act} queued />)}</ul>
+        </>
+      ) : null}
     </div>
   );
 }
