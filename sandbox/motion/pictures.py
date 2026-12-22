@@ -14,6 +14,7 @@ def save(path, data):
 
 def pose_prompt(char, shot):
     return (f"Front view, waist-up portrait of {char['look']}. {shot['pose']} The body faces the camera and the whole head, cap, both ears, both arms and both paws are fully inside the frame with empty space above the head and at both sides; the waist touches the bottom edge. "
+            f"{shot.get('extra', '')}"
             f"Lit by {shot['light']}. Plain empty smooth {shot['backdrop']} studio backdrop, nothing else in the picture. No text, no letters. {FILM}.")
 
 

@@ -3,6 +3,7 @@ import io, json, os, time, urllib.parse, urllib.request, uuid
 
 COMFY = os.environ.get("COMFY_URL", "http://127.0.0.1:8188")
 VOICE = os.environ.get("EXPRESSIVE_VOICE_URL", "http://127.0.0.1:8005")
+CHATTERBOX = os.environ.get("CHATTERBOX_URL", "http://127.0.0.1:8004")
 WHISPER = os.environ.get("WHISPER_URL", "http://127.0.0.1:8001")
 MUSIC = os.environ.get("MUSIC_URL", "http://127.0.0.1:8002")
 FPS = 30

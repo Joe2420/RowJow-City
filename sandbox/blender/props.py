@@ -160,7 +160,7 @@ def phone(root, n, p, screen="feed.png"):
     plate("edge", [outline(3.08, 6.28, 0.54), outline(2.98, 6.18, 0.49)], 0.3, 0.04, mat("edge", p.get("color", PURPLE), 1, 0.2, 0.6), g)
     sm = mat("screen", rough=0.12, glow=p.get("glow", 1.0), image=screen)
     panel("screen", 2.76, 5.94, 0.4, -0.222, sm, g, (5 / 6, 1) if screen == "feed.png" else (0, 1))
-    plate("island", [outline(0.8, 0.2, 0.1)], 0.03, 0.008, mat("island", "#050507", 0, 0.2), g).location = (0, -0.225, 2.68)
+    plate("lens", [outline(0.17, 0.17, 0.084)], 0.03, 0.008, mat("lens", "#050507", 0, 0.2), g).location = (0, -0.225, 2.72)
     side = p.get("side", 1)
     for f in range(n + 1):
         t = f / FPS; e = spring(t * 1.5)
@@ -182,7 +182,8 @@ def coin(name, r, parent):
 
 
 def coins(root, n, p):
-    """Coins and hearts burst up from below and fall again."""
+    """Coins and hearts burst up from below and fall again. `clear` [x, z, half width, half height] is a space (the face) they fly around."""
+    hole = p.get("clear")
     rnd = random.Random(p.get("seed", 3))
     red = mat("heart", p.get("color", "#ff2f74"), 0.05, 0.22, 0.12, coat=1)
     for i in range(p.get("count", 34)):
@@ -195,7 +196,11 @@ def coins(root, n, p):
         spin = [rnd.uniform(-500, 500) for _ in range(3)]; t0 = rnd.uniform(0, 0.28)
         for f in range(n + 1):
             t = max(0, f / FPS - t0)
-            key(g, f, (a * 0.8 + vx * t * 0.62, y, -6.2 + vz * t - 8.2 * t * t), [s * t * 0.7 + 20 * i for s in spin])
+            x, z = a * 0.8 + vx * t * 0.62, -6.2 + vz * t - 8.2 * t * t
+            if hole:  # seen from the camera (18 away): near the height of the face, push sideways until the whole coin is clear of it
+                q = 18 / (18 + y); far = max(0, abs(z * q - hole[1]) - hole[3] - r * q); k = max(0, 1 - far / 2.6); k = k * k * (3 - 2 * k)
+                side = 1 if x * q >= hole[0] else -1; x = (hole[0] + side * max(abs(x * q - hole[0]), k * (hole[2] + r * q * 1.15))) / q
+            key(g, f, (x, y, z), [s * t * 0.7 + 20 * i for s in spin])
 
 
 def clock(root, n, p):

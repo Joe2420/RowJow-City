@@ -35,13 +35,13 @@ def characters(plan, job, redo):
     # All clips first and all cut-outs after, so the card loads each model once.
     for p in todo:
         info = notes[p["id"]] = {"n": 1, "fps": clips.CLIP_FPS}
-        if not p.get("gesture"): continue
+        if p.get("nudge") or not p.get("gesture"): continue
         t = time.time(); moved, shift = clips.drift(clips.clip(job, p["id"], p["gesture"], p.get("clip_seed", 7)))
         info.update(moved=round(moved, 3), shift=round(float(shift), 1), used=bool(moved <= 0.05 and shift <= 9))
         print(f"  {p['id']}: {time.time() - t:.0f} s, head moved {moved:.1%}, colours {shift:.1f}: {'used' if info['used'] else 'NOT used, the still stands in'}", flush=True)
     for p in todo:
         d, info = fresh(os.path.join(job, "public", "char", p["id"])), notes[p["id"]]
-        frames = clips.cut(job, p["id"], p.get("clip_frames")) if info.get("used") else [Image.open(os.path.join(job, f"cut_{p['id']}.png"))]
+        frames = clips.cut(job, p["id"], p.get("clip_frames")) if info.get("used") else clips.nudge(job, p["id"], p["nudge"]) if p.get("nudge") else [Image.open(os.path.join(job, f"cut_{p['id']}.png"))]
         info["n"] = len(frames)
         for i, im in enumerate(frames): im.save(os.path.join(d, f"{i:04d}.webp"), "WEBP", quality=92, method=1)
         with open(os.path.join(d, "done.json"), "w") as o: json.dump(info, o)
@@ -110,8 +110,11 @@ def main():
     comfy_free(); time.sleep(2)
     if need("plates", "plates.json"): T.run("moving backgrounds", lambda: plates(plan, voice, job))
     chars = {i: {"dir": f"char/{i}", "n": notes[i]["n"], "fps": notes[i]["fps"]} for i in ids}
-    _, orders, sounds = film.build(plan, voice, job, chars, read(p("plates.json")))
+    import clips
+    faces = clips.faces(job, plan) if plan.get("face") else {}
+    made, orders, sounds = film.build(plan, voice, job, chars, read(p("plates.json")), faces)
     T.run("3D props", lambda: props(orders, job, library))
+    if faces: film.clear_faces(made, job)
     if need("music", "music.wav"): T.run("music", lambda: sound.music(script["music_brief"], voice["seconds"], p("music.wav"), 80))
     if a.stop == "edit": return
     T.run("editing", lambda: edit(job))
