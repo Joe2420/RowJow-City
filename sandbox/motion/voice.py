@@ -204,7 +204,7 @@ def record(script, job, seed=11, takes=6):
     http(f"{VOICE}/free", b"", method="POST")
     for l in todo: l["best"] = min(l["takes"], key=lambda t: t["score"]); l["file"] = os.path.join(job, f"line_{l['scene']}_{l['n']}.wav")
     json.dump(todo, open(os.path.join(d, "report.json"), "w", encoding="utf8"), indent=1, ensure_ascii=False)
-    for l in todo: f = l["best"]; print(f"  {l['kind']:8} take {f['take']:2} {f['hz']:5.0f} Hz, end {f['rise']:+5.1f}, {f['rate']:.1f} syl/s, {f['db']:.0f} dB, unlike the voice {unlike(f, vp):.2f}, misheard {f['wrong']}, score {f['score']:5.1f}: {l['text']}", flush=True)
+    for l in todo: f = l["best"]; print(f"  {l['kind']:8} take {f['take']:2} {f['hz']:5.0f} Hz, end {f.get('end', 0):+5.1f}, {f['rate']:.1f} syl/s, {f['db']:.0f} dB, unlike the voice {unlike(f, vp):.2f}, misheard {f['wrong']}, score {f['score']:5.1f}: {l['text']}", flush=True)
 
 
 def emphasis(rows, scenes, job):

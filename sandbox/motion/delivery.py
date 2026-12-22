@@ -127,7 +127,6 @@ def score(m, kind, vp, wrong, key_gap=None, level=None):
     k = KINDS[kind]; p = 40.0 * wrong
     p += 0.5 * abs(m["st"] - (vp["middle"] if vp else 6.5) - k["st"]) + 2.0 * abs(m["rate"] * (1.08 if m["rate"] < k["rate"] else 1) - k["rate"]) + 0.5 * max(0, k["range"] - m["range"])
     if "rise" in k: p += 2.0 * max(0, k["rise"] - m["rise"])
-    elif k.get("fall") or kind in ("advice", "plain"): p += 1.0 * max(0, m["rise"] - 0.5)
     p += 5.0 * max(0, unlike(m, vp) - (1.1 if "hush" in k else 0.9))  # it must stay the same voice; a hushed line may differ a little more
     if "most" in k: p += 0.5 * max(0, m["range"] - k["most"])
     if "sink" in k: p += 1.0 * max(0, m["rise"] - k["sink"])

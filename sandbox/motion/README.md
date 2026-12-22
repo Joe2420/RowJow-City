@@ -29,7 +29,7 @@ joe chose the sound of round 5 (22 Dec 2026: "the sound of the old voice is bett
 - Kinds: hook, fact, worry, question, advice, plain, punch, cta. The kind decides which take wins, the pause before the line and its loudness. `"delivery": [null, "worry", null]` overrules the guess.
 - fact: an important fact, said with certainty (joe on round 7's "forty videos ago": "sounds more like a question than an important fact"). The last 400 ms fall at least 3 semitones, and the key word is the highest and loudest word and comes down again before it ends. Name it in `delivery`; it is never guessed. Give the fact its own sentence: after a "..." the voice tends to lift it like a question.
 - No line may end going up, except a question: such a take only wins if every take does it. `python test_delivery.py` checks these rules.
-- `takes/approved.json` (`{"sentence": take}`) keeps the takes joe liked when another line of the same video is fixed.
+- `takes/approved.json` (`{"sentence": take}`) keeps takes joe liked, or that you picked by their pitch curve, when another line of the same video is fixed.
 - `{"kind": "plain", "gap": 0.6}` sets the silence before one line. `music_stop_scene` in the plan stops the music in the silence before that scene.
 - worry: hushed and sinking at the end, just under half a second of silence before it. Keep the pause between sentences 1 and 2 longer than any pause inside sentence 1, or they sound like one.
 - 6 takes a sentence (12 for worry and fact), more if the best is weak; takes are kept, so a second run only makes what changed.
@@ -58,6 +58,7 @@ Traps on the 6 GB card:
 - After a change in `sandbox/editor`: `docker build -t rowjow-editor:motion sandbox/editor`.
 
 Measured on 22 Dec 2026 (24 s video, 9 poses, 5 sets, 10 props): voice 137 s, poses 230 s, sets 163 s, cut-outs 17 s, nine gesture clips 1186 s (first settings; now about 60 s a clip plus about 22 s to cut it out), props 125 s, music 42 s, edit 34 s, sound 2 s. The backgrounds run on the processor.
+Rex (25 s, 9 poses, 16 new props) took about 22 minutes, half of it his voice.
 The gestures are the slow part: give `gesture` to one pose per scene to stay near 20 minutes. Look at the clips: the drift check does not see a stray hand.
 Look at a new video's poses before the clips are made: `--stop clips`, then set each `nudge` in the plan.
 Examples: `reference/2026-12-22/koda-fact.json` and `rex-two-minutes.json`, each with its `.plan.json`.

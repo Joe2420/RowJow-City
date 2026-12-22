@@ -24,9 +24,12 @@ def test_a_fact_falls_three_semitones_and_peaks_on_its_key_word():
     assert best("fact", {}, {"key_turn": 0.0}) == 0  # "forty?" is still climbing at its own end
 
 
-def test_the_end_is_the_last_400_ms():
-    st = np.concatenate([np.full(60, 5.0), np.linspace(5, 0, 40)]); assert ending(st, ~np.isnan(st)) < -3
-    st = np.concatenate([np.full(60, 5.0), np.linspace(5, 9, 40)]); assert ending(st, ~np.isnan(st)) > 2
+def test_the_end_is_the_melody_after_the_last_peak():
+    e = lambda *parts: (lambda st: ending(st, ~np.isnan(st)))(np.concatenate([np.full(60, 5.0)] + [np.linspace(a, b, n) for a, b, n in parts]))
+    assert e((5, 0, 40)) < -3 and e((5, 9, 40)) > 2
+    assert e((15, 15, 12), (4, 13, 24)) > 5  # Rex's "Do it now": falls, but then lifts at the very end
+    assert e((14, 14, 15), (4, -3, 14)) < -8 and e((14, 14, 6), (14, 9, 7)) < -2  # a steep last fall is not a lift
+    assert e((7, 14, 14), (14, 9, 20)) < -3  # Rex's "Now.": a short word climbs to its peak first and then falls
 
 
 def test_a_scene_can_ask_for_a_fact():

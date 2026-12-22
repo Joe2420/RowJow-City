@@ -15,9 +15,15 @@ def syllables(text):
 
 
 def ending(st, ok, frames=40):
-    """How the pitch moves over the last 400 ms of a line, in semitones: below 0 it falls (a statement), above 0 it climbs (a question)."""
-    v = np.where(ok)[0]; tail = v[v > v[-1] - frames]; third = max(3, len(tail) // 3)
-    return float(np.median(st[tail[-third:]]) - np.median(st[tail[:third]]))
+    """How a line ends, in semitones, over its last 400 ms: below 0 it falls from its last peak (a statement), above 0 it climbs, or
+    falls and then lifts again (a question)."""
+    v = np.where(ok)[0]
+    if len(v) < 6: return 0.0
+    t = st[v[v > v[-1] - frames]]; t = np.array([np.median(t[max(0, i - 2):i + 3]) for i in range(len(t))])
+    last = float(np.median(t[-5:])); top = len(t) - 1 - int(np.argmax(t[::-1])); before = t[:-5] if last > t[top] - 1 else t[top:-5]
+    climb = last - float(before.min()) if len(before) else 0.0  # against the lowest point before the last moment, so a steep fall is no lift
+    if climb > 1.5: return climb
+    return last - float(t[0] if last > t[top] - 1 else t[top])
 
 
 def measure(x, sr, text, key=None):
@@ -34,7 +40,7 @@ def measure(x, sr, text, key=None):
     # The end: from the voiced sound about 300 ms before the last voiced moment to that last moment.
     v = np.where(ok & (np.arange(len(st)) <= last))[0]; e = v[-1]; tail = v[v > e - 30]
     third = max(3, len(tail) // 3); rise = float(np.median(st[tail[-third:]]) - np.median(st[tail[:third]]))
-    more = {"end": round(ending(st, ok & (np.arange(len(st)) <= last)), 2)}
+    more = {"end": round(ending(st, ok & (rms > rms.max() * 0.15)), 2)}  # a nearly silent tail is not heard as the ending
     # Speed without the pauses: silences over 120 ms do not count as speaking.
     quiet, run, talk = 0, 0, 0
     for q in loud[np.where(loud)[0][0]:last + 1]:
