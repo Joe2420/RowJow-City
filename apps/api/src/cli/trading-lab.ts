@@ -10,6 +10,7 @@ import { explainDbError } from "./db-hint.js";
 
 //   pnpm lab check   reads the trades feed and prints a summary (no database needed)
 //   pnpm lab run     one Lab pass: store new trades, publish a new playbook, log the changes
+//   pnpm lab run --full   the same, but re-read the whole feed so corrected older trades replace stored ones
 //   pnpm lab explore results by hour, weekday, direction, timeframe, session, account and holding
 //                    time, plus each setup's worst drawdown; saves .rowjow/lab/trades.parquet
 //   pnpm lab sql "SELECT ..."  your own question over the `trades` table (read-only)
@@ -49,7 +50,8 @@ if (cmd === "check") {
   const db = createPool(config.APP_DATABASE_URL);
   try {
     const push = process.env.PLAYBOOK_PUSH_URL && process.env.PLAYBOOK_PUSH_TOKEN ? { url: process.env.PLAYBOOK_PUSH_URL, token: process.env.PLAYBOOK_PUSH_TOKEN } : undefined;
-    const r = await runLab(db, { feedUrl: url, feedToken: token, stopFile: config.STOP_FILE, ...(push ? { push } : {}) }).catch(explainDbError);
+    const full = process.argv.includes("--full");
+    const r = await runLab(db, { feedUrl: url, feedToken: token, stopFile: config.STOP_FILE, full, ...(push ? { push } : {}) }).catch(explainDbError);
     if (!r.ran) console.log(`Trading Lab did not run: ${r.reason}.`);
     else {
       console.log(`Trading Lab: ${r.newTrades} new trades, ${r.tradesSeen} in total. Keep ${r.playbook.keep.length}, testing ${r.playbook.testing.length}, dump ${r.playbook.dump.length}, avoid ${r.playbook.avoid.length}.`);

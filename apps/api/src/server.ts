@@ -62,11 +62,15 @@ const labEvery = Number(process.env.LAB_EVERY_MINUTES ?? "60");
 if (feedUrl && feedToken && Number.isFinite(labEvery) && labEvery > 0) {
   const push = process.env.PLAYBOOK_PUSH_URL && process.env.PLAYBOOK_PUSH_TOKEN ? { url: process.env.PLAYBOOK_PUSH_URL, token: process.env.PLAYBOOK_PUSH_TOKEN } : undefined;
   let labBusy = false;
+  // Once a day (and on the first pass) re-read the whole feed, so trades the app corrected later are picked up.
+  let lastFullRead = 0;
   const labPass = () => {
     if (labBusy) return;
     labBusy = true;
-    runLab(db, { feedUrl, feedToken, stopFile: config.STOP_FILE, ...(push ? { push } : {}) })
+    const full = Date.now() - lastFullRead >= 24 * 3600_000;
+    runLab(db, { feedUrl, feedToken, stopFile: config.STOP_FILE, full, ...(push ? { push } : {}) })
       .then((r) => {
+        if (r.ran && full) lastFullRead = Date.now();
         if (!r.ran) app.log.info(`trading lab: did not run (${r.reason})`);
         else if (!r.unchanged) app.log.info(`trading lab: ${r.newTrades} new trade(s), ${r.changes.length} change(s)${r.readiness?.length ? `; ${r.readiness.join("; ")}` : ""}${r.pushed && r.pushed !== "off" ? `; playbook to the bot: ${r.pushed}` : ""}`);
       })
