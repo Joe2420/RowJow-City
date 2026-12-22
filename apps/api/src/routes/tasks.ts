@@ -4,6 +4,7 @@ import type pg from "pg";
 import { z } from "zod";
 import type { AppDeps } from "../app.js";
 import { recordAudit } from "../audit.js";
+import { rollMonthlyBudgets } from "../budgets.js";
 import { requireAgent, requireOwner } from "../auth.js";
 import { withTransaction } from "../db.js";
 import { loadPolicyInput } from "../facts.js";
@@ -175,6 +176,7 @@ export function taskRoutes({ config, db }: AppDeps): FastifyPluginAsync {
 
     // Spend this month against every budget, plus the most expensive tasks.
     app.get("/costs", async () => {
+      await rollMonthlyBudgets(db);
       const budgets = await db.query(
         "SELECT scope_type, scope_id, period, currency, limit_amount, spent_actual, committed, warn_at_pct, hard_stop, period_start FROM budgets WHERE status = 'active' ORDER BY scope_type, scope_id",
       );

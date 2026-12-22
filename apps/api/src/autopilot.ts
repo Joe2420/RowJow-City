@@ -1,5 +1,6 @@
 import type pg from "pg";
 import { recordAudit } from "./audit.js";
+import { rollMonthlyBudgets } from "./budgets.js";
 import type { Db } from "./db.js";
 import { withTransaction } from "./db.js";
 import { transitionTask } from "./routes/tasks.js";
@@ -65,6 +66,7 @@ export async function loadSettings(db: Db | pg.PoolClient): Promise<AutopilotSet
 
 /** Spreads the monthly model cap over the month, so agents that are always busy cannot spend it in the first week. */
 export async function budgetPace(db: Db | pg.PoolClient, now = new Date()): Promise<Pace> {
+  await rollMonthlyBudgets(db);
   const b = (await db.query<{ limit_amount: string; spent_actual: string; committed: string }>(
     "SELECT limit_amount, spent_actual, committed FROM budgets WHERE scope_type = 'provider' AND scope_id = 'anthropic' AND status = 'active' LIMIT 1",
   )).rows[0];

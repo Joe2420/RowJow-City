@@ -141,3 +141,104 @@ export function assCaptions(words: Word[], o: { w: number; h: number; x: number;
   });
   return `${[...head, ...events].join("\n")}\n`;
 }
+
+/**
+ * Words that carry the message in a money short: numbers and the words people feel. They are shown
+ * bigger and in the accent colour, and the picture shakes a little on them. The owner can mark more
+ * by putting *stars* around words in the script.
+ */
+const STRONG = new Set([
+  "never", "always", "stop", "lose", "losing", "loss", "losses", "lost", "win", "wins", "profit", "profits", "money", "risk", "rule", "rules", "broke", "rich",
+  "every", "nobody", "everyone", "secret", "mistake", "mistakes", "wrong", "fail", "fails", "failed", "blow", "blowing", "blew", "crash", "free", "fast", "now", "today",
+  "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety", "hundred", "thousand", "million", "percent", "half", "double",
+]);
+const bare = (w: string) => w.toLowerCase().replace(/[^a-z0-9%$€]/g, "");
+
+/** The words of a narration the owner starred (*like this*), without the stars. */
+export function starredWords(narration: string): Set<string> {
+  return new Set([...narration.matchAll(/\*([^*]+)\*/g)].flatMap((m) => m[1]!.split(/\s+/).map(bare)).filter(Boolean));
+}
+/** Is this word one to make big? Numbers, money, %, the STRONG words, and anything starred. */
+export function isStrong(word: string, starred: Set<string> = new Set()): boolean {
+  const b = bare(word);
+  return !!b && (/\d|%|\$|€/.test(word) || STRONG.has(b) || starred.has(b));
+}
+
+/** Kokoro gives punctuation as its own "word"; glue it to the word before so a lone "." never flashes up. */
+export function gluePunctuation(words: Word[]): Word[] {
+  const out: Word[] = [];
+  for (const w of words) {
+    const t = w.word.replace(/\*/g, "");
+    if (!/[\p{L}\p{N}$€%]/u.test(t)) {
+      const prev = out.at(-1);
+      if (prev) { prev.word += t; prev.end = Math.max(prev.end, w.end); }
+      continue;
+    }
+    out.push({ ...w, word: t });
+  }
+  return out;
+}
+
+/**
+ * Captions with energy (joe, 17 Dec 2026: "the captions very emotionless and low effort"): a heavy
+ * display font in capitals with a thick outline and drop shadow; each group of 1 to 3 words pops
+ * in with a quick overshoot; the word being spoken grows a little; strong words are always bigger,
+ * tilted a touch and in the accent colour. A strong word starts its own group, so it lands alone.
+ */
+export function popCaptions(words: Word[], o: { w: number; h: number; x: number; y: number; size: number; theme: Theme; endMs: number; starred?: Set<string>; font?: string; strongFont?: string }): string {
+  const font = o.font ?? "Montserrat Black";
+  const strongFont = o.strongFont ?? "Anton";
+  const head = [
+    "[Script Info]", "ScriptType: v4.00+", `PlayResX: ${o.w}`, `PlayResY: ${o.h}`, "WrapStyle: 0", "ScaledBorderAndShadow: yes", "",
+    "[V4+ Styles]",
+    "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
+    `Style: Cap,${font},${o.size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H99000000,0,0,0,0,100,100,1,0,1,${Math.round(o.size / 10)},${Math.round(o.size / 14)},5,60,60,0,1`,
+    "",
+    "[Events]",
+    "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+  ];
+  const starred = o.starred ?? new Set<string>();
+  const strong = (w: Word) => isStrong(w.word, starred);
+  // Groups: at most 3 words, broken after punctuation, and a strong word starts a new group.
+  const groups: Word[][] = [];
+  let cur: Word[] = [];
+  for (const w of words) {
+    if (cur.length && (strong(w) && !strong(cur.at(-1)!))) { groups.push(cur); cur = []; }
+    cur.push(w);
+    if (cur.length >= 3 || /[.!?,;:]$/.test(w.word)) { groups.push(cur); cur = []; }
+  }
+  if (cur.length) groups.push(cur);
+  const accent = ass(o.theme.accent);
+  const events: string[] = [];
+  groups.forEach((g, gi) => {
+    const groupEnd = gi + 1 < groups.length ? groups[gi + 1]![0]!.start : Math.max(g.at(-1)!.end + 300, o.endMs);
+    const tilt = gi % 2 ? 2 : -2;
+    g.forEach((w, i) => {
+      const start = i === 0 ? w.start : w.start;
+      const end = i + 1 < g.length ? g[i + 1]!.start : groupEnd;
+      if (end <= start) return;
+      const text = g.map((x, j) => {
+        const up = x.word.toUpperCase();
+        if (strong(x)) return `{\\fn${strongFont}\\c${accent}\\fscx${j === i ? 138 : 128}\\fscy${j === i ? 138 : 128}\\frz${tilt}}${up}{\\r}`;
+        return j === i ? `{\\fscx112\\fscy112}${up}{\\r}` : up;
+      }).join(" ");
+      // The pop: the group comes in small, overshoots, settles; later words in the group only grow.
+      const pop = i === 0 ? "\\fscx55\\fscy55\\t(0,90,\\fscx112\\fscy112)\\t(90,170,\\fscx100\\fscy100)" : "";
+      events.push(`Dialogue: 0,${assTime(start)},${assTime(end)},Cap,,0,0,0,,{\\an5\\pos(${o.x},${o.y})${pop}}${text}`);
+    });
+  });
+  return `${[...head, ...events].join("\n")}\n`;
+}
+
+/** Each scene's heading as a big title over its first moments, popping in; the last line in the accent colour. */
+export function headingEvents(headings: Array<{ lines: string[]; startMs: number; endMs: number }>, o: { x: number; y: number; size: number; theme: Theme; font?: string }): string {
+  const font = o.font ?? "Anton";
+  const style = `Style: Head,${font},${o.size},&H00FFFFFF,&H00FFFFFF,&H00000000,&HAA000000,0,0,0,0,100,100,2,0,1,${Math.round(o.size / 12)},${Math.round(o.size / 16)},8,60,60,0,1`;
+  const ev = headings.flatMap((h) => h.lines.map((l, k) => {
+    const c = k === h.lines.length - 1 && h.lines.length > 1 ? `\\c${ass(o.theme.accent)}` : "";
+    const delay = k * 70;
+    const t0 = h.startMs + delay;
+    return `Dialogue: 1,${assTime(t0)},${assTime(h.endMs)},Head,,0,0,0,,{\\an8\\pos(${o.x},${o.y + k * Math.round(o.size * 1.05)})${c}\\fscx160\\fscy160\\alpha&HFF&\\t(0,140,\\fscx96\\fscy96\\alpha&H00&)\\t(140,220,\\fscx100\\fscy100)\\fad(0,160)}${l.toUpperCase()}`;
+  }));
+  return `${style}\n${ev.join("\n")}`;
+}

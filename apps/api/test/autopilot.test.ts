@@ -123,6 +123,22 @@ describe("Townhall autopilot", () => {
     expect((await ctx.ownerDb.query("SELECT 1 FROM townhall_proposals WHERE decision = 'pending'")).rowCount).toBe(2);
   });
 
+  it("starts a new month before judging the pace, even if no agent has made a call yet", async () => {
+    // Last month's budget was used up; nothing has called the gateway since the 1st.
+    await ctx.ownerDb.query(
+      `UPDATE budgets SET spent_actual = 15, committed = 0.4, period_start = (date_trunc('month', now()) - interval '1 month')::date
+        WHERE scope_type = 'provider' AND scope_id = 'anthropic'`,
+    );
+    const pace = await budgetPace(ctx.db);
+    expect(pace.spent).toBe(0);
+    expect(pace.ok).toBe(true);
+    const b = (await ctx.ownerDb.query<{ spent_actual: string; this_month: boolean }>(
+      "SELECT spent_actual, period_start = date_trunc('month', now())::date AS this_month FROM budgets WHERE scope_type = 'provider' AND scope_id = 'anthropic'",
+    )).rows[0]!;
+    expect(Number(b.spent_actual)).toBe(0);
+    expect(b.this_month).toBe(true);
+  });
+
   it("spreads the model budget over the month and pauses new work when it runs ahead", async () => {
     const mid = new Date("2026-12-15T23:00:00Z");
     await ctx.ownerDb.query("UPDATE budgets SET spent_actual = 9 WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
