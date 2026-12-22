@@ -1,8 +1,9 @@
 import type { Agent, MeetingSummary, StopState, Task, TownEvent } from "../api";
+import type { Errand } from "./errands";
 
 /** What an agent is visibly doing. Derived only from real Town data. */
-export type Mood = "idle" | "queued" | "working" | "overseeing" | "reviewing" | "waiting" | "blocked" | "review" | "paused" | "draft";
-export type Place = { kind: "home" } | { kind: "hall" } | { kind: "audit" };
+export type Mood = "idle" | "queued" | "working" | "overseeing" | "reviewing" | "waiting" | "blocked" | "review" | "paused" | "draft" | "meeting" | "errand";
+export type Place = { kind: "home" } | { kind: "hall" } | { kind: "audit" } | { kind: "dept"; id: string };
 
 export interface AgentView { id: string; name: string; role: string; departmentId: string | null; mood: Mood; place: Place; taskTitle: string | null }
 
@@ -17,6 +18,8 @@ export const MOOD_COLOR: Record<Mood, string> = {
   review: "#c78bff",
   paused: "#8a8f98",
   draft: "#5c6270",
+  meeting: "#ffe9a8",
+  errand: "#7ff0e0",
 };
 
 export const MOOD_LABEL: Record<Mood, string> = {
@@ -30,12 +33,14 @@ export const MOOD_LABEL: Record<Mood, string> = {
   review: "Work handed in for review",
   paused: "Paused",
   draft: "Draft (not active)",
+  meeting: "At the Townhall meeting",
+  errand: "On the way",
 };
 
 // The most pressing task state wins when an agent has several tasks.
 const RANK: Record<string, number> = { blocked: 5, awaiting_approval: 4, in_progress: 3, review: 2, assigned: 1 };
 
-export function agentViews(agents: readonly Agent[], tasks: readonly Task[], stop: StopState | null, meetings: readonly MeetingSummary[] = []): AgentView[] {
+export function agentViews(agents: readonly Agent[], tasks: readonly Task[], stop: StopState | null, meetings: readonly MeetingSummary[] = [], errands: ReadonlyMap<string, Errand> = new Map()): AgentView[] {
   const halted = !!stop && (stop.globalStop || stop.stopFile);
   // A Townhall in progress: the Chief of Staff prepares it, then an auditor reviews the proposals, both at the hall.
   const preparing = meetings.find((m) => m.status === "preparing");
@@ -68,6 +73,13 @@ export function agentViews(agents: readonly Agent[], tasks: readonly Task[], sto
       // Auditors work from the Audit & Review building.
       if (a.role === "auditor" && place.kind === "home") place = { kind: "audit" };
       if (a.role === "chief_of_staff" && place.kind === "home") place = { kind: "hall" };
+      // While a Townhall is being held, department heads with nothing pressing sit in on it.
+      const held = preparing ?? auditing;
+      if (held && a.role === "department_head" && ["idle", "overseeing", "queued", "review"].includes(mood)) { mood = "meeting"; place = { kind: "hall" }; title = held.title; }
+      // A short trip for something that just happened (handing over work, handing in a report, a meeting) wins,
+      // unless the agent is stopped, blocked or waiting for you.
+      const trip = errands.get(a.id);
+      if (trip && !["draft", "paused", "blocked", "waiting"].includes(mood)) { mood = "errand"; place = trip.place; title = trip.note; }
       return { id: a.id, name: a.display_name, role: a.role, departmentId: a.department_id, mood, place, taskTitle: title };
     });
 }
