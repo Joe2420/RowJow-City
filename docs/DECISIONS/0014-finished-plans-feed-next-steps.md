@@ -16,3 +16,10 @@ joe (20 Dec): "agents made research, came up with a plan, but there is no one cr
 - **Engineer answers stay small** (20 Dec: four answers were cut off at the 16,000-token limit, USD 1.87 lost): existing files change through exact find/replace edits instead of whole-file rewrites; a find that doesn't match comes back as a failed check; a cut-off answer parks the task with a plain reason.
 - **Project tasks**: an agent's department grant covers its department's project tasks too (the Researcher was refused "Fill in the project plan").
 - **G4 at start, Engineering only** (joe chose 20 Dec): a Software and Engineering task marked G4 starts without the owner's click, because the Engineer only changes a sandbox copy on its own branch. Pushing or merging stays owner-only, so G4 is checked where production really changes. Other gates, and G4 in other departments, still ask at start (`apps/api/src/start-gates.ts`).
+
+## 22 Dec 2026: spend less per Townhall
+
+joe is holding off on new budget until the Town spends less, so:
+
+- **Townhalls batch reports.** A meeting costs about $0.25 whatever its size, so the autopilot waits for 3 finished reports (`TOWNHALL_MIN_REPORTS`). It still calls one straight away when no other work is under way (nothing more is coming), and it never makes a report wait more than 6 hours (`TOWNHALL_MAX_WAIT_HOURS`). The console's "Next Townhall:" line says which of these it's waiting on.
+- **No repeat improvement tasks.** A department whose last automatic improvement task was rejected or cancelled in the last 3 days gets no new one, since it would likely go the same way.
