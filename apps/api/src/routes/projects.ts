@@ -7,7 +7,7 @@ import { requireOwner } from "../auth.js";
 import { withTransaction } from "../db.js";
 import { startIdeaResearch } from "../ideas.js";
 import { labels, missingFields, startFill } from "../project-fill.js";
-import { PROJECT_COLS, projectSpend, stopRule, type ProjectRow } from "../projects.js";
+import { PROJECT_COLS, projectMoney, REINVEST_PAUSE_DAYS, reinvest, stopRule, type ProjectRow } from "../projects.js";
 import { transitionTask } from "./tasks.js";
 
 /**
@@ -88,6 +88,8 @@ const EDIT_COLUMNS: Record<string, string> = {
 const Reason = z.object({ reason: Text(1000).min(3) });
 const Resume = z.object({ killBy: z.string().date().optional(), maxSpendEur: Eur.optional(), note: Text(1000).default("") });
 const Validate = z.object({ note: Text(2000).min(10) });
+// The budget the owner saw, so a yes never lands on another figure.
+const Answer = z.discriminatedUnion("accept", [z.object({ accept: z.literal(true), monthlyBudgetEur: z.number() }), z.object({ accept: z.literal(false) })]);
 const Uuid = z.object({ id: z.string().uuid() });
 
 const OPP_COLUMNS: Record<string, string> = {
@@ -171,7 +173,7 @@ export function projectRoutes({ config, db }: AppDeps): FastifyPluginAsync {
         `SELECT ${PROJECT_COLS}, d.name AS department_name FROM projects p JOIN departments d ON d.id = p.department_id
           ORDER BY (p.status IN ('killed','archived','completed')), p.created_at DESC LIMIT 200`,
       )).rows;
-      const spend = await projectSpend(db, rows.map((p) => p.id), config.USD_PER_EUR);
+      const money = await projectMoney(db, rows.map((p) => p.id), config.USD_PER_EUR);
       const tasks = (await db.query<{ project_id: string; open: string; done: string }>(
         `SELECT project_id, count(*) FILTER (WHERE status NOT IN ('completed','approved','rejected','cancelled','archived')) AS open,
                 count(*) FILTER (WHERE status IN ('completed','approved')) AS done
@@ -180,9 +182,11 @@ export function projectRoutes({ config, db }: AppDeps): FastifyPluginAsync {
       const switches = new Set((await db.query<{ scope_id: string }>("SELECT scope_id FROM kill_switches WHERE active AND scope_type = 'project'")).rows.map((r) => r.scope_id));
       const fills = new Map((await db.query<{ id: string; status: string }>("SELECT id, status FROM tasks WHERE id = ANY($1::uuid[])", [rows.map((p) => p.fill_task_id).filter(Boolean)])).rows.map((t) => [t.id, t.status]));
       return rows.map((p) => {
-        const s = spend.get(p.id)!;
+        const m = money.get(p.id)!;
+        const s = { totalEur: m.totalEur, monthEur: m.monthEur };
+        const cents = (n: number) => Math.round(n * 100) / 100;
         const t = tasks.find((x) => x.project_id === p.id);
-        return { ...p, spend: s, stopRule: p.status === "active" ? stopRule(p, s) : null, stopped: switches.has(p.id), openTasks: Number(t?.open ?? 0), doneTasks: Number(t?.done ?? 0),
+        return { ...p, spend: s, money: { earnedEur: m.earnedEur, netEur: cents(m.earnedEur - m.totalEur), last30NetEur: cents(m.earned30Eur - m.spent30Eur) }, reinvest: reinvest(p, m), stopRule: p.status === "active" ? stopRule(p, s) : null, stopped: switches.has(p.id), openTasks: Number(t?.open ?? 0), doneTasks: Number(t?.done ?? 0),
           missing: missingFields(p), researchStatus: p.fill_task_id ? fills.get(p.fill_task_id) ?? null : null };
       });
     });
@@ -313,12 +317,32 @@ export function projectRoutes({ config, db }: AppDeps): FastifyPluginAsync {
         const p = await load(tx, id, ["paused"]);
         if (!isRow(p)) return p;
         const next = { ...p, kill_by: b.killBy ?? p.kill_by, max_spend_eur: b.maxSpendEur !== undefined ? String(b.maxSpendEur) : p.max_spend_eur };
-        const spend = (await projectSpend(tx, [id], config.USD_PER_EUR)).get(id)!;
+        const spend = (await projectMoney(tx, [id], config.USD_PER_EUR)).get(id)!;
         const still = stopRule(next, spend);
         if (still) return { code: 409, body: { error: "stop_rule_still_hit", detail: `It ${still}. Give a new deadline or spend limit to resume it.` } };
         await tx.query("UPDATE projects SET status = 'active', kill_by = $2, max_spend_eur = $3, status_note = $4, updated_at = now() WHERE id = $1", [id, next.kill_by, next.max_spend_eur, b.note ? `Resumed: ${b.note}` : ""]);
         await tx.query("UPDATE kill_switches SET active = false, cleared_at = now() WHERE active AND scope_type = 'project' AND scope_id = $1", [id]);
         await audit(tx, req, "project.resume", "project", id, { killBy: next.kill_by, maxSpendEur: next.max_spend_eur, note: b.note });
+        return { code: 200, body: { ok: true } };
+      });
+      return reply.code(out.code).send(out.body);
+    });
+
+    // Answer the Town's suggestion to put more or less money into a project.
+    app.post("/projects/:id/reinvest", async (req, reply) => {
+      const { id } = Uuid.parse(req.params);
+      const b = Answer.parse(req.body);
+      const out = await withTransaction(db, async (tx) => {
+        const p = await load(tx, id, ["active"]);
+        if (!isRow(p)) return p;
+        const now = reinvest(p, (await projectMoney(tx, [id], config.USD_PER_EUR)).get(id)!);
+        if (!now || (b.accept && now.to !== b.monthlyBudgetEur)) return { code: 409, body: { error: "suggestion_changed", detail: "The project's numbers changed. Look at the new suggestion first." } };
+        if (b.accept) {
+          await tx.query("UPDATE projects SET monthly_budget_eur = $2, max_spend_eur = $3 WHERE id = $1", [id, now.to, now.maxSpendEur]);
+          await tx.query("UPDATE budgets SET limit_amount = $2, updated_at = now() WHERE scope_type = 'project' AND scope_id = $1 AND period = 'monthly'", [id, now.to]);
+        }
+        await tx.query("UPDATE projects SET reinvest_after = now() + make_interval(days => $2), updated_at = now() WHERE id = $1", [id, REINVEST_PAUSE_DAYS]);
+        await audit(tx, req, "project.reinvest", "project", id, { accepted: b.accept, ...now });
         return { code: 200, body: { ok: true } };
       });
       return reply.code(out.code).send(out.body);

@@ -1,6 +1,6 @@
 # 0016 Agents learn from work that is sent back
 
-Date: 22 Dec 2026. Status: in review.
+Date: 22 Dec 2026. Status: merged (PR 30).
 
 ## Context
 

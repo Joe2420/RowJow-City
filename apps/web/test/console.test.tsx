@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { useTown } from "../src/store";
 import { VideoLab } from "../src/console/VideoLab";
+import { MoneyPanel } from "../src/console/Money";
 import { ProjectsPanel } from "../src/console/Projects";
 
 type Handler = (method: string, body: unknown) => [number, unknown];
@@ -242,7 +243,7 @@ describe("townhall", () => {
     useTown.setState({ departments: [{ id: "d2", name: "Video and Media" }] as never });
     routes = {
       "/api/opportunities": () => [200, [{ id: "o1", title: "Shorts channel", problem: "Tilt", customer: "New traders", idea: "", department_id: null, department_name: null, evidence: [], confidence: "medium", expected_cost_eur: "12.50", expected_upside: "", risks: [], validation_steps: [], status: "idea", decision_note: "", research_task_id: null, research_status: null, project_id: null }]],
-      "/api/projects": () => [200, [{ id: "p1", name: "Psychology shorts", department_id: "d2", department_name: "Video and Media", target_problem: "x", status: "paused", owner_name: "owner", validation_milestone: "3 shorts over 40% watched", success_metrics: [], risk_register: [], kill_criteria: "", monthly_budget_eur: "5", kill_by: "2026-12-01", max_spend_eur: "20", validated_at: null, status_note: "Stop rule: missed its validation deadline (2026-12-01).", spend: { totalEur: 3.2, monthEur: 1 }, stopRule: null, stopped: true, openTasks: 1, doneTasks: 2 }]],
+      "/api/projects": () => [200, [{ id: "p1", name: "Psychology shorts", department_id: "d2", department_name: "Video and Media", target_problem: "x", status: "paused", owner_name: "owner", validation_milestone: "3 shorts over 40% watched", success_metrics: [], risk_register: [], kill_criteria: "", monthly_budget_eur: "5", kill_by: "2026-12-01", max_spend_eur: "20", validated_at: null, status_note: "Stop rule: missed its validation deadline (2026-12-01).", spend: { totalEur: 3.2, monthEur: 1 }, money: { earnedEur: 0, netEur: 0, last30NetEur: 0 }, reinvest: null, stopRule: null, stopped: true, openTasks: 1, doneTasks: 2 }]],
       "POST /api/opportunities/o1/research": () => { posts.push("research"); return [201, { taskId: "t9", assigned: true }]; },
     };
     render(<ProjectsPanel />);
@@ -252,6 +253,40 @@ describe("townhall", () => {
     expect(screen.getByRole("button", { name: "Resume" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Ask Research to check it" }));
     await waitFor(() => expect(posts).toEqual(["research"]));
+  });
+  it("shows what a project earned, and lets joe answer the budget suggestion", async () => {
+    const answers: unknown[] = [];
+    useTown.setState({ departments: [{ id: "d2", name: "Video and Media" }] as never });
+    routes = {
+      "/api/opportunities": () => [200, []],
+      "/api/projects": () => [200, [{ id: "p1", name: "Checklists", department_id: "d2", department_name: "Video and Media", target_problem: "x", status: "active", owner_name: "owner", validation_milestone: "200 downloads", success_metrics: [], risk_register: [], kill_criteria: "", monthly_budget_eur: "10", kill_by: "2099-01-01", max_spend_eur: "20", validated_at: null, status_note: "", spend: { totalEur: 8, monthEur: 8 }, money: { earnedEur: 12, netEur: 4, last30NetEur: 4 },
+        reinvest: { kind: "raise", from: 10, to: 12, maxSpendEur: 44, why: "It earned more than it cost." }, stopRule: null, stopped: false, openTasks: 0, doneTasks: 2, missing: [], fill_task_id: null, researchStatus: null }]],
+      "POST /api/projects/p1/reinvest": (_m, b) => { answers.push(b); return [200, { ok: true }]; },
+    };
+    render(<ProjectsPanel />);
+    expect(await screen.findByText("€12.00")).toBeTruthy();
+    expect(screen.getByText("+€4.00")).toBeTruthy();
+    expect(screen.getByText(/It earned more than it cost./)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Raise to €12.00 a month" }));
+    await waitFor(() => expect(answers).toEqual([{ accept: true, monthlyBudgetEur: 12 }]));
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    await waitFor(() => expect(answers.at(-1)).toEqual({ accept: false }));
+  });
+  it("books money to a project", async () => {
+    let booked: Record<string, unknown> | null = null;
+    useTown.setState({ departments: [{ id: "d2", name: "Video and Media" }] as never, pnl: { currency: "EUR", usdPerEur: 1.1, from: "2026-12-01T00:00:00Z", to: "2027-01-01T00:00:00Z", departments: [], town: { revenue: 0, costs: 0, internalIn: 0, internalOut: 0, net: 0, avoidedCost: 0, ownerTransfers: 0, forecastRevenue: 0, forecastCosts: 0 } } as never });
+    routes = {
+      "/api/projects": () => [200, [{ id: "p1", name: "Checklists", department_id: "d2", status: "active" }, { id: "p2", name: "Not approved", department_id: "d2", status: "proposed" }]],
+      "POST /api/money/entries": (_m, b) => { booked = b as Record<string, unknown>; return [201, {}]; },
+    };
+    render(<MoneyPanel />);
+    expect(await screen.findByRole("option", { name: "Checklists" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "Not approved" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Money project"), { target: { value: "p1" } });
+    fireEvent.change(screen.getByLabelText("Amount in euros"), { target: { value: "9" } });
+    fireEvent.change(screen.getByLabelText("Source"), { target: { value: "Payout 1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Book" }));
+    await waitFor(() => expect(booked).toMatchObject({ projectId: "p1", departmentId: null, amount: 9 }));
   });
   it("shows the Town's own ideas with why they were dropped, and points a tested one to its project", async () => {
     useTown.setState({ departments: [{ id: "d2", name: "Video and Media" }] as never });
@@ -274,7 +309,7 @@ describe("townhall", () => {
     useTown.setState({ departments: [{ id: "d2", name: "Video and Media" }] as never });
     routes = {
       "/api/opportunities": () => [200, []],
-      "/api/projects": () => [200, [{ id: "p2", name: "Robot fights", department_id: "d2", department_name: "Video and Media", target_problem: "", status: "proposed", owner_name: "owner", validation_milestone: "", success_metrics: [], risk_register: [], kill_criteria: "", monthly_budget_eur: null, kill_by: null, max_spend_eur: null, validated_at: null, status_note: "Research is filling in the problem.", spend: { totalEur: 0, monthEur: 0 }, stopRule: null, stopped: false, openTasks: 1, doneTasks: 0, missing: ["targetProblem"], fill_task_id: "t5", researchStatus: "in_progress" }]],
+      "/api/projects": () => [200, [{ id: "p2", name: "Robot fights", department_id: "d2", department_name: "Video and Media", target_problem: "", status: "proposed", owner_name: "owner", validation_milestone: "", success_metrics: [], risk_register: [], kill_criteria: "", monthly_budget_eur: null, kill_by: null, max_spend_eur: null, validated_at: null, status_note: "Research is filling in the problem.", spend: { totalEur: 0, monthEur: 0 }, money: { earnedEur: 0, netEur: 0, last30NetEur: 0 }, reinvest: null, stopRule: null, stopped: false, openTasks: 1, doneTasks: 0, missing: ["targetProblem"], fill_task_id: "t5", researchStatus: "in_progress" }]],
       "POST /api/projects": (_m, b) => { sent = b as Record<string, unknown>; return [201, { id: "p3", research: { taskId: "t6", missing: [] } }]; },
     };
     render(<ProjectsPanel />);

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { api, type DepartmentPnl, type MoneyEntryInput } from "../api";
+import { useEffect, useState } from "react";
+import { api, type Project, type DepartmentPnl, type MoneyEntryInput } from "../api";
 import { useTown } from "../store";
 
 /**
@@ -37,8 +37,11 @@ export function MoneyPanel() {
   const departments = useTown((s) => s.departments);
   const refresh = useTown((s) => s.refresh);
   const setError = useTown((s) => s.setError);
-  const [form, setForm] = useState({ departmentId: "", kind: "revenue" as MoneyEntryInput["kind"], status: "actual" as MoneyEntryInput["status"], amount: "", source: "", externalRef: "", note: "" });
+  const [form, setForm] = useState({ departmentId: "", projectId: "", kind: "revenue" as MoneyEntryInput["kind"], status: "actual" as MoneyEntryInput["status"], amount: "", source: "", externalRef: "", note: "" });
   const [busy, setBusy] = useState(false);
+  const [projects, setProjects] = useState<Project[]>([]);
+  // Money can only belong to a project that was approved.
+  useEffect(() => { api.projects().then((ps) => setProjects(ps.filter((p) => p.status !== "proposed")), () => undefined); }, []);
   if (!pnl) return null;
   const month = new Date(pnl.from).toLocaleString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
   const rows = order(pnl.departments);
@@ -50,7 +53,9 @@ export function MoneyPanel() {
     setBusy(true);
     try {
       await api.recordMoney({
-        departmentId: form.departmentId || null, kind: form.kind, status: form.status, amount, currency: "EUR",
+        // A project's money goes to its own department.
+        ...(form.projectId ? { projectId: form.projectId, departmentId: null } : { departmentId: form.departmentId || null }),
+        kind: form.kind, status: form.status, amount, currency: "EUR",
         ...(form.source.trim() ? { source: form.source.trim() } : {}),
         ...(form.externalRef.trim() ? { externalRef: form.externalRef.trim() } : {}),
         note: form.note,
@@ -96,13 +101,19 @@ export function MoneyPanel() {
         <p className="muted">Bot paper results (demo, not income): {pnl.paper.trades} trades, {pnl.paper.winRate.toFixed(0)}% won, {pnl.paper.pnl >= 0 ? "+" : ""}{pnl.paper.pnl.toFixed(2)} in each account's currency.</p>
       ) : null}
       <form className="money" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-        <select aria-label="Money department" value={form.departmentId} onChange={(e) => setForm({ ...form, departmentId: e.target.value })}>
+        <select aria-label="Money department" disabled={!!form.projectId} value={form.projectId ? projects.find((p) => p.id === form.projectId)?.department_id ?? "" : form.departmentId} onChange={(e) => setForm({ ...form, departmentId: e.target.value })}>
           <option value="">Whole town</option>
           {departments.map((d) => {
             const p = d.parent_id ? departments.find((x) => x.id === d.parent_id) : undefined;
             return <option key={d.id} value={d.id}>{p ? `${p.name} › ${d.name}` : d.name}</option>;
           })}
         </select>
+        {projects.length ? (
+          <select aria-label="Money project" value={form.projectId} onChange={(e) => setForm({ ...form, projectId: e.target.value })}>
+            <option value="">No project</option>
+            {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        ) : null}
         <select aria-label="Money kind" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as MoneyEntryInput["kind"] })}>
           {KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
         </select>

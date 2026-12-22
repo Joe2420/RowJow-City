@@ -83,7 +83,12 @@ export interface Project {
   id: string; name: string; department_id: string; department_name: string; target_problem: string; status: "proposed" | "active" | "paused" | "completed" | "killed" | "archived";
   owner_name: string; validation_milestone: string; success_metrics: string[]; risk_register: string[]; kill_criteria: string;
   monthly_budget_eur: string | null; kill_by: string | null; max_spend_eur: string | null; validated_at: string | null; status_note: string;
-  spend: { totalEur: number; monthEur: number }; stopRule: string | null; stopped: boolean; openTasks: number; doneTasks: number;
+  spend: { totalEur: number; monthEur: number };
+  /** Real money only: booked income, and income minus everything it cost. */
+  money: { earnedEur: number; netEur: number; last30NetEur: number };
+  /** The Town's suggestion to raise or lower its monthly budget, from real results. */
+  reinvest: { kind: "raise" | "lower"; from: number; to: number; maxSpendEur: number; why: string } | null;
+  stopRule: string | null; stopped: boolean; openTasks: number; doneTasks: number;
   /** Plan fields still empty, and the status of the research task filling them in. */
   missing: string[]; fill_task_id: string | null; researchStatus: string | null;
 }
@@ -133,7 +138,7 @@ export interface LabReadiness {
 export interface LabFilter { family: string; filter: string; keeps: number; checkTrades: number; checkExp: number; checkExpWithout: number; result: "helps" | "no_help" | "too_early" }
 export interface LabResearch { readiness: LabReadiness[]; filters: LabFilter[]; outOfSample: { bot: string; asset: string; checkExp: number; holds: boolean | null }[] }
 export interface MoneyEntryInput {
-  departmentId: string | null; kind: "revenue" | "cost" | "avoided_cost" | "owner_transfer"; status: "forecast" | "pending" | "actual";
+  departmentId: string | null; projectId?: string; kind: "revenue" | "cost" | "avoided_cost" | "owner_transfer"; status: "forecast" | "pending" | "actual";
   amount: number; currency?: "EUR" | "USD"; source?: string; externalRef?: string; product?: string; note?: string;
 }
 export interface InternalInput { fromDepartmentId: string; toDepartmentId: string; amount: number; note: string }
@@ -225,6 +230,7 @@ export const api = {
   editProject: (id: string, p: Partial<ProjectInput>) => call<{ ok: true; missing: string[] }>("PATCH", `/api/projects/${id}`, p),
   researchProject: (id: string) => call<{ taskId: string; missing: string[] }>("POST", `/api/projects/${id}/research`, {}),
   projectAction: (id: string, action: "approve" | "pause" | "resume" | "kill" | "validate", body: Record<string, unknown> = {}) => call<{ ok: boolean }>("POST", `/api/projects/${id}/${action}`, body),
+  answerReinvest: (id: string, b: { accept: true; monthlyBudgetEur: number } | { accept: false }) => call<{ ok: true }>("POST", `/api/projects/${id}/reinvest`, b),
   pnl: (month?: string) => call<PnlReport>("GET", `/api/money/pnl${month ? `?month=${month}` : ""}`),
   recordMoney: (e: MoneyEntryInput) => call("POST", "/api/money/entries", e),
   internalMoney: (e: InternalInput) => call("POST", "/api/money/internal", e),
