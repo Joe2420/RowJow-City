@@ -4,7 +4,7 @@ The motion studio: one short video from a script and a shot plan, all on this PC
 Steps (a finished step is kept; name it after --redo to run it again): voice, poses, sets, cutouts, clips, plates, props, music, edit, sound.
 One graphics-card job at a time; every step's seconds go to times.json. 3D props are kept in videos/motion/props and reused.
 """
-import argparse, hashlib, json, os, shutil, subprocess, sys, time
+import argparse, hashlib, json, os, re, shutil, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import FPS, Times, comfy_free
@@ -105,6 +105,7 @@ def main():
     if need("poses", *[f"pose_{i}.png" for i in ids]): T.run("pictures of the character", lambda: pictures.poses(plan, job, ids if "poses" in redo else None))
     if need("sets", *[f"set_{s['id']}.png" for s in plan["sets"]]): T.run("pictures of the sets", lambda: pictures.sets(plan, job, [s["id"] for s in plan["sets"]] if "sets" in redo else None))
     if need("cutouts", *[f"cut_{i}.png" for i in ids]): T.run("cut-outs", lambda: pictures.cutouts(plan, job, ids if "cutouts" in redo else None))
+    if a.stop == "clips": return  # time to look at the poses and place each `nudge`
     if need("clips", *[os.path.join("public", "char", i, "done.json") for i in ids]): T.run("arm gestures", lambda: characters(plan, job, "clips" in redo))
     notes = {i: read(p("public", "char", i, "done.json")) for i in ids}
     comfy_free(); time.sleep(2)
@@ -115,12 +116,13 @@ def main():
     made, orders, sounds = film.build(plan, voice, job, chars, read(p("plates.json")), faces)
     T.run("3D props", lambda: props(orders, job, library))
     if faces: film.clear_faces(made, job)
-    if need("music", "music.wav"): T.run("music", lambda: sound.music(script["music_brief"], voice["seconds"], p("music.wav"), 80))
+    if need("music", "music.wav"): T.run("music", lambda: sound.music(script["music_brief"], voice["seconds"], p("music.wav"), int((re.search(r"(\d+) bpm", script["music_brief"]) or [0, 80])[1])))
     if a.stop == "edit": return
     T.run("editing", lambda: edit(job))
     def finish():
         q = plan.get("music_quiet_scene"); s = voice["scenes"][q] if q is not None else None
-        x, lufs = sound.mix(job, voice, sounds, (s["start"], s["end"]) if s else None)
+        q = plan.get("music_stop_scene"); k = voice["scenes"][q] if q else None  # the silence before this scene's first word
+        x, lufs = sound.mix(job, voice, sounds, (s["start"], s["end"]) if s else None, stop=(voice["scenes"][q - 1]["lines"][-1]["end"], k["words"][0]["start"]) if k else None)
         sound.mux(p("public", "picture.mp4"), x, p("video.mp4")); print(f"  {lufs:.1f} LUFS")
     T.run("sound", finish)
     print("total", round(sum(T.rows.values()) / 60, 1), "min;", p("video.mp4"))

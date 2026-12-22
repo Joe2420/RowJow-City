@@ -14,6 +14,12 @@ def syllables(text):
     return n
 
 
+def ending(st, ok, frames=40):
+    """How the pitch moves over the last 400 ms of a line, in semitones: below 0 it falls (a statement), above 0 it climbs (a question)."""
+    v = np.where(ok)[0]; tail = v[v > v[-1] - frames]; third = max(3, len(tail) // 3)
+    return float(np.median(st[tail[-third:]]) - np.median(st[tail[:third]]))
+
+
 def measure(x, sr, text, key=None):
     import librosa
     hop = sr // 100
@@ -28,13 +34,14 @@ def measure(x, sr, text, key=None):
     # The end: from the voiced sound about 300 ms before the last voiced moment to that last moment.
     v = np.where(ok & (np.arange(len(st)) <= last))[0]; e = v[-1]; tail = v[v > e - 30]
     third = max(3, len(tail) // 3); rise = float(np.median(st[tail[-third:]]) - np.median(st[tail[:third]]))
+    more = {"end": round(ending(st, ok & (np.arange(len(st)) <= last)), 2)}
     # Speed without the pauses: silences over 120 ms do not count as speaking.
     quiet, run, talk = 0, 0, 0
     for q in loud[np.where(loud)[0][0]:last + 1]:
         run = 0 if q else run + 1
         if q: talk += 1
         elif run <= 12: talk += 1
-    lo, hi = np.percentile(st[ok], [5, 95]); v0 = np.where(ok)[0]; more = {}
+    lo, hi = np.percentile(st[ok], [5, 95]); v0 = np.where(ok)[0]
     more["first"] = round(float(np.median(st[v0[:18]])), 2); more["last"] = round(float(np.median(st[v0[-12:]])), 2)  # where the pitch starts and where it ends
     more["db"] = round(20 * float(np.log10(np.sqrt((rms[loud] ** 2).mean()) + 1e-9)), 2)
     F = np.abs(np.fft.rfft(x)) ** 2; fq = np.fft.rfftfreq(len(x), 1 / sr)  # breath against tone: a hushed voice has more of it
@@ -47,6 +54,8 @@ def measure(x, sr, text, key=None):
         if (inside & loud).sum() > 4 and (~inside & loud).sum() > 4: more["key_db"] = round(20 * float(np.log10(top(soft, inside & loud) / top(soft, ~inside & loud))), 2); more["key_st"] = -9.0
         if (inside & ok).sum() > 3 and (~inside & ok).sum() > 3: more["key_st"] = round(top(st, inside & ok) - top(st, ~inside & ok), 2)
         if "key_db" not in more: more.pop("key_st", None)
+        w = np.where(inside & ok)[0]
+        if len(w) > 8: q = max(3, len(w) // 4); more["key_turn"] = round(float(np.median(st[w[-q:]]) - np.percentile(st[w], 92)), 2)  # from its peak to its own end: near 0 means it is still climbing, as in "forty?"
     return {**more, "hz": round(float(np.median(f0[ok])), 1), "st": round(float(np.median(st[ok])), 2), "low": round(float(lo), 2), "high": round(float(hi), 2), "range": round(float(hi - lo), 2), "rise": round(rise, 2),
             "rate": round(syllables(text) / (talk / 100), 2), "seconds": round(len(x) / sr, 2), "rms": round(float(np.sqrt((x[np.abs(x) > 0.01] ** 2).mean())), 4)}
 

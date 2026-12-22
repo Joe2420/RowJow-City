@@ -1,17 +1,20 @@
-"""How each sentence should be said. A sentence gets a kind (hook, worry, question, advice, plain, punch, cta) from its place, its punctuation and its
+"""How each sentence should be said. A sentence gets a kind (hook, fact, worry, question, advice, plain, punch, cta) from its place, its punctuation and its
 words. The voice itself never changes: every take uses the character's one description (round 5's; joe, 22 Dec 2026: "the sound of the old voice is
 better"), plus at most a few words about the kind. The kind mainly decides which take is chosen, the pause before the line and its loudness.
-A scene can overrule the guess with "delivery", one entry per sentence: a kind, null (keep the guess) or {"kind": "hook", "say": "a few words"}."""
+A scene can overrule the guess with "delivery", one entry per sentence: a kind, null (keep the guess) or {"kind": "hook", "say": "a few words", "gap": seconds of silence before it}."""
 import json, os, re
 
-VOICES = {"koda": "a warm, slightly nasal young man, relaxed and playful, with a dry deadpan wit"}
+VOICES = {"koda": "a warm, slightly nasal young man, relaxed and playful, with a dry deadpan wit",
+          "rex": "a cocky, high-energy young man with a bright, raspy edge, fast and full of swagger"}  # both from the Town's own characters (director.ts)
 MOOD = {"playful": "playful and teasing, a smile in the voice, brisk", "serious": "serious and grounded, every word weighted, brisk",
-        "calm": "calm and gentle, close to the microphone, unhurried but flowing", "warm": "warm and kind, smiling", "hyped": "hyped and quick"}
+        "calm": "calm and gentle, close to the microphone, unhurried but flowing", "warm": "warm and kind, smiling", "hyped": "hyped and quick", "excited": "excited and quick, grinning"}
 # st: pitch against the voice's own middle, in semitones. rate: syllables a second. rise: how far the last 300 ms must go up; sink: how far down.
 # gap: the silence before the line. pause: the longest silence kept inside it. db: loudness against the others. hush: how many dB quieter than the
 # plain lines the voice itself must speak. hint: words added to the mood ("" = nothing added); the takes go through them in turn.
 KINDS = {
     "hook": {"st": 1.0, "rate": 5.0, "range": 10, "gap": 0.16, "pause": 0.24, "db": 1.0, "hint": ["", "surprised", "amused disbelief on the key word"], "chatterbox": (0.95, 0.3, 0.9)},
+    # An important fact: certain, the key word is the peak in pitch and loudness, and the last 400 ms fall at least 3 semitones. Named by the script, never guessed.
+    "fact": {"st": 0.0, "rate": 4.5, "range": 7, "end": -3.0, "peak": True, "gap": 0.3, "pause": 0.2, "db": 1.0, "takes": 12, "hint": ["stating a hard fact, certain"], "chatterbox": (0.6, 0.55, 0.6)},
     # Worried: not a statement said lower, but hushed, tight and quick, and it sinks at the end.
     "worry": {"st": 0.0, "rate": 5.2, "range": 3, "most": 9, "sink": -2.0, "hush": 2.5, "gap": 0.39, "pause": 0.14, "db": -3.0, "takes": 12, "mood": "suddenly worried", "hint": [
         "hushed and uneasy, a little too quick, the voice sinking at the end", "quiet and nervous, tense, trailing off", "concerned, almost whispering, a scared realisation", "uneasy and low, breath held, falling at the end"], "chatterbox": (0.7, 0.45, 0.8)},
@@ -50,10 +53,11 @@ def lines(script):
     """Per scene, per sentence: {"text", "kind", "key": its idea words, "say": the spoken directions, one per take in turn}."""
     out = []; who = VOICES.get(script["look"], "a warm young narrator")
     for sc, row, key in zip(script["scenes"], kinds(script), keys(script)):
-        own = sc.get("delivery") or [None] * len(row); part = []
-        for t, k, o, w in zip(sentences(sc["narration"]), row, own, key):
-            mood = KINDS[k].get("mood") or MOOD.get(sc["emotion"], sc["emotion"]); hints = ["", o["say"], o["say"]] if isinstance(o, dict) and o.get("say") else KINDS[k]["hint"]
+        given = sc.get("delivery") or [None] * len(row); part = []
+        for t, k, o, w in zip(sentences(sc["narration"]), row, given, key):
+            mood = KINDS[k].get("mood") or MOOD.get(sc["emotion"], sc["emotion"]); own = o if isinstance(o, dict) else {}; hints = ["", own["say"], own["say"]] if own.get("say") else KINDS[k]["hint"]
             part.append({"text": t, "kind": k, "key": w, "say": [f"{who}. Delivery: {mood}{', ' + h if h else ''}." for h in hints]})
+            if "gap" in own: part[-1]["gap"] = own["gap"]
         out.append(part)
     return out
 
@@ -127,6 +131,10 @@ def score(m, kind, vp, wrong, key_gap=None, level=None):
     p += 5.0 * max(0, unlike(m, vp) - (1.1 if "hush" in k else 0.9))  # it must stay the same voice; a hushed line may differ a little more
     if "most" in k: p += 0.5 * max(0, m["range"] - k["most"])
     if "sink" in k: p += 1.0 * max(0, m["rise"] - k["sink"])
+    end = m.get("end", m["rise"])
+    if kind != "question" and end > 0.5: p += 25.0 + 2.0 * end  # a statement that ends going up sounds like a question: only a misheard word is worse
+    if "end" in k and end > k["end"]: p += 6.0 + 2.0 * (end - k["end"])
+    if k.get("peak"): p += 4.0 * (m.get("key_st", 0) < 0.5) + 4.0 * (m.get("key_db", 0) < 0.5) + 2.0 * max(0, m.get("key_turn", 0) + 2.0)
     if "hush" in k and level is not None: p += 0.7 * max(0, m["db"] - (level - k["hush"]))
     if "key_st" in m and not stands_out(m): p += 1.5
     if kind == "advice" and key_gap is not None and key_gap < 0.08: p += 1.5

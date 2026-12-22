@@ -138,6 +138,12 @@ def key_gap(words):
     return words[k]["start"] - words[k - 1]["end"] if k else None
 
 
+def border(x, sr, words, k):
+    """The listener ends a word too early (inside "for|ty"). The real border with the next word is the softest moment just after that."""
+    n = int(sr * 0.01); a = int(max(words[k - 1]["end"] + 0.03, words[k - 1]["start"] + 0.24) * 100); b = min(a + 24, len(x) // n - 5)
+    if b > a: words[k - 1]["end"] = words[k]["start"] = round((a + int(np.argmin([(x[(i - 1) * n:(i + 2) * n] ** 2).mean() for i in range(a, b)]))) / 100, 2)
+
+
 def key_span(words, key, end=0):
     """The seconds in which a line's idea word (or two) is said. The listener cuts the last word short, so that one runs to the line's end."""
     ws = words[key["at"]:key["at"] + key["n"]]
@@ -171,15 +177,17 @@ def record(script, job, seed=11, takes=6):
     for l in todo:  # takes made for other words or directions are no longer candidates
         if same(l) not in kept:
             for f in glob.glob(os.path.join(d, f"{l['scene']}_{l['n']}_*.wav")): os.remove(f)
+    pins = os.path.join(d, "approved.json"); pins = json.load(open(pins, encoding="utf8")) if os.path.exists(pins) else {}  # {"sentence": take}: joe liked these, so they stay
     def check(f, l):
         x, sr = read_wav(open(f, "rb").read()); words, _, wrong = word_times(f, starred(l["text"])); snap(words, x, sr)
+        if "peak" in KINDS[l["kind"]] and l["key"]["at"] + l["key"]["n"] < len(words): border(x, sr, words, l["key"]["at"] + l["key"]["n"])
         return wrong, key_gap(words), key_span(words, l["key"], len(x) / sr)
     def batch(rows, first, count, name):
         """Takes on the card one by one; the listener (on the processor) checks each while the next is made."""
         made = []
         with ThreadPoolExecutor(2) as ears:
             for l in rows:
-                for t in range(first, first + count) if first else range(max(KINDS[l["kind"]].get("takes", count), len(glob.glob(os.path.join(d, f"{l['scene']}_{l['n']}_*.wav"))))):
+                for t in [pins[l["text"]]] if l["text"] in pins else range(first, first + count) if first else range(max(KINDS[l["kind"]].get("takes", count), len(glob.glob(os.path.join(d, f"{l['scene']}_{l['n']}_*.wav"))))):
                     f = os.path.join(d, f"{l['scene']}_{l['n']}_{t}.wav")
                     if same(l) not in kept or not os.path.exists(f):
                         data = say(l, t, look, seed + l["scene"] * 100 + l["n"] * 10)
@@ -191,7 +199,7 @@ def record(script, job, seed=11, takes=6):
         for (l, t, f, _), (wrong, gap, key), m in zip(made, heard, found):
             l.setdefault("takes", []).append({"take": t, "file": f, "wrong": wrong, "key_gap": gap, "key": key, "score": score(m, l["kind"], vp, wrong, gap, level[0]), **(m or {})})
     batch(todo, 0, takes, "first")
-    weak = [l for l in todo if min(t["score"] for t in l["takes"]) > 5 and len(l["takes"]) <= KINDS[l["kind"]].get("takes", takes)]
+    weak = [l for l in todo if l["text"] not in pins and min(t["score"] for t in l["takes"]) > 5 and len(l["takes"]) <= KINDS[l["kind"]].get("takes", takes)]
     if weak: print("  once more:", "; ".join(l["text"] for l in weak), flush=True); [batch([l for l in weak if ("takes" in KINDS[l["kind"]]) == many], n, takes, f"second{n}") for many, n in ((False, takes), (True, 12)) if any(("takes" in KINDS[l["kind"]]) == many for l in weak)]
     http(f"{VOICE}/free", b"", method="POST")
     for l in todo: l["best"] = min(l["takes"], key=lambda t: t["score"]); l["file"] = os.path.join(job, f"line_{l['scene']}_{l['n']}.wav")
@@ -217,7 +225,7 @@ def assemble(script, job):
         k = KINDS[l["kind"]]; x, sr = read_wav(open(l["file"], "rb").read()); x = shorten_pauses(x, sr, k["pause"])
         x = x * min(0.95 / np.abs(x).max(), 0.12 * 10 ** (k["db"] / 20) / np.sqrt((x[np.abs(x) > 0.01] ** 2).mean()))
         n = int(sr * 0.008); x[:n] *= np.linspace(0, 1, n); x[-n:] *= np.linspace(1, 0, n); parts.append(x)
-    gaps = [lead] + [KINDS[l["kind"]]["gap"] for l in rows[1:]]
+    gaps = [lead] + [l.get("gap", KINDS[l["kind"]]["gap"]) for l in rows[1:]]
     # Only a line that is slower than its kind should be is hurried, by 10% at most (round 5 ran 12% faster as a whole).
     speeds = [float(np.clip(KINDS[l["kind"]]["rate"] / l["best"]["rate"], 1.0, 1.1)) for l in rows]
     def timed(l, x):

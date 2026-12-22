@@ -6,8 +6,8 @@ from PIL import Image
 from common import comfy_run, comfy_upload, matte, wan
 from pictures import cut_out
 
-STAY = ("{gesture} He stays in place facing the camera; the head and the body keep still, only the arms and paws move, slowly and gently, and the eyes blink once. "
-        "Locked static camera, plain empty backdrop, the same face, glasses, cap and hoodie in every frame, smooth high quality 3D animated film.")
+STAY = ("{gesture} He stays in place facing the camera; the head and the body keep still, only the arms and hands move, slowly and gently, and the eyes blink once. "
+        "Locked static camera, plain empty backdrop, the same face and clothes in every frame, smooth high quality 3D animated film.")
 W, H, FRAMES, CLIP_FPS = 576, 832, 33, 24
 
 

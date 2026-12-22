@@ -55,6 +55,13 @@ def fx(name, d):
         for k in range(n):
             s = int(SR * d * ((k / n) ** (1 / 1.5) if name == "count" else k / n)); x[s:s + len(tk)] += tk
         return x
+    if name == "ticks":
+        x = np.zeros(int(SR * (d + 0.1))); tk = tone(2600, 0.04, 130) * 0.3
+        for k in range(1, int(d / 0.5) + 1): s = int(SR * 0.5 * k); y = tk if k % 2 else tk * 0.7; y = y[:len(x) - s]; x[s:s + len(y)] += y
+        return x
+    if name == "crack": t = T(0.45); return band(RNG.standard_normal(len(t)), 1200, 7000) * np.exp(-16 * t) * (0.5 + 0.5 * (np.sin(2 * np.pi * 31 * t) > 0)) * 0.9 + np.sin(2 * np.pi * 90 * t) * np.exp(-14 * t) * 0.7
+    if name == "flutter":
+        t = T(max(0.2, d)); return band(RNG.standard_normal(len(t)), 900, 5200) * (0.5 + 0.5 * np.sin(2 * np.pi * 24 * t)) ** 3 * np.minimum(1, (len(t) / SR - t) / 0.12) * 0.4
     if name == "coins":
         x = np.zeros(int(SR * 1.7))
         for k in range(26):
@@ -73,7 +80,7 @@ def loudness(x):
     return -0.691 + 10 * np.log10(g.mean())
 
 
-def mix(job, voice, sounds, quiet=None, target=-14.0):
+def mix(job, voice, sounds, quiet=None, target=-14.0, stop=None):
     n = int(voice["seconds"] * SR)
     v, sr = read_wav(open(os.path.join(job, "voice.wav"), "rb").read())
     v = resample_poly(v, SR // 100, sr // 100)[:n]; v = np.pad(v, (0, n - len(v)))
@@ -83,6 +90,7 @@ def mix(job, voice, sounds, quiet=None, target=-14.0):
     if quiet:  # the drums and highs drop out for this stretch and come back after it
         t = np.arange(n) / SR; k = np.clip(np.minimum((t - quiet[0]) / 0.25, (quiet[1] - t) / 0.06), 0, 1)[:, None]
         m = m * (1 - k) + low(m, 420) * 1.15 * k
+    if stop: t = np.arange(n) / SR; m = m * (1 - np.clip(np.minimum((t - stop[0]) / 0.03, (stop[1] - t) / 0.02), 0, 1))[:, None]  # the band stops dead and comes back
     env = np.sqrt(np.convolve(v ** 2, np.ones(2400) / 2400, "same")); talk = lfilter([0.0002], [1, -0.9998], np.clip(env / 0.05, 0, 1))
     out = v[:, None] + m * (0.42 - 0.24 * talk)[:, None]
     e = np.zeros(n)

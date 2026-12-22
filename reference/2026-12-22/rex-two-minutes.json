@@ -1,0 +1,68 @@
+{
+  "look": "rex",
+  "title": "The Two-Minute Trick",
+  "music": "upbeat",
+  "music_brief": "punchy funk-pop at 110 bpm, slap bass, bright brass stabs, hand claps; a short stop before scene 3, full groove back for the last line",
+  "target_seconds": 22,
+  "scenes": [
+    {
+      "heading": "The task you keep dodging",
+      "emotion": "playful",
+      "narration": "That task you keep pushing to tomorrow? It takes *two minutes*. Two.",
+      "set": "a messy cartoon desk in a bright prehistoric office, sticky notes everywhere, warm orange and teal palette",
+      "shots": [
+        { "camera": "medium close-up", "gesture": "Rex peeks over a huge pile of sticky notes, one eyebrow up", "prop": "a 3D sticky note labelled TOMORROW flapping in" },
+        { "camera": "close-up", "gesture": "Rex holds up two small claws, deadpan", "prop": "big 3D number 2 dropping in with a bounce" }
+      ],
+      "delivery": [{ "kind": "question", "say": "teasing, rising at the end" }, "fact", { "kind": "punch", "say": "dry and firm" }],
+      "keys": ["tomorrow", "two minutes", "two!"]
+    },
+    {
+      "heading": "Dread is the heavy part",
+      "emotion": "serious",
+      "narration": "The task isn't heavy. The *dread* is. You carry it all day for *nothing*.",
+      "set": "the same office, Rex's shadow on the wall carrying a giant boulder, cooler blue light",
+      "shots": [
+        { "camera": "medium", "gesture": "Rex shrugs, shoulders slumping as if carrying something heavy", "prop": "a 3D boulder labelled DREAD slowly lowering above him" },
+        { "camera": "close-up", "gesture": "Rex shakes his head slowly", "prop": "3D word NOTHING cracking into pieces" }
+      ],
+      "delivery": ["fact", "fact", { "kind": "advice", "say": "lower and slower, stress on nothing" }],
+      "keys": ["heavy", "dread", "nothing!"]
+    },
+    {
+      "heading": "Do it right now",
+      "emotion": "excited",
+      "narration": "So here's the rule. Under two minutes? Do it *now*. Not later. *Now.*",
+      "set": "the desk suddenly tidy, a sunbeam through the window, bright yellow accents",
+      "shots": [
+        { "camera": "medium", "gesture": "Rex slams a claw on the desk with a grin", "prop": "a 3D stopwatch starting to tick at 2:00" },
+        { "camera": "close-up", "gesture": "Rex points straight at the camera", "prop": "3D word NOW bursting with sparks" }
+      ],
+      "delivery": [{ "kind": "plain", "gap": 0.6 }, "question", "advice", { "kind": "advice", "say": "firm" }, "punch"],
+      "keys": ["rule", "two minutes", "now", "later", "now!"]
+    },
+    {
+      "heading": "Watch the pile shrink",
+      "emotion": "warm",
+      "narration": "Reply to that text. Rinse that cup. Watch the pile *shrink*.",
+      "set": "the office in warm afternoon light, the sticky-note pile getting smaller",
+      "shots": [
+        { "camera": "medium", "gesture": "Rex taps a phone once and puts it down, satisfied", "prop": "3D checkmarks popping one after another" },
+        { "camera": "close-up", "gesture": "Rex leans back, arms crossed, smiling", "prop": "the 3D sticky-note pile shrinking to one note" }
+      ],
+      "delivery": ["advice", "advice", "punch"],
+      "keys": ["text", "cup", "shrink!"]
+    },
+    {
+      "heading": "Comment DONE",
+      "emotion": "warm",
+      "narration": "Go do one now. Then comment *DONE*.",
+      "set": "the clean office in golden light",
+      "shots": [
+        { "camera": "close-up", "gesture": "Rex gives a thumbs up with a wink", "prop": "3D word DONE with a bevel and glow" }
+      ],
+      "delivery": ["advice", "cta"],
+      "keys": ["one", "done!"]
+    }
+  ]
+}

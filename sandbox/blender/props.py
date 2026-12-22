@@ -3,7 +3,7 @@ The studio's 3D props, built and animated in code and rendered by Blender's EEVE
   blender -b -P sandbox/blender/props.py -- spec.json out_dir [--save scene.blend]
 spec.json: [{"id": "coins1", "prop": "coins", "seconds": 1.5, "size": [1080, 1920], ...the prop's own settings}]
 Each prop becomes out_dir/<id>/0000.png and so on, 30 pictures a second.
-Props: phone, coins, clock, word, counter, tiles, reels, charge, switch, icon, and test (phone, coins and clock together).
+Props: phone, coins, clock, word, counter, tiles, reels, charge, switch, icon, note, pile, boulder, shatter, stopwatch, checks, sparks, and test (phone, coins and clock together).
 """
 import json, math, os, random, sys, time
 import bpy
@@ -225,7 +225,7 @@ def clock(root, n, p):
 
 def word(root, n, p):
     """A 3D word whose letters pop up one after another, then sway."""
-    g = empty("word", root); face = mat("face", p.get("color", "#ffffff"), 0.0, 0.22, p.get("glow", 0.42), coat=1)
+    g = empty("word", root); drop = p.get("drop"); face = mat("face", p.get("color", "#ffffff"), 0.0, 0.22, p.get("glow", 0.42), coat=1)
     back = mat("back", p.get("color2", PURPLE), 0.2, 0.3, 0.7)
     lines = p["text"].split("\n"); size = p.get("fit", 5.0)
     probe = []
@@ -242,12 +242,14 @@ def word(root, n, p):
                 e = empty("l", g); ch.parent = e; at = (k * (x + cw / 2), 0, -k * 1.02 * (li - (len(lines) - 1) / 2))
                 sh = ch.copy(); sh.data = ch.data.copy(); sh.data.materials.clear(); sh.data.materials.append(back); sh.data.extrude = 0.2; sh.location.y = 0.26; link(sh, e)
                 for f in range(n + 1):
-                    t = f / FPS - i * 0.045; s = spring(t * 1.7)
+                    t = f / FPS - i * 0.045; s = 1 if drop else spring(t * 1.7)
                     key(e, f, (at[0], at[1], at[2] + (1 - min(1, s)) * -1.2), ((1 - s) * -70, 0, 0), max(0.001, k * s))
                 i += 1
             x += cw
     for f in range(n + 1):
-        t = f / FPS; key(g, f, rot=(3 * math.sin(t * 1.6), 0, p.get("turn", -8) + 9 * math.sin(t * 1.3)))
+        t = f / FPS; up = 0  # `drop`: it falls in from above and bounces twice
+        if drop: up = 8 * (1 - (t / 0.16) ** 2) if t < 0.16 else 1.3 * (1 - ((t - 0.31) / 0.15) ** 2) if t < 0.46 else 0.35 * (1 - ((t - 0.54) / 0.08) ** 2) if t < 0.62 else 0
+        key(g, f, (0, 0, up), (3 * math.sin(t * 1.6), 0, p.get("turn", -8) + 9 * math.sin(t * 1.3)))
 
 
 def counter(root, n, p):
@@ -365,6 +367,127 @@ def icon(root, n, p):
         key(g, f, (-knock, 0, 0.07 * math.sin(t * 2.4)), (4 * math.sin(t * 1.9), (1 - s) * 50, p.get("turn", -10) + 10 * math.sin(t * 2.1)), max(0.001, s))
 
 
+def sheet(name, w, material, parent, curl=0.5):
+    """A square paper note, standing up, its lower edge curling towards the camera. The origin is the middle of its top edge."""
+    me = bpy.data.meshes.new(name); n = 14; vs, fs = [], []
+    for j in range(n + 1):
+        v = j / n
+        for i in range(2): vs.append(((i - 0.5) * w, -curl * max(0, v - 0.45) ** 2 * 2, -v * w))
+    for j in range(n): fs.append((2 * j, 2 * j + 1, 2 * j + 3, 2 * j + 2))
+    me.from_pydata(vs, [], fs); me.polygons.foreach_set("use_smooth", [True] * n)
+    o = link(bpy.data.objects.new(name, me), parent, material); s = o.modifiers.new("thick", "SOLIDIFY"); s.thickness = 0.05
+    return o
+
+
+NOTES = ("#ffb52e", "#2ed3c6", "#ff7a3c", "#ffe45c", "#ff5d8f")
+
+
+def note(root, n, p):
+    """A sticky note with a word on it that flaps in on its glued top edge."""
+    g = empty("note", root); w = 5.0; sheet("paper", w, mat("paper", p.get("color", NOTES[0]), 0, 0.55, 0.28), g)
+    plate("glue", [outline(w * 0.4, 0.5, 0.05)], 0.06, 0.01, mat("tape", "#ffffff", 0, 0.4, 0.1), g).location = (0, -0.06, -0.02)
+    t = text(p["text"], 1, 0.05, 0.012, mat("ink", p.get("ink", "#3a1408"), 0, 0.5), parent=g); bpy.context.view_layer.update()
+    k = min(w * 0.86 / t.dimensions.x, 1.9 / t.dimensions.y); t.scale = (k,) * 3; t.location = (0, -0.09, -w * 0.42)
+    for f in range(n + 1):
+        t = f / FPS; e = spring(t * 1.5, 0.3); swing = 62 * math.exp(-3.2 * t) * math.cos(t * 13) + 5 * math.sin(t * 3)
+        key(g, f, ((1 - e) * p.get("side", -1) * 6, 0, w / 2), (-abs(swing) * 0.9, 5 * math.sin(t * 2.2) + (1 - e) * 40, -8 + 8 * math.sin(t * 1.7)), max(0.001, min(1, 0.4 + e * 0.6)))
+
+
+def pile(root, n, p):
+    """A wobbly pile of sticky notes. With `run` the notes fly off from the top until one is left."""
+    g = empty("pile", root); g.rotation_euler = (math.radians(16), 0, 0); rnd = random.Random(p.get("seed", 5)); many = p.get("count", 30); ms = [mat(f"n{i}", c, 0, 0.55, 0.22) for i, c in enumerate(NOTES)]
+    h = 0.2; low = 1.1 - p.get("height", 10) / 2; w = p.get("wide", 4.2); run = p.get("run")
+    for i in range(many):
+        e = empty("n", g); q = w * rnd.uniform(0.8, 1.0); plate("s", [outline(q, q, 0.04)], h * 0.7, 0.02, ms[i % 5 if i else 3], e).rotation_euler = (0, 0, 0)
+        at = (rnd.uniform(-0.28, 0.28), rnd.uniform(-0.2, 0.2), low + i * h); turn = rnd.uniform(-24, 24); side = 1 if i % 2 else -1
+        go = None if not run or i == 0 else run * (many - 1 - i) / (many - 1)
+        for f in range(n + 1):
+            t = f / FPS; u = max(0, t - go) if go is not None else 0; s = 1 if run else spring(max(0, t + p.get("lead", 0) - i * 0.008) * 2.2)
+            key(e, f, (at[0] + side * u * 11, at[1], at[2] + u * 9 - u * u * 12 + 0.03 * math.sin(t * 3 + i * 0.4)), (u * 300, side * u * 240, turn + 1.5 * math.sin(t * 2 + i * 0.3)), 0.001 if u > 0.55 else max(0.001, s))
+    if run:  # the last one stands up and shows itself
+        for o in g.children[:1]:
+            for f in range(n + 1):
+                t = max(0, f / FPS - run); s = spring(t * 1.8, 0.45) if t else 0; key(o, f, (0, 0, low + 3.6 * s), (72 * s, 0, -10 * s + 8 * math.sin(f / FPS * 2) * s), 1 + 0.12 * s)
+
+
+def boulder(root, n, p):
+    """A heavy rock with a word on it; it sinks slowly and stops with a shudder at `at` seconds."""
+    from mathutils import noise
+    g = empty("rock", root); bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5, radius=2.5); o = bpy.context.object; o.parent = g; o.data.materials.append(mat("stone", p.get("color", "#8d93a8"), 0, 0.85, 0.05))
+    for v in o.data.vertices:
+        d = v.co.normalized(); chip = math.floor(noise.noise(d * 1.7) * 7) / 7
+        v.co = d * 2.5 * (1 + 0.17 * chip + 0.05 * noise.noise(d * 5)); v.co.x *= 1.3; v.co.y = max(-1.75, v.co.y * 0.95)  # a flat front for the word
+    face = mat("word", p.get("ink", "#ffc23a"), 0, 0.35, p.get("glow", 0.08)); t = text(p["text"], 1, 0.16, 0.04, face, parent=g); bpy.context.view_layer.update(); k = 4.9 / t.dimensions.x; t.scale = (k,) * 3; t.location = (0, -1.95, 0)
+    hit = p.get("at", 0.9)
+    for f in range(n + 1):
+        t = f / FPS; u = min(1, t / hit); a = max(0, t - hit)
+        shake = 0.2 * math.exp(-9 * a) * math.sin(a * 45) if a else 0
+        key(g, f, (shake, 0, 7.6 * (1 - u ** 2) + (0.05 * math.sin(a * 3) if a else 0)), (0, -4 + 4 * u + 2 * math.sin(t * 1.5), 6 * math.sin(t * 1.2)), 1)
+
+
+def shatter(root, n, p):
+    """A 3D word that stands there, then cracks: at `at` seconds every letter breaks into pieces that fall."""
+    import bmesh
+    g = empty("shatter", root); face = mat("face", p.get("color", "#ffffff"), 0, 0.3, p.get("glow", 0.12)); back = mat("in", p.get("color2", PURPLE), 0.1, 0.4, 0.8); rnd = random.Random(p.get("seed", 2)); hit = p.get("at", 0.4)
+    ls = [text(ch, 1, 0.3, 0.02, face) for ch in p["text"]]; bpy.context.view_layer.update(); ws = [o.dimensions.x + 0.09 for o in ls]; k = min(p.get("fit", 8.4) / sum(ws), p.get("tall", 3.6)); x = -sum(ws) / 2; dg = bpy.context.evaluated_depsgraph_get()
+    for i, (o, w) in enumerate(zip(ls, ws)):
+        whole = bpy.data.meshes.new_from_object(o.evaluated_get(dg)); bpy.data.objects.remove(o); cx = x + w / 2; x += w; c = [(rnd.uniform(-0.08, 0.08), rnd.uniform(-0.1, 0.1), rnd.uniform(20, 70)), (rnd.uniform(-0.08, 0.08), rnd.uniform(-0.1, 0.1), rnd.uniform(110, 160))]
+        for sa in (1, -1):
+            for sb in (1, -1):
+                b = bmesh.new(); b.from_mesh(whole); bmesh.ops.remove_doubles(b, verts=b.verts, dist=1e-4)
+                for (px, py, deg), s in zip(c, (sa, sb)):
+                    a = math.radians(deg); r = bmesh.ops.bisect_plane(b, geom=b.verts[:] + b.edges[:] + b.faces[:], plane_co=(px, py, 0), plane_no=(s * math.cos(a), s * math.sin(a), 0), clear_outer=True)
+                    es = [q for q in r["geom_cut"] if isinstance(q, bmesh.types.BMEdge)]
+                    if es:
+                        for q in bmesh.ops.triangle_fill(b, edges=es, use_beauty=True)["geom"]:
+                            if isinstance(q, bmesh.types.BMFace): q.material_index = 1
+                if len(b.verts) < 4: b.free(); continue
+                mid = sum((v.co for v in b.verts), Vector()) / len(b.verts)
+                for v in b.verts: v.co -= mid
+                me = bpy.data.meshes.new("shard"); b.to_mesh(me); b.free(); me.materials.clear(); me.materials.append(face); me.materials.append(back); q = link(bpy.data.objects.new("shard", me), g)
+                home = Vector((k * (cx + mid.x), 0, k * mid.y)); out_ = Vector((mid.x * 14 + rnd.uniform(-1.6, 1.6) + home.x * 0.5, rnd.uniform(-5, 1), mid.y * 9 + rnd.uniform(1, 4.5))); spin = [rnd.uniform(-420, 420) for _ in range(3)]
+                for f in range(n + 1):
+                    t = f / FPS; s = spring((t - i * 0.02) * 2.4); u = max(0, t - hit); crack = min(1, max(0, (t - hit + 0.12) / 0.12)) * 0.05
+                    key(q, f, tuple(home + Vector((mid.x, 0, mid.y)) * crack * 8 + out_ * u + Vector((0, 0, -8.5)) * u * u), (90 + spin[0] * u, spin[1] * u, spin[2] * u), max(0.001, k * s))
+
+
+def stopwatch(root, n, p):
+    """A stopwatch that starts at 2:00 and ticks down, its hand jumping every beat (`beat` seconds)."""
+    g = empty("watch", root); ring = lambda q: [(q * math.cos(2 * math.pi * k / 72), q * math.sin(2 * math.pi * k / 72)) for k in range(72)]; c = p.get("color", GOLD); metal = mat("metal", c, 0.7, 0.25, 0.3, coat=1)
+    plate("body", [ring(2.55)], 0.7, 0.16, metal, g); plate("dial", [ring(2.15)], 0.1, 0.02, mat("dial", "#fffaf0", 0, 0.4, 0.35), g).location.y = -0.38
+    plate("stem", [outline(0.5, 0.7, 0.1)], 0.4, 0.08, metal, g).location.z = 2.8; plate("crown", [outline(1.15, 0.5, 0.16)], 0.6, 0.12, mat("crown", p.get("color2", "#ff5a36"), 0.1, 0.3, 0.5, coat=1), g).location.z = 3.25
+    dark, hot = mat("ink", "#2a1a10", 0, 0.5), mat("hot", p.get("color2", "#ff5a36"), 0, 0.4, 0.8)
+    for k in range(12):
+        a = math.radians(30 * k); b = plate("tick", [outline(0.1, 0.34 if k % 3 == 0 else 0.2, 0.04)], 0.06, 0.01, dark, g); b.location = (1.85 * math.sin(a), -0.45, 1.85 * math.cos(a)); b.rotation_euler = (math.radians(90), a, 0)
+    beat = p.get("beat", 0.5); shown = {}
+    for f in range(n + 1): shown.setdefault(min(3, int(f / FPS / beat)), []).append(f)
+    for v, fs in shown.items():
+        o = text("2:00" if v == 0 else f"1:{60 - v}", 1.45, 0.08, 0.02, dark, parent=g); o.location = (0, -0.48, -0.72)
+        for f, hide in ((0, 0 not in fs), (fs[0], False), (fs[-1] + 1, fs[-1] < n)): o.hide_render = hide; o.keyframe_insert("hide_render", frame=f)
+    e = empty("hand", g); e.location = (0, -0.56, 0.25); plate("h", [outline(0.15, 1.6, 0.07)], 0.08, 0.02, hot, e).location.z = 0.6; plate("hub", [outline(0.4, 0.4, 0.19)], 0.12, 0.03, hot, e)
+    for f in range(n + 1):
+        t = f / FPS; q = t / beat; j = math.floor(q) + min(1, (q % 1) * beat / 0.07) - 1 if q >= 1 else 0; key(e, f, rot=(0, 30 * j, 0)); jolt = 0.05 * math.exp(-14 * ((q % 1) * beat)) if q >= 1 else 0
+        key(g, f, (0, 0, -0.35 + 0.05 * math.sin(t * 2)), (3 * math.sin(t * 1.7), 4 * math.sin(t * 9) * math.exp(-3 * t), -12 + 8 * math.sin(t * 1.4)), max(0.001, spring(t * 1.9) * (1 + jolt)))
+
+
+def checks(root, n, p):
+    """Fat green check marks that pop up one after another, at `stops` seconds."""
+    g = empty("checks", root); m, b = mat("face", p.get("color", "#35e06a"), 0.05, 0.25, 0.6, coat=1), mat("back", p.get("color2", "#0b7f5a"), 0.2, 0.3, 0.6); stops = p.get("stops", [0]); pts = [(-1.45, 0.05), (-0.95, 0.55), (-0.35, -0.05), (1.05, 1.35), (1.55, 0.85), (-0.35, -1.1)]
+    for i, s0 in enumerate(stops):
+        e = empty("c", g); plate("c", [pts], 0.5, 0.12, m, e); plate("cb", [pts], 0.5, 0.2, b, e).location.y = 0.4; x = (i - (len(stops) - 1) / 2) * 3.7
+        for f in range(n + 1):
+            t = f / FPS - s0; s = spring(t * 2.6, 0.5); key(e, f, (x, 0, -0.15 + 0.07 * math.sin(f / FPS * 2.4 + i)), (0, (1 - s) * -80, -12 + 9 * math.sin(f / FPS * 2 + i)), max(0.001, 1.15 * s))
+
+
+def sparks(root, n, p):
+    """Hot sparks that shoot out of the middle, for behind a word."""
+    rnd = random.Random(p.get("seed", 8)); ms = [mat(f"s{i}", c, 0, 0.4, 2.2) for i, c in enumerate((p.get("color", GOLD), "#ffffff", p.get("color2", "#ff7a2e")))]
+    for i in range(p.get("count", 46)):
+        a = rnd.uniform(0, 2 * math.pi); v = rnd.uniform(5, 13); L = rnd.uniform(0.3, 0.8); t0 = 0 if i % 3 else rnd.uniform(0.1, 0.45); o = plate("s", [outline(L, 0.11, 0.05)], 0.1, 0.02, ms[i % 3], root)
+        for f in range(n + 1):
+            t = f / FPS - t0; r = v * (1 - math.exp(-3 * max(0, t))) / 3; key(o, f, (1.35 * r * math.cos(a), 0.6, r * math.sin(a) - 1.6 * max(0, t) ** 2), (90, -math.degrees(a), 0), 0.001 if t < 0 else max(0.001, 1.3 - t * 1.5))
+
+
 def test(root, n, p):
     a, b, c = empty("a", root), empty("b", root), empty("c", root)
     phone(a, n, {"side": 1}); a.location, a.scale = (0.9, 0, -1.2), (0.8,) * 3
@@ -372,7 +495,7 @@ def test(root, n, p):
     coins(c, n, {})
 
 
-PROPS = {k: globals()[k] for k in ("phone", "coins", "clock", "word", "counter", "tiles", "reels", "charge", "switch", "icon", "test")}
+PROPS = {k: globals()[k] for k in ("phone", "coins", "clock", "word", "counter", "tiles", "reels", "charge", "switch", "icon", "note", "pile", "boulder", "shatter", "stopwatch", "checks", "sparks", "test")}
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:]
