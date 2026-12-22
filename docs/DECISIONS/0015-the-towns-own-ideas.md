@@ -1,6 +1,6 @@
 # 0015 The Town finds its own ideas, and approved projects keep moving
 
-Date: 22 Dec 2026. Status: in review.
+Date: 22 Dec 2026. Status: merged (PR 28).
 
 ## Context
 

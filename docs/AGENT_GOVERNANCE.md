@@ -20,7 +20,7 @@ Agent roles have ceilings in `packages/policy/src/roles.ts`; an owner grant can 
 - **Clone.** Owner only. A clone copies only grants that are still valid and keeps a link to the original.
 - **Pause.** Owner, or a kill switch on the agent, its project, its department or the model provider. A paused agent can do nothing.
 - **Retire.** Owner only. Tokens and grants are revoked at once; its records stay.
-- **Prompts.** They live in `apps/worker/src` and change only through a reviewed code change. Versioned prompts that are compared before a change is kept: not built.
+- **Prompts.** They live in `apps/worker/src` and change only through a reviewed code change. On top, an agent gets short lessons from its own sent-back work; each is tested on its next tasks and kept only if less comes back ([0016](DECISIONS/0016-agents-learn-from-sent-back-work.md)).
 
 ## Permissions
 

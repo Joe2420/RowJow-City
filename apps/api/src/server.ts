@@ -5,6 +5,7 @@ import { createPool } from "./db.js";
 import { settleOpen } from "./paper/desk.js";
 import { BybitPrices } from "./paper/prices.js";
 import { autopilotTick } from "./autopilot.js";
+import { judgeLessons } from "./lessons.js";
 import { applyResearchResults } from "./project-fill.js";
 import { checkStopRules } from "./projects.js";
 import { runLab } from "./lab.js";
@@ -34,6 +35,9 @@ const autopilot = setInterval(() => {
     // Accepted research fills in empty project plans and moves researched ideas on (no model calls).
     .then(() => applyResearchResults(db))
     .then((r) => { if (r.filled.length || r.ideas.length || r.dropped.length || r.proposed.length) app.log.info({ research: r }, "research results applied"); })
+    // Lessons from sent-back work: start, keep or drop them by results (no model calls).
+    .then(() => judgeLessons(db))
+    .then((r) => { if (r.started.length || r.kept.length || r.dropped.length) app.log.info({ lessons: r }, "agent lessons judged"); })
     .catch((err) => app.log.error(err, "townhall autopilot failed"))
     .finally(() => { ticking = false; });
 }, 60_000);

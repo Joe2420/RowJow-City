@@ -9,6 +9,7 @@ import { rollMonthlyBudgets } from "../budgets.js";
 import { requireAgent, requireOwner } from "../auth.js";
 import { withTransaction } from "../db.js";
 import { loadPolicyInput } from "../facts.js";
+import { storeLesson } from "../lessons.js";
 import { stopFileExists } from "../stop.js";
 
 const Uuid = z.object({ id: z.string().uuid() });
@@ -32,7 +33,7 @@ const NewTask = z.object({
 const Assign = z.object({ leadAgentId: z.string().uuid().nullable().optional(), assignees: z.array(z.string().uuid()).min(1).max(20) });
 
 const ReviewerOutcome = z.object({ verdict: z.enum(["accepted", "changes_requested", "rejected"]), notes: z.string().max(4000).default("") });
-const Transition = z.object({ to: z.enum(TASK_STATES), reviewerOutcome: ReviewerOutcome.optional(), note: z.string().max(500).optional() });
+const Transition = z.object({ to: z.enum(TASK_STATES), reviewerOutcome: ReviewerOutcome.optional(), note: z.string().max(500).optional(), /** The Auditor's rule for next time, when it sends work back. */ lesson: z.string().max(1000).optional() });
 
 interface TaskRow {
   id: string;
@@ -283,7 +284,7 @@ export function agentTaskRoutes({ config, db }: AppDeps): FastifyPluginAsync {
           await recordAudit(tx, { actorType: "agent", actorId: agentId, action: "task.transition", targetType: "task", targetId: id, args: { to: b.to, reason }, outcome: "refused" });
           return { ok: false as const, status: 403, reason };
         }
-        return transition(
+        const moved = await transition(
           tx, config.STOP_FILE, id, b.to,
           (row) => ({
             kind: "agent", agentId,
@@ -295,6 +296,8 @@ export function agentTaskRoutes({ config, db }: AppDeps): FastifyPluginAsync {
           b.reviewerOutcome,
           b.note,
         );
+        if (moved.ok && moved.from === "review" && b.reviewerOutcome && b.reviewerOutcome.verdict !== "accepted") await storeLesson(tx, agentId, id, b.lesson);
+        return moved;
       });
       return result.ok ? result : reply.code(result.status).send({ error: result.reason });
     });
