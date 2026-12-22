@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Login } from "./console/Login";
-import { Console, SidePanel, Ticker } from "./console/Panels";
+import { Console, Ticker } from "./console/Panels";
+import { SidePanel } from "./console/Drawer";
 import { StopButton } from "./console/StopButton";
 import { useTown } from "./store";
 
@@ -35,14 +36,16 @@ export function App() {
         <button className="small" onClick={() => void logout()}>Log out</button>
       </header>
       {error ? <div role="alert" className="toast" onClick={() => setError(null)}>{error} <small>(click to dismiss)</small></div> : null}
-      {view === "town" ? (
-        <div className="town">
-          <Suspense fallback={<p className="muted center">Building the town…</p>}><Town /></Suspense>
-          <SidePanel />
-        </div>
-      ) : (
-        <Console />
-      )}
+      <div className="stage">
+        {view === "town" ? (
+          <div className="town">
+            <Suspense fallback={<p className="muted center">Building the town…</p>}><Town /></Suspense>
+          </div>
+        ) : (
+          <Console />
+        )}
+        <SidePanel />
+      </div>
       <Ticker />
     </div>
   );

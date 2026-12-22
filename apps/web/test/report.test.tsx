@@ -41,7 +41,7 @@ describe("report view", () => {
     expect(screen.getByText("by Auditor")).toBeTruthy();
     expect(screen.getByText("$0.084")).toBeTruthy();
     expect(screen.getByText("Bad link").getAttribute("href")).toBeNull();
-    fireEvent.click(screen.getByText("Accept and complete"));
+    fireEvent.click(screen.getByText("Mark done now"));
     await waitFor(() => expect(posted[0]).toContain('/api/tasks/t1/transition {"to":"completed"}'));
   });
 
@@ -64,8 +64,9 @@ describe("report view", () => {
 });
 
 describe("console task view", () => {
-  it("opens the report inside the 2D console when a task title is clicked", async () => {
+  it("opens the report in the details window when a task title is clicked in the 2D console", async () => {
     const { Console } = await import("../src/console/Panels");
+    const { SidePanel } = await import("../src/console/Drawer");
     const task = { id: "t9", title: "Backtesting tools", status: "approved", department_id: "d", lead_agent_id: null, assignees: [], priority: 3, risk_level: "low", required_gates: [], reviewer_outcome: { verdict: "accepted" }, updated_at: "x" };
     useTown.setState({ tasks: [task], agents: [], departments: [{ id: "d", name: "Research and Strategy" }], approvals: [], stop: null, selection: null });
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {
@@ -73,10 +74,34 @@ describe("console task view", () => {
       if (url === "/api/costs") return new Response(JSON.stringify({ budgets: [], topTasks: [] }));
       return new Response("[]");
     }));
-    render(<Console />);
+    render(<><Console /><SidePanel /></>);
     fireEvent.click(screen.getByText("Backtesting tools"));
     await screen.findByText("Report v1");
     expect(screen.getByText("Findings")).toBeTruthy();
+  });
+});
+
+describe("credit top-up", () => {
+  it("resets the model cap only after a second click, then shows the fresh cap", async () => {
+    const { CostsPanel } = await import("../src/console/Panels");
+    useTown.setState({ tasks: [] });
+    const posted: string[] = [];
+    const cap = (spent: string, reset_at: string | null) => ({ scope_type: "provider", scope_id: "anthropic", period: "monthly", currency: "USD", limit_amount: "15.0000", spent_actual: spent, committed: "0", warn_at_pct: 80, hard_stop: true, reset_at });
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") { posted.push(url); return new Response(JSON.stringify({ ok: true, spentBefore: 14.2, limit: 15 })); }
+      if (url === "/api/costs") return new Response(JSON.stringify({ budgets: [posted.length ? cap("0", new Date().toISOString()) : cap("14.2", null)], topTasks: [], modelUsdThisMonth: 14.2 }));
+      return new Response("[]");
+    }));
+    render(<CostsPanel />);
+    fireEvent.click(await screen.findByText("I topped up my credits"));
+    fireEvent.click(screen.getByText("Keep it"));
+    expect(posted).toEqual([]);
+    fireEvent.click(screen.getByText("I topped up my credits"));
+    expect(screen.getByText(/up to \$15\.00 more/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Yes, reset to $0"));
+    await screen.findByText(/All model calls this month: \$14\.20/);
+    expect(posted).toEqual(["/api/costs/reset"]);
+    expect(screen.getByText("$0.00")).toBeTruthy();
   });
 });
 

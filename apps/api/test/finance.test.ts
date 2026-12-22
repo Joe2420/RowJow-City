@@ -89,6 +89,11 @@ describe("Phase 7: Finance and Operations", () => {
     expect(d.report.body_md).toMatch(/Model spend: USD \d+\.\d\d over \d+ calls/);
     expect(d.report.body_md).toMatch(/Paper only, never income/);
     expect(auditorSaw).toContain("Research earned its first internal credit");
+    // Writing the report was itself a paid call, yet the analyst, the report and the Auditor all see the same figures.
+    const calls = (s: string) => ["spentUsd", "projectedUsd"].map((k) => new RegExp(`"${k}": ([\\d.]+)`).exec(s)![1]);
+    expect(calls(auditorSaw)).toEqual(calls(analystSaw));
+    expect(d.report.body_md).toContain(`Model spend: USD ${Number(calls(analystSaw)[0]).toFixed(2)} over`);
+    expect(d.report.checks.figures.model.calls).toBe(0); // the report's own call came after the snapshot
     const acts = (await ctx.ownerDb.query("SELECT action FROM audit_events WHERE target_id = $1 ORDER BY seq_no", [id])).rows.map((x) => x.action);
     expect(acts).toEqual(expect.arrayContaining(["finance.read", "report.submit"]));
   });

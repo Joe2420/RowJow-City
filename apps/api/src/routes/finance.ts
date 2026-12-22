@@ -117,6 +117,13 @@ export function figuresMd(f: FinanceFigures): string {
 
 export function agentFinanceRoutes({ config, db }: AppDeps): FastifyPluginAsync {
   const usdPerEur = config.USD_PER_EUR;
+  /**
+   * The figures each analyst is writing from. Writing the report is a model call that itself costs
+   * money, and other agents spend meanwhile, so figures read again at hand-in never match the text
+   * and the Auditor would send every report back (20 Dec 2026). Text, appended figures and review
+   * all use this one snapshot.
+   */
+  const working = new Map<string, FinanceFigures>();
   return async (app) => {
     app.addHook("preHandler", requireAgent(db));
     const me = (req: { principal: { id: string } | null }) => req.principal!.id;
@@ -130,13 +137,19 @@ export function agentFinanceRoutes({ config, db }: AppDeps): FastifyPluginAsync 
         if (!on) return { ok: false as const, reason: "task_not_found_or_not_yours" };
         const dept = await tx.query<{ name: string }>("SELECT name FROM departments WHERE id = $1", [on.task.department_id]);
         if (dept.rows[0]?.name !== FINANCE) return { ok: false as const, reason: "not_a_finance_task" };
-        if (on.reviewing) return { ok: true as const };
+        if (on.reviewing) {
+          const rep = await tx.query<{ figures: FinanceFigures | null }>("SELECT checks->'figures' AS figures FROM task_reports WHERE task_id = $1 ORDER BY version DESC LIMIT 1", [id]);
+          return { ok: true as const, reviewing: rep.rows[0]?.figures ?? null };
+        }
         const a = await authorise(tx, agentId, config.STOP_FILE, usdPerEur, { capability: "cost.read", scope: { type: "global", id: "*" }, payload: { taskId: id, op: "finance.brief" }, target: taskTarget(on.task) });
-        return a.ok ? { ok: true as const } : a;
+        return a.ok ? { ok: true as const, reviewing: undefined } : a;
       });
       if (!ok.ok) return refuse(reply, ok.reason);
       await recordAudit(db, { actorType: "agent", actorId: agentId, action: "finance.read", targetType: "task", targetId: id, args: {}, outcome: "succeeded" });
-      return financeFigures(db, usdPerEur);
+      if (ok.reviewing) return ok.reviewing;
+      const figures = await financeFigures(db, usdPerEur);
+      if (ok.reviewing === undefined) working.set(id, figures);
+      return figures;
     });
 
     // Hand in: the analyst's text plus the figures, written by the Town.
@@ -151,15 +164,16 @@ export function agentFinanceRoutes({ config, db }: AppDeps): FastifyPluginAsync 
         return a.ok ? { ok: true as const } : a;
       });
       if (!on.ok) return refuse(reply, on.reason);
-      const f = await financeFigures(db, usdPerEur);
+      const f = working.get(id) ?? await financeFigures(db, usdPerEur);
       const body = `${b.summaryMd.trim()}\n\n${figuresMd(f)}`;
-      const checks = { kind: "finance" as const, ok: true, problems: [] as string[], month: f.month, figuresHash: createHash("sha256").update(JSON.stringify(f)).digest("hex") };
+      const checks = { kind: "finance" as const, ok: true, problems: [] as string[], month: f.month, figuresHash: createHash("sha256").update(JSON.stringify(f)).digest("hex"), figures: f };
       const row = await withTransaction(db, async (tx) => {
         const v = await tx.query<{ n: number }>("SELECT COALESCE(max(version), 0) + 1 AS n FROM task_reports WHERE task_id = $1", [id]);
         const r = await tx.query("INSERT INTO task_reports (task_id, version, author_id, body_md, checks) VALUES ($1, $2, $3, $4, $5) RETURNING id, version, checks", [id, v.rows[0]!.n, agentId, body, JSON.stringify(checks)]);
         await recordAudit(tx, { actorType: "agent", actorId: agentId, action: "report.submit", targetType: "task", targetId: id, args: { version: v.rows[0]!.n, kind: "finance", month: f.month }, outcome: "succeeded" });
         return r.rows[0];
       });
+      working.delete(id);
       return reply.code(201).send(row);
     });
   };

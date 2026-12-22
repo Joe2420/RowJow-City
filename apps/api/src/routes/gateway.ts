@@ -5,6 +5,7 @@ import type pg from "pg";
 import { z } from "zod";
 import type { AppDeps } from "../app.js";
 import { recordAudit } from "../audit.js";
+import { rollMonthlyBudgets } from "../budgets.js";
 import { requireAgent } from "../auth.js";
 import { withTransaction, type Db } from "../db.js";
 import { loadPolicyInput } from "../facts.js";
@@ -26,6 +27,21 @@ const TaskRef = z.object({ taskId: z.string().uuid() });
  * Writing, coding, reviews and Townhall proposals stay on the main model.
  */
 export const LIGHT_PURPOSES: ReadonlySet<string> = new Set(["plan", "pick sources"]);
+/**
+ * Reviews: checking a hand-in against its task, its sources and fixed rules. Sonnet 5.5 does this
+ * well at half the Opus price (joe's "smart split", 20 Dec 2026). Writing (code, reports, video
+ * scripts, finance reports) and the Chief of Staff's Townhall proposals stay on the main model.
+ */
+export const REVIEW_PURPOSES: ReadonlySet<string> = new Set([
+  "audit review", "code review", "media review", "paper desk review", "finance review", "townhall audit",
+]);
+
+/** The model for one step, chosen by the Town from the step's purpose. Undefined = the main model. */
+export function modelFor(purpose: string, cfg: { AGENT_MODEL_LIGHT?: string | undefined; AGENT_MODEL_REVIEW?: string | undefined }): string | undefined {
+  if (cfg.AGENT_MODEL_LIGHT && LIGHT_PURPOSES.has(purpose)) return cfg.AGENT_MODEL_LIGHT;
+  if (cfg.AGENT_MODEL_REVIEW && REVIEW_PURPOSES.has(purpose)) return cfg.AGENT_MODEL_REVIEW;
+  return undefined;
+}
 
 const ModelBody = z.object({
   taskId: z.string().uuid().optional(),
@@ -36,6 +52,8 @@ const ModelBody = z.object({
   maxTokens: z.number().int().min(256).max(16_000).default(8_000),
   effort: z.enum(["low", "medium", "high"]).default("medium"),
   jsonSchema: z.record(z.string(), z.unknown()).optional(),
+  /** The first that many characters of the first message stay the same on this task's next call (e.g. its sources): cache them. */
+  cacheChars: z.number().int().min(0).max(400_000).optional(),
 });
 const SearchBody = TaskRef.extend({ query: z.string().trim().min(2).max(300), max: z.number().int().min(1).max(10).default(8) });
 const FetchBody = TaskRef.extend({ url: z.string().url().max(2000) });
@@ -113,10 +131,9 @@ export async function authorise(
   tx: pg.PoolClient, agentId: string, stopFile: string, usdPerEur: number,
   req: { capability: string; scope: { type: ScopeType; id: string }; payload: unknown; target: Target; provider?: string; costUsd?: number },
 ): Promise<{ ok: true; value: Authorised } | { ok: false; reason: string }> {
-  await tx.query(
-    `UPDATE budgets SET spent_actual = 0, committed = 0, period_start = date_trunc('month', now())::date, updated_at = now()
-      WHERE period = 'monthly' AND period_start < date_trunc('month', now())::date`,
-  );
+  // Agents work at the same time: two paid calls must not both read the budget before either holds its worst case.
+  if (req.costUsd !== undefined) await tx.query("SELECT pg_advisory_xact_lock(hashtext('rowjow.budget'))");
+  await rollMonthlyBudgets(tx);
   const { input } = await loadPolicyInput(tx, agentId, {
     capability: req.capability, scope: req.scope, payloadHash: actionPayloadHash(req.capability, req.payload),
     ...(req.costUsd !== undefined ? { costEstimate: req.costUsd } : {}),
@@ -157,9 +174,9 @@ export function gatewayRoutes({ config, db, model, search, fetchPage, tracer }: 
       const b = ModelBody.parse(req.body);
       if (!b.taskId === !b.meetingId) return reply.code(400).send({ error: "give_task_or_meeting" });
       const inputChars = b.system.length + b.messages.reduce((n, m) => n + m.content.length, 0);
-      const light = config.AGENT_MODEL_LIGHT && LIGHT_PURPOSES.has(b.purpose) ? config.AGENT_MODEL_LIGHT : undefined;
-      // Worst case: a decline on the light model is done again on the main model.
-      const estimate = upperBoundUsd(model.model, inputChars, b.maxTokens) + (light ? upperBoundUsd(light, inputChars, b.maxTokens) : 0);
+      const routed = modelFor(b.purpose, config);
+      // Worst case: a decline on a cheaper routed model (Haiku or Sonnet) is done again on the main model.
+      const estimate = upperBoundUsd(model.model, inputChars, b.maxTokens) + (routed ? upperBoundUsd(routed, inputChars, b.maxTokens) : 0);
 
       // 1. Check and reserve the worst case on every budget in the chain.
       const pre = await withTransaction(db, async (tx) => {
@@ -174,7 +191,7 @@ export function gatewayRoutes({ config, db, model, search, fetchPage, tracer }: 
         } else target = await meetingFor(tx, agentId, b.meetingId!);
         if (!target) return { ok: false as const, reason: "task_not_found_or_not_yours" };
         const auth = await authorise(tx, agentId, config.STOP_FILE, usdPerEur, {
-          capability: "model.invoke", scope: { type: "provider", id: "anthropic" }, payload: { purpose: b.purpose, model: light ?? model.model },
+          capability: "model.invoke", scope: { type: "provider", id: "anthropic" }, payload: { purpose: b.purpose, model: routed ?? model.model },
           target, provider: "anthropic", costUsd: estimate,
         });
         if (!auth.ok) return auth;
@@ -191,8 +208,8 @@ export function gatewayRoutes({ config, db, model, search, fetchPage, tracer }: 
       let failure: string | null = null;
       /** Declined calls are billed too; they are booked alongside the answer. */
       const declined: Array<{ model: string; usage: ModelResult["usage"] }> = [];
-      const ask = (m: string | undefined) => model.complete({ system: b.system, messages: b.messages, maxTokens: b.maxTokens, effort: b.effort, jsonSchema: b.jsonSchema, model: m });
-      for (const m of light ? [light, undefined] : [undefined]) {
+      const ask = (m: string | undefined) => model.complete({ system: b.system, messages: b.messages, maxTokens: b.maxTokens, effort: b.effort, jsonSchema: b.jsonSchema, model: m, cacheChars: b.cacheChars });
+      for (const m of routed ? [routed, undefined] : [undefined]) {
         try {
           result = await ask(m);
           failure = null;
@@ -200,7 +217,7 @@ export function gatewayRoutes({ config, db, model, search, fetchPage, tracer }: 
         } catch (e) {
           failure = e instanceof ModelUnavailable ? e.message : `Model call failed: ${(e as Error).message}`;
           if (e instanceof ModelUnavailable && e.spent) declined.push(e.spent);
-          // Only a safety decline on the light model moves the step up to the main model.
+          // Only a safety decline on the cheaper routed model moves the step up to the main model.
           if (!(m && e instanceof ModelUnavailable && e.refusal)) break;
         }
       }
@@ -235,7 +252,7 @@ export function gatewayRoutes({ config, db, model, search, fetchPage, tracer }: 
         }
         await recordAudit(tx, {
           actorType: "agent", actorId: agentId, action: "gateway.model.invoke", targetType: b.taskId ? "task" : "townhall", targetId: (b.taskId ?? b.meetingId)!,
-          args: { purpose: b.purpose, model: result?.model ?? light ?? model.model, ...(declined.length ? { declinedOn: declined.map((d) => d.model) } : {}), costUsd: Number(actual.toFixed(6)), tokensOut: result?.usage.output_tokens ?? 0, ...(failure ? { error: failure } : {}) },
+          args: { purpose: b.purpose, model: result?.model ?? routed ?? model.model, ...(declined.length ? { declinedOn: declined.map((d) => d.model) } : {}), costUsd: Number(actual.toFixed(6)), tokensOut: result?.usage.output_tokens ?? 0, ...(failure ? { error: failure } : {}) },
           outcome: result ? "succeeded" : "failed",
         });
       });
@@ -245,7 +262,7 @@ export function gatewayRoutes({ config, db, model, search, fetchPage, tracer }: 
         const usage = (u: ModelResult["usage"]) => ({ input: u.input_tokens, output: u.output_tokens, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 });
         for (const d of declined) tracer.record({ ...base, model: d.model, usage: usage(d.usage), costUsd: costUsd(d.model, d.usage), declined: true });
         if (result) tracer.record({ ...base, model: result.model, usage: usage(result.usage), costUsd: costUsd(result.model, result.usage), output: result.text });
-        else tracer.record({ ...base, model: light ?? model.model, usage: { input: 0, output: 0 }, costUsd: 0, error: failure });
+        else tracer.record({ ...base, model: routed ?? model.model, usage: { input: 0, output: 0 }, costUsd: 0, error: failure });
       }
       if (!result) return reply.code(502).send({ error: "model_failed", detail: failure });
       return { text: result.text, model: result.model, stopReason: result.stopReason, costUsd: Number(actual.toFixed(6)) };

@@ -1,6 +1,6 @@
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { checkCitations, type CitationCheck } from "@rowjow/policy";
-import { PICK_SCHEMA, PICK_SYSTEM, PLAN_SCHEMA, PLAN_SYSTEM, WRITE_SYSTEM, briefText as brief, citedSources, sourceBlock, writeUserPrompt } from "./prompts.js";
+import { PICK_SCHEMA, PICK_SYSTEM, PLAN_SCHEMA, PLAN_SYSTEM, WRITE_SYSTEM, briefText as brief, citedSources, sourceBlock, writeUserParts } from "./prompts.js";
 import { TownError, type SearchHit, type TaskInfo, type Town } from "./town.js";
 
 /**
@@ -127,12 +127,12 @@ export function researchGraph(town: Town) {
     .addNode("write", async (s: S) => {
       const blocks = s.sources.map((x) => sourceBlock(x.n, x.title, x.url, x.text, SOURCE_CHARS)).join("\n\n");
       const ro = s.task!.reviewerOutcome;
-      const user = writeUserPrompt(s.task!, s.questions, blocks, {
+      const parts = writeUserParts(s.task!, s.questions, blocks, {
         auditorNotes: ro && ro.verdict !== "accepted" ? ro.notes : undefined,
         failedChecks: s.check && !s.check.ok ? s.check.problems : undefined,
         previousDraft: s.draft,
       });
-      const r = await town.model({ taskId: s.taskId, purpose: s.check || s.draft ? "revise report" : "write report", system: WRITE_SYSTEM, user, maxTokens: 8000, effort: "medium" });
+      const r = await town.model({ taskId: s.taskId, purpose: s.check || s.draft ? "revise report" : "write report", system: WRITE_SYSTEM, user: parts.stable + parts.rest, cacheChars: parts.stable.length, maxTokens: 8000, effort: "medium" });
       return { draft: r.text.trim(), costUsd: r.costUsd, revisions: s.check ? s.revisions + 1 : s.revisions };
     })
     .addNode("verify", async (s: S) => {

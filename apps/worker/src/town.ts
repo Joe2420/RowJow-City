@@ -101,7 +101,8 @@ export interface Town {
   /** Shows the current step on the task while it runs. */
   progress(taskId: string, step: string): Promise<void>;
   /** A model call for a task, or for a Townhall meeting (exactly one of the two). */
-  model(req: { taskId?: string; meetingId?: string; purpose: string; system: string; user: string; maxTokens: number; effort: "low" | "medium" | "high"; jsonSchema?: Record<string, unknown> }): Promise<{ text: string; costUsd: number }>;
+  /** cacheChars: the first that many characters of `user` stay the same on the next call of this task (e.g. the sources), so they are cached. */
+  model(req: { taskId?: string; meetingId?: string; purpose: string; system: string; user: string; cacheChars?: number; maxTokens: number; effort: "low" | "medium" | "high"; jsonSchema?: Record<string, unknown> }): Promise<{ text: string; costUsd: number }>;
   search(taskId: string, query: string, max?: number): Promise<SearchHit[]>;
   fetch(taskId: string, url: string): Promise<FetchedSource>;
   sources(taskId: string): Promise<StoredSource[]>;
@@ -158,7 +159,7 @@ export function townClient(baseUrl: string, token: string, f: typeof fetch = fet
     },
     model: (r) => call("POST", "/agent/model", {
       ...(r.taskId ? { taskId: r.taskId } : { meetingId: r.meetingId }), purpose: r.purpose, system: r.system, messages: [{ role: "user", content: r.user }],
-      maxTokens: r.maxTokens, effort: r.effort, ...(r.jsonSchema ? { jsonSchema: r.jsonSchema } : {}),
+      maxTokens: r.maxTokens, effort: r.effort, ...(r.jsonSchema ? { jsonSchema: r.jsonSchema } : {}), ...(r.cacheChars ? { cacheChars: r.cacheChars } : {}),
     }),
     search: async (taskId, query, max = 6) => (await call<{ results: SearchHit[] }>("POST", "/agent/web/search", { taskId, query, max })).results,
     fetch: (taskId, url) => call("POST", "/agent/web/fetch", { taskId, url }),

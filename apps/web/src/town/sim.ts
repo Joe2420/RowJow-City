@@ -120,6 +120,7 @@ export function describe(e: TownEvent, names: ReadonlyMap<string, string>): stri
     case "ledger.record": return `${who} booked ${String(args.kind ?? "money").replace("_", " ")} of ${String(args.currency ?? "EUR")} ${String(args.amount ?? "?")} for ${target || "the Town"}${refused}`;
     case "ledger.internal": return `${who} booked an internal payment of EUR ${String(args.amount ?? "?")}${refused}`;
     case "ledger.reverse": return `${who} reversed a ledger entry${refused}`;
+    case "budget.reset": return `${who} topped up credits and started the model cap again${refused}`;
     case "kill_switch.set": return `${who} set a kill switch${refused}`;
     case "kill_switch.clear": return `${who} cleared a kill switch${refused}`;
     case "runtime.halt": return `The agent runtime was halted${e.outcome === "failed" ? " only partly: check Paperclip" : ""}`;

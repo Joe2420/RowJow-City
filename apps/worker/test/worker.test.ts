@@ -3,7 +3,8 @@ import { runResearch } from "../src/research.js";
 import { runReview } from "../src/review.js";
 import { TownError, type StoredReport, type StoredSource, type TaskInfo, type Town } from "../src/town.js";
 import { workPass } from "../src/work.js";
-import { fitIdeas, runPaper } from "../src/paper-trader.js";
+import { lanePass } from "../src/serve.js";
+import { fitIdeas, pickByRules, runPaper } from "../src/paper-trader.js";
 import type { PaperBrief, PaperIdea } from "../src/town.js";
 
 /** A fake Town that records what the worker does; the model answers from a script. */
@@ -67,6 +68,18 @@ describe("research worker", () => {
     expect(f.prompts).toEqual(["plan", "pick sources", "write report", "revise report"]);
     expect(out.check?.ok).toBe(true);
     expect(f.moves.at(-1)).toBe("review");
+  });
+
+  it("puts the sources first and marks them for the cache, so the revision reads them cheaply", async () => {
+    const f = fakeTown([UNCITED, GOOD]);
+    const seen: Array<{ user: string; cacheChars?: number }> = [];
+    const model = f.town.model;
+    f.town.model = async (r) => { seen.push({ user: r.user, ...(r.cacheChars ? { cacheChars: r.cacheChars } : {}) }); return model(r); };
+    await runResearch(f.town, "t");
+    const [write, revise] = seen.slice(-2);
+    expect(write!.cacheChars).toBeGreaterThan(0);
+    expect(revise!.user.slice(0, revise!.cacheChars)).toBe(write!.user.slice(0, write!.cacheChars));
+    expect(revise!.user.slice(revise!.cacheChars)).toContain("failed these checks");
   });
 
   it("gives up revising after two tries and lets the auditor decide", async () => {
@@ -136,6 +149,41 @@ describe("work pass (auto-start)", () => {
     const r = await workPass(f.town, idleAuditor(), () => {}, { skip: new Set(["t"]) });
     expect(r.did).toBe(0);
     expect(f.prompts).toEqual([]);
+  });
+});
+
+describe("agents side by side", () => {
+  it("one agent's long task does not hold up another agent", async () => {
+    const slow = fakeTown([]);
+    let release = () => {};
+    slow.town.financeBrief = () => new Promise((_ok, fail) => { release = () => fail(new Error("done waiting")); });
+    const quick = fakeTown([GOOD]);
+    const staff = { analyst: slow.town, researcher: quick.town };
+    const analyst = lanePass("analyst", staff, () => {});
+    const r = await lanePass("researcher", staff, () => {});
+    expect(r.did).toBe(1);
+    expect(quick.moves.at(-1)).toBe("review");
+    expect(slow.moves).not.toContain("review");
+    release();
+    await analyst;
+  });
+
+  it("each loop does only its own agent's work", async () => {
+    const researcher = fakeTown([GOOD]);
+    const auditor = fakeTown([], true);
+    await lanePass("engineer", { researcher: researcher.town, auditor: auditor.town }, () => {});
+    expect([...researcher.moves, ...researcher.prompts, ...auditor.moves, ...auditor.prompts]).toEqual([]);
+  });
+
+  it("the Chief of Staff waits with the Townhall until nobody has work left", async () => {
+    let asked = 0;
+    const chief: Town = { ...fakeTown([]).town, meetings: async () => { asked++; return []; } };
+    const busy = { chief, engineer: fakeTown([]).town };
+    await lanePass("chief", busy, () => {});
+    expect(asked).toBe(0);
+    // A task that waits for the owner or for a retry does not hold up the meeting.
+    await lanePass("chief", busy, () => {}, { skip: new Set(["t"]) });
+    expect(asked).toBe(1);
   });
 });
 
@@ -256,6 +304,27 @@ describe("engineer", () => {
     expect(testsFor(["apps/web/src/App.tsx"], ["typecheck", "test:web"])).toEqual(["typecheck", "test:web"]);
   });
 
+  it("changes existing files with small edits, and sends a find that doesn't match back as a failed check", async () => {
+    const { runEngineering, applyEdits } = await import("../src/engineer.js");
+    const e = engTown([
+      { summary: "# Add b", changes: [{ path: "apps/worker/src/a.ts", action: "edit", content: "", edits: [{ find: "export const a = 2;", replace: "x" }] }] },
+      { summary: "", changes: [{ path: "apps/worker/src/a.ts", action: "edit", content: "", edits: [{ find: "export const a = 1;\n", replace: "export const a = 1;\nexport const b = 2; // fixed\n" }] }] },
+    ]);
+    const r = await runEngineering(e.town, "e");
+    expect(e.files.get("apps/worker/src/a.ts")).toBe("export const a = 1;\nexport const b = 2; // fixed\n");
+    expect(e.calls.filter((c) => c.startsWith("model:"))).toEqual(["model:plan code change", "model:write code change", "model:fix code change"]);
+    expect(r.outcome).toMatch(/all checks passed/);
+    expect(applyEdits("aa", "f", [{ find: "a", replace: "b" }]).problems[0]).toContain("occurs 2 times");
+    expect(applyEdits("one two", "f", [{ find: "two", replace: "2" }, { find: "one", replace: "1" }])).toEqual({ text: "1 2", problems: [] });
+  });
+
+  it("parks a cut-off answer with a plain reason", async () => {
+    const { runEngineering } = await import("../src/engineer.js");
+    const e = engTown([]);
+    const town: Town = { ...e.town, model: async (r) => (r.purpose === "plan code change" ? { text: JSON.stringify({ approach: "x", read: [] }), costUsd: 0 } : { text: '{"summary":"# B","changes":[{"path":"a","act', costUsd: 0.4 }) };
+    await expect(runEngineering(town, "e")).rejects.toThrow(/too long for one answer/);
+  });
+
   it("the auditor sends back code whose checks failed without asking the model", async () => {
     const f = fakeTown([], true);
     f.setReport("# Change\n\n## Patch");
@@ -298,18 +367,48 @@ describe("paper trader", () => {
     expect(fitIdeas([idea("BTCUSDT")], brief({ open: Array.from({ length: 5 }, () => ({}) as never) }))).toEqual([]);
   });
 
-  it("asks the model, opens the checked trades, and hands in for review", async () => {
-    const f = fakeTown([JSON.stringify({ ideas: [idea("BTCUSDT"), idea("SOLUSDT")], summary: "# Paper desk\n\nOne paper long on BTC from the range low." })]);
+  /** 48 hourly candles that drift from `from` to `to`, each with a 0.5% range. */
+  const drift = (from: number, to: number): Array<[number, number, number, number, number]> =>
+    Array.from({ length: 48 }, (_, i) => { const c = from + ((to - from) * i) / 47; return [i, c, c * 1.0025, c * 0.9975, c]; });
+
+  it("picks a trend-following trade by the desk's rule, with no model call", () => {
+    const up = drift(90, 100);
+    const { ideas, skipped } = pickByRules(brief({ markets: [{ asset: "BTCUSDT", symbol: "BTCUSDT", price: 100, candles1h: up }, { asset: "ETHUSDT", symbol: "ETHUSDT", price: 50, candles1h: drift(50, 50) }] }));
+    expect(ideas).toHaveLength(1);
+    const i = ideas[0]!;
+    expect(i).toMatchObject({ asset: "BTCUSDT", direction: "long", indicators: "ROWJOW 30min" });
+    const low = Math.min(...up.slice(-24).map((k) => k[3]));
+    expect(i.stop).toBeLessThan(low);
+    expect((i.target - 100) / (100 - i.stop)).toBeCloseTo(2, 1);
+    expect(i.thesis).toContain("Rule pick");
+    expect(skipped.join(" ")).toContain("ETHUSDT: no clear trend");
+  });
+
+  it("goes short in a falling market, skips losing patterns and stops that are too wide", () => {
+    const down = drift(110, 100);
+    expect(pickByRules(brief({ markets: [{ asset: "BTCUSDT", symbol: "BTCUSDT", price: 100, candles1h: down }] })).ideas[0]).toMatchObject({ direction: "short" });
+    const avoid = [{ asset: "BTCUSDT", indicators: "ROWJOW 30min", direction: "short", losses: 5, trades: 6 }];
+    const r = pickByRules(brief({ avoid, markets: [{ asset: "BTCUSDT", symbol: "BTCUSDT", price: 100, candles1h: down }] }));
+    expect(r.ideas).toEqual([]);
+    expect(r.skipped[0]).toContain("losing pattern");
+    const wild = drift(90, 100).map((k, n) => (n === 30 ? [k[0], k[1], k[2], 70, k[4]] : k)) as Array<[number, number, number, number, number]>;
+    expect(pickByRules(brief({ markets: [{ asset: "BTCUSDT", symbol: "BTCUSDT", price: 100, candles1h: wild }] })).skipped[0]).toContain("too wide");
+  });
+
+  it("opens the rule's trades without a model call and hands in for review", async () => {
+    const f = fakeTown([]);
     const opened: PaperIdea[][] = [];
     let handed = "";
-    f.town.paperBrief = async () => brief();
+    f.town.paperBrief = async () => brief({ markets: [{ asset: "BTCUSDT", symbol: "BTCUSDT", price: 100, candles1h: drift(90, 100) }] });
     f.town.openPaper = async (_t, ideas) => { opened.push(ideas); return { opened: ideas.map((i) => ({ id: "p", symbol: i.asset, entry: 100, openedAt: "", closedAt: null, reason: null, r: null, ...i })), refused: [] }; };
     f.town.submitPaper = async (_t, md) => { handed = md; return { id: "r", version: 1, body_md: md, checks: { ok: true, problems: [], kind: "paper" } }; };
     const out = await runPaper(f.town, "t");
-    expect(opened).toEqual([[idea("BTCUSDT")]]);
-    expect(handed).toContain("paper long on BTC");
+    expect(f.prompts).toEqual([]);
+    expect(out.costUsd).toBe(0);
+    expect(opened[0]!.map((i) => i.asset)).toEqual(["BTCUSDT"]);
+    expect(handed).toContain("paper trades only");
     expect(f.moves).toEqual(["in_progress", "review"]);
-    expect(out.log[0]).toContain("Opened paper long BTCUSDT");
+    expect(out.log.some((l) => l.includes("Opened paper long BTCUSDT"))).toBe(true);
   });
 
   it("hands in without a model call when the Lab has no setups", async () => {
