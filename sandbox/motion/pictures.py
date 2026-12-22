@@ -36,6 +36,12 @@ def cut_out(rgb, mask):
     return Image.fromarray(np.dstack([(x * k + near * (1 - k)).astype(np.uint8), (a * 255).astype(np.uint8)]), "RGBA")
 
 
+def whole(rgb):
+    """For a pose with "keep": "all" (someone in bed): nothing is cut away, the picture only fades out at its top and a little at its sides."""
+    x = np.asarray(rgb.convert("RGB")); h, w = x.shape[:2]; up = np.clip(np.arange(h) / (h * 0.2), 0, 1)[:, None]; side = np.clip((np.minimum(np.arange(w), np.arange(w)[::-1]) + 1) / (w * 0.03), 0, 1)[None]
+    a = up * up * (3 - 2 * up) * side; return Image.fromarray(np.dstack([x, (a * 255).astype(np.uint8)]), "RGBA")
+
+
 def poses(plan, job, only=None):
     names = []
     for sh in plan["poses"]:
@@ -49,6 +55,8 @@ def poses(plan, job, only=None):
 
 def cutouts(plan, job, only=None):
     ids = [s["id"] for s in plan["poses"] if (only and s["id"] in only) or (not only and not os.path.exists(os.path.join(job, f"cut_{s['id']}.png")))]
+    for i in [s["id"] for s in plan["poses"] if s["id"] in ids and s.get("keep") == "all"]:
+        whole(Image.open(os.path.join(job, f"pose_{i}.png"))).save(os.path.join(job, f"cut_{i}.png")); ids.remove(i)
     if not ids:
         return
     up = [comfy_upload(open(os.path.join(job, f"pose_{i}.png"), "rb").read(), f"motion_pose_{i}.png") for i in ids]

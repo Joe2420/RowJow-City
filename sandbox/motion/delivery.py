@@ -1,7 +1,8 @@
 """How each sentence should be said. A sentence gets a kind (hook, fact, worry, question, advice, plain, punch, cta) from its place, its punctuation and its
 words. The voice itself never changes: every take uses the character's one description (round 5's; joe, 22 Dec 2026: "the sound of the old voice is
 better"), plus at most a few words about the kind. The kind mainly decides which take is chosen, the pause before the line and its loudness.
-A scene can overrule the guess with "delivery", one entry per sentence: a kind, null (keep the guess) or {"kind": "hook", "say": "a few words", "gap": seconds of silence before it}."""
+A scene can overrule the guess with "delivery", one entry per sentence: a kind, null (keep the guess) or {"kind": "hook", "say": "a few words", "gap": seconds of silence before it, "speak": the line written for the voice,
+used for every second take: a full stop after the idea word puts the stress on it ("Now, it's saved. For tomorrow.")}."""
 import json, os, re
 
 VOICES = {"koda": "a warm, slightly nasal young man, relaxed and playful, with a dry deadpan wit",
@@ -13,6 +14,7 @@ MOOD = {"playful": "playful and teasing, a smile in the voice, brisk", "serious"
         "curious": "curious and a little sly"}
 MOODS = {"rex": {"playful": "playful and teasing, a smile in the voice, natural", "serious": "serious and grounded, natural", "excited": "excited, grinning"}}  # no "every word weighted" for him
 PACE = {"rex": 0.88}  # how fast he should speak against the speeds below
+MIDDLE = {"rex": 10.5}  # the pitch his lines keep to; Koda's comes from his voice print
 SAME = {"punchline": "punch", "statement": "plain"}  # other names a script may use
 # st: pitch against the voice's own middle, in semitones. rate: syllables a second. rise: how far the last 300 ms must go up; sink: how far down.
 # gap: the silence before the line. pause: the longest silence kept inside it. db: loudness against the others. hush: how many dB quieter than the
@@ -66,7 +68,8 @@ def lines(script):
         for t, k, o, w in zip(sentences(sc["narration"]), row, given, key):
             mood = KINDS[k].get("mood") or {**MOOD, **MOODS.get(script["look"], {})}.get(sc["emotion"], sc["emotion"]); own = o if isinstance(o, dict) else {}; hints = ["", own["say"], own["say"]] if own.get("say") else KINDS[k]["hint"]
             part.append({"text": t, "kind": k, "key": w, "say": [f"{who}. Delivery: {mood}{', ' + h if h else ''}." for h in hints]})
-            if "gap" in own: part[-1]["gap"] = own["gap"]
+            for q in ("gap", "speak"):
+                if q in own: part[-1][q] = own[q]
         out.append(part)
     return out
 
@@ -102,7 +105,7 @@ def keys(script):
             if m: at, n = len(tokens(l[:m.start()])), min(2, len(m[1].split()))
             else:
                 at = next((k for k, w in enumerate(ws) if re.search(r"^\d+$|^(never|always|nobody|nothing|everyone|not|only|zero|half|double|million|hundred)$|n't$", w)), None); n = 1
-                if at is None: at = max((k for k, w in enumerate(ws) if len(w) > 3), default=len(ws) - 1)
+                if at is None: at = max((k for k, w in enumerate(ws) if len(w) > 2 and w not in WEAK), default=len(ws) - 1)
             row.append({"at": at, "n": n, "big": bool(star) and i == star[-1] and not short, **({"quiet": True} if short else {})})
         out.append(row)
     return out
@@ -164,11 +167,12 @@ def speed(m, kind, pace=1.0):
     return KINDS[kind]["rate"] * pace * (0.7 if m.get("syllables", 9) <= 3 else 1.0)
 
 
-def score(m, kind, vp, wrong, key_gap=None, level=None, pace=1.0):
+def score(m, kind, vp, wrong, key_gap=None, level=None, pace=1.0, middle=None):
     """0 is perfect. A misheard word costs more than anything else. level: how loud the plain statements were spoken, in dB. vp: the voice print."""
     if m is None: return 999.0
     k = KINDS[kind]; p = 40.0 * wrong; rate = speed(m, kind, pace)
-    p += 0.5 * abs(m["st"] - (vp["middle"] if vp else 6.5) - k["st"]) + 2.0 * abs(m["rate"] * (1.08 if m["rate"] < rate else 1) - rate) + 0.5 * max(0, k["range"] - m["range"])
+    far = abs(m["st"] - (middle or (vp["middle"] if vp else 6.5)) - k["st"]); p += 0.5 * far + 1.5 * max(0, far - 3)  # lines that jump from 100 to 230 Hz do not sound like one person
+    p += 2.0 * abs(m["rate"] * (1.08 if m["rate"] < rate else 1) - rate) + 0.5 * max(0, k["range"] - m["range"])
     if "rise" in k: p += 2.0 * max(0, k["rise"] - m["rise"])
     p += 5.0 * max(0, unlike(m, vp) - (1.1 if "hush" in k else 0.9))  # it must stay the same voice; a hushed line may differ a little more
     if "most" in k: p += 0.5 * max(0, m["range"] - k["most"])

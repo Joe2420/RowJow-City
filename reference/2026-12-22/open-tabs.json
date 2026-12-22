@@ -61,7 +61,7 @@
         { "camera": "close-up", "gesture": "relaxes shoulders and breathes out", "prop": "a 3D save icon with a gentle glow" }
       ],
       "delivery": [
-        { "kind": "fact", "say": "reassuring, falling, stress on saved" },
+        { "kind": "fact", "say": "reassuring, falling, stress on saved", "speak": "Now, it's saved. For tomorrow." },
         { "kind": "fact", "say": "calm and certain, falling, no rise" }
       ],
       "keys": ["saved", "stop"]

@@ -4,7 +4,7 @@ import io, os
 import numpy as np
 from PIL import Image
 from common import comfy_run, comfy_upload, matte, wan
-from pictures import cut_out
+from pictures import cut_out, whole
 
 STAY = ("{gesture} He stays in place facing the camera; the head and the body keep still, only the arms and hands move, slowly and gently, and the eyes blink once. "
         "Locked static camera, plain empty backdrop, the same face and clothes in every frame, smooth high quality 3D animated film.")
@@ -76,10 +76,11 @@ def faces(job, plan):
     return out
 
 
-def cut(job, pose, only=None):
+def cut(job, pose, only=None, keep=False):
     """The clip's frames (or just the first `only`) without their backdrop."""
     d = os.path.join(job, f"clip_{pose}"); names = sorted(f for f in os.listdir(d) if f.endswith(".png"))[:only]
     data = [open(os.path.join(d, f), "rb").read() for f in names]
+    if keep: return [whole(Image.open(io.BytesIO(b))) for b in data]
     up = [comfy_upload(b, f"motion_{pose}_{i}.png") for i, b in enumerate(data)]
     masks = []
     for k in range(0, len(up), 14): masks += comfy_run(matte(up[k:k + 14], 640))

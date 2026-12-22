@@ -4,7 +4,7 @@ import difflib, glob, io, json, os, re, subprocess
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from common import CHATTERBOX, VOICE, WHISPER, http, multipart
-from delivery import KINDS, PACE, leans_on, lines, score, small_words, speed, stands_out, unlike, voice_print
+from delivery import KINDS, MIDDLE, PACE, leans_on, lines, score, small_words, speed, stands_out, unlike, voice_print
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LISTEN = os.environ.get("PROSODY_PYTHON", r"C:\Users\joep0\AI\qwen-tts\.venv\Scripts\python.exe")  # has librosa
@@ -116,17 +116,20 @@ def tool(python, script, job, name, spec, out=None):
     return json.load(open(out)) if out else None
 
 
-def spoken(text, breath=False):
+def spoken(text, breath=False, cta=False):
     """The words for the voice: no stars, a real ellipsis (the server would cut the line at three dots) and, for advice, a breath before the key word."""
+    if cta: text = re.sub(r"\*?\b([A-Z]{3,})\b\*?", lambda m: f'"{m[1].lower()}"', text)  # "Comment CLOSED" ran together as "comment slow" in every take
     if breath: text = re.sub(r"(?<=[a-z]) \*", "… *", text, count=1)
     return text.replace("*", "").replace("...", "…")
 
 
 def say(line, take, look, seed):
-    """One take. Qwen follows the spoken direction; Chatterbox stands in with its emotion settings if Qwen's server is down."""
+    """One take. Qwen follows the spoken direction. If its server is down the run stops: another voice in the middle of a video is worse than no video.
+    With VOICE_STANDIN=1 Chatterbox reads the lines instead, with its emotion settings."""
     breath = line["kind"] == "advice" and take % 2 == 1
-    try: return http(f"{VOICE}/tts", {"text": spoken(line["text"], breath), "voice": look, "instruct": line["say"][take % len(line["say"])], "seed": seed + take, "temperature": 0.75})
+    try: return http(f"{VOICE}/tts", {"text": spoken(line["speak"] if "speak" in line and take % 2 else line["text"], breath and "speak" not in line, line["kind"] == "cta"), "voice": look, "instruct": line["say"][take % len(line["say"])], "seed": seed + take, "temperature": 0.75})
     except OSError as e:
+        if os.environ.get("VOICE_STANDIN") != "1": raise RuntimeError(f"Qwen3-TTS on {VOICE} does not answer ({e}). Start it and run this again: the takes so far are kept.")
         print(f"  Qwen3-TTS did not answer ({e}); Chatterbox reads this line", flush=True)
         ex, cfg, temp = KINDS[line["kind"]]["chatterbox"]
         return http(f"{CHATTERBOX}/tts", {"text": line["text"].replace("*", ""), "voice": {"koda": "am_onyx", "rex": "am_puck", "vexa": "af_nova"}.get(look, ""), "exaggeration": ex, "cfg_weight": cfg, "temperature": temp, "seed": seed + take})
@@ -179,11 +182,13 @@ def record(script, job, seed=11, takes=5, most=15):
     d = os.path.join(job, "takes"); os.makedirs(d, exist_ok=True); look = script["look"]; vp = voice_print(look)
     todo = [{**l, "scene": i, "n": k} for i, sc in enumerate(lines(script)) for k, l in enumerate(sc)]
     old = os.path.join(d, "report.json"); same = lambda l: (l["scene"], l["n"], l["text"], l["kind"], l["say"])
-    kept = [same(l) for l in json.load(open(old, encoding="utf8"))] if os.path.exists(old) else []; level = [None]
+    was = json.load(open(old, encoding="utf8")) if os.path.exists(old) else []; kept = [same(l) for l in was]; level = [None]
     for l in todo:  # takes made for other words or directions are no longer candidates
         if same(l) not in kept:
             for f in glob.glob(os.path.join(d, f"{l['scene']}_{l['n']}_*.wav")): os.remove(f)
-    json.dump(todo, open(old, "w", encoding="utf8"), ensure_ascii=False)  # a run that is stopped goes on with the takes it has
+        else:  # takes that were measured for the same idea word need no second listening
+            w = was[kept.index(same(l))]; l["takes"] = [t for t in w.get("takes", []) if w["key"] == l["key"] and "spans" in t and os.path.exists(os.path.join(d, os.path.basename(t["file"])))]
+    save = lambda: json.dump(todo, open(old, "w", encoding="utf8"), indent=1, ensure_ascii=False); save()  # a run that is stopped goes on with the takes it has
     pins = os.path.join(d, "approved.json"); pins = json.load(open(pins, encoding="utf8")) if os.path.exists(pins) else {}  # {"sentence": take}: joe liked these, so they stay
     def check(f, l):
         x, sr = read_wav(open(f, "rb").read()); words, _, wrong = word_times(f, starred(l["text"])); snap(words, x, sr)
@@ -206,15 +211,25 @@ def record(script, job, seed=11, takes=5, most=15):
         if level[0] is None: level[0] = float(np.median([m["db"] for (l, *_), m in zip(made, found) if m and l["kind"] == "plain"] or [-20]))
         for (l, t, f, _), (wrong, gap, key, spans), m in zip(made, heard, found):
             m = {**m, **leans_on(l["text"], l["key"], m), "small": small_words(l["text"], l["key"]), "spans": spans} if m else m
-            l["takes"].append({"take": t, "file": f, "wrong": wrong, "key_gap": gap, "key": key, "score": score(m, l["kind"], vp, wrong, gap, level[0], PACE.get(look, 1.0)), **(m or {})})
-    batch(todo, "round1")
+            l["takes"].append({"take": t, "file": f, "wrong": wrong, "key_gap": gap, "key": key, **(m or {"silent": True})})
+        rate(); save()
+    def rate():
+        for l in todo:
+            for t in l.get("takes", []): t.update(leans_on(l["text"], l["key"], t)); t["score"] = score(None if t.get("silent") else t, l["kind"], vp, t["wrong"], t["key_gap"], level[0], PACE.get(look, 1.0), MIDDLE.get(look))
+    for l in todo:
+        if l["text"] in pins: l["takes"] = [t for t in l.get("takes", []) if t["take"] == pins[l["text"]]]
+    known = [t["db"] for l in todo if l["kind"] == "plain" for t in l.get("takes", []) if "db" in t]
+    if known: level[0] = float(np.median(known))
+    new = [l for l in todo if not l.get("takes")]
+    if new: batch(new, "round1")
+    rate()
     for n in range(2, 9):
-        weak = [l for l in todo if l["text"] not in pins and min(t["score"] for t in l["takes"]) > 3 and len(l["takes"]) < max(most, KINDS[l["kind"]].get("takes", 0) + 8)]
+        weak = [l for l in todo if l["text"] not in pins and min(t["score"] for t in l["takes"]) > 3.5 and len(l["takes"]) < max(most, KINDS[l["kind"]].get("takes", 0) + 8)]
         if not weak: break
         print(f"  round {n}, {len(weak)} lines:", "; ".join(l["text"] for l in weak), flush=True); batch(weak, f"round{n}")
     http(f"{VOICE}/free", b"", method="POST")
     for l in todo: l["best"] = min(l["takes"], key=lambda t: t["score"]); l["pinned"] = l["text"] in pins; l["file"] = os.path.join(job, f"line_{l['scene']}_{l['n']}.wav")
-    json.dump(todo, open(os.path.join(d, "report.json"), "w", encoding="utf8"), indent=1, ensure_ascii=False)
+    save()
     for l in todo: f = l["best"]; print(f"  {l['kind']:8} take {f['take']:2} {f['hz']:5.0f} Hz, end {f.get('end', 0):+5.1f}, {f['rate']:.1f} syl/s, {f['db']:.0f} dB, unlike the voice {unlike(f, vp):.2f}, misheard {f['wrong']}, score {f['score']:5.1f}, small word {max(f.get('over_db', -9), f.get('over_st', -9)):+.1f}, {len(l['takes'])} takes: {l['text']}", flush=True)
 
 

@@ -126,7 +126,7 @@
       "delivery": [
         "advice",
         "advice",
-        "punch"
+        { "kind": "fact", "say": "delighted, falling, strong stress on shrink", "speak": "Watch the pile... shrink!" }
       ],
       "keys": [
         "text",

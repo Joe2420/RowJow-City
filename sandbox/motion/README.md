@@ -16,7 +16,7 @@ Use ComfyUI's Python (`AI\ComfyUI_windows_portable\python_embeded\python.exe`): 
 
 | Step | Made with | File |
 |---|---|---|
-| voice | Qwen3-TTS on 8005, one sentence at a time (Chatterbox on 8004 if it is down); see below | `voice.py`, `delivery.py`, `prosody.py` |
+| voice | Qwen3-TTS on 8005, one sentence at a time (if it is down the run stops; `VOICE_STANDIN=1` lets Chatterbox on 8004 read instead); see below | `voice.py`, `delivery.py`, `prosody.py` |
 | poses, sets | Z-Image-Turbo in ComfyUI: the character on a plain backdrop, each set with nobody in it | `pictures.py` |
 | cutouts | BiRefNet (MIT), ComfyUI's own background-removal node | `pictures.py` |
 | clips | Wan 2.2 5B with the FastWan LoRA (Apache-2.0), 576x832, 33 frames, 4 steps: arms and paws only. A clip whose head moves over 5% or whose colours shift is dropped and the still is used. Poses with `nudge` need no video model: a paw or a book moves as one solid piece | `clips.py` |
@@ -41,7 +41,8 @@ joe chose the sound of round 5 (22 Dec 2026: "the sound of the old voice is bett
 - `takes/approved.json` (`{"sentence": take}`) keeps takes joe liked, or that you picked by their pitch curve, when another line of the same video is fixed.
 - `{"kind": "plain", "gap": 0.6}` sets the silence before one line. `music_stop_scene` in the plan stops the music in the silence before that scene.
 - worry: hushed and sinking at the end, just under half a second of silence before it. Keep the pause between sentences 1 and 2 longer than any pause inside sentence 1, or they sound like one.
-- Takes are made in rounds of five: a line stops when its best take scores 3 or lower, or after 15 takes (20 for fact, tease and worry). Takes are kept, so a second run only makes what changed.
+- Takes are made in rounds of five: a line stops when its best take scores 3.5 or lower, or after 15 takes (20 for fact, tease and worry). Takes are kept, so a second run only makes what changed.
+- A line that stays weak can get `"speak"` in its `delivery` entry: other punctuation of the same words ("Watch the pile... shrink."), used for every second take. The captions keep the narration.
 - A line slower than its kind should be is hurried by at most 10%.
 
 ## Making the ideas pop
@@ -57,10 +58,12 @@ joe chose the sound of round 5 (22 Dec 2026: "the sound of the old voice is bett
 ## Hands, faces and phones
 
 - A thumbs up never goes through the video model (it became a fist): give that pose `nudge`, not `gesture`.
+- `"keep": "all"` on a pose (someone in bed) keeps the whole picture, pillow and blanket too, instead of cutting the character out.
 - `"face": {"pose", "box"}` marks the face in one pose; it is found in the others, and props in front move aside or shrink to keep it free. Coins fly around it.
 - The picture model likes to put a real logo on the back of a phone, also when told not to. Look at every phone; `extra` adds a sentence to a pose's prompt.
 
 Traps on the 6 GB card:
+- The music server's reserved memory grows with every day it runs (65 GB on 22 Dec 2026). Windows then ran out of virtual memory and the voice server crashed. Restart the model servers when `python` tops the list.
 - Wan's normal decode at 704x1024 hung ComfyUI for over 10 minutes. Keep the tiled decode and the small size.
 - One graphics-card job at a time: Blender next to a busy ComfyUI is many times slower.
 - The similar "Turbo" LoRA for Wan 5B is non-commercial, so it is not used.

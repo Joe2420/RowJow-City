@@ -100,5 +100,5 @@ if __name__ == "__main__" and sys.argv[1] == "--print": make_print(sys.argv[2], 
 elif __name__ == "__main__":
     from concurrent.futures import ProcessPoolExecutor
     rows = json.load(open(sys.argv[1], encoding="utf8"))
-    with ProcessPoolExecutor(min(12, max(1, len(rows) // 3))) as pool: out = list(pool.map(one, rows, chunksize=3))
+    with ProcessPoolExecutor(min(4, max(1, len(rows) // 3))) as pool: out = list(pool.map(one, rows, chunksize=3))
     json.dump(out, open(sys.argv[2], "w"))
