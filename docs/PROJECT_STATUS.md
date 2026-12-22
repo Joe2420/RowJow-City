@@ -12,11 +12,15 @@ Last updated: 22 Dec 2026.
 | 5. Research and Strategy | Done, merged 14 Dec 2026 (PR 3) | Tool gateway, a LangGraph research worker and the Audit & Review step. First real task run on joe's PC. See "Phase 5 acceptance" below. Since then agents start on their own when a task is assigned (PR 5). |
 | 6. Townhall and audit | Done, merged 14 Dec 2026 (PR 5) | joe ran a real Townhall on his PC: it created follow-up tasks from completed reports. See "Phase 6 acceptance" below. |
 | 7. More departments | Done, merged 15 Dec 2026 (PRs 6, 7, 11, 14) | Software and Engineering, Video and Media, the Trading OS paper desk, and Finance and Operations. See "Phase 7 acceptance" and [DECISIONS](DECISIONS/) 0005 to 0008. |
-| 8. Economic operations | **In progress** | Ideas and projects with budgets and stop rules merged 17 Dec 2026 (PR 19), projects that need only a name merged 22 Dec (PR 27), the Town's own ideas and project steps merged 22 Dec (PR 28), agents that learn from sent-back work merged 22 Dec (PR 30), income per project and budget suggestions merged 22 Dec (PR 31), departments added in the console in review. Still to do: a first real income route. |
-| 9. Hardening and scale | Not started | Security review, load test, restore test, failure drills. |
+| 8. Economic operations | **In progress** | Ideas and projects with budgets and stop rules merged 17 Dec 2026 (PR 19), projects that need only a name merged 22 Dec (PR 27), the Town's own ideas and project steps merged 22 Dec (PR 28), agents that learn from sent-back work merged 22 Dec (PR 30), income per project and budget suggestions merged 22 Dec (PR 31), departments added in the console merged 22 Dec (PR 32). Still to do: a first real income route. |
+| 9. Hardening and scale | In progress | Security review, load test, restore test, failure drills. |
 | Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8, PR 9: bots' demo trades as paper results and evidence) | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
 
-## Departments from the console (in review)
+## Phase 9, first part: security check (in review)
+
+Three gaps found and closed: page reading could be pointed at this PC through some IPv6 addresses or a name that changes its answer, and login tries sent together got around the limit. A new test sweeps over every API route. See [SECURITY](SECURITY.md). Still to do: load test, restore drill with real-size data, failure drills.
+
+## Departments from the console (merged 22 Dec 2026, PR 32)
 
 joe can add a department or a village house, change its name and purpose, hire an agent for it, and close or reopen it, without a code change. No migration. See [DECISIONS/0018](DECISIONS/0018-departments-from-the-console.md).
 

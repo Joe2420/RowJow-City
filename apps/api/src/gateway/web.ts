@@ -1,7 +1,8 @@
 import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
 import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
+import { BlockList, isIP, type LookupFunction } from "node:net";
+import { Agent, fetch as undiciFetch } from "undici";
 import { builtinPdfReader, isPdf, type PdfReader } from "./pdf.js";
 import { OfficeError, officeKind, readOffice } from "./office.js";
 
@@ -59,20 +60,50 @@ const V4_BLOCKED: Array<[string, number]> = [
   ["198.51.100.0", 24], ["203.0.113.0", 24], ["224.0.0.0", 4], ["240.0.0.0", 4],
 ];
 
-/** True for loopback, private, link-local, carrier-grade NAT, multicast and reserved addresses. */
+/** IPv6 addresses on the public internet: 2000::/3, without the parts that wrap an IPv4 address or are reserved. */
+const V6_PUBLIC = new BlockList();
+V6_PUBLIC.addSubnet("2000::", 3, "ipv6");
+const V6_RESERVED = new BlockList();
+V6_RESERVED.addSubnet("2001::", 23, "ipv6"); // Teredo and other special uses
+V6_RESERVED.addSubnet("2001:db8::", 32, "ipv6"); // documentation
+V6_RESERVED.addSubnet("2002::", 16, "ipv6"); // 6to4: carries any IPv4 address
+V6_RESERVED.addSubnet("3fff::", 20, "ipv6"); // documentation
+
+/**
+ * True for loopback, private, link-local, carrier-grade NAT, multicast and reserved addresses, and for
+ * anything that isn't an address. IPv6 is an allow-list, because one IPv4 address can be written in many
+ * IPv6 ways (::ffff:7f00:1, 64:ff9b::7f00:1) that would otherwise slip past.
+ */
 export function isPrivateAddress(ip: string): boolean {
-  if (isIP(ip) === 4) {
+  const kind = isIP(ip);
+  if (kind === 4) {
     const n = ipv4ToInt(ip);
     return V4_BLOCKED.some(([base, bits]) => (n >>> (32 - bits)) === (ipv4ToInt(base) >>> (32 - bits)));
   }
-  const v6 = ip.toLowerCase();
-  const mapped = v6.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-  if (mapped) return isPrivateAddress(mapped[1]!);
-  return v6 === "::" || v6 === "::1" || /^f[cd]/.test(v6) || /^fe[89ab]/.test(v6) || v6.startsWith("ff") || v6.startsWith("2001:db8");
+  if (kind !== 6 || ip.includes("%")) return true;
+  return !V6_PUBLIC.check(ip, "ipv6") || V6_RESERVED.check(ip, "ipv6");
 }
 
 export type Resolver = (host: string) => Promise<string[]>;
 const systemResolver: Resolver = async (host) => (await lookup(host, { all: true })).map((a) => a.address);
+
+/**
+ * fetch() that checks the address at the moment it connects. Checking the name first is not enough: a
+ * hostile name can answer with a public address for the check and a private one for the connection.
+ */
+export function publicFetch(resolve: Resolver = systemResolver, blocked: (ip: string) => boolean = isPrivateAddress): typeof fetch {
+  const guarded: LookupFunction = (host, options, done) => {
+    resolve(host).then((addrs) => {
+      if (!addrs.length || addrs.some(blocked)) throw Object.assign(new Error("That host points to a private or reserved address."), { code: "private_address" });
+      const all = addrs.map((address) => ({ address, family: isIP(address) }));
+      if (options.all) done(null, all);
+      else done(null, all[0]!.address, all[0]!.family);
+    }).catch((e: NodeJS.ErrnoException) => done(e, "", 0));
+  };
+  const dispatcher = new Agent({ connect: { lookup: guarded }, keepAliveTimeout: 1_000 });
+  return ((url: string | URL, init?: RequestInit) => undiciFetch(url, { ...(init as object), dispatcher })) as unknown as typeof fetch;
+}
+const systemFetch = publicFetch();
 
 async function assertPublicUrl(raw: string, resolve: Resolver): Promise<URL> {
   let u: URL;
@@ -105,7 +136,7 @@ const MAX_TEXT = 60_000;
 /** Fetch one public page as plain text. Redirects are followed by hand so every hop is checked. */
 export async function safeFetch(raw: string, opts: { resolve?: Resolver; fetchImpl?: typeof fetch; timeoutMs?: number; readPdf?: PdfReader } = {}): Promise<FetchedPage> {
   const resolve = opts.resolve ?? systemResolver;
-  const f = opts.fetchImpl ?? fetch;
+  const f = opts.fetchImpl ?? (opts.resolve ? publicFetch(resolve) : systemFetch);
   let current = await assertPublicUrl(raw, resolve);
   for (let hop = 0; hop < 4; hop++) {
     const res = await f(current, {
@@ -113,6 +144,7 @@ export async function safeFetch(raw: string, opts: { resolve?: Resolver; fetchIm
       signal: AbortSignal.timeout(opts.timeoutMs ?? 20_000),
       headers: { "user-agent": "RowjowCity-Research/0.1", accept: "text/html,text/plain,application/xhtml+xml,application/pdf;q=0.9,application/vnd.openxmlformats-officedocument.*;q=0.8,*/*;q=0.1" },
     }).catch((e: Error) => {
+      if ((e.cause as { code?: string } | undefined)?.code === "private_address") throw new GatewayError("private_address", "That host points to a private or reserved address.");
       throw new GatewayError("fetch_failed", `Could not fetch the page: ${e.message}`);
     });
     if (res.status >= 300 && res.status < 400) {

@@ -89,6 +89,8 @@ function findRepo(): string | null {
 export async function buildApp(input: {
   config: Config; db: Db; runtime?: AgentRuntime; events?: EventHub; model?: ModelClient; search?: SearchClient; fetchPage?: typeof safeFetch;
   workspaces?: Workspaces | null; sandbox?: Sandbox; semgrep?: SemgrepRunner; osv?: OsvLookup; tracer?: Tracer; voice?: Voice; renderer?: Renderer; mediaDir?: string; footage?: FootageSource; music?: MusicMaker; writer?: ScriptWriter; studio?: StudioKit; prices?: PriceSource;
+  /** Told about every route as it is added (the security test sweeps over them). */
+  onRoute?: (route: { method: string; url: string }) => void;
 }): Promise<FastifyInstance> {
   const { config, db } = input;
   const runtime = input.runtime ?? runtimeFromConfig(config);
@@ -127,6 +129,11 @@ export async function buildApp(input: {
     bodyLimit: 256 * 1024,
     trustProxy: false,
   });
+
+  if (input.onRoute) {
+    const tell = input.onRoute;
+    app.addHook("onRoute", (r) => { for (const method of [r.method].flat()) tell({ method, url: r.url }); });
+  }
 
   // JSON bodies only: a browser on another site cannot send JSON without a CORS preflight, which we never answer.
   app.removeContentTypeParser("text/plain");
