@@ -73,4 +73,30 @@ describe("details window", () => {
     fireEvent.click(screen.getByRole("button", { name: "Switch off: Date every figure." }));
     await waitFor(() => expect(calls).toContain('POST /api/lessons/l1/switch {"on":false}'));
   });
+
+  it("lets the owner change, staff and close a department of their own, but not a built-in one", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method !== "GET" && String(url).includes("/api/departments")) calls.push(`${init?.method} ${url} ${init?.body ?? ""}`);
+      return new Response(JSON.stringify(String(url) === "/api/departments" ? useTown.getState().departments : String(url).includes("/api/departments") ? { ok: true } : []));
+    }));
+    vi.stubGlobal("prompt", () => "Not needed");
+    useTown.setState({ departments: [{ id: "d1", name: "Research and Strategy", purpose: "", built_in: true }, { id: "d5", name: "Customer Care", purpose: "Answers customers." }] });
+    render(<SidePanel />);
+    useTown.getState().select({ kind: "department", id: "d5" });
+    fireEvent.click(await screen.findByRole("tab", { name: "Settings" }));
+    fireEvent.change(screen.getByLabelText("Agent name (optional)"), { target: { value: "Scout" } });
+    fireEvent.click(screen.getByRole("button", { name: "Hire" }));
+    await waitFor(() => expect(calls).toContain('POST /api/departments/d5/hire {"name":"Scout"}'));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Support" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls).toContain('PATCH /api/departments/d5 {"name":"Support","purpose":"Answers customers."}'));
+    fireEvent.click(screen.getByRole("button", { name: "Close department" }));
+    await waitFor(() => expect(calls).toContain('POST /api/departments/d5/close {"reason":"Not needed"}'));
+    useTown.getState().select({ kind: "department", id: "d1" });
+    fireEvent.click(await screen.findByRole("tab", { name: "Settings" }));
+    expect((screen.getByLabelText("Name") as HTMLInputElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Hire" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Close department" })).toBeNull();
+  });
 });

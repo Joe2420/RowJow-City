@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Agent, Task, TownEvent } from "../src/api";
 import { AUDIT, AUDIT_AVENUE, HALL, ISLAND_RADIUS, avenueAngle, crowd, departmentSpots, townPlan, walkPath } from "../src/town/layout";
-import { agentViews, describe as describeEvent, resourcesFor } from "../src/town/sim";
+import { agentViews, inTown, describe as describeEvent, resourcesFor } from "../src/town/sim";
 import { ERRAND_MS, errandsFrom } from "../src/town/errands";
 
 const agent = (id: string, over: Partial<Agent> = {}): Agent => ({
@@ -219,5 +219,12 @@ describe("errands: agents walk when something real happens", () => {
     expect(errandsFrom([ev("task.create", "succeeded", { occurred_at: at(0), target_id: "missing" })], people, [work], T0).size).toBe(0);
     const er = errandsFrom([ev("task.create", "succeeded", { occurred_at: at(0), target_id: "t" })], people, [work], T0 + 1000);
     expect(agentViews(people, [work], { globalStop: true, stopFile: false }, [], er).find((v) => v.id === "cos")?.mood).toBe("paused");
+  });
+});
+
+describe("closed departments", () => {
+  it("their agents leave the map; the whole town's agents stay", () => {
+    const agents = [{ id: "a", department_id: "open" }, { id: "b", department_id: "closed" }, { id: "c", department_id: null }] as never;
+    expect(inTown(agents, [{ id: "open", name: "Open" }]).map((a) => a.id)).toEqual(["a", "c"]);
   });
 });

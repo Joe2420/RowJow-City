@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { useTown } from "../src/store";
 import { VideoLab } from "../src/console/VideoLab";
+import { DepartmentsPanel } from "../src/console/Departments";
 import { MoneyPanel } from "../src/console/Money";
 import { ProjectsPanel } from "../src/console/Projects";
 
@@ -271,6 +272,22 @@ describe("townhall", () => {
     await waitFor(() => expect(answers).toEqual([{ accept: true, monthlyBudgetEur: 12 }]));
     fireEvent.click(screen.getByRole("button", { name: "Not now" }));
     await waitFor(() => expect(answers.at(-1)).toEqual({ accept: false }));
+  });
+  it("adds a department, and brings a closed one back", async () => {
+    const sent: unknown[] = [];
+    useTown.setState({ departments: [{ id: "d2", name: "Video and Media", parent_id: null }, { id: "d3", name: "Refunds", parent_id: "d2" }] as never });
+    routes = {
+      "/api/departments": (m, b) => { if (m === "POST") { sent.push(b); return [201, { id: "d4" }]; } return [200, [{ id: "d9", name: "Old shop", purpose: "" }]]; },
+      "POST /api/departments/d9/reopen": () => { sent.push("reopen"); return [200, { ok: true }]; },
+    };
+    render(<DepartmentsPanel />);
+    fireEvent.change(await screen.findByLabelText("Department name"), { target: { value: "Customer Care" } });
+    fireEvent.change(screen.getByLabelText("What it is for"), { target: { value: "Answers customers." } });
+    expect(screen.queryByRole("option", { name: /Refunds/ })).toBeNull(); // a house can't have houses
+    fireEvent.click(screen.getByRole("button", { name: "Add department" }));
+    await waitFor(() => expect(sent).toEqual([{ name: "Customer Care", purpose: "Answers customers.", parentId: null }]));
+    fireEvent.click(screen.getByRole("button", { name: "Reopen" }));
+    await waitFor(() => expect(sent.at(-1)).toBe("reopen"));
   });
   it("books money to a project", async () => {
     let booked: Record<string, unknown> | null = null;

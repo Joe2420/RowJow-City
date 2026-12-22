@@ -61,6 +61,8 @@ export async function workPass(
     only?: string; skip?: ReadonlySet<string>; onFail?: (taskId: string) => void; onWait?: (taskId: string) => void;
     /** Hiccups per task so far (kept by the caller across passes); after MAX_RETRIES the task is parked, not retried. */
     retries?: Map<string, number>;
+    /** Name of the agent in the researcher's place, when it is one hired for another department. */
+    researcherName?: string;
     chief?: Town | null; engineer?: Town | null; producer?: Town | null; paperTrader?: Town | null; analyst?: Town | null;
   } = {},
 ): Promise<PassResult> {
@@ -114,7 +116,7 @@ export async function workPass(
     ["Producer", opts.producer, runMedia],
     ["Paper Trader", opts.paperTrader, runPaper],
     ["Finance Analyst", opts.analyst, runFinance],
-    ["Researcher", researcher, runResearch],
+    [opts.researcherName ?? "Researcher", researcher, runResearch],
   ];
   for (const [name, town, run] of workers) {
     if (!town) continue;

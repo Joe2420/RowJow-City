@@ -109,7 +109,6 @@ export function ownerRoutes({ config, db, runtime }: AppDeps): FastifyPluginAsyn
     });
 
     // ---- Organisation ------------------------------------------------------
-    app.get("/departments", async () => (await db.query("SELECT * FROM departments ORDER BY created_at, name")).rows);
     app.get("/agents", async () => (await db.query("SELECT * FROM agents ORDER BY created_at")).rows);
 
     app.post("/agents", async (req, reply) => {

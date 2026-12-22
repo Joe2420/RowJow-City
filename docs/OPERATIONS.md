@@ -40,7 +40,7 @@ One-time:
 1. In `.env`, set `ANTHROPIC_API_KEY` (from https://console.anthropic.com; never paste it in chat). Set a USD 15 monthly limit in the Anthropic Console as well.
 2. `pnpm search:up` starts SearXNG on http://127.0.0.1:8888 (localhost only). Keep `SEARXNG_URL=http://127.0.0.1:8888` in `.env`.
 3. Restart `pnpm dev` so the API reads the new settings.
-4. `pnpm agents:setup` staffs Research & Strategy with a Research Lead, a Researcher and an Auditor and writes their tokens to `.rowjow/agents.json`. Running it again keeps the agents and issues new tokens.
+4. `pnpm agents:setup` staffs Research & Strategy with a Research Lead, a Researcher and an Auditor and writes their tokens to `.rowjow/agents.json`. Running it again keeps the agents and issues new tokens, also for agents hired in the console (`.rowjow/department-agents.json`).
 
 Each research task:
 

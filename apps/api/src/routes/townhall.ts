@@ -131,7 +131,7 @@ async function buildAgenda(tx: pg.PoolClient, meetingId: string, since: Date, us
   await add("finance", "Money", finLines.join("\n"));
 
   // Department reports: what moved since the last Townhall.
-  const depts = (await tx.query<{ id: string; name: string }>("SELECT id, name FROM departments ORDER BY parent_id NULLS FIRST, name")).rows;
+  const depts = (await tx.query<{ id: string; name: string }>("SELECT id, name FROM departments WHERE status <> 'archived' ORDER BY parent_id NULLS FIRST, name")).rows;
   for (const d of depts) {
     const t = (await tx.query<{ title: string; status: string; status_note: string; has_agent: boolean }>(
       `SELECT t.title, t.status, t.status_note,
@@ -436,7 +436,7 @@ export function agentTownhallRoutes({ config, db }: AppDeps): FastifyPluginAsync
       const m = await db.query<{ status: string }>("SELECT status FROM townhall_meetings WHERE id = $1", [id]);
       if (!status || m.rows[0]?.status !== status) return reply.code(404).send({ error: "townhall_not_found_or_not_yours" });
       const v = await meetingView(db, id, false);
-      const depts = await db.query("SELECT d.id, d.name, d.purpose, p.name AS parent, EXISTS (SELECT 1 FROM agents a WHERE a.department_id = d.id AND a.status = 'active' AND a.role = 'specialist') AS staffed FROM departments d LEFT JOIN departments p ON p.id = d.parent_id ORDER BY d.name");
+      const depts = await db.query("SELECT d.id, d.name, d.purpose, p.name AS parent, EXISTS (SELECT 1 FROM agents a WHERE a.department_id = d.id AND a.status = 'active' AND a.role = 'specialist') AS staffed FROM departments d LEFT JOIN departments p ON p.id = d.parent_id WHERE d.status <> 'archived' ORDER BY d.name");
       return { ...v, departments: depts.rows, ...(status === "preparing" ? { pipeline: await pipelineForChief(db) } : {}) };
     });
 
@@ -450,7 +450,7 @@ export function agentTownhallRoutes({ config, db }: AppDeps): FastifyPluginAsync
         const denied = await allowed(tx, agentId, id, "townhall.draft");
         if (denied) return { ok: false as const, status: denied === "emergency_stop" ? 409 : 403, reason: denied };
         const items = new Set((await tx.query<{ id: string }>("SELECT id FROM townhall_items WHERE meeting_id = $1", [id])).rows.map((r) => r.id));
-        const depts = new Set((await tx.query<{ id: string }>("SELECT id FROM departments")).rows.map((r) => r.id));
+        const depts = new Set((await tx.query<{ id: string }>("SELECT id FROM departments WHERE status <> 'archived'")).rows.map((r) => r.id));
         // Checked before anything is stored, so a refused answer leaves nothing behind.
         for (const i of b.ideas) {
           if (!depts.has(i.departmentId)) return { ok: false as const, status: 400, reason: "unknown_department" };

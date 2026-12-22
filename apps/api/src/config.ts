@@ -56,6 +56,8 @@ const Env = z.object({
   ENGINEERING_REPO: z.string().optional().or(z.literal("").transform(() => undefined)),
   /** The commit every new workspace starts from. */
   ENGINEERING_BASE: z.string().default("origin/main"),
+  /** Keys of agents hired in the console. Empty = .rowjow/department-agents.json inside the repository (git-ignored). */
+  STAFF_KEYS_FILE: z.string().optional().or(z.literal("").transform(() => undefined)),
   /** Where workspaces live. Empty = .rowjow/work inside the repository (git-ignored). */
   WORKSPACES_DIR: z.string().optional().or(z.literal("").transform(() => undefined)),
   /** "docker" runs the Engineer's checks in a locked-down container; "off" disables checks. */

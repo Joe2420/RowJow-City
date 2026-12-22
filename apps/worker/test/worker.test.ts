@@ -3,7 +3,7 @@ import { runResearch } from "../src/research.js";
 import { runReview } from "../src/review.js";
 import { TownError, type StoredReport, type StoredSource, type TaskInfo, type Town } from "../src/town.js";
 import { workPass } from "../src/work.js";
-import { lanePass } from "../src/serve.js";
+import { departmentPass, lanePass } from "../src/serve.js";
 import { fitIdeas, pickByRules, runPaper } from "../src/paper-trader.js";
 import type { PaperBrief, PaperIdea } from "../src/town.js";
 
@@ -185,6 +185,26 @@ describe("agents side by side", () => {
     const auditor = fakeTown([], true);
     await lanePass("engineer", { researcher: researcher.town, auditor: auditor.town }, () => {});
     expect([...researcher.moves, ...researcher.prompts, ...auditor.moves, ...auditor.prompts]).toEqual([]);
+  });
+
+  it("runs every hired department agent in turn; one that is stopped doesn't hold up the next", async () => {
+    const paused: Town = { ...fakeTown([]).town, myTasks: async () => { throw new TownError(403, "agent_not_active", "paused"); } };
+    const working = fakeTown([GOOD]);
+    const said: string[] = [];
+    const r = await departmentPass([{ name: "Quiet", town: paused }, { name: "Scout", town: working.town }], (l) => said.push(l));
+    expect(r.did).toBe(1);
+    expect(working.moves.at(-1)).toBe("review");
+    expect(said.join("\n")).toContain('Scout: working on "Brief"');
+  });
+
+  it("the Townhall also waits for hired agents, but not for one whose key no longer works", async () => {
+    let asked = 0;
+    const chief: Town = { ...fakeTown([]).town, meetings: async () => { asked++; return []; } };
+    await lanePass("chief", { chief }, () => {}, { departments: [{ name: "Scout", town: fakeTown([]).town }] });
+    expect(asked).toBe(0);
+    const gone: Town = { ...fakeTown([]).town, myTasks: async () => { throw new TownError(401, "unauthenticated", "no"); } };
+    await lanePass("chief", { chief }, () => {}, { departments: [{ name: "Gone", town: gone }] });
+    expect(asked).toBe(1);
   });
 
   it("the Chief of Staff waits with the Townhall until nobody has work left", async () => {

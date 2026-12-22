@@ -1,6 +1,6 @@
 /** Typed client for the Town API. Same-origin only; the session is an httpOnly cookie. */
 
-export interface Department { id: string; name: string; purpose?: string; status?: string; parent_id?: string | null }
+export interface Department { id: string; name: string; purpose?: string; status?: string; parent_id?: string | null; /** Has work of its own in the Town's code: fixed name, own agents, never closed. */ built_in?: boolean }
 export interface Agent {
   id: string; display_name: string; role: string; department_id: string | null; status: string;
   mission: string; parent_agent_id: string | null; runtime_agent_id: string | null;
@@ -170,7 +170,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   });
   const text = await res.text();
   const data = text ? JSON.parse(text) : null;
-  if (!res.ok) throw new ApiError(res.status, (data && (data.error as string)) || res.statusText);
+  if (!res.ok) throw new ApiError(res.status, (data && ((typeof data.detail === "string" && data.detail) || (data.error as string))) || res.statusText);
   return data as T;
 }
 
@@ -189,6 +189,12 @@ export const api = {
   recentEvents: (n: number) => call<TownEvent[]>("GET", `/api/audit?tail=${n}`),
   killSwitches: () => call<KillSwitch[]>("GET", "/api/kill-switches"),
   setAgentStatus: (id: string, status: "active" | "paused" | "retired") => call("POST", `/api/agents/${id}/status`, { status }),
+  addDepartment: (d: { name: string; purpose: string; parentId: string | null }) => call<Department>("POST", "/api/departments", d),
+  editDepartment: (id: string, d: { name?: string; purpose?: string }) => call<{ ok: true }>("PATCH", `/api/departments/${id}`, d),
+  hireFor: (id: string, b: { name?: string }) => call<{ id: string; name: string }>("POST", `/api/departments/${id}/hire`, b),
+  closeDepartment: (id: string, reason: string) => call<{ ok: true }>("POST", `/api/departments/${id}/close`, { reason }),
+  closedDepartments: () => call<Department[]>("GET", "/api/departments?closed=true"),
+  reopenDepartment: (id: string) => call<{ ok: true }>("POST", `/api/departments/${id}/reopen`, {}),
   lessons: (agentId: string) => call<Lesson[]>("GET", `/api/lessons?agentId=${agentId}`),
   switchLesson: (id: string, on: boolean) => call<{ ok: true }>("POST", `/api/lessons/${id}/switch`, { on }),
   moveTask: (id: string, to: string, note?: string) => call("POST", `/api/tasks/${id}/transition`, note ? { to, note } : { to }),

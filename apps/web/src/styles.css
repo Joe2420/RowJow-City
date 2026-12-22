@@ -265,3 +265,12 @@ dl.facts dd { margin: 2px 0 0; font-weight: 600; }
   .panel.drawer { animation: drawer-in .14s steps(4) both; }
   @keyframes drawer-in { from { transform: translateX(24px); opacity: 0; } }
 }
+
+/* Forms with one labelled field per line (department settings). */
+form.fields { display: grid; gap: 12px; justify-items: start; }
+form.fields label { display: grid; gap: 4px; width: 100%; }
+form.fields input, form.fields textarea { width: 100%; box-sizing: border-box; }
+form.fields textarea { min-height: 72px; resize: vertical; color: inherit; font: inherit; padding: 8px; }
+form.fields input:disabled { opacity: 0.6; }
+.departments form.row { margin-top: 12px; }
+.departments form.row > * { max-width: 100%; }

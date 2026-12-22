@@ -1,4 +1,4 @@
-import type { Agent, MeetingSummary, StopState, Task, TownEvent } from "../api";
+import type { Agent, Department, MeetingSummary, StopState, Task, TownEvent } from "../api";
 import type { Errand } from "./errands";
 
 /** What an agent is visibly doing. Derived only from real Town data. */
@@ -39,6 +39,12 @@ export const MOOD_LABEL: Record<Mood, string> = {
 
 // The most pressing task state wins when an agent has several tasks.
 const RANK: Record<string, number> = { blocked: 5, awaiting_approval: 4, in_progress: 3, review: 2, assigned: 1 };
+
+/** Everyone who has a place on the map: agents of a closed department have none. */
+export function inTown(agents: readonly Agent[], departments: readonly Department[]): Agent[] {
+  const open = new Set(departments.map((d) => d.id));
+  return agents.filter((a) => !a.department_id || open.has(a.department_id));
+}
 
 export function agentViews(agents: readonly Agent[], tasks: readonly Task[], stop: StopState | null, meetings: readonly MeetingSummary[] = [], errands: ReadonlyMap<string, Errand> = new Map()): AgentView[] {
   const halted = !!stop && (stop.globalStop || stop.stopFile);
