@@ -1,6 +1,7 @@
 import type pg from "pg";
 import { recordAudit } from "./audit.js";
 import { withTransaction, type Db } from "./db.js";
+import { applyVerdict } from "./ideas.js";
 import { transitionTask } from "./routes/tasks.js";
 
 /**
@@ -194,10 +195,12 @@ export async function startFill(tx: pg.PoolClient, stopFile: string, by: string,
 /**
  * Once a minute, with the autopilot (no model calls):
  * - an accepted plan report fills the project's still-empty fields;
- * - an idea whose research was accepted moves on to "validating", with the report as evidence.
+ * - an idea whose research was accepted moves on to "validating", with the report as evidence;
+ * - for the Town's own ideas, the report's verdict decides: a proposed project, or dropped with the reason (ideas.ts);
+ * - an idea whose research was rejected or cancelled is parked, so it doesn't block the next one.
  */
-export async function applyResearchResults(db: Db): Promise<{ filled: string[]; ideas: string[] }> {
-  const out = { filled: [] as string[], ideas: [] as string[] };
+export async function applyResearchResults(db: Db): Promise<{ filled: string[]; ideas: string[]; dropped: string[]; proposed: string[] }> {
+  const out = { filled: [] as string[], ideas: [] as string[], dropped: [] as string[], proposed: [] as string[] };
   const ready = (await db.query<{ id: string }>(
     `SELECT p.id FROM projects p JOIN tasks t ON t.id = p.fill_task_id
       WHERE p.fill_applied_at IS NULL AND t.status = ANY($1)`, [DONE],
@@ -243,8 +246,12 @@ export async function applyResearchResults(db: Db): Promise<{ filled: string[]; 
     });
   }
 
-  const ideas = (await db.query<{ id: string; title: string; research_task_id: string; task_title: string }>(
-    `SELECT o.id, o.title, o.research_task_id, t.title AS task_title FROM opportunities o JOIN tasks t ON t.id = o.research_task_id
+  const ideas = (await db.query<{
+    id: string; title: string; problem: string; customer: string; idea: string; department_id: string | null; created_by: string; project_id: string | null;
+    research_task_id: string; task_title: string;
+  }>(
+    `SELECT o.id, o.title, o.problem, o.customer, o.idea, o.department_id, o.created_by, o.project_id, o.research_task_id, t.title AS task_title
+       FROM opportunities o JOIN tasks t ON t.id = o.research_task_id
       WHERE o.status = 'researching' AND t.status = ANY($1)`, [DONE],
   )).rows;
   for (const o of ideas) {
@@ -253,11 +260,27 @@ export async function applyResearchResults(db: Db): Promise<{ filled: string[]; 
         `UPDATE opportunities SET status = 'validating', updated_at = now(),
                 evidence = evidence || jsonb_build_array(jsonb_build_object('note', $2::text, 'url', NULL, 'taskId', $3::text))
           WHERE id = $1 AND status = 'researching'`,
-        [o.id, `Research report accepted: "${o.task_title}". Next: make it a project; Research fills in what you leave empty.`, o.research_task_id],
+        [o.id, `Research report accepted: "${o.task_title}".`, o.research_task_id],
       );
       if (!u.rowCount) return;
       await recordAudit(tx, { actorType: "system", action: "opportunity.researched", targetType: "opportunity", targetId: o.id, args: { taskId: o.research_task_id }, outcome: "succeeded" });
       out.ideas.push(o.title);
+      if (!o.created_by.startsWith("agent:")) return;
+      const rep = (await tx.query<{ body_md: string }>("SELECT body_md FROM task_reports WHERE task_id = $1 ORDER BY version DESC LIMIT 1", [o.research_task_id])).rows[0];
+      const what = rep ? await applyVerdict(tx, o, o.research_task_id, rep.body_md) : null;
+      if (what === "dropped") out.dropped.push(o.title);
+      if (what === "project") out.proposed.push(o.title);
+    });
+  }
+
+  const failed = (await db.query<{ id: string }>(
+    `SELECT o.id FROM opportunities o JOIN tasks t ON t.id = o.research_task_id
+      WHERE o.status = 'researching' AND o.created_by LIKE 'agent:%' AND t.status IN ('rejected','cancelled')`,
+  )).rows;
+  for (const { id } of failed) {
+    await withTransaction(db, async (tx) => {
+      const u = await tx.query("UPDATE opportunities SET status = 'parked', decision_note = 'Its research was rejected or cancelled.', updated_at = now() WHERE id = $1 AND status = 'researching'", [id]);
+      if (u.rowCount) await recordAudit(tx, { actorType: "system", action: "opportunity.park", targetType: "opportunity", targetId: id, args: { reason: "research rejected or cancelled" }, outcome: "succeeded" });
     });
   }
   return out;

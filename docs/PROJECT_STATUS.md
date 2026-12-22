@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 16 Dec 2026.
+Last updated: 22 Dec 2026.
 
 | Phase | State | Evidence / gate |
 | --- | --- | --- |
@@ -11,11 +11,24 @@ Last updated: 16 Dec 2026.
 | 4. 3D Town and 2D console | Done, merged 14 Dec 2026 (PR 1) | `apps/web`: isometric pixel-art town drawn from real data, plus a 2D console. See "Phase 4 acceptance" below. The Trading village (PR 2) is in main too. |
 | 5. Research and Strategy | Done, merged 14 Dec 2026 (PR 3) | Tool gateway, a LangGraph research worker and the Audit & Review step. First real task run on joe's PC. See "Phase 5 acceptance" below. Since then agents start on their own when a task is assigned (PR 5). |
 | 6. Townhall and audit | Done, merged 14 Dec 2026 (PR 5) | joe ran a real Townhall on his PC: it created follow-up tasks from completed reports. See "Phase 6 acceptance" below. |
-| 7. More departments | **In progress**: Software and Engineering (PR 6) and Video and Media (PR 7) merged; Trading OS paper desk (PR 11) merged; Finance and Operations in review | joe chose Engineering first, then narrated videos from reports, then a paper trading desk (14 Dec 2026). See "Phase 7 acceptance", [DECISIONS/0005](DECISIONS/0005-engineering-department.md), [DECISIONS/0006](DECISIONS/0006-video-and-media.md) [DECISIONS/0007](DECISIONS/0007-paper-desk.md) and [DECISIONS/0008](DECISIONS/0008-finance-and-ops.md). That completes the four Phase 7 departments. |
-| 8 to 9 | Not started | |
+| 7. More departments | Done, merged 15 Dec 2026 (PRs 6, 7, 11, 14) | Software and Engineering, Video and Media, the Trading OS paper desk, and Finance and Operations. See "Phase 7 acceptance" and [DECISIONS](DECISIONS/) 0005 to 0008. |
+| 8. Economic operations | **In progress** | Ideas and projects with budgets and stop rules merged 17 Dec 2026 (PR 19), projects that need only a name merged 22 Dec (PR 27), the Town's own ideas and project steps in review. Still to do: income per project, reinvestment rules, a first real income route. |
+| 9. Hardening and scale | Not started | Security review, load test, restore test, failure drills. |
 | Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8, PR 9: bots' demo trades as paper results and evidence) | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
 
-## Projects and ideas, Phase 8 groundwork (in review)
+## The Town's own ideas and project steps (in review)
+
+joe's goal: departments that earn, learn and improve without his input. See [DECISIONS/0015](DECISIONS/0015-the-towns-own-ideas.md).
+
+| Criterion | How it is shown |
+| --- | --- |
+| Ideas come from the Townhall's usual two model calls; the Auditor parks weak ones | `apps/api/test/ideas.test.ts` |
+| Repeats and business that needs a licence never enter the list; the Chief of Staff sees why earlier ideas were dropped | Same file |
+| One research task tests an idea and writes the plan; "Test it" waits for the owner as a project, "Drop it" is remembered | Same file |
+| An approved project gets one step at a time, never past its month's budget; follow-ups stay in the project | Same file |
+| Console | `apps/web/test/console.test.tsx` |
+
+## Projects and ideas, Phase 8 groundwork (merged, PR 19)
 
 Master prompt Phase 8: opportunity pipeline and projects with budget, owner, problem, validation milestone, metrics, risks and kill criteria. See [DECISIONS/0013](DECISIONS/0013-projects-and-ideas.md).
 
@@ -27,7 +40,7 @@ Master prompt Phase 8: opportunity pipeline and projects with budget, owner, pro
 | Stop rule (deadline or spend limit) pauses by itself; resume refused until the rule changes | Same file |
 | Console panel | `apps/web/test/console.test.tsx` |
 
-## Footage edit and quality gate (in review)
+## Footage edit and quality gate (merged, PR 19)
 
 joe (16 Dec 2026): real quality, catchy, a hook in the first seconds, crazy edits. See [DECISIONS/0012](DECISIONS/0012-footage-edit.md).
 
@@ -39,7 +52,7 @@ joe (16 Dec 2026): real quality, catchy, a hook in the first seconds, crazy edit
 | Quality verdict stored and in the report; editing rules tagged for the Video Lab | Same file |
 | Producer rewrites once only for script problems | Same file |
 
-## Video Lab (in review)
+## Video Lab (merged, PR 19)
 
 joe (16 Dec 2026): find what's viral, learn why, try it, keep what works, drop what doesn't, repeat. See [DECISIONS/0011](DECISIONS/0011-video-lab.md).
 
@@ -51,7 +64,7 @@ joe (16 Dec 2026): find what's viral, learn why, try it, keep what works, drop w
 | joe's real numbers keep or drop a rule; readings can't be edited | Same file |
 | Console: topics, study, playbook, results entry | `apps/web/test/console.test.tsx` |
 
-## Trading Lab research (in review)
+## Trading Lab research (merged, PR 19)
 
 joe (16 Dec 2026): the bot needs to constantly check, try filters and improve; first money route is a tiny real account for a proven bot. See [DECISIONS/0010](DECISIONS/0010-lab-research.md).
 
@@ -64,7 +77,7 @@ joe (16 Dec 2026): the bot needs to constantly check, try filters and improve; f
 | Playbook to the bot: decisions only, audited, token never logged | Same file |
 | Console shows readiness and filters | `apps/web/test/console.test.tsx` |
 
-## Townhall look-ahead (in review)
+## Townhall look-ahead (merged, PR 19)
 
 joe (16 Dec 2026): the Townhall should think ahead about what worked and what can be improved, and set agents to work on it. See [DECISIONS/0009](DECISIONS/0009-townhall-lookahead.md).
 
@@ -160,7 +173,7 @@ Build plan: "Agenda, department reports, auditor review with dissent, financial 
 | Traceable | Every step is an audit event (`townhall.call`, `.propose`, `.audit`, `.decide`, `.close`), model calls are booked to the meeting, and the minutes list each decision with its dissent and task. Test: `apps/api/test/phase6.test.ts` runs a whole meeting end to end with a scripted model, and checks the audit chain. |
 | Stop and budget still apply | The Chief of Staff and Auditor call the model through the same gateway (policy, stop and USD 15 cap). Test: the emergency stop halts the Townhall. |
 
-## Phase 7 acceptance (so far: Software and Engineering, Video and Media, Trading OS paper desk)
+## Phase 7 acceptance
 
 Build plan: "Engineering, Media, Trading OS (paper only), Finance and Ops, one at a time. Each passes its own permission tests; no live trading path exists."
 
@@ -185,5 +198,6 @@ No agent runs, no model calls, no tool executors, no 3D client, no Paperclip. Th
 
 ## Open questions for joe
 
-- Phase 7: try the Producer on an approved report, watch the video, then review the PR.
+- The month's model budget is used up; joe holds the reset until more savings are in (22 Dec 2026).
+- The trades feed still lacks account names on many trades (last checked 16 Dec 2026), and the bot doesn't read the Lab's playbook yet.
 - The GitHub repository showed as public on 14 Dec 2026; the plan said private.

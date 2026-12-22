@@ -8,6 +8,7 @@ import { recordAudit } from "../audit.js";
 import { requireAgent, requireOwner } from "../auth.js";
 import { withTransaction } from "../db.js";
 import { loadPolicyInput } from "../facts.js";
+import { auditIdea, IdeaInput, pipelineForChief, storeIdeas } from "../ideas.js";
 import { departmentPnl, eur } from "../ledger.js";
 import { checkDecisions, computeScorecards, MEASURES, previousScorecards, reviewText } from "../scorecard.js";
 import { transitionTask } from "./tasks.js";
@@ -40,6 +41,7 @@ const Propose = z.object({
     gates: z.array(z.enum(["G1", "G2", "G3", "G4", "G5", "G7"])).max(6).default([]),
     measure: z.enum(MEASURES).nullable().optional(),
   })).max(12),
+  ideas: z.array(IdeaInput).max(5).default([]),
 });
 const Audit = z.object({
   notes: z.string().min(1).max(4000),
@@ -48,6 +50,7 @@ const Audit = z.object({
     stance: z.enum(["agree", "dissent"]),
     reason: z.string().max(2000).default(""),
   })).max(12),
+  ideas: z.array(z.object({ ideaId: z.string().uuid(), stance: z.enum(["agree", "dissent"]), reason: z.string().max(1900).default("") })).max(5).default([]),
 });
 
 const REPORT_CHARS = 15_000;
@@ -180,7 +183,10 @@ async function meetingView(db: pg.PoolClient | AppDeps["db"], id: string, owner:
        JOIN townhall_proposals p ON p.id = c.proposal_id JOIN departments d ON d.id = p.department_id
       WHERE c.meeting_id = $1 ORDER BY c.created_at`, [id]);
   const dissent = await db.query("SELECT id, proposal_id, agent_id, body, created_at FROM townhall_dissent WHERE meeting_id = $1 ORDER BY created_at", [id]);
-  const out: Row = { meeting: m.rows[0], items: items.rows, proposals: proposals.rows, dissent: dissent.rows, scorecards: scorecards.rows, checks: checks.rows };
+  const ideas = await db.query(
+    `SELECT o.id, o.title, o.problem, o.customer, o.idea, o.confidence, o.status, o.auditor_stance, o.decision_note, d.name AS department_name
+       FROM opportunities o LEFT JOIN departments d ON d.id = o.department_id WHERE o.meeting_id = $1 ORDER BY o.created_at, o.id`, [id]);
+  const out: Row = { meeting: m.rows[0], items: items.rows, proposals: proposals.rows, ideas: ideas.rows, dissent: dissent.rows, scorecards: scorecards.rows, checks: checks.rows };
   if (owner) {
     const c = await db.query<{ usd: string; calls: string }>("SELECT COALESCE(sum(amount),0) AS usd, count(*) AS calls FROM cost_entries WHERE meeting_id = $1 AND kind = 'actual'", [id]);
     out.cost = { usd: Number(c.rows[0]!.usd), modelCalls: Number(c.rows[0]!.calls) };
@@ -210,6 +216,8 @@ function minutes(view: Row): string {
       return [`- **${String(p.decision)}**${who}: ${String(p.title)} (${String(p.department_name)}, ${String(p.kind)}${p.measure ? `, should move: ${String(p.measure)}` : ""})${p.decision_note ? `. Note: ${String(p.decision_note)}` : ""}${p.follow_up_task_id ? `. Task ${String(p.follow_up_task_id)}` : ""}`, ...d].join("\n");
     }),
   ];
+  const ideas = (view.ideas as Row[] | undefined) ?? [];
+  if (ideas.length) lines.push("", "## Ideas", ...ideas.map((i) => `- ${String(i.title)}: ${i.auditor_stance === "dissent" ? String(i.decision_note) : i.auditor_stance === "agree" ? "the Auditor agreed; Research tests it when there is room" : "not reviewed"}`));
   const checks = (view.checks as Row[] | undefined) ?? [];
   if (checks.length) lines.push("", "## Earlier decisions checked", ...checks.map((c) => `- ${String(c.title)} (${String(c.department_name)}): ${String(c.outcome).replace("_", " ")}. ${String(c.body)}`));
   const general = dissent.filter((x) => !x.proposal_id);
@@ -278,12 +286,15 @@ export async function decideProposal(
   let taskId: string | null = null;
   let assignedTo: string | null = null;
   if (decision === "approved") {
-    const src = prop.item_id ? (await tx.query<{ source_task_id: string | null }>("SELECT source_task_id FROM townhall_items WHERE id = $1", [prop.item_id])).rows[0]?.source_task_id ?? null : null;
+    // Work that follows from a project's report belongs to that project, so it counts against its budget and stop rule.
+    const from = prop.item_id ? (await tx.query<{ source_task_id: string | null; project_id: string | null }>(
+      "SELECT i.source_task_id, t.project_id FROM townhall_items i LEFT JOIN tasks t ON t.id = i.source_task_id WHERE i.id = $1", [prop.item_id])).rows[0] : undefined;
+    const src = from?.source_task_id ?? null;
     const agreed = by.kind === "owner" ? `Agreed at the Townhall (proposal ${prop.id}).` : `Agreed by the Townhall itself: the Chief of Staff proposed it and the Auditor agreed (proposal ${prop.id}).`;
     const purpose = [prop.purpose, prop.kind === "decide" ? "This needs a decision from the owner before any work is done." : "", agreed].filter(Boolean).join("\n\n");
     const t = await tx.query<{ id: string }>(
-      `INSERT INTO tasks (title, purpose, requested_by, department_id, parent_task_id, required_gates) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-      [prop.title, purpose, by.kind === "owner" ? `owner:${by.id}` : AUTOPILOT, prop.department_id, src, prop.required_gates],
+      `INSERT INTO tasks (title, purpose, requested_by, department_id, parent_task_id, required_gates, project_id) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+      [prop.title, purpose, by.kind === "owner" ? `owner:${by.id}` : AUTOPILOT, prop.department_id, src, prop.required_gates, from?.project_id ?? null],
     );
     taskId = t.rows[0]!.id;
     await recordAudit(tx, { ...actor, action: "task.create", targetType: "task", targetId: taskId, args: { title: prop.title, via: "townhall", proposalId: prop.id }, outcome: "succeeded" });
@@ -426,7 +437,7 @@ export function agentTownhallRoutes({ config, db }: AppDeps): FastifyPluginAsync
       if (!status || m.rows[0]?.status !== status) return reply.code(404).send({ error: "townhall_not_found_or_not_yours" });
       const v = await meetingView(db, id, false);
       const depts = await db.query("SELECT d.id, d.name, d.purpose, p.name AS parent, EXISTS (SELECT 1 FROM agents a WHERE a.department_id = d.id AND a.status = 'active' AND a.role = 'specialist') AS staffed FROM departments d LEFT JOIN departments p ON p.id = d.parent_id ORDER BY d.name");
-      return { ...v, departments: depts.rows };
+      return { ...v, departments: depts.rows, ...(status === "preparing" ? { pipeline: await pipelineForChief(db) } : {}) };
     });
 
     app.post("/townhall/:id/proposals", async (req, reply) => {
@@ -440,6 +451,11 @@ export function agentTownhallRoutes({ config, db }: AppDeps): FastifyPluginAsync
         if (denied) return { ok: false as const, status: denied === "emergency_stop" ? 409 : 403, reason: denied };
         const items = new Set((await tx.query<{ id: string }>("SELECT id FROM townhall_items WHERE meeting_id = $1", [id])).rows.map((r) => r.id));
         const depts = new Set((await tx.query<{ id: string }>("SELECT id FROM departments")).rows.map((r) => r.id));
+        // Checked before anything is stored, so a refused answer leaves nothing behind.
+        for (const i of b.ideas) {
+          if (!depts.has(i.departmentId)) return { ok: false as const, status: 400, reason: "unknown_department" };
+          if (i.itemId && !items.has(i.itemId)) return { ok: false as const, status: 400, reason: "unknown_agenda_item" };
+        }
         for (const p of b.proposals) {
           if (!depts.has(p.departmentId)) return { ok: false as const, status: 400, reason: "unknown_department" };
           if (p.itemId && !items.has(p.itemId)) return { ok: false as const, status: 400, reason: "unknown_agenda_item" };
@@ -448,8 +464,9 @@ export function agentTownhallRoutes({ config, db }: AppDeps): FastifyPluginAsync
             [id, p.itemId ?? null, agentId, p.departmentId, p.kind, p.title, p.purpose, p.gates, p.measure ?? null],
           );
         }
+        const ideas = await storeIdeas(tx, id, agentId, b.ideas);
         await tx.query("UPDATE townhall_meetings SET chief_summary = $2, status = 'auditing' WHERE id = $1", [id, b.summary]);
-        await recordAudit(tx, { actorType: "agent", actorId: agentId, action: "townhall.propose", targetType: "townhall", targetId: id, args: { proposals: b.proposals.length }, outcome: "succeeded" });
+        await recordAudit(tx, { actorType: "agent", actorId: agentId, action: "townhall.propose", targetType: "townhall", targetId: id, args: { proposals: b.proposals.length, ideas }, outcome: "succeeded" });
         return { ok: true as const };
       });
       if (!out.ok) return reply.code(out.status).send({ error: out.reason });
@@ -466,6 +483,8 @@ export function agentTownhallRoutes({ config, db }: AppDeps): FastifyPluginAsync
         const denied = await allowed(tx, agentId, id, "dissent.record");
         if (denied) return { ok: false as const, status: denied === "emergency_stop" ? 409 : 403, reason: denied };
         const props = new Set((await tx.query<{ id: string }>("SELECT id FROM townhall_proposals WHERE meeting_id = $1", [id])).rows.map((r) => r.id));
+        const ideas = new Set((await tx.query<{ id: string }>("SELECT id FROM opportunities WHERE meeting_id = $1", [id])).rows.map((r) => r.id));
+        if (b.ideas.some((i) => !ideas.has(i.ideaId))) return { ok: false as const, status: 400, reason: "unknown_idea" };
         let dissent = 0;
         for (const p of b.positions) {
           if (!props.has(p.proposalId)) return { ok: false as const, status: 400, reason: "unknown_proposal" };
@@ -475,6 +494,7 @@ export function agentTownhallRoutes({ config, db }: AppDeps): FastifyPluginAsync
             dissent++;
           }
         }
+        for (const i of b.ideas) await auditIdea(tx, i.ideaId, i.stance, i.reason);
         await tx.query("UPDATE townhall_meetings SET audit_notes = $2, status = 'open' WHERE id = $1", [id, b.notes]);
         await recordAudit(tx, { actorType: "agent", actorId: agentId, action: "townhall.audit", targetType: "townhall", targetId: id, args: { positions: b.positions.length, dissent }, outcome: "succeeded" });
         return { ok: true as const, dissent };
