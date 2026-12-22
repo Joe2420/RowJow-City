@@ -11,9 +11,10 @@ LISTEN = os.environ.get("PROSODY_PYTHON", r"C:\Users\joep0\AI\qwen-tts\.venv\Scr
 SHAPE = os.environ.get("SHAPE_PYTHON", r"C:\Users\joep0\AI\prosody\.venv\Scripts\python.exe")  # has Praat (praat-parselmouth)
 
 def read_wav(data):
-    import wave
-    w = wave.open(io.BytesIO(data))
-    return np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32768, w.getframerate()
+    from scipy.io import wavfile
+    sr, x = wavfile.read(io.BytesIO(data))  # Qwen sends whole numbers, Chatterbox fractions
+    x = x.astype(np.float32) / 32768 if x.dtype == np.int16 else x.astype(np.float32)
+    return (x if x.ndim == 1 else x.mean(1)), sr
 
 
 def write_wav(path, x, sr):
