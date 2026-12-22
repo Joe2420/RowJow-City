@@ -3,20 +3,17 @@ import { api, type Approval, type CodeInfo, type Costs, type MediaLibrary, type 
 import { useTown } from "../store";
 import { MOOD_COLOR, MOOD_LABEL, agentViews, describe } from "../town/sim";
 import { TownhallSection } from "./Townhall";
-import { MoneyPanel, signText } from "./Money";
+import { MoneyPanel } from "./Money";
 import { ProjectsPanel } from "./Projects";
 import { LabEvidence } from "./Lab";
-import { VideoLab } from "./VideoLab";
-import { OwnScript } from "./OwnScript";
-import { PaperDesk } from "./PaperDesk";
 
-const ROLE: Record<string, string> = {
+export const ROLE: Record<string, string> = {
   chief_of_staff: "Chief of Staff", department_head: "Department head", project_lead: "Project lead", specialist: "Specialist", auditor: "Auditor",
 };
 const ACTION: Record<string, string> = { ready: "Mark ready", cancelled: "Cancel", rejected: "Reject", archived: "Archive", completed: "Complete" };
 const STATUS_ORDER = ["proposed", "awaiting_approval", "ready", "assigned", "in_progress", "blocked", "review", "approved", "rejected", "completed", "cancelled"];
 
-function useAct() {
+export function useAct() {
   const setError = useTown((s) => s.setError);
   const refresh = useTown((s) => s.refresh);
   return async (fn: () => Promise<unknown>, after: Parameters<typeof refresh>[0]) => {
@@ -68,7 +65,7 @@ function AssignControl({ t }: { t: Task }) {
   );
 }
 
-function TaskRow({ t }: { t: Task }) {
+export function TaskRow({ t }: { t: Task }) {
   const act = useAct();
   const select = useTown((s) => s.select);
   const next: Record<string, string[]> = {
@@ -115,103 +112,6 @@ function JudgeAnswer({ t }: { t: Task }) {
       </div>
       {t.status === "completed" ? <p className="muted">Follow-up work the Townhall already made from this answer is not undone.</p> : null}
     </article>
-  );
-}
-
-/** Details for whatever was clicked in the town. */
-export function SidePanel() {
-  const { selection, departments, agents, tasks, approvals, stop, killSwitches, select, meetings, pnl } = useTown();
-  const act = useAct();
-  const views = useMemo(() => agentViews(agents, tasks, stop, meetings), [agents, tasks, stop, meetings]);
-  if (!selection) return null;
-  let body: ReactElement | null = null;
-  if (selection.kind === "hall") {
-    body = (
-      <>
-        <h2>Townhall</h2>
-        <p className="muted">The overview. The Chief of Staff works here, and requests that need you wait here.</p>
-        <h3>Waiting for you ({approvals.length})</h3>
-        {approvals.length ? approvals.map((a) => <ApprovalCard key={a.id} a={a} />) : <p>Nothing is waiting for you.</p>}
-        <TownhallSection />
-        <h3>Kill switches on ({killSwitches.length})</h3>
-        <ul>{killSwitches.map((k) => <li key={k.id}>{k.scope_type}: {k.reason}</li>)}</ul>
-      </>
-    );
-  } else if (selection.kind === "audit") {
-    const inReview = tasks.filter((t) => t.status === "review");
-    body = (
-      <>
-        <h2>Audit &amp; Review</h2>
-        <p className="muted">Independent of every department. Nothing counts as done until a reviewer here, or you, accepts it.</p>
-        <h3>In review ({inReview.length})</h3>
-        <ul>{inReview.map((t) => <li key={t.id}><button className="link" onClick={() => select({ kind: "task", id: t.id })}>{t.title}</button></li>)}</ul>
-        <h3>Auditors</h3>
-        <ul>{views.filter((v) => v.role === "auditor").map((v) => <li key={v.id}>{v.name}</li>)}</ul>
-      </>
-    );
-  } else if (selection.kind === "department") {
-    const d = departments.find((x) => x.id === selection.id);
-    const parent = d?.parent_id ? departments.find((x) => x.id === d.parent_id) : undefined;
-    const subs = departments.filter((x) => x.parent_id === selection.id);
-    const mine = views.filter((v) => v.departmentId === selection.id);
-    const dt = tasks.filter((t) => t.department_id === selection.id && !["archived", "completed", "cancelled"].includes(t.status));
-    body = (
-      <>
-        <h2>{d?.name}</h2>
-        {parent ? <p className="muted">Part of the <button className="link" onClick={() => select({ kind: "department", id: parent.id })}>{parent.name}</button> village</p> : null}
-        {(() => {
-          const m = pnl?.departments.find((x) => x.departmentId === selection.id);
-          if (!m) return null;
-          const f = m.total;
-          return (
-            <p>
-              <i className={`dot town-money ${m.sign}`} /> This month: earned €{f.revenue.toFixed(2)}, spent €{f.costs.toFixed(2)}, net <strong>{f.net < 0 ? "−" : ""}€{Math.abs(f.net).toFixed(2)}</strong>
-              {subs.length ? " (with its houses)" : ""}. Last 30 days: {signText(m.trailing30Net)}.
-            </p>
-          );
-        })()}
-        {d?.purpose ? <p className="muted">{d.purpose}</p> : null}
-        {d?.name === "Video and Media" ? <><OwnScript /><VideoLab /><StyleGuideControl /></> : null}
-        {d?.name === "Trading Lab" ? <LabEvidence /> : null}
-        {d?.name === "Trading OS" ? <PaperDesk /> : null}
-        {d?.name === "Finance and Operations" ? <FinanceControl /> : null}
-        {subs.length ? (
-          <>
-            <h3>Village houses ({subs.length})</h3>
-            <ul>{subs.map((x) => <li key={x.id}><button className="link" onClick={() => select({ kind: "department", id: x.id })}>{x.name}</button></li>)}</ul>
-          </>
-        ) : null}
-        <h3>Agents ({mine.length})</h3>
-        <ul>{mine.map((v) => <li key={v.id}><button className="link" onClick={() => select({ kind: "agent", id: v.id })}><i className="dot" style={{ background: MOOD_COLOR[v.mood] }} />{v.name}</button> <small className="muted">{MOOD_LABEL[v.mood]}</small></li>)}</ul>
-        <h3>Open tasks ({dt.length})</h3>
-        <ul>{dt.map((t) => <li key={t.id}><button className="link" onClick={() => select({ kind: "task", id: t.id })}>{t.title}</button> <small className="muted">{t.status.replace("_", " ")}</small></li>)}</ul>
-      </>
-    );
-  } else if (selection.kind === "task") {
-    body = <TaskDetailView id={selection.id} />;
-  } else {
-    const a = agents.find((x) => x.id === selection.id);
-    const v = views.find((x) => x.id === selection.id);
-    if (a) {
-      body = (
-        <>
-          <h2>{a.display_name}</h2>
-          <p>{ROLE[a.role] ?? a.role} · {departments.find((d) => d.id === a.department_id)?.name ?? "Whole town"}</p>
-          {v ? <p><i className="dot" style={{ background: MOOD_COLOR[v.mood] }} /> {MOOD_LABEL[v.mood]}{v.taskTitle ? `: ${v.taskTitle}` : ""}</p> : <p>Retired</p>}
-          {a.mission ? <p className="muted">{a.mission}</p> : null}
-          <div className="row">
-            {a.status !== "active" && a.status !== "retired" ? <button className="ok" onClick={() => act(() => api.setAgentStatus(a.id, "active"), ["agents"])}>Activate</button> : null}
-            {a.status === "active" ? <button onClick={() => act(() => api.setAgentStatus(a.id, "paused"), ["agents"])}>Pause</button> : null}
-          </div>
-        </>
-      );
-    }
-  }
-  return (
-    <aside className="panel" aria-label="Details">
-      <button className="close" aria-label="Close" onClick={() => select(null)}>×</button>
-      {body}
-    </aside>
   );
 }
 
@@ -268,7 +168,7 @@ export function ReportBody({ md }: { md: string }) {
 const money = (n: number) => `$${n.toFixed(n < 1 ? 3 : 2)}`;
 
 /** One task: status, the latest report with its checks, the reviewer's verdict, sources and what it cost. */
-export function TaskDetailView({ id }: { id: string }) {
+export function TaskDetailView({ id, inDrawer = false }: { id: string; inDrawer?: boolean }) {
   const tasks = useTown((s) => s.tasks);
   const agents = useTown((s) => s.agents);
   const act = useAct();
@@ -290,12 +190,16 @@ export function TaskDetailView({ id }: { id: string }) {
   const c = d.report?.checks;
   return (
     <>
-      <h2>{t.title}</h2>
-      <p>Status: <strong>{t.status.replace("_", " ")}</strong>{t.assignees.length ? ` · ${t.assignees.map(name).join(", ")}` : ""}</p>
-      {t.purpose ? <p className="muted">Why: {t.purpose}</p> : null}
+      {inDrawer ? null : <h2>{t.title}</h2>}
+      <dl className="facts">
+        <div><dt>Status</dt><dd>{t.status.replace(/_/g, " ")}</dd></div>
+        <div><dt>Who</dt><dd>{t.assignees.length ? t.assignees.map(name).join(", ") : "nobody yet"}</dd></div>
+        <div><dt>Cost so far</dt><dd>{money(d.cost.usd)} <small className="muted">({d.cost.modelCalls} model call{d.cost.modelCalls === 1 ? "" : "s"})</small></dd></div>
+        {d.report ? <div><dt>Report</dt><dd>v{d.report.version}</dd></div> : null}
+      </dl>
+      {t.purpose ? <p className="lede">Why: {t.purpose}</p> : null}
       {t.status === "blocked" && t.status_note ? <p className="error">Blocked: {t.status_note}</p> : null}
       {t.status === "in_progress" && t.status_note ? <p className="muted">Now: {t.status_note}…</p> : null}
-      <p>Cost so far: <strong>{money(d.cost.usd)}</strong> over {d.cost.modelCalls} model call{d.cost.modelCalls === 1 ? "" : "s"}.</p>
       <div className="row"><AssignControl t={t} /></div>
       {t.status === "approved" ? <button className="ok" onClick={() => act(() => api.moveTask(t.id, "completed"), ["tasks"])}>Accept and complete</button> : null}
       {["review", "approved", "completed"].includes(t.status) && t.assignees.length ? <JudgeAnswer t={t} /> : null}
@@ -345,7 +249,7 @@ export function TaskDetailView({ id }: { id: string }) {
 }
 
 /** Video and Media follows a researched style guide: show it, or ask Research for one. */
-function StyleGuideControl() {
+export function StyleGuideControl() {
   const [info, setInfo] = useState<Awaited<ReturnType<typeof api.styleGuide>> | null>(null);
   const [busy, setBusy] = useState(false);
   const setError = useTown((s) => s.setError);
@@ -370,7 +274,7 @@ function StyleGuideControl() {
 }
 
 /** Finance and Operations: ask the Finance Analyst for this month's report. Read only; nothing is booked or paid. */
-function FinanceControl() {
+export function FinanceControl() {
   const [busy, setBusy] = useState(false);
   const setError = useTown((s) => s.setError);
   const select = useTown((s) => s.select);
@@ -519,7 +423,7 @@ export function CostsPanel() {
 
 /** The 2D console: everything the town shows, as plain lists. */
 export function Console() {
-  const { tasks, approvals, departments, agents, stop, selection, select, meetings } = useTown();
+  const { tasks, approvals, departments, agents, stop, select, meetings } = useTown();
   const views = useMemo(() => agentViews(agents, tasks, stop, meetings), [agents, tasks, stop, meetings]);
   const act = useAct();
   const [title, setTitle] = useState("");
@@ -561,7 +465,7 @@ export function Console() {
           <tbody>
             {views.map((v) => (
               <tr key={v.id}>
-                <td>{v.name}</td><td>{ROLE[v.role] ?? v.role}</td><td>{departments.find((d) => d.id === v.departmentId)?.name ?? "Whole town"}</td>
+                <td><button className="link" onClick={() => select({ kind: "agent", id: v.id })}>{v.name}</button></td><td>{ROLE[v.role] ?? v.role}</td><td>{departments.find((d) => d.id === v.departmentId)?.name ?? "Whole town"}</td>
                 <td><i className="dot" style={{ background: MOOD_COLOR[v.mood] }} />{MOOD_LABEL[v.mood]}</td>
               </tr>
             ))}
@@ -574,12 +478,6 @@ export function Console() {
       <MoneyPanel />
       <ProjectsPanel />
       <LabEvidence />
-      {selection?.kind === "task" ? (
-        <section className="wide" aria-label="Task details">
-          <button className="close" aria-label="Close" onClick={() => select(null)}>×</button>
-          <TaskDetailView id={selection.id} />
-        </section>
-      ) : null}
     </main>
   );
 }
