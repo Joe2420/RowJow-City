@@ -11,7 +11,7 @@ import { auditTownhall, prepareTownhall } from "./townhall.js";
  * One pass over all waiting work: the Researcher works its assigned tasks,
  * then the Auditor reviews what is in review, then the Chief of Staff
  * prepares and the Auditor reviews any Townhall that is waiting for them. Shared by `pnpm agents:run`
- * (once) and `pnpm agents:serve` (whenever work appears).
+ * (once, everyone in turn) and `pnpm agents:serve` (one pass per agent, side by side; a missing agent is skipped).
  */
 
 export interface PassResult {
@@ -54,8 +54,8 @@ export function explain(e: unknown): string {
 }
 
 export async function workPass(
-  researcher: Town,
-  auditor: Town,
+  researcher: Town | null,
+  auditor: Town | null,
   log: (line: string) => void,
   opts: {
     only?: string; skip?: ReadonlySet<string>; onFail?: (taskId: string) => void; onWait?: (taskId: string) => void;
@@ -121,11 +121,11 @@ export async function workPass(
     const halted = await workAs(name, town, run);
     if (halted) return { ...out, halted };
   }
-  for (const t of await auditor.myTasks()) {
+  for (const t of auditor ? await auditor.myTasks() : []) {
     if ((opts.only && t.id !== opts.only) || opts.skip?.has(t.id)) continue;
     log(`Auditor: reviewing "${t.title}"...`);
     try {
-      const r = await runReview(auditor, t.id);
+      const r = await runReview(auditor!, t.id);
       out.costUsd += r.costUsd;
       out.did++;
       log(`  Verdict: ${r.verdict}. ${r.notes}`);

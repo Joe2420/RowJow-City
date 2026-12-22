@@ -281,14 +281,30 @@ describe("Phase 7: Software and Engineering", () => {
       expect(waited).toEqual([id]);
       expect((await owner("GET", `/api/tasks/${id}`)).json().task.status).toBe("assigned");
       let pending = (await owner("GET", "/api/approvals?status=pending")).json().filter((a: { task_id: string }) => a.task_id === id);
-      expect(pending.map((a: { gate: string }) => a.gate).sort()).toEqual(["G4", "G7"]);
+      // G4 doesn't hold up the start: the Engineer only changes its sandbox branch (joe, 20 Dec 2026). G7 still does.
+      expect(pending.map((a: { gate: string }) => a.gate).sort()).toEqual(["G7"]);
       // Asking again files nothing new.
       await workPass(researcher(), auditor(), () => {}, { engineer: engineer(), onWait: () => {} });
       pending = (await owner("GET", "/api/approvals?status=pending")).json().filter((a: { task_id: string }) => a.task_id === id);
-      expect(pending).toHaveLength(2);
+      expect(pending).toHaveLength(1);
       for (const a of pending) expect((await owner("POST", `/api/approvals/${a.id}/decide`, { decision: "approve" })).statusCode).toBe(200);
       await workPass(researcher(), auditor(), () => {}, { engineer: engineer() });
       expect((await owner("GET", `/api/tasks/${id}`)).json().task.status).toBe("approved");
+    });
+
+    it("an Engineer task marked only G4 starts without the owner's click; G4 elsewhere still asks", async () => {
+      const id = (await owner("POST", "/api/tasks", { title: "Small sandboxed change", departmentId: staff.engineeringId, requiredGates: ["G4"] })).json().id as string;
+      await owner("POST", `/api/tasks/${id}/transition`, { to: "ready" });
+      await owner("POST", `/api/tasks/${id}/assign`, { assignees: [staff.agents.engineer.id] });
+      const waited: string[] = [];
+      await workPass(researcher(), auditor(), () => {}, { engineer: engineer(), onWait: (x) => waited.push(x) });
+      expect(waited).toEqual([]);
+      expect((await owner("GET", "/api/approvals?status=pending")).json().filter((a: { task_id: string }) => a.task_id === id)).toEqual([]);
+      expect(["review", "approved"]).toContain((await owner("GET", `/api/tasks/${id}`)).json().task.status);
+      const { ownerGatesAtStart } = await import("../src/start-gates.js");
+      const research = (await ctx.ownerDb.query<{ id: string }>("SELECT id FROM departments WHERE name = 'Research and Strategy'")).rows[0]!.id;
+      expect(await ownerGatesAtStart(ctx.ownerDb, research, ["G4"])).toEqual(["G4"]);
+      expect(await ownerGatesAtStart(ctx.ownerDb, staff.engineeringId, ["G4", "G2"])).toEqual(["G2"]);
     });
 
     it("no capability, role or route lets an engineer trade", async () => {

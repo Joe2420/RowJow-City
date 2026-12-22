@@ -2,6 +2,7 @@ import { rmSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ModelClient } from "../src/gateway/model.js";
 import type { SearchClient } from "../src/gateway/web.js";
+import { applyResearchResults, parsePlanFields } from "../src/project-fill.js";
 import { checkStopRules, stopRule } from "../src/projects.js";
 import { lastAudit, login, setup, type TestCtx } from "./helpers.js";
 
@@ -83,15 +84,99 @@ describe("opportunity pipeline", () => {
 });
 
 describe("projects", () => {
-  it("needs everything the brief asks for before it can exist", async () => {
-    for (const k of ["targetProblem", "validationMilestone", "killCriteria", "killBy", "maxSpendEur", "monthlyBudgetEur", "ownerName"]) {
-      const p = project();
-      delete (p as Record<string, unknown>)[k];
-      expect((await owner("POST", "/api/projects", p)).statusCode, k).toBe(400);
-    }
-    expect((await owner("POST", "/api/projects", project({ successMetrics: [] }))).statusCode).toBe(400);
-    expect((await owner("POST", "/api/projects", project({ risks: [] }))).statusCode).toBe(400);
+  it("needs only a name: Research fills in what is left empty, and it can't be approved until the plan is whole", async () => {
+    expect((await owner("POST", "/api/projects", { name: "" })).statusCode).toBe(400);
     expect((await owner("POST", "/api/projects", project({ monthlyBudgetEur: 30 }))).statusCode).toBe(400);
+    // A Researcher to pick the work up.
+    const researcher = (await owner("POST", "/api/agents", { displayName: "Plan researcher", departmentId: research, role: "specialist" })).json().id as string;
+    await owner("POST", `/api/agents/${researcher}/status`, { status: "active" });
+
+    // joe's case: an idea already checked by Research, then "Make it a project" with only the name and the problem.
+    const opp = (await owner("POST", "/api/opportunities", { title: "Animated robot fights", problem: "A video niche I used to watch." })).json().id as string;
+    const check = (await owner("POST", `/api/opportunities/${opp}/research`, {})).json().taskId as string;
+    await ctx.ownerDb.query("UPDATE tasks SET status = 'approved', reviewer_outcome = '{\"verdict\":\"accepted\"}' WHERE id = $1", [check]);
+    await ctx.ownerDb.query("INSERT INTO task_reports (task_id, version, author_id, body_md) VALUES ($1, 1, $2, $3)", [check, researcher, "# Robot fights\n\nDemand is unproven; test with a cheap 2 to 4 week trailer first [1]."]);
+    expect((await applyResearchResults(ctx.db)).ideas).toEqual(["Animated robot fights"]);
+    const idea = (await owner("GET", "/api/opportunities")).json().find((o: { id: string }) => o.id === opp);
+    expect(idea.status).toBe("validating");
+    expect(idea.evidence.at(-1)).toMatchObject({ taskId: check });
+
+    const p = await owner("POST", "/api/projects", { opportunityId: opp, name: "Animated Robot fights", departmentId: media, targetProblem: "This is a video niche that I used to watch.", killBy: "", maxSpendEur: "" });
+    expect(p.statusCode, p.body).toBe(201);
+    const id = p.json().id as string;
+    expect(p.json().research.missing).toEqual(["validationMilestone", "successMetrics", "risks", "killCriteria", "killBy", "maxSpendEur", "monthlyBudgetEur"]);
+    const task = (await ctx.ownerDb.query("SELECT title, status, department_id, project_id, inputs, purpose, acceptance_criteria, assignees FROM tasks WHERE id = $1", [p.json().research.taskId])).rows[0];
+    expect(task).toMatchObject({ title: "Fill in the project plan: Animated Robot fights", status: "assigned", department_id: research, project_id: id, assignees: [researcher] });
+    expect(task.inputs.projectFill.projectId).toBe(id);
+    // The Researcher's department grant covers the project's task (it was refused on 20 Dec 2026).
+    await owner("POST", `/api/agents/${researcher}/grants`, { capability: "task.update", scopeType: "department", scopeId: research });
+    const rtoken = (await owner("POST", `/api/agents/${researcher}/tokens`)).json().token as string;
+    const start = await ctx.app.inject({ method: "POST", url: `/agent/tasks/${p.json().research.taskId}/transition`, headers: { authorization: `Bearer ${rtoken}` }, payload: { to: "in_progress" } });
+    expect(start.statusCode, start.body).toBe(200);
+    // It builds on the idea's accepted research, keeps what joe wrote, and asks for the plan in a fixed shape.
+    expect(task.purpose).toContain("cheap 2 to 4 week trailer");
+    expect(task.purpose).toContain("Problem: This is a video niche that I used to watch.");
+    expect(task.acceptance_criteria).toContain("## Project plan");
+    expect(task.acceptance_criteria).toContain("### Spend at most in total (EUR)");
+    expect(task.acceptance_criteria).not.toContain("### Problem and who has it");
+
+    const listed = () => owner("GET", "/api/projects").then((r) => r.json().find((x: { id: string }) => x.id === id));
+    expect(await listed()).toMatchObject({ status: "proposed", researchStatus: "in_progress", status_note: expect.stringContaining("Research is filling in") });
+    const early = await owner("POST", `/api/projects/${id}/approve`, {});
+    expect(early.statusCode).toBe(409);
+    expect(early.json()).toMatchObject({ error: "plan_incomplete" });
+    expect((await owner("POST", `/api/projects/${id}/research`, {})).json().error).toBe("research_running");
+
+    // Nothing is copied before the Auditor accepts the report.
+    const report = [
+      "# Plan", "", "Findings [1].", "", "## Project plan", "",
+      "### It proves itself when", "The trailer gets 10,000 views and 300 sign-ups in 3 weeks [1].", "",
+      "### Measured by", "- views per trailer [1]", "- sign-ups", "",
+      "### Risks", "- Copyright on robot designs", "- Platform rules on violence", "",
+      "### Stop it when", "Under 2,000 views after 3 trailers.", "",
+      "### Proven by", "2027-02-10", "",
+      "### Spend at most in total (EUR)", "EUR 12", "",
+      "### Monthly budget (EUR)", "20", "",
+      "## Sources", "[1] https://example.org/a",
+    ].join("\n");
+    await ctx.ownerDb.query("INSERT INTO task_reports (task_id, version, author_id, body_md) VALUES ($1, 1, $2, $3)", [p.json().research.taskId, researcher, report]);
+    expect((await applyResearchResults(ctx.db)).filled).toEqual([]);
+    await ctx.ownerDb.query("UPDATE tasks SET status = 'approved', reviewer_outcome = '{\"verdict\":\"accepted\"}' WHERE id = $1", [p.json().research.taskId]);
+    expect((await applyResearchResults(ctx.db)).filled).toEqual(["Animated Robot fights"]);
+    expect((await applyResearchResults(ctx.db)).filled).toEqual([]); // once only
+
+    const filled = await listed();
+    expect(filled).toMatchObject({
+      target_problem: "This is a video niche that I used to watch.", // joe's words stay
+      validation_milestone: "The trailer gets 10,000 views and 300 sign-ups in 3 weeks.",
+      success_metrics: ["views per trailer", "sign-ups"],
+      risk_register: ["Copyright on robot designs", "Platform rules on violence"],
+      kill_criteria: "Under 2,000 views after 3 trailers.",
+      kill_by: "2027-02-10", max_spend_eur: "12.00",
+      monthly_budget_eur: "12.00", // never above the total limit
+      missing: [],
+    });
+    expect(filled.status_note).toContain("Research filled in");
+    expect(await lastAudit(ctx.ownerDb)).toMatchObject({ action: "project.fill", target_id: id });
+
+    // joe can still change it before approving; then it may spend.
+    expect((await owner("PATCH", `/api/projects/${id}`, { monthlyBudgetEur: 13 })).json().error).toBe("monthly_budget_over_total");
+    expect((await owner("PATCH", `/api/projects/${id}`, { maxSpendEur: 15, monthlyBudgetEur: 5 })).json()).toEqual({ ok: true, missing: [] });
+    expect((await owner("PATCH", `/api/projects/${id}`, { risks: [] })).json().missing).toEqual(["risks"]);
+    expect((await owner("POST", `/api/projects/${id}/approve`, {})).json().error).toBe("plan_incomplete");
+    await owner("PATCH", `/api/projects/${id}`, { risks: ["Copyright on robot designs"] });
+    expect((await owner("POST", `/api/projects/${id}/approve`, {})).json()).toEqual({ ok: true });
+    expect((await owner("PATCH", `/api/projects/${id}`, { name: "Changed" })).json().error).toBe("project_is_active");
+    await owner("POST", `/api/projects/${id}/kill`, { reason: "test done" });
+  });
+
+  it("reads the plan section and leaves out anything malformed", () => {
+    const md = (body: string) => `# R\n\nText.\n\n## Project plan\n\n${body}\n\n## Sources\n[1] https://x.org`;
+    expect(parsePlanFields("# No plan here")).toEqual({});
+    expect(parsePlanFields(md("### Proven by\n2026-01-01\n\n### Spend at most in total (EUR)\nabout nothing\n\n### Risks\nno bullets here"), "2026-12-20")).toEqual({});
+    expect(parsePlanFields(md("### **Problem and who has it:**\nTraders tilt **a lot** [2].\n\n### Monthly budget (EUR)\n€1,250.50 a month\n\n### Measured by\n1. views\n2) shares"), "2026-12-20")).toEqual({
+      targetProblem: "Traders tilt a lot.", monthlyBudgetEur: 1250.5, successMetrics: ["views", "shares"],
+    });
   });
 
   it("spends nothing until approved, then only inside its own budget; pause and kill stop its agents", async () => {

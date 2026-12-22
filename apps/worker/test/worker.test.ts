@@ -3,6 +3,7 @@ import { runResearch } from "../src/research.js";
 import { runReview } from "../src/review.js";
 import { TownError, type StoredReport, type StoredSource, type TaskInfo, type Town } from "../src/town.js";
 import { workPass } from "../src/work.js";
+import { lanePass } from "../src/serve.js";
 import { fitIdeas, runPaper } from "../src/paper-trader.js";
 import type { PaperBrief, PaperIdea } from "../src/town.js";
 
@@ -139,6 +140,41 @@ describe("work pass (auto-start)", () => {
   });
 });
 
+describe("agents side by side", () => {
+  it("one agent's long task does not hold up another agent", async () => {
+    const slow = fakeTown([]);
+    let release = () => {};
+    slow.town.financeBrief = () => new Promise((_ok, fail) => { release = () => fail(new Error("done waiting")); });
+    const quick = fakeTown([GOOD]);
+    const staff = { analyst: slow.town, researcher: quick.town };
+    const analyst = lanePass("analyst", staff, () => {});
+    const r = await lanePass("researcher", staff, () => {});
+    expect(r.did).toBe(1);
+    expect(quick.moves.at(-1)).toBe("review");
+    expect(slow.moves).not.toContain("review");
+    release();
+    await analyst;
+  });
+
+  it("each loop does only its own agent's work", async () => {
+    const researcher = fakeTown([GOOD]);
+    const auditor = fakeTown([], true);
+    await lanePass("engineer", { researcher: researcher.town, auditor: auditor.town }, () => {});
+    expect([...researcher.moves, ...researcher.prompts, ...auditor.moves, ...auditor.prompts]).toEqual([]);
+  });
+
+  it("the Chief of Staff waits with the Townhall until nobody has work left", async () => {
+    let asked = 0;
+    const chief: Town = { ...fakeTown([]).town, meetings: async () => { asked++; return []; } };
+    const busy = { chief, engineer: fakeTown([]).town };
+    await lanePass("chief", busy, () => {});
+    expect(asked).toBe(0);
+    // A task that waits for the owner or for a retry does not hold up the meeting.
+    await lanePass("chief", busy, () => {}, { skip: new Set(["t"]) });
+    expect(asked).toBe(1);
+  });
+});
+
 describe("townhall (Chief of Staff and Auditor)", () => {
   const view = {
     meeting: { id: "m", title: "Townhall", status: "preparing", chief_summary: "Two reports.", audit_notes: "" },
@@ -254,6 +290,27 @@ describe("engineer", () => {
     // A change to the console also opens it in a real browser, when the Town offers that check.
     expect(testsFor(["apps/web/src/App.tsx"], ["typecheck", "test:web", "web:pages"])).toEqual(["typecheck", "test:web", "web:pages"]);
     expect(testsFor(["apps/web/src/App.tsx"], ["typecheck", "test:web"])).toEqual(["typecheck", "test:web"]);
+  });
+
+  it("changes existing files with small edits, and sends a find that doesn't match back as a failed check", async () => {
+    const { runEngineering, applyEdits } = await import("../src/engineer.js");
+    const e = engTown([
+      { summary: "# Add b", changes: [{ path: "apps/worker/src/a.ts", action: "edit", content: "", edits: [{ find: "export const a = 2;", replace: "x" }] }] },
+      { summary: "", changes: [{ path: "apps/worker/src/a.ts", action: "edit", content: "", edits: [{ find: "export const a = 1;\n", replace: "export const a = 1;\nexport const b = 2; // fixed\n" }] }] },
+    ]);
+    const r = await runEngineering(e.town, "e");
+    expect(e.files.get("apps/worker/src/a.ts")).toBe("export const a = 1;\nexport const b = 2; // fixed\n");
+    expect(e.calls.filter((c) => c.startsWith("model:"))).toEqual(["model:plan code change", "model:write code change", "model:fix code change"]);
+    expect(r.outcome).toMatch(/all checks passed/);
+    expect(applyEdits("aa", "f", [{ find: "a", replace: "b" }]).problems[0]).toContain("occurs 2 times");
+    expect(applyEdits("one two", "f", [{ find: "two", replace: "2" }, { find: "one", replace: "1" }])).toEqual({ text: "1 2", problems: [] });
+  });
+
+  it("parks a cut-off answer with a plain reason", async () => {
+    const { runEngineering } = await import("../src/engineer.js");
+    const e = engTown([]);
+    const town: Town = { ...e.town, model: async (r) => (r.purpose === "plan code change" ? { text: JSON.stringify({ approach: "x", read: [] }), costUsd: 0 } : { text: '{"summary":"# B","changes":[{"path":"a","act', costUsd: 0.4 }) };
+    await expect(runEngineering(town, "e")).rejects.toThrow(/too long for one answer/);
   });
 
   it("the auditor sends back code whose checks failed without asking the model", async () => {

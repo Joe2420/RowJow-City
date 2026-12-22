@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { AppDeps } from "../app.js";
 import { recordAudit } from "../audit.js";
 import { requireOwner } from "../auth.js";
-import { autopilotTick, budgetPace, loadSettings } from "../autopilot.js";
+import { autopilotTick, budgetPace, loadSettings, townhallTrigger } from "../autopilot.js";
 import { AUTOPILOT } from "./townhall.js";
 
 const Settings = z.object({
@@ -20,7 +20,10 @@ export function autopilotRoutes({ config, db }: AppDeps): FastifyPluginAsync {
 
     app.get("/townhall-autopilot", async () => {
       const today = await db.query<{ n: string }>("SELECT count(*) AS n FROM tasks WHERE requested_by = $1 AND created_at >= date_trunc('day', now())", [AUTOPILOT]);
-      return { ...(await loadSettings(db)), autoTasksToday: Number(today.rows[0]!.n), pace: await budgetPace(db) };
+      const pace = await budgetPace(db);
+      const settings = await loadSettings(db);
+      const next = await townhallTrigger(db, pace);
+      return { ...settings, autoTasksToday: Number(today.rows[0]!.n), pace, nextTownhall: { why: settings.autopilot ? next.why : "The autopilot is off: you call each Townhall yourself.", reportsWaiting: next.reportsWaiting } };
     });
 
     app.post("/townhall-autopilot", async (req) => {

@@ -40,7 +40,7 @@ export function MoneyPanel() {
   const [form, setForm] = useState({ departmentId: "", kind: "revenue" as MoneyEntryInput["kind"], status: "actual" as MoneyEntryInput["status"], amount: "", source: "", externalRef: "", note: "" });
   const [busy, setBusy] = useState(false);
   if (!pnl) return null;
-  const month = new Date(pnl.from).toLocaleString(undefined, { month: "long", year: "numeric", timeZone: "UTC" });
+  const month = new Date(pnl.from).toLocaleString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
   const rows = order(pnl.departments);
 
   const submit = async () => {

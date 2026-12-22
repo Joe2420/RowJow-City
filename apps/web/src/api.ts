@@ -34,8 +34,10 @@ export interface TaskDetail {
 export interface Budget {
   scope_type: string; scope_id: string; period: string; currency: string; limit_amount: string;
   spent_actual: string; committed: string; warn_at_pct: number; hard_stop: boolean;
+  /** When the owner last started this cap again after a top-up. */
+  reset_at?: string | null;
 }
-export interface Costs { budgets: Budget[]; topTasks: { id: string; title: string; usd: string; calls: string }[] }
+export interface Costs { budgets: Budget[]; topTasks: { id: string; title: string; usd: string; calls: string }[]; modelUsdThisMonth?: number }
 /** Video and Media: each render, newest first; the newest also says how many scene pictures are waiting on the PC. */
 export interface MediaRender { version: number; title: string; format: "vertical" | "landscape"; ok: boolean; duration_ms: number; script: unknown[]; music: string | null; pictures: number; charts?: number; rerender_of: number | null; picturesReady?: number;
   /** Footage edit: stock clips used, the quality gate, and whether a voice-only copy exists. */
@@ -78,10 +80,13 @@ export interface Project {
   owner_name: string; validation_milestone: string; success_metrics: string[]; risk_register: string[]; kill_criteria: string;
   monthly_budget_eur: string | null; kill_by: string | null; max_spend_eur: string | null; validated_at: string | null; status_note: string;
   spend: { totalEur: number; monthEur: number }; stopRule: string | null; stopped: boolean; openTasks: number; doneTasks: number;
+  /** Plan fields still empty, and the status of the research task filling them in. */
+  missing: string[]; fill_task_id: string | null; researchStatus: string | null;
 }
+/** Only the name is needed: Research fills in whatever is left empty. */
 export interface ProjectInput {
-  opportunityId?: string | null; name: string; departmentId: string; targetProblem: string; ownerName: string; validationMilestone: string;
-  successMetrics: string[]; risks: string[]; killCriteria: string; killBy: string; maxSpendEur: number; monthlyBudgetEur: number;
+  opportunityId?: string | null; name: string; departmentId?: string | null; targetProblem?: string; ownerName?: string; validationMilestone?: string;
+  successMetrics?: string[]; risks?: string[]; killCriteria?: string; killBy?: string | null; maxSpendEur?: number | null; monthlyBudgetEur?: number | null;
 }
 
 /** Income stage E1: the money ledger. All figures EUR; only "actual" rows count in net. */
@@ -133,6 +138,8 @@ export interface InternalInput { fromDepartmentId: string; toDepartmentId: strin
 export interface AutopilotStatus {
   autopilot: boolean; idleWork: boolean; maxAutoTasksPerDay: number; autoTasksToday: number;
   pace: { ok: boolean; spent: number; allowedByToday: number; cap: number | null };
+  /** What the next Townhall waits for, in plain words. */
+  nextTownhall?: { why: string; reportsWaiting: number };
 }
 export interface WaitingProposal {
   id: string; meeting_id: string; meeting_title: string; meeting_status: string; department_id: string; department_name: string;
@@ -176,6 +183,7 @@ export const api = {
   moveTask: (id: string, to: string, note?: string) => call("POST", `/api/tasks/${id}/transition`, note ? { to, note } : { to }),
   task: (id: string) => call<TaskDetail>("GET", `/api/tasks/${id}`),
   costs: () => call<Costs>("GET", "/api/costs"),
+  resetModelBudget: () => call<{ ok: true; spentBefore: number; limit: number }>("POST", "/api/costs/reset", {}),
   assign: (id: string, agentId: string) => call("POST", `/api/tasks/${id}/assign`, { assignees: [agentId] }),
   createTask: (title: string, departmentId: string) => call<Task>("POST", "/api/tasks", { title, departmentId }),
   code: (id: string) => call<CodeInfo>("GET", `/api/tasks/${id}/code`),
@@ -205,7 +213,9 @@ export const api = {
   updateOpportunity: (id: string, o: Partial<OpportunityInput> & { status?: Opportunity["status"]; decisionNote?: string }) => call<Opportunity>("PATCH", `/api/opportunities/${id}`, o),
   researchOpportunity: (id: string) => call<{ taskId: string; assigned: boolean }>("POST", `/api/opportunities/${id}/research`, {}),
   projects: () => call<Project[]>("GET", "/api/projects"),
-  addProject: (p: ProjectInput) => call<{ id: string }>("POST", "/api/projects", p),
+  addProject: (p: ProjectInput) => call<{ id: string; research: { taskId: string; missing: string[] } | null }>("POST", "/api/projects", p),
+  editProject: (id: string, p: Partial<ProjectInput>) => call<{ ok: true; missing: string[] }>("PATCH", `/api/projects/${id}`, p),
+  researchProject: (id: string) => call<{ taskId: string; missing: string[] }>("POST", `/api/projects/${id}/research`, {}),
   projectAction: (id: string, action: "approve" | "pause" | "resume" | "kill" | "validate", body: Record<string, unknown> = {}) => call<{ ok: boolean }>("POST", `/api/projects/${id}/${action}`, body),
   pnl: (month?: string) => call<PnlReport>("GET", `/api/money/pnl${month ? `?month=${month}` : ""}`),
   recordMoney: (e: MoneyEntryInput) => call("POST", "/api/money/entries", e),
