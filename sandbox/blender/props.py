@@ -3,7 +3,7 @@ The studio's 3D props, built and animated in code and rendered by Blender's EEVE
   blender -b -P sandbox/blender/props.py -- spec.json out_dir [--save scene.blend]
 spec.json: [{"id": "coins1", "prop": "coins", "seconds": 1.5, "size": [1080, 1920], ...the prop's own settings}]
 Each prop becomes out_dir/<id>/0000.png and so on, 30 pictures a second.
-Props: phone, coins, clock, word, counter, tiles, reels, charge, switch, and test (phone, coins and clock together).
+Props: phone, coins, clock, word, counter, tiles, reels, charge, switch, icon, and test (phone, coins and clock together).
 """
 import json, math, os, random, sys, time
 import bpy
@@ -341,6 +341,30 @@ def switch(root, n, p):
         key(g, f, (0, 0, -0.12 * math.exp(-9 * after) * math.sin(after * 30) if after else 0), (3, 0, -20 + 5 * math.sin(t * 1.3)), max(0.001, spring(t * 1.9 + 0.3)))
 
 
+def icon(root, n, p):
+    """One thick 3D sign that jumps in on a word: arrow (points right and knocks), infinity, next, ticket."""
+    g = empty("icon", root); k = p["icon"]; m = mat("face", p.get("color", GOLD), 0.1, 0.25, 0.75, coat=1); back = mat("back", p.get("color2", PURPLE), 0.2, 0.3, 0.7)
+    def solid(name, shapes, at=(0, 0)):
+        plate(name, shapes, 0.55, 0.12, m, g).location = (at[0], 0, at[1]); b = plate(name + "b", shapes, 0.5, 0.2, back, g); b.location = (at[0], 0.42, at[1])
+    if k == "arrow": solid("arrow", [[(-1.7, 0.42), (0.1, 0.42), (0.1, 1.15), (1.7, 0), (0.1, -1.15), (0.1, -0.42), (-1.7, -0.42)]])
+    if k == "next":
+        for x in (-1.25, 0.35): solid("tri", [[(-0.75, 1.2), (0.85, 0), (-0.75, -1.2)]], (x, 0))
+        solid("bar", [outline(0.42, 2.4, 0.12)], (1.65, 0))
+    if k == "ticket":
+        notch = lambda x, s: [(x + s * 0.36 * math.cos(a), 0.36 * math.sin(a)) for a in (math.radians(90 - 180 * j / 10) for j in range(11))]
+        solid("ticket", [[(-2.3, 1.15), (2.3, 1.15)] + notch(2.3, -1) + [(2.3, -1.15), (-2.3, -1.15)] + notch(-2.3, 1)[::-1]])
+        t = text(p.get("text", "WIN?"), 2.4, 0.16, 0.03, mat("ink", p.get("ink", "#5a1030"), 0, 0.4, 0.1), parent=g); t.location = (0, -0.42, 0)
+    if k == "infinity":
+        for name, r, mm, y in (("tube", 0.36, m, 0), ("tubeb", 0.44, back, 0.4)):
+            c = bpy.data.curves.new(name, "CURVE"); c.dimensions, c.bevel_depth, c.bevel_resolution = "3D", r, 8
+            s = c.splines.new("POLY"); s.points.add(119); s.use_cyclic_u = True
+            for j, q in enumerate(s.points): a = 2 * math.pi * j / 120; w = 2.5 / (1 + math.sin(a) ** 2); q.co = (w * math.cos(a), y - 0.22 * math.cos(a) * math.sin(a), 1.25 * w * math.sin(a) * math.cos(a), 1)
+            link(bpy.data.objects.new(name, c), g, mm)
+    for f in range(n + 1):
+        t = f / FPS; s = spring(t * 2.6, 0.5); knock = 0.22 * abs(math.sin(t * 7)) if k == "arrow" else 0
+        key(g, f, (-knock, 0, 0.07 * math.sin(t * 2.4)), (4 * math.sin(t * 1.9), (1 - s) * 50, p.get("turn", -10) + 10 * math.sin(t * 2.1)), max(0.001, s))
+
+
 def test(root, n, p):
     a, b, c = empty("a", root), empty("b", root), empty("c", root)
     phone(a, n, {"side": 1}); a.location, a.scale = (0.9, 0, -1.2), (0.8,) * 3
@@ -348,7 +372,7 @@ def test(root, n, p):
     coins(c, n, {})
 
 
-PROPS = {k: globals()[k] for k in ("phone", "coins", "clock", "word", "counter", "tiles", "reels", "charge", "switch", "test")}
+PROPS = {k: globals()[k] for k in ("phone", "coins", "clock", "word", "counter", "tiles", "reels", "charge", "switch", "icon", "test")}
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:]

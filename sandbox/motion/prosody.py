@@ -1,5 +1,5 @@
 """How a spoken line sounds, in numbers: pitch (librosa's pyin), how it ends, how fast it is. Runs in the voice server's own Python,
-which already has librosa: prosody.py <spec.json> <out.json>; the spec is a list of {"file", "start", "end", "text"} (start and end optional)."""
+which already has librosa: prosody.py <spec.json> <out.json>; the spec is a list of {"file", "start", "end", "text", "key"} (start and end optional; key: the seconds in which the idea word is said)."""
 import json, re, sys
 import numpy as np
 
@@ -14,7 +14,7 @@ def syllables(text):
     return n
 
 
-def measure(x, sr, text):
+def measure(x, sr, text, key=None):
     import librosa
     hop = sr // 100
     f0, _, _ = librosa.pyin(np.pad(x, sr // 10), fmin=60, fmax=420, sr=sr, frame_length=int(sr * 0.05), hop_length=hop, resolution=0.05)
@@ -34,18 +34,44 @@ def measure(x, sr, text):
         run = 0 if q else run + 1
         if q: talk += 1
         elif run <= 12: talk += 1
-    lo, hi = np.percentile(st[ok], [5, 95])
-    return {"hz": round(float(np.median(f0[ok])), 1), "st": round(float(np.median(st[ok])), 2), "low": round(float(lo), 2), "high": round(float(hi), 2), "range": round(float(hi - lo), 2), "rise": round(rise, 2),
+    lo, hi = np.percentile(st[ok], [5, 95]); v0 = np.where(ok)[0]; more = {}
+    more["first"] = round(float(np.median(st[v0[:18]])), 2); more["last"] = round(float(np.median(st[v0[-12:]])), 2)  # where the pitch starts and where it ends
+    more["db"] = round(20 * float(np.log10(np.sqrt((rms[loud] ** 2).mean()) + 1e-9)), 2)
+    F = np.abs(np.fft.rfft(x)) ** 2; fq = np.fft.rfftfreq(len(x), 1 / sr)  # breath against tone: a hushed voice has more of it
+    more["breath"] = round(10 * float(np.log10(F[(fq > 1500) & (fq < 8000)].sum() / F[(fq > 80) & (fq < 1000)].sum())), 2)
+    m = librosa.feature.mfcc(y=librosa.resample(x, orig_sr=sr, target_sr=16000), sr=16000, n_mfcc=20, n_fft=512, hop_length=160); e = librosa.feature.rms(y=librosa.resample(x, orig_sr=sr, target_sr=16000), frame_length=512, hop_length=160)[0][:m.shape[1]]
+    more["colour"] = [round(float(v), 2) for v in m[1:, e > e.max() * 0.1].mean(1)]  # the voice's own sound, without its loudness
+    if key:  # the idea word against the rest of the line: its highest pitch and its loudest moment
+        a, b = int(key[0] * 100), max(int(key[0] * 100) + 6, int(key[1] * 100) + 2); inside = np.zeros(len(st), bool); inside[a:b] = True
+        soft = np.convolve(rms, np.ones(5) / 5, "same"); top = lambda z, m: float(np.percentile(z[m], 90))
+        if (inside & loud).sum() > 4 and (~inside & loud).sum() > 4: more["key_db"] = round(20 * float(np.log10(top(soft, inside & loud) / top(soft, ~inside & loud))), 2); more["key_st"] = -9.0
+        if (inside & ok).sum() > 3 and (~inside & ok).sum() > 3: more["key_st"] = round(top(st, inside & ok) - top(st, ~inside & ok), 2)
+        if "key_db" not in more: more.pop("key_st", None)
+    return {**more, "hz": round(float(np.median(f0[ok])), 1), "st": round(float(np.median(st[ok])), 2), "low": round(float(lo), 2), "high": round(float(hi), 2), "range": round(float(hi - lo), 2), "rise": round(rise, 2),
             "rate": round(syllables(text) / (talk / 100), 2), "seconds": round(len(x) / sr, 2), "rms": round(float(np.sqrt((x[np.abs(x) > 0.01] ** 2).mean())), 4)}
 
 
 def one(r):
     import soundfile as sf
     x, sr = sf.read(r["file"], dtype="float32")
-    return measure(x[int(r.get("start", 0) * sr):int(r["end"] * sr) if "end" in r else None], sr, r["text"])
+    return measure(x[int(r.get("start", 0) * sr):int(r["end"] * sr) if "end" in r else None], sr, r["text"], r.get("key"))
 
 
-if __name__ == "__main__":
+def make_print(folder, out):
+    """The voice print of a finished video: `prosody.py --print <job folder> <voices/name.json>`."""
+    import soundfile as sf
+    v = json.load(open(folder + "/voice.json", encoding="utf8")); x, sr = sf.read(folder + "/voice.wav", dtype="float32"); got = []
+    for s in v["scenes"]:
+        cur = []
+        for w in s["words"]:
+            cur.append(w)
+            if re.search(r"[^.][.?!]$", w["word"]): got.append(measure(x[int((cur[0]["start"] - 0.03) * sr):int((cur[-1]["end"] + 0.08) * sr)], sr, "a")); cur = []
+    c = np.array([g["colour"] for g in got if g])
+    json.dump({"middle": round(float(np.median([g["st"] for g in got if g])), 2), "colour": c.mean(0).round(2).tolist(), "spread": (c.std(0) + 1).round(2).tolist()}, open(out, "w"))
+
+
+if __name__ == "__main__" and sys.argv[1] == "--print": make_print(sys.argv[2], sys.argv[3])
+elif __name__ == "__main__":
     from concurrent.futures import ProcessPoolExecutor
     rows = json.load(open(sys.argv[1], encoding="utf8"))
     with ProcessPoolExecutor(min(6, max(1, len(rows) // 3))) as pool: out = list(pool.map(one, rows, chunksize=3))

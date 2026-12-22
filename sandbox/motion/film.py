@@ -17,19 +17,24 @@ def clock(voice):
 
 
 def captions(voice):
-    out = []
+    """At most three words at a time. A scene's main idea stands alone, except for one short word right before it ("just NEXT")."""
+    out = []; big = lambda w: w.get("key") == 2
     for s in voice["scenes"]:
-        line = []
-        for w in s["words"]:
-            if line and (len(line) == 3 or line[-1]["word"][-1] in ".!?," or sum(len(x["word"]) for x in line) + len(w["word"]) > 15):
-                out.append(line); line = []
+        line = []; ws = s["words"]
+        for i, w in enumerate(ws):
+            new = bool(line) and (len(line) == 3 or line[-1]["word"][-1] in ".!?," or sum(len(x["word"]) for x in line) + len(w["word"]) > 15 or big(line[-1]) and not big(w))
+            if line and big(w) and not big(line[-1]): new = new or len(line) > 1 or w["start"] - line[0]["start"] > 0.4
+            if new: out.append(line); line = []
             line.append(w)
         if line: out.append(line)
     rows = []
     for i, l in enumerate(out):
         nxt = out[i + 1][0]["start"] if i + 1 < len(out) else 1e9
         end = min(nxt, l[-1]["end"] + 0.45)
-        rows.append({"start": round((l[0]["start"] - 0.03) * FPS) if i else 0, "end": round((end - 0.03) * FPS), "words": [{"text": w["word"].strip(".,!?"), "at": round(w["start"] * FPS), "strong": w["strong"]} for w in l]})
+        rows.append({"start": round((l[0]["start"] - 0.03) * FPS) if i else 0, "end": round((end - 0.03) * FPS), "words": [{"text": w["word"].strip(".,!?"), "at": round(w["start"] * FPS), "key": w.get("key", 0)} for w in l]})
+    for a, b in zip(rows, rows[1:]):  # a main idea stays long enough to be read, also when the voice runs on
+        big = next((w["at"] for w in a["words"] if w["key"] == 2), None)
+        if big is not None and a["end"] == b["start"]: a["end"] = b["start"] = min(max(a["end"], big + 14), b["end"] - 8)
     return rows
 
 
@@ -75,9 +80,18 @@ def clear_faces(edit, job, gap=14):
     json.dump(edit, open(os.path.join(job, "public", "edit.json"), "w", encoding="utf8"))
 
 
+def ideas(voice):
+    """The moment of every idea word: [frame, 1 or 2 (a scene's main idea)]."""
+    out = []
+    for s in voice["scenes"]:
+        for a, w in zip([{}] + s["words"], s["words"]):
+            if w.get("key") and (a.get("key") != w["key"] or a["word"][-1] in ".!?"): out.append((round(w["start"] * FPS), w["key"]))
+    return out
+
+
 def build(plan, voice, job, chars, plates, faces={}):
     """edit.json for the editor, the Blender order list, and the moments that get a sound."""
-    at, shots, orders, sounds = clock(voice), [], [], []
+    at, shots, orders, sounds = clock(voice), [], [], []; notable = ideas(voice)
     total = round(voice["seconds"] * FPS)
     starts = [0 if i == 0 else round((at(s["scene"], s["at"]) - 0.05) * FPS) for i, s in enumerate(plan["shots"])]
     for i, s in enumerate(plan["shots"]):
@@ -86,7 +100,7 @@ def build(plan, voice, job, chars, plates, faces={}):
         w, x = CHAR_W * s.get("scale", 1), s.get("x", 540); h = w * 1216 / 832; top = s.get("y", CHAR_TOP) + (CHAR_W - w) * 0.9
         props = []
         for k, p in enumerate(s["props"]):
-            f0 = max(a, fr(p["at"]) - 2) if p["at"] > s["at"] else a
+            f0 = max(a, fr(p["at"]) - 3) if p["at"] > s["at"] else a
             f1 = b if p["until"] >= 99 else min(b, fr(p["until"]))
             n = min(f1 - f0, round(p.get("seconds", 99) * FPS))
             o = {q: v for q, v in p.items() if q not in ("at", "until", "x", "y", "layer", "land", "plug", "flip", "stops")}
@@ -97,21 +111,26 @@ def build(plan, voice, job, chars, plates, faces={}):
             if "flip" in p: o["at"] = rel(p["flip"]); sounds.append(("click", fr(p["flip"]), 0))
             if "stops" in p: o["stops"] = [rel(q) for q in p["stops"]]; sounds.append(("spin", f0, max(o["stops"]))); sounds += [("clunk", fr(q), 0) for q in p["stops"]]
             if p["prop"] == "coins" and s["pose"] in faces:  # the burst goes around the face (in the prop's own units, 0 is the middle)
-                ps = [{"zoom": 1.2}] if s.get("punch") else []; me = {"x": x, "y": top, "w": w, "h": h, "face": [x, round(top + h * 0.45)], "punches": ps}
+                ps = [{"zoom": 1.2}]; me = {"x": x, "y": top, "w": w, "h": h, "face": [x, round(top + h * 0.45)], "punches": ps}
                 z = zooms(me)[1]; L, T, R, B = safe_box(faces[s["pose"]], me, z); u = p["height"] / p["size"][1] / (1 + (z - 1) * 0.4)
                 o["clear"] = [round(v, 3) for v in (((L + R) / 2 - p.get("x", 540)) * u, (p.get("y", 960) - (T + B) / 2) * u, (R - L) / 2 * u, (B - T) / 2 * u)]
-            sounds.append(({"coins": "coins", "word": "pop"}.get(p["prop"], "whoosh"), f0, 0))
+            sounds.append(({"coins": "coins", "word": "pop", "icon": "pop"}.get(p["prop"], "whoosh"), f0, 0))
             orders.append(o)
             props.append({"id": o["id"], "n": n, "start": f0, "end": min(f1, f0 + n), "x": p.get("x", 540), "y": p.get("y", 960), "w": p["size"][0], "h": p["size"][1], "layer": p.get("layer", "front")})
         shot = {"start": a, "end": b, "scene": sc, "plate": plates[sc]["file"], "plateFrom": plates[sc]["from"], "char": chars[s["pose"]], "x": x, "y": top, "w": w, "h": h,
-                "face": [x, round(top + h * 0.45)], "punches": [{"at": fr(q), "zoom": 1.12 if j % 2 == 0 else 1.2} for j, q in enumerate(s.get("punch", []))], "props": props}
+                "face": [x, round(top + h * 0.45)], "punches": [{"at": f - 1, "zoom": 1.2 if big == 2 else 1.1, "big": big == 2} for f, big in notable if a <= f < b], "props": props}
+        for p in props: p["bumps"] = [f for f, _ in notable if p["start"] + 8 < f < p["end"] - 4]  # what is already there answers the idea word
         if s["pose"] in faces: shot["safe"] = faces[s["pose"]][:4]
         if "ring" in s: shot["ring"] = {**s["ring"], "at": fr(s["ring"]["at"])}; sounds.append(("pop", shot["ring"]["at"], 0))
         if "dim" in s: shot["dim"] = fr(s["dim"])
+        if "tense" in s: shot["tense"] = s["tense"]
         shots.append(shot)
         if i and sc != plan["shots"][i - 1]["scene"]: sounds.append(("sweep", a, 0))
         elif i: sounds.append(("whoosh", a, 0))
-    edit = {"fps": FPS, "width": 1080, "height": 1920, "frames": total, "captionY": CAPTION_Y, "palettes": plan["palettes"], "shots": shots, "captions": captions(voice)}
+    taken = [f for name, f, _ in sounds if name in ("coins", "clunk", "plug", "click")]
+    for f, big in notable:  # a small hit under every idea word, unless its prop already makes one
+        if not any(abs(f - q) < 5 for q in taken): sounds.append(("hit" if big == 2 else "tap", f, 0))
+    edit = {"fps": FPS, "width": 1080, "height": 1920, "frames": total, "captionY": CAPTION_Y, "palettes": plan["palettes"], "shots": shots, "captions": captions(voice), "ideas": [{"at": f, "big": k == 2} for f, k in notable]}
     json.dump(edit, open(os.path.join(job, "public", "edit.json"), "w", encoding="utf8"))
     json.dump(orders, open(os.path.join(job, "props.json"), "w", encoding="utf8"), indent=1)
     return edit, orders, sounds

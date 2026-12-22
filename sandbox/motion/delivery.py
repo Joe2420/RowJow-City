@@ -1,40 +1,43 @@
-"""How each sentence should be said. A sentence gets a kind (hook, question, advice, plain, punch, cta) from its place, its punctuation and its
-words; the kind sets the spoken direction, the pitch and speed to aim for, the pause before it and its loudness (joe, 22 Dec 2026: "same
-frequency and feeling" for advice and questions). A scene can overrule the guess with "delivery", one entry per sentence:
-a kind, null (keep the guess) or {"kind": "hook", "say": "its own spoken direction"}."""
-import re
+"""How each sentence should be said. A sentence gets a kind (hook, worry, question, advice, plain, punch, cta) from its place, its punctuation and its
+words. The voice itself never changes: every take uses the character's one description (round 5's; joe, 22 Dec 2026: "the sound of the old voice is
+better"), plus at most a few words about the kind. The kind mainly decides which take is chosen, the pause before the line and its loudness.
+A scene can overrule the guess with "delivery", one entry per sentence: a kind, null (keep the guess) or {"kind": "hook", "say": "a few words"}."""
+import json, os, re
 
-# st: pitch against the voice's own middle, in semitones. rate: syllables a second. rise: how far the last 300 ms must go up (or down).
-# gap: the silence before the line. pause: the longest silence kept inside it. db: loudness against the others.
+VOICES = {"koda": "a warm, slightly nasal young man, relaxed and playful, with a dry deadpan wit"}
+MOOD = {"playful": "playful and teasing, a smile in the voice, brisk", "serious": "serious and grounded, every word weighted, brisk",
+        "calm": "calm and gentle, close to the microphone, unhurried but flowing", "warm": "warm and kind, smiling", "hyped": "hyped and quick"}
+# st: pitch against the voice's own middle, in semitones. rate: syllables a second. rise: how far the last 300 ms must go up; sink: how far down.
+# gap: the silence before the line. pause: the longest silence kept inside it. db: loudness against the others. hush: how many dB quieter than the
+# plain lines the voice itself must speak. hint: words added to the mood ("" = nothing added); the takes go through them in turn.
 KINDS = {
-    "hook": {"st": 3.0, "rate": 5.2, "range": 10, "gap": 0.14, "pause": 0.24, "db": 1.0, "say": [
-        "Very excited and surprised, fast, bright and high energy, big ups and downs in the voice.",
-        "Quick, bright and teasing, high voice, loud surprise on the key word.",
-        "Hyped and fast, laughing at a friend, high pitch."], "chatterbox": (0.95, 0.3, 0.9)},
-    "question": {"st": 2.5, "rate": 5.2, "rise": 4.0, "range": 8, "gap": 0.2, "pause": 0.2, "db": 0.5, "say": [
-        "A curious, puzzled question. High rising intonation on the last word, as if waiting for an answer.",
-        "Wondering out loud, very curious. The pitch goes up at the end.",
-        "Asking a friend a real question, eyebrows up, the last word rises high."], "chatterbox": (0.75, 0.35, 0.85)},
-    "advice": {"st": -4.0, "rate": 3.9, "range": 5, "gap": 0.24, "pause": 0.34, "db": -1.0, "say": [
-        "Speak in a low, deep, soft voice, slowly, like a caring friend giving calm advice late at night.",
-        "Low pitch, slow and warm, gentle and reassuring, close to the microphone.",
-        "Deep, slow, calm and kind, giving good advice, a small pause before the last word."], "chatterbox": (0.35, 0.6, 0.6)},
-    "plain": {"st": 0.0, "rate": 4.7, "range": 6, "gap": 0.14, "pause": 0.2, "db": 0.0, "say": [
-        "Natural and conversational, {mood}, medium pitch, every word clear.",
-        "Talking to a friend, {mood}, relaxed, clear words.",
-        "A matter-of-fact remark, {mood}, normal speed."], "chatterbox": (0.5, 0.45, 0.7)},
-    "punch": {"st": -2.0, "rate": 3.8, "range": 5, "fall": True, "gap": 0.42, "pause": 0.42, "db": 0.5, "say": [
-        "Deadpan punchline: slow, dry and low, heavy stress on the last word, falling at the end.",
-        "A dramatic reveal, slow and serious, then strong stress on the last word.",
-        "Deadpan and dry, low voice, a knowing smile, the last word hits hard."], "chatterbox": (0.6, 0.55, 0.7)},
-    "cta": {"st": 1.5, "rate": 4.6, "range": 8, "gap": 0.24, "pause": 0.2, "db": 0.5, "say": [
-        "Friendly, bright and inviting, smiling, clear and upbeat.",
-        "A cheerful invitation to a friend, warm smile in the voice, upbeat.",
-        "Playful and warm, daring a friend to join in, bright voice."], "chatterbox": (0.7, 0.4, 0.8)},
+    "hook": {"st": 1.0, "rate": 5.0, "range": 10, "gap": 0.16, "pause": 0.24, "db": 1.0, "hint": ["", "surprised", "amused disbelief on the key word"], "chatterbox": (0.95, 0.3, 0.9)},
+    # Worried: not a statement said lower, but hushed, tight and quick, and it sinks at the end.
+    "worry": {"st": 0.0, "rate": 5.2, "range": 3, "most": 9, "sink": -2.0, "hush": 2.5, "gap": 0.39, "pause": 0.14, "db": -3.0, "takes": 12, "mood": "suddenly worried", "hint": [
+        "hushed and uneasy, a little too quick, the voice sinking at the end", "quiet and nervous, tense, trailing off", "concerned, almost whispering, a scared realisation", "uneasy and low, breath held, falling at the end"], "chatterbox": (0.7, 0.45, 0.8)},
+    "question": {"st": 1.0, "rate": 5.0, "rise": 3.0, "range": 8, "gap": 0.2, "pause": 0.2, "db": 0.5, "hint": ["", "a curious question, the last word rises", "wondering out loud, the voice goes up at the end"], "chatterbox": (0.75, 0.35, 0.85)},
+    "advice": {"st": -1.5, "rate": 4.2, "range": 5, "gap": 0.24, "pause": 0.34, "db": -0.5, "hint": ["", "a friend giving advice", "slower, reassuring"], "chatterbox": (0.35, 0.6, 0.6)},
+    "plain": {"st": 0.0, "rate": 4.8, "range": 6, "gap": 0.16, "pause": 0.2, "db": 0.0, "hint": ["", "matter-of-fact", "stress on the key word"], "chatterbox": (0.5, 0.45, 0.7)},
+    "punch": {"st": -1.0, "rate": 4.0, "range": 5, "fall": True, "gap": 0.42, "pause": 0.42, "db": 0.5, "hint": ["", "a dry punchline", "strong stress on the last word"], "chatterbox": (0.6, 0.55, 0.7)},
+    "cta": {"st": 0.5, "rate": 4.8, "range": 8, "gap": 0.24, "pause": 0.2, "db": 0.5, "hint": ["", "inviting", "stress on the key word"], "chatterbox": (0.7, 0.4, 0.8)},
 }
-MIDDLE = {"koda": 6.5}  # the voice's own middle in semitones above 100 Hz (koda: about 145 Hz)
-MOOD = {"playful": "playful and teasing", "serious": "serious and grounded", "calm": "calm", "warm": "warm and kind", "hyped": "energetic"}
+PRINTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "voices")
+
+
+def voice_print(look):
+    """The sound of the voice joe picked: its middle pitch and its average colour (made by `prosody.py --print`), or None."""
+    f = os.path.join(PRINTS, look + ".json")
+    return json.load(open(f, encoding="utf8")) if os.path.exists(f) else None
+
+
+def unlike(m, vp):
+    """How far a take's colour is from the voice print. The original's own sentences lie between 0.5 and 1.1."""
+    if not vp or not m: return 0.0
+    return round((sum(((x - a) / s) ** 2 for x, a, s in zip(m["colour"], vp["colour"], vp["spread"])) / len(vp["colour"])) ** 0.5, 2)
+
+
 ORDERS = "give take put set try stop start keep turn leave charge write read ask make use go get pick choose close open switch move sleep breathe remember do don't never always wait let drop delete".split()
+WORRY = re.compile(r"^(that|this|it) (wasn't|isn't|weren't|was not|is not)\b|\b(something('s| is) wrong|not in control|worried|scary|uh oh)\b", re.I)
 CTA = re.compile(r"^(comment|follow|subscribe|like|share|save|tag|send this|tell me|drop a|link in)\b", re.I)
 
 
@@ -44,11 +47,43 @@ def sentences(text):
 
 
 def lines(script):
-    """Per scene, per sentence: {"text", "kind", "say": [three spoken directions]}."""
-    out = []
-    for sc, row in zip(script["scenes"], kinds(script)):
-        own = sc.get("delivery") or [None] * len(row); mood = MOOD.get(sc["emotion"], sc["emotion"])
-        out.append([{"text": t, "kind": k, "say": [o["say"]] * 3 if isinstance(o, dict) and o.get("say") else [x.format(mood=mood) for x in KINDS[k]["say"]]} for t, k, o in zip(sentences(sc["narration"]), row, own)])
+    """Per scene, per sentence: {"text", "kind", "key": its idea words, "say": the spoken directions, one per take in turn}."""
+    out = []; who = VOICES.get(script["look"], "a warm young narrator")
+    for sc, row, key in zip(script["scenes"], kinds(script), keys(script)):
+        own = sc.get("delivery") or [None] * len(row); part = []
+        for t, k, o, w in zip(sentences(sc["narration"]), row, own, key):
+            mood = KINDS[k].get("mood") or MOOD.get(sc["emotion"], sc["emotion"]); hints = ["", o["say"], o["say"]] if isinstance(o, dict) and o.get("say") else KINDS[k]["hint"]
+            part.append({"text": t, "kind": k, "key": w, "say": [f"{who}. Delivery: {mood}{', ' + h if h else ''}." for h in hints]})
+        out.append(part)
+    return out
+
+
+def tokens(text):
+    return text.replace("...", "... ").split()
+
+
+def keys(script):
+    """The idea words of every sentence: {"at": first word, "n": how many, "big": True for a scene's main idea}. The writer names them in the
+    scene's "keys", one entry per sentence ("wasn't", or "forty!" for the main idea); otherwise the starred words, a number, a contrast word
+    or the last long word, and the last starred line of the scene is its main idea."""
+    bare = lambda w: re.sub(r"[^a-z0-9']", "", w.lower()); out = []
+    for sc in script["scenes"]:
+        ls = sentences(sc["narration"]); given = sc.get("keys") or [None] * len(ls); row = []
+        if len(given) != len(ls): raise ValueError(f"\"{sc['heading']}\" has {len(ls)} sentences but {len(given)} keys.")
+        star = [i for i, l in enumerate(ls) if "*" in l]
+        for i, (l, g) in enumerate(zip(ls, given)):
+            ws = [bare(w) for w in tokens(l)]
+            if g:
+                want = [bare(w) for w in g.split()]; at = next((k for k in range(len(ws)) if ws[k:k + len(want)] == want), None)
+                if at is None: raise ValueError(f"The key \"{g}\" is not in \"{l}\".")
+                row.append({"at": at, "n": len(want), "big": g.endswith("!")}); continue
+            m = re.search(r"\*([^*]+)\*", l)
+            if m: at, n = len(tokens(l[:m.start()])), min(2, len(m[1].split()))
+            else:
+                at = next((k for k, w in enumerate(ws) if re.search(r"^\d+$|^(never|always|nobody|nothing|everyone|not|only|zero|half|double|million|hundred)$|n't$", w)), None); n = 1
+                if at is None: at = max((k for k, w in enumerate(ws) if len(w) > 3), default=len(ws) - 1)
+            row.append({"at": at, "n": n, "big": bool(star) and i == star[-1]})
+        out.append(row)
     return out
 
 
@@ -62,6 +97,7 @@ def kinds(script):
             ends_strong = bool(re.search(r"\*\W*$", s)); last = i == len(lines) - 1
             if bare.endswith("?"): k = "question"
             elif CTA.match(bare): k = "cta"
+            elif n == 0 and i == 1 and WORRY.search(bare): k = "worry"  # the unease right after the hook
             elif n == 0 and i == 0 or bare.endswith("!"): k = "hook"
             elif "..." in bare and ends_strong or last and i and (ends_strong or len(ws) <= 3): k = "punch"
             elif first in ORDERS or re.match(r"you (should|need to|can|could)\b", bare.lower()): k = "advice"
@@ -76,12 +112,22 @@ def kinds(script):
     return out
 
 
-def score(m, kind, look, wrong, key_gap=None):
-    """0 is perfect. A misheard word costs more than anything else."""
+def stands_out(m):
+    """The key word is the line's peak: clearly higher or clearly louder than the rest of it."""
+    return bool(m) and "key_st" in m and (m["key_st"] >= 1.0 or m["key_db"] >= 1.5)
+
+
+def score(m, kind, vp, wrong, key_gap=None, level=None):
+    """0 is perfect. A misheard word costs more than anything else. level: how loud the plain statements were spoken, in dB. vp: the voice print."""
     if m is None: return 999.0
     k = KINDS[kind]; p = 40.0 * wrong
-    p += abs(m["st"] - MIDDLE.get(look, 6.5) - k["st"]) + 1.6 * abs(m["rate"] - k["rate"]) + 0.5 * max(0, k["range"] - m["range"])
+    p += 0.5 * abs(m["st"] - (vp["middle"] if vp else 6.5) - k["st"]) + 2.0 * abs(m["rate"] * (1.08 if m["rate"] < k["rate"] else 1) - k["rate"]) + 0.5 * max(0, k["range"] - m["range"])
     if "rise" in k: p += 2.0 * max(0, k["rise"] - m["rise"])
     elif k.get("fall") or kind in ("advice", "plain"): p += 1.0 * max(0, m["rise"] - 0.5)
+    p += 5.0 * max(0, unlike(m, vp) - (1.1 if "hush" in k else 0.9))  # it must stay the same voice; a hushed line may differ a little more
+    if "most" in k: p += 0.5 * max(0, m["range"] - k["most"])
+    if "sink" in k: p += 1.0 * max(0, m["rise"] - k["sink"])
+    if "hush" in k and level is not None: p += 0.7 * max(0, m["db"] - (level - k["hush"]))
+    if "key_st" in m and not stands_out(m): p += 1.5
     if kind == "advice" and key_gap is not None and key_gap < 0.08: p += 1.5
     return round(p, 2)
