@@ -72,7 +72,7 @@ export interface Opportunity {
   evidence: { note: string; url: string | null; taskId: string | null }[]; confidence: "low" | "medium" | "high";
   expected_cost_eur: string | null; expected_upside: string; risks: string[]; validation_steps: string[];
   status: "idea" | "researching" | "validating" | "approved" | "parked" | "dropped"; decision_note: string;
-  research_task_id: string | null; research_status: string | null; project_id: string | null;
+  research_task_id: string | null; research_status: string | null; project_id: string | null; created_by?: string;
 }
 export interface OpportunityInput { title: string; problem?: string; customer?: string; idea?: string; departmentId?: string | null; confidence?: "low" | "medium" | "high"; expectedCostEur?: number | null; expectedUpside?: string }
 export interface Project {

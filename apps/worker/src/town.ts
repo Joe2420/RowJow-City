@@ -58,7 +58,13 @@ export interface MeetingView {
   items: MeetingItem[];
   proposals: MeetingProposal[];
   departments: Array<{ id: string; name: string; purpose: string; parent: string | null; staffed: boolean }>;
+  /** Ideas suggested at this meeting, for the Auditor. */
+  ideas?: MeetingIdea[];
+  /** For the Chief of Staff: how many new ideas are welcome, and what is already in the list. */
+  pipeline?: { room: number; known: Array<{ title: string; status: string; note: string }> };
 }
+export interface MeetingIdea { id: string; title: string; problem: string; customer: string; idea: string; confidence: string; department_name: string | null }
+export interface IdeaDraft { itemId: string | null; departmentId: string; title: string; problem: string; customer: string; idea: string; confidence: "low" | "medium" | "high" }
 export type Measure = "finished" | "sentBack" | "rejected" | "blockedNow" | "costPerFinishedUsd";
 export interface ProposalInput { itemId: string | null; departmentId: string; kind: "implement" | "decide"; title: string; purpose: string; gates: string[]; measure?: Measure | null }
 
@@ -78,8 +84,8 @@ export interface Town {
   /** Townhall meetings waiting for this agent: the Chief of Staff's to prepare, the Auditor's to review. */
   meetings(): Promise<Array<{ id: string; title: string; status: string }>>;
   meeting(id: string): Promise<MeetingView>;
-  propose(id: string, body: { summary: string; proposals: ProposalInput[] }): Promise<void>;
-  auditMeeting(id: string, body: { notes: string; positions: Array<{ proposalId: string; stance: "agree" | "dissent"; reason: string }> }): Promise<void>;
+  propose(id: string, body: { summary: string; proposals: ProposalInput[]; ideas?: IdeaDraft[] }): Promise<void>;
+  auditMeeting(id: string, body: { notes: string; positions: Array<{ proposalId: string; stance: "agree" | "dissent"; reason: string }>; ideas?: Array<{ ideaId: string; stance: "agree" | "dissent"; reason: string }> }): Promise<void>;
   /** Software and Engineering: the task's private workspace and the tools inside it. */
   codeWorkspace(taskId: string): Promise<CodeWorkspace>;
   readFile(taskId: string, path: string): Promise<string>;

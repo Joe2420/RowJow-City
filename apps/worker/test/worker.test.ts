@@ -235,6 +235,28 @@ describe("townhall (Chief of Staff and Auditor)", () => {
     });
   });
 
+  it("ideas go in only when they are welcome, and the Auditor's view is matched by number", async () => {
+    const { auditTownhall, prepareTownhall } = await import("../src/townhall.js");
+    const idea = { item: 2, department: 1, title: "Fee table", problem: "Fees are hidden.", customer: "Traders", idea: "A page.", confidence: "medium" };
+    const answer = { summary: "s", proposals: [], ideas: [idea, { ...idea, title: "Second" }] };
+    const none: unknown[] = [];
+    await prepareTownhall(town(answer, none), "m");
+    expect((none[0] as { user: string }).user).toContain("New ideas welcome: none this time");
+    expect(none[1]).toEqual({ summary: "s", proposals: [] });
+
+    const sent: unknown[] = [];
+    await prepareTownhall({ ...town(answer, sent), meeting: async () => ({ ...view, pipeline: { room: 1, known: [{ title: "Old one", status: "dropped", note: "no demand" }] } }) }, "m");
+    expect((sent[0] as { user: string }).user).toContain("- Old one (dropped: no demand)");
+    expect(sent[1]).toMatchObject({ ideas: [{ itemId: "i2", departmentId: "d1", title: "Fee table" }] });
+    expect((sent[1] as { ideas: unknown[] }).ideas).toHaveLength(1);
+
+    // The Auditor is asked even when there are only ideas and no proposals.
+    const audit: unknown[] = [];
+    const ideas = [{ id: "x1", title: "Fee table", problem: "", customer: "", idea: "", confidence: "low", department_name: null }];
+    await auditTownhall({ ...town({ notes: "n", positions: [], ideas: [{ idea: 1, stance: "agree", reason: "" }, { idea: 5, stance: "agree", reason: "" }] }, audit), meeting: async () => ({ ...view, proposals: [], ideas }) }, "m");
+    expect(audit[1]).toEqual({ notes: "n", positions: [], ideas: [{ ideaId: "x1", stance: "agree", reason: "" }] });
+  });
+
   it("Auditor records a stance per proposal, by number", async () => {
     view.proposals = [
       { id: "p1", item_id: "i2", department_id: "d2", department_name: "Trading Lab", kind: "implement", title: "Backtest", purpose: "Try it.", required_gates: [], auditor_stance: null, decision: "pending" },

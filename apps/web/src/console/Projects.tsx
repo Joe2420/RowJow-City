@@ -46,7 +46,7 @@ export function ProjectsPanel() {
   return (
     <section className="projects" aria-label="Projects and ideas">
       <h2>Projects and ideas</h2>
-      <p className="muted">Ideas are checked by Research before they cost anything. A project spends only after you approve it, only inside its own monthly budget, and pauses itself when its stop rule is hit. Cost and upside figures on ideas are estimates, not results.</p>
+      <p className="muted">Ideas are checked by Research before they cost anything. A project spends only after you approve it, only inside its own monthly budget, and pauses itself when its stop rule is hit. The Town also suggests its own ideas at Townhalls, tests the best one, and turns it into a project for you to approve or drops it with the reason. An approved project gets its next step by itself. Cost and upside figures on ideas are estimates, not results.</p>
 
       <h3>Projects</h3>
       {projects.length ? (
@@ -80,16 +80,17 @@ export function ProjectsPanel() {
         <ul className="opps">
           {opps.map((o) => (
             <li key={o.id}>
-              <strong>{o.title}</strong> <span className="muted">({OPP_STATUS[o.status]}, {o.confidence} confidence{o.expected_cost_eur ? `, estimated cost ${eur(o.expected_cost_eur)}` : ""})</span>
+              <strong>{o.title}</strong> <span className="muted">({o.created_by?.startsWith("agent:") ? "the Town's own idea, " : ""}{OPP_STATUS[o.status]}, {o.confidence} confidence{o.expected_cost_eur ? `, estimated cost ${eur(o.expected_cost_eur)}` : ""})</span>
               {o.problem ? <div className="muted">Problem: {o.problem}{o.customer ? ` For: ${o.customer}` : ""}</div> : null}
+              {o.decision_note ? <div className="muted">{o.decision_note}</div> : null}
               {o.evidence.length ? <div className="muted">Evidence: {o.evidence.length} note{o.evidence.length === 1 ? "" : "s"}</div> : null}
-              {o.status === "validating" && o.research_status && ["approved", "completed"].includes(o.research_status) ? <div className="muted">Research is done. Next: make it a project; Research fills in whatever you leave empty.</div> : null}
+              {o.status === "validating" && !o.project_id && o.research_status && ["approved", "completed"].includes(o.research_status) ? <div className="muted">Research is done. Next: make it a project; Research fills in whatever you leave empty.</div> : null}
               {!["approved", "dropped"].includes(o.status) ? (
                 <div className="row">
-                  {o.status !== "researching" ? <button disabled={busy} onClick={() => run(() => api.researchOpportunity(o.id))}>Ask Research to check it</button> : <span className="muted">Research task: {o.research_status ?? "…"}</span>}
-                  <button disabled={busy} onClick={() => startPlan(o)}>Make it a project</button>
-                  {o.status !== "parked" ? <button disabled={busy} onClick={() => run(() => api.updateOpportunity(o.id, { status: "parked" }))}>Park</button> : null}
-                  <button disabled={busy} onClick={() => run(() => api.updateOpportunity(o.id, { status: "dropped" }))}>Drop</button>
+                  {o.project_id ? <span className="muted">It is a project now: approve or stop it above.</span> : o.status !== "researching" ? <button disabled={busy} onClick={() => run(() => api.researchOpportunity(o.id))}>Ask Research to check it</button> : <span className="muted">Research task: {o.research_status ?? "…"}</span>}
+                  {!o.project_id ? <button disabled={busy} onClick={() => startPlan(o)}>Make it a project</button> : null}
+                  {o.status !== "parked" && !o.project_id ? <button disabled={busy} onClick={() => run(() => api.updateOpportunity(o.id, { status: "parked" }))}>Park</button> : null}
+                  {!o.project_id ? <button disabled={busy} onClick={() => run(() => api.updateOpportunity(o.id, { status: "dropped" }))}>Drop</button> : null}
                 </div>
               ) : null}
             </li>

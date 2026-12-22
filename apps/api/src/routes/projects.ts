@@ -5,7 +5,8 @@ import type { AppDeps } from "../app.js";
 import { recordAudit } from "../audit.js";
 import { requireOwner } from "../auth.js";
 import { withTransaction } from "../db.js";
-import { labels, missingFields, researchTask, startFill } from "../project-fill.js";
+import { startIdeaResearch } from "../ideas.js";
+import { labels, missingFields, startFill } from "../project-fill.js";
 import { PROJECT_COLS, projectSpend, stopRule, type ProjectRow } from "../projects.js";
 import { transitionTask } from "./tasks.js";
 
@@ -148,27 +149,17 @@ export function projectRoutes({ config, db }: AppDeps): FastifyPluginAsync {
     app.post("/opportunities/:id/research", async (req, reply) => {
       const { id } = Uuid.parse(req.params);
       const out = await withTransaction(db, async (tx) => {
-        const o = (await tx.query<{ title: string; problem: string; customer: string; idea: string; status: string; research_task_id: string | null }>("SELECT title, problem, customer, idea, status, research_task_id FROM opportunities WHERE id = $1 FOR UPDATE", [id])).rows[0];
+        const o = (await tx.query<{ id: string; title: string; problem: string; customer: string; idea: string; department_id: string | null; created_by: string; project_id: string | null; status: string; research_task_id: string | null }>(
+          "SELECT id, title, problem, customer, idea, department_id, created_by, project_id, status, research_task_id FROM opportunities WHERE id = $1 FOR UPDATE", [id])).rows[0];
         if (!o) return { code: 404, body: { error: "opportunity_not_found" } };
         if (["approved", "dropped"].includes(o.status)) return { code: 409, body: { error: "opportunity_closed" } };
         if (o.research_task_id) {
           const t = (await tx.query<{ status: string }>("SELECT status FROM tasks WHERE id = $1", [o.research_task_id])).rows[0];
           if (t && !["completed", "approved", "rejected", "cancelled", "archived"].includes(t.status)) return { code: 409, body: { error: "research_running", taskId: o.research_task_id } };
         }
-        const title = `Check the opportunity: ${o.title}`.slice(0, 200);
-        const purpose = `The owner is weighing a possible project. Find evidence for and against it so the owner can decide. Problem: ${o.problem || "(not given)"}. Who has it: ${o.customer || "(not given)"}. Idea: ${o.idea || "(not given)"}`.slice(0, 2000);
-        const acceptance = [
-          "1. Is the problem real and how big is it? Evidence with sources (forums, reviews, search interest, competitors' traction). Say how sure you are.",
-          "2. Who already solves it, how, and at what price.",
-          "3. What it would cost us to try (tools, hours, fees) as estimates, clearly labelled as estimates.",
-          "4. Risks: legal (licences, finance rules), platform rules, reputation. Selling trading signals or indicators needs a licence: flag anything close to that.",
-          "5. The cheapest way to test demand in 2 to 4 weeks, with a clear pass/fail number.",
-          "Never present estimates as results.",
-        ].join("\n");
-        const made = await researchTask(tx, config.STOP_FILE, `owner:${owner(req)}`, { title, purpose, acceptance, inputs: { opportunityId: id } });
+        const made = await startIdeaResearch(tx, config.STOP_FILE, `owner:${owner(req)}`, o);
         if (!made.ok) return { code: 404, body: { error: made.error } };
         const { taskId, assigned } = made;
-        await tx.query("UPDATE opportunities SET status = 'researching', research_task_id = $2, updated_at = now() WHERE id = $1", [id, taskId]);
         return { code: 201, body: { taskId, assigned } };
       });
       return reply.code(out.code).send(out.body);
@@ -358,6 +349,8 @@ export function projectRoutes({ config, db }: AppDeps): FastifyPluginAsync {
           await tx.query("INSERT INTO kill_switches (scope_type, scope_id, reason, set_by) VALUES ('project', $1, $2, $3)", [id, `Killed: ${reason}`, `owner:${owner(req)}`]);
         }
         await tx.query("UPDATE budgets SET status = 'closed', updated_at = now() WHERE scope_type = 'project' AND scope_id = $1", [id]);
+        // The idea behind it is dropped with the reason, so the Chief of Staff doesn't suggest it again.
+        await tx.query("UPDATE opportunities SET status = 'dropped', decision_note = $2, updated_at = now() WHERE project_id = $1", [id, `The owner stopped the project: ${reason}`]);
         const open = (await tx.query<{ id: string }>("SELECT id FROM tasks WHERE project_id = $1 AND status NOT IN ('completed','approved','rejected','cancelled','archived')", [id])).rows;
         let cancelled = 0;
         for (const t of open) if ((await transitionTask(tx, config.STOP_FILE, t.id, "cancelled", { kind: "owner" }, { actorType: "owner", actorId: owner(req) })).ok) cancelled++;
