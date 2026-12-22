@@ -136,7 +136,7 @@ def stage(size, a=PINK, b=CYAN, height=10.0):
     s.render.resolution_x, s.render.resolution_y, s.render.fps = size[0], size[1], FPS
     s.render.film_transparent = True
     s.render.image_settings.file_format, s.render.image_settings.color_mode, s.render.image_settings.compression = "PNG", "RGBA", 5
-    s.eevee.taa_render_samples = 24
+    s.eevee.taa_render_samples = 12
     s.render.use_motion_blur, s.render.motion_blur_shutter = True, 0.35
     s.view_settings.view_transform = "Standard"
     w = bpy.data.worlds.new("studio"); s.world = w; w.use_nodes = True
@@ -184,7 +184,7 @@ def coin(name, r, parent):
 def coins(root, n, p):
     """Coins and hearts burst up from below and fall again."""
     rnd = random.Random(p.get("seed", 3))
-    red = mat("heart", p.get("color", PINK), 0.1, 0.18, 0.5, coat=1)
+    red = mat("heart", p.get("color", "#ff2f74"), 0.05, 0.22, 0.12, coat=1)
     for i in range(p.get("count", 34)):
         r = rnd.uniform(0.32, 0.62)
         if i % 3 == 2:
@@ -220,7 +220,7 @@ def clock(root, n, p):
 
 def word(root, n, p):
     """A 3D word whose letters pop up one after another, then sway."""
-    g = empty("word", root); face = mat("face", p.get("color", "#ffffff"), 0.0, 0.22, p.get("glow", 0.4), coat=1)
+    g = empty("word", root); face = mat("face", p.get("color", "#ffffff"), 0.0, 0.22, p.get("glow", 0.42), coat=1)
     back = mat("back", p.get("color2", PURPLE), 0.2, 0.3, 0.7)
     lines = p["text"].split("\n"); size = p.get("fit", 5.0)
     probe = []
@@ -251,7 +251,7 @@ def counter(root, n, p):
     plate("plate", [outline(4.6, 3.5, 0.6)], 0.5, 0.12, mat("plate", "#1a1630", 0.5, 0.25, coat=1), g).location.y = 0.35
     neon = mat("neon", p.get("color", PINK), 0, 0.5, 1.15)
     plate("ring", [outline(4.6, 3.5, 0.6), outline(4.36, 3.26, 0.5)], 0.18, 0.05, neon, g).location.y = 0.02
-    face = mat("face", "#ffffff", 0, 0.2, 0.7, coat=1)
+    face = mat("face", "#ffffff", 0, 0.25, 0.25, coat=1)
     at = [1 + round((to - 1) * min(1, (f / FPS) / run) ** 1.5) for f in range(n + 1)]
     for v in sorted(set(at)):
         o = text(str(v), 3.9, 0.4, 0.03, face, parent=g); o.location = (0, -0.15, -0.02)
@@ -260,13 +260,13 @@ def counter(root, n, p):
             o.hide_render = hide; o.keyframe_insert("hide_render", frame=f)
     for f in range(n + 1):
         t = f / FPS; hit = max(0, t - run); kick = 0.22 * math.exp(-7 * hit) * math.cos(hit * 24) if t >= run else 0
-        key(g, f, (0, 0, 0.06 * math.sin(t * 2)), (2 * math.sin(t * 2), 0, 14 - 8 * min(1, t / run) + 3 * math.sin(t * 1.4)), max(0.001, spring(t * 2) * (1 + kick)))
+        key(g, f, (0, 0, 0.06 * math.sin(t * 2)), (2 * math.sin(t * 2), 0, 14 - 8 * min(1, t / run) + 3 * math.sin(t * 1.4)), max(0.001, spring(t * 2 + p.get("lead", 0)) * (1 + kick)))
 
 
 def tiles(root, n, p):
     """Endless video cards that stream upwards on both sides, the feed that never ends."""
     g = empty("tiles", root); g.rotation_euler = (math.radians(-12), 0, 0)
-    ms = [mat(f"card{i}", rough=0.25, glow=0.75, image=f"card{i}.png") for i in range(6)]; dark = mat("dark", "#1b1a2c", 0.6, 0.3, coat=1)
+    ms = [mat(f"card{i}", rough=0.35, glow=0.3, image=f"card{i}.png") for i in range(6)]; dark = mat("dark", "#1b1a2c", 0.6, 0.3, coat=1)
     gap, rows = 3.35, 7
     for c, (x, y, turn, sp) in enumerate(((-2.05, 0.5, 24, 3.4), (0, 3.2, 0, 2.6), (2.05, 0.5, -24, 3.9))):
         for r in range(rows):
@@ -284,7 +284,7 @@ def reels(root, n, p):
     plate("front", [outline(5.1, 3.3, 0.55), hole(-1.5), hole(0), hole(1.5)], 0.6, 0.12, mat("gold", p.get("color", GOLD), 0.85, 0.24, 0.28), g).location.y = -1.05
     plate("neon", [outline(5.3, 3.5, 0.62), outline(5.12, 3.32, 0.56)], 0.24, 0.06, mat("neon", PINK, 0, 0.5, 1.15), g).location.y = -1.2
     plate("back", [outline(5.0, 3.2, 0.5)], 0.2, 0.05, mat("dark", "#1b1026", 0.4, 0.4), g).location.y = 1.4
-    m = mat("reel", rough=0.4, glow=0.35, image="reel.png"); R, seg = 1.72, 64
+    m = mat("reel", rough=0.6, glow=0.05, image="reel.png"); R, seg = 1.72, 64
     stops = p.get("stops", [0.55, 0.95, 1.35])
     for i, x in enumerate((-1.5, 0, 1.5)):
         me = bpy.data.meshes.new("reel"); vs, fs, uvs = [], [], []
@@ -328,11 +328,12 @@ def switch(root, n, p):
     plate("well", [outline(1.8, 3.0, 0.2)], 0.1, 0.02, mat("well", "#3a3550", 0, 0.5), g).location.y = 0.15
     r = empty("rocker", g); plate("r", [outline(1.6, 2.8, 0.22)], 0.5, 0.12, white, r)
     lm = mat("lamp", p.get("color", GOLD), 0, 0.3, 4.0); plate("lamp", [outline(0.7, 0.16, 0.08)], 0.08, 0.02, lm, r).location = (0, -0.27, 0.85)
+    next(n for n in lm.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value = (0.05, 0.04, 0.06, 1)  # dark once it is off
     hit = p.get("at", 0.5)
     for f in range(n + 1):
         t = f / FPS; e = min(1, max(0, (t - hit) / 0.09)); after = max(0, t - hit)
         key(r, f, rot=(-11 + 22 * e, 0, 0)); glow_key(lm, f, 4.0 * (1 - e))
-        key(g, f, (0, 0, -0.12 * math.exp(-9 * after) * math.sin(after * 30) if after else 0), (3, 0, -20 + 5 * math.sin(t * 1.3)), max(0.001, spring(t * 1.9)))
+        key(g, f, (0, 0, -0.12 * math.exp(-9 * after) * math.sin(after * 30) if after else 0), (3, 0, -20 + 5 * math.sin(t * 1.3)), max(0.001, spring(t * 1.9 + 0.3)))
 
 
 def test(root, n, p):

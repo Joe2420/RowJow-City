@@ -1,0 +1,409 @@
+{
+ "character": {
+  "name": "Koda",
+  "look": "Koda, a chunky cartoon red panda with thin round glasses with clear lenses and big dark brown eyes, a plain backwards orange cap, a plain purple hoodie and orange-red fur with cream cheeks"
+ },
+ "poses": [
+  {
+   "id": "p1",
+   "pose": "He holds a smartphone up beside his face in one paw and looks at his own raised thumb on the other paw with a suspicious frown.",
+   "light": "soft cool teal key light and a purple rim light",
+   "backdrop": "dark purple",
+   "seed": 7,
+   "gesture": "He turns the phone in his paw a little and wiggles his raised thumb."
+  },
+  {
+   "id": "p2",
+   "pose": "He raises one paw in a thumbs-up at chest height and points at that thumb with the index finger of the other paw, one eyebrow raised, sly smirk, looking at the camera.",
+   "light": "soft cool teal key light and a purple rim light",
+   "backdrop": "dark purple",
+   "seed": 7,
+   "gesture": "He lifts his raised thumb up and down a little."
+  },
+  {
+   "id": "p3",
+   "pose": "He holds one closed thick old book flat against his chest with both paws and gives a small satisfied smile, looking at the camera.",
+   "light": "cool blue key light and a soft blue rim light",
+   "backdrop": "dark blue",
+   "seed": 7,
+   "gesture": "He slowly closes the open book with both paws."
+  },
+  {
+   "id": "p4",
+   "pose": "He shrugs with both paws open and raised at shoulder height, palms up, helpless raised eyebrows, looking at the camera.",
+   "light": "cool blue key light and a soft blue rim light",
+   "backdrop": "dark blue",
+   "seed": 7,
+   "gesture": "He shrugs: both open paws go up a little and down again."
+  },
+  {
+   "id": "p5",
+   "pose": "He holds a smartphone in front of his chest with both paws and looks down at it with a bored, unimpressed face, eyelids half closed, flat mouth.",
+   "light": "magenta key light and a golden rim light",
+   "backdrop": "dark magenta",
+   "seed": 7,
+   "gesture": "He slowly tilts the phone in his two paws a little to the left and a little to the right, bored. Nobody else is in the picture.",
+   "clip_seed": 9,
+   "clip_frames": 15
+  },
+  {
+   "id": "p6",
+   "pose": "He proudly lifts a smartphone high in one paw like a trophy, the other paw is a fist, eyes wide open, huge open-mouthed happy smile, looking at the camera.",
+   "light": "golden key light and a hot pink rim light",
+   "backdrop": "dark magenta",
+   "seed": 7,
+   "gesture": "He shakes the phone in his raised paw in triumph and pumps the other fist."
+  },
+  {
+   "id": "p7",
+   "pose": "He holds a smartphone flat on one open paw at chest height and gently pats it with the other paw, soft kind smile, looking at the camera.",
+   "light": "soft silver-blue moonlight and a warm amber rim light",
+   "backdrop": "dark navy blue",
+   "seed": 7,
+   "gesture": "One paw gently pats the phone."
+  },
+  {
+   "id": "p8",
+   "pose": "He wraps one paw calmly around the fist of the other paw in front of his chest, relaxed sleepy eyes, peaceful smile, looking at the camera.",
+   "light": "soft silver-blue moonlight",
+   "backdrop": "dark navy blue",
+   "seed": 7,
+   "gesture": "One paw slowly rubs the other paw."
+  },
+  {
+   "id": "p9",
+   "pose": "He gives a big clear thumbs up towards the camera with one paw at chest height, winks with one eye, warm grin.",
+   "light": "warm golden morning sunlight and a soft peach rim light",
+   "backdrop": "warm peach",
+   "seed": 7,
+   "gesture": "He keeps his thumb raised in front of his chest the whole time and lifts it up a little higher, smiling.",
+   "clip_seed": 8
+  }
+ ],
+ "sets": [
+  {
+   "id": "s1",
+   "set_prompt": "A cosy small bedroom at night, a bed with a soft duvet at the back, strings of warm fairy lights on the wall, a big window with a deep blue night sky, plants, a bedside table with a small lamp, purple and teal light.",
+   "seed": 5
+  },
+  {
+   "id": "s2",
+   "set_prompt": "A cosy small bedroom at night, a bed with a soft duvet at the back, tall bookshelves full of books on both sides, a big window with a deep blue night sky, one bedside lamp, cool moody blue light.",
+   "seed": 5
+  },
+  {
+   "id": "s3",
+   "set_prompt": "A cosy small bedroom at night turned into a tiny neon casino, a bed at the back, glowing pink and gold neon tubes and round marquee light bulbs along the walls and ceiling, golden bokeh, hot pink and gold light.",
+   "seed": 5
+  },
+  {
+   "id": "s4",
+   "set_prompt": "A cosy small bedroom late at night, all lamps off, soft silver-blue moonlight falling through a big window onto a bed at the back, sheer curtains, an open door at the side with a warm hallway glow, deep navy blue.",
+   "seed": 5
+  },
+  {
+   "id": "s5",
+   "set_prompt": "A cosy small bedroom in the early morning, warm golden sunlight streaming through a big window onto a bed at the back, sheer curtains, plants, floating dust in the sunbeams, peach and gold light.",
+   "seed": 5
+  }
+ ],
+ "palettes": [
+  {
+   "accent": "#38e1ff",
+   "accent2": "#8b5cff",
+   "dark": "#0e0824"
+  },
+  {
+   "accent": "#5fb4ff",
+   "accent2": "#3f6bff",
+   "dark": "#070d24"
+  },
+  {
+   "accent": "#ffc531",
+   "accent2": "#ff3d8f",
+   "dark": "#22061c"
+  },
+  {
+   "accent": "#a9c8ff",
+   "accent2": "#4a6cff",
+   "dark": "#060a1e"
+  },
+  {
+   "accent": "#ffd25e",
+   "accent2": "#ff7a59",
+   "dark": "#2a1210"
+  }
+ ],
+ "moves": [
+  {
+   "x": 0.05,
+   "push": 0.1
+  },
+  {
+   "x": -0.05,
+   "push": 0.09
+  },
+  {
+   "x": 0.03,
+   "push": 0.14
+  },
+  {
+   "x": -0.05,
+   "push": 0.08
+  },
+  {
+   "y": 0.02,
+   "push": 0.12
+  }
+ ],
+ "shots": [
+  {
+   "pose": "p1",
+   "scene": 0,
+   "at": 0,
+   "punch": [
+    5
+   ],
+   "props": [
+    {
+     "prop": "counter",
+     "at": 0,
+     "until": 8,
+     "land": 5,
+     "size": [
+      680,
+      520
+     ],
+     "height": 4.7,
+     "to": 40,
+     "color": "#ff4d8d",
+     "x": 540,
+     "y": 375,
+     "lead": 0.6
+    }
+   ]
+  },
+  {
+   "pose": "p2",
+   "scene": 0,
+   "at": 8,
+   "x": 400,
+   "punch": [
+    14
+   ],
+   "ring": {
+    "x": 0.315,
+    "y": 0.665,
+    "r": 0.115,
+    "at": 14
+   },
+   "props": [
+    {
+     "prop": "phone",
+     "at": 8,
+     "until": 99,
+     "size": [
+      560,
+      940
+     ],
+     "height": 7.4,
+     "x": 812,
+     "y": 610,
+     "color": "#38e1ff"
+    }
+   ]
+  },
+  {
+   "pose": "p3",
+   "scene": 1,
+   "at": 0,
+   "punch": [
+    2
+   ],
+   "props": [
+    {
+     "prop": "word",
+     "text": "THE END",
+     "at": 1,
+     "until": 4,
+     "size": [
+      1040,
+      440
+     ],
+     "height": 4.2,
+     "fit": 8.6,
+     "tall": 4.2,
+     "color2": "#3f6bff",
+     "x": 540,
+     "y": 365
+    }
+   ]
+  },
+  {
+   "pose": "p4",
+   "scene": 1,
+   "at": 4,
+   "punch": [
+    6,
+    11
+   ],
+   "props": [
+    {
+     "prop": "tiles",
+     "at": 4,
+     "until": 99,
+     "layer": "back",
+     "size": [
+      1080,
+      1920
+     ],
+     "height": 10
+    }
+   ],
+   "scale": 0.92
+  },
+  {
+   "pose": "p5",
+   "scene": 2,
+   "at": 0,
+   "punch": [
+    6
+   ],
+   "props": [
+    {
+     "prop": "reels",
+     "at": 0,
+     "until": 8,
+     "stops": [
+      6,
+      6.5,
+      7
+     ],
+     "size": [
+      800,
+      560
+     ],
+     "height": 4.3,
+     "x": 540,
+     "y": 365
+    }
+   ]
+  },
+  {
+   "pose": "p6",
+   "scene": 2,
+   "at": 8,
+   "punch": [
+    8,
+    13
+   ],
+   "props": [
+    {
+     "prop": "coins",
+     "at": 8,
+     "until": 99,
+     "size": [
+      1080,
+      1920
+     ],
+     "height": 10,
+     "seconds": 2.2,
+     "x": 540,
+     "y": 960
+    }
+   ]
+  },
+  {
+   "pose": "p7",
+   "scene": 3,
+   "at": 0,
+   "x": 400,
+   "punch": [
+    6
+   ],
+   "props": [
+    {
+     "prop": "clock",
+     "at": 1,
+     "until": 6,
+     "size": [
+      560,
+      560
+     ],
+     "height": 5.7,
+     "color": "#a9c8ff",
+     "color2": "#ffb35e",
+     "x": 760,
+     "y": 400
+    },
+    {
+     "prop": "charge",
+     "at": 6,
+     "until": 99,
+     "plug": 7,
+     "size": [
+      560,
+      1000
+     ],
+     "height": 8.6,
+     "x": 812,
+     "y": 620
+    }
+   ]
+  },
+  {
+   "pose": "p8",
+   "scene": 3,
+   "at": 11,
+   "punch": [
+    16,
+    18
+   ],
+   "dim": 12,
+   "props": [
+    {
+     "prop": "switch",
+     "at": 11,
+     "until": 18,
+     "flip": 12,
+     "size": [
+      520,
+      560
+     ],
+     "height": 5.3,
+     "x": 800,
+     "y": 420
+    }
+   ],
+   "x": 410
+  },
+  {
+   "pose": "p9",
+   "scene": 4,
+   "at": 0,
+   "punch": [
+    1
+   ],
+   "props": [
+    {
+     "prop": "word",
+     "text": "THUMB",
+     "at": 1,
+     "until": 99,
+     "size": [
+      1040,
+      520
+     ],
+     "height": 4.6,
+     "fit": 7.6,
+     "tall": 4.6,
+     "color": "#ffffff",
+     "color2": "#ff4f2e",
+     "x": 540,
+     "y": 365
+    }
+   ]
+  }
+ ],
+ "music_quiet_scene": 3
+}

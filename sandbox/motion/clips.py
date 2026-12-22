@@ -35,13 +35,13 @@ def clip(job, pose, gesture, seed, steps=4):
     return out
 
 
-def cut(job, pose):
-    """The clip's frames without their backdrop."""
-    d = os.path.join(job, f"clip_{pose}"); names = sorted(f for f in os.listdir(d) if f.endswith(".png"))
+def cut(job, pose, only=None):
+    """The clip's frames (or just the first `only`) without their backdrop."""
+    d = os.path.join(job, f"clip_{pose}"); names = sorted(f for f in os.listdir(d) if f.endswith(".png"))[:only]
     data = [open(os.path.join(d, f), "rb").read() for f in names]
     up = [comfy_upload(b, f"motion_{pose}_{i}.png") for i, b in enumerate(data)]
     masks = []
-    for k in range(0, len(up), 14): masks += comfy_run(matte(up[k:k + 14]))
+    for k in range(0, len(up), 14): masks += comfy_run(matte(up[k:k + 14], 640))
     m = np.stack([np.asarray(Image.open(io.BytesIO(x)).convert("L"), np.float32) for x in masks])
     m[1:-1] = 0.25 * m[:-2] + 0.5 * m[1:-1] + 0.25 * m[2:]  # calms edges that flicker from frame to frame
     return [cut_out(Image.open(io.BytesIO(b)), Image.fromarray(x.astype(np.uint8))) for b, x in zip(data, m)]

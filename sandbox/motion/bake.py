@@ -67,7 +67,7 @@ def webp(a, path, q=88):
     Image.fromarray(a, "RGBA").save(path, "WEBP", quality=q, method=1, alpha_quality=95)
 
 
-def glow_props(src, dst, strength=0.85):
+def glow_props(src, dst, strength=0.4):
     """Adds a soft bloom around the bright parts of a rendered prop and saves small see-through pictures."""
     os.makedirs(dst, exist_ok=True)
     pool = ThreadPoolExecutor(12)
@@ -78,7 +78,7 @@ def glow_props(src, dst, strength=0.85):
         rgb, a = x[:, :3], x[:, 3:]
         pre = rgb * a
         lum, sat = pre.amax(1, keepdim=True), pre.amax(1, keepdim=True) - pre.amin(1, keepdim=True)
-        hot = pre * ((lum - 0.62) / 0.38).clamp(0, 1) * (0.35 + sat).clamp(0, 1)
+        hot = pre * ((lum - 0.75) / 0.25).clamp(0, 1) * (sat * 1.4).clamp(0, 1)
         small = F.interpolate(hot, scale_factor=0.25, mode="area")
         g = sum(gauss(small, s) * w for s, w in ((3, 0.5), (9, 0.6), (22, 0.7)))
         g = F.interpolate(g, size=x.shape[2:], mode="bilinear").clamp(0, 1) * strength

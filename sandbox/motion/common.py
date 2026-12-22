@@ -97,17 +97,17 @@ def wan(image, prompt, w, h, frames, seed, steps=4):
         "8": {"class_type": "Wan22ImageToVideoLatent", "inputs": {"vae": ["3", 0], "start_image": ["5", 0], "width": w, "height": h, "length": frames, "batch_size": 1}},
         "9": {"class_type": "KSampler", "inputs": {"model": ["4", 0], "positive": ["6", 0], "negative": ["7", 0], "latent_image": ["8", 0], "seed": seed, "steps": steps, "cfg": 1, "sampler_name": "euler", "scheduler": "simple", "denoise": 1}},
         # In tiles: decoding the whole picture at once does not fit in 6 GB and crawls for minutes.
-        "10": {"class_type": "VAEDecodeTiled", "inputs": {"samples": ["9", 0], "vae": ["3", 0], "tile_size": 256, "overlap": 64, "temporal_size": 32, "temporal_overlap": 8}},
+        "10": {"class_type": "VAEDecodeTiled", "inputs": {"samples": ["9", 0], "vae": ["3", 0], "tile_size": 320, "overlap": 32, "temporal_size": 64, "temporal_overlap": 8}},
         "12": {"class_type": "PreviewImage", "inputs": {"images": ["10", 0]}},
     }
 
 
-def matte(images):
+def matte(images, resolution=1024):
     """BiRefNet (MIT) cut-out masks for uploaded pictures of one size."""
     g = {"1": {"class_type": "LoadBackgroundRemovalModel", "inputs": {"bg_removal_name": "birefnet.safetensors"}}}
     for i, name in enumerate(images):
         g[f"a{i}"] = {"class_type": "LoadImage", "inputs": {"image": name}}
-        g[f"b{i}"] = {"class_type": "RemoveBackground", "inputs": {"bg_removal_model": ["1", 0], "image": [f"a{i}", 0]}}
+        g[f"b{i}"] = {"class_type": "RemoveBackground", "inputs": {"bg_removal_model": ["1", 0], "image": [f"a{i}", 0], "resolution": resolution}}
         g[f"c{i}"] = {"class_type": "MaskToImage", "inputs": {"mask": [f"b{i}", 0]}}
         g[f"d{i}"] = {"class_type": "PreviewImage", "inputs": {"images": [f"c{i}", 0]}}
     return g

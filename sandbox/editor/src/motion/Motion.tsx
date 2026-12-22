@@ -78,7 +78,7 @@ function Shot({ s, pal, first }: { s: MotionShot; pal: MotionProps["palettes"][n
       <AbsoluteFill style={{ background: `radial-gradient(ellipse 62% 40% at 50% 46%, ${pal.accent2}3a, transparent 70%), linear-gradient(180deg, ${pal.dark}88 0%, transparent 32%)` }} />
       <AbsoluteFill style={{ backgroundColor: "#050716", opacity: dim * 0.55 }} />
       <Dust color={pal.accent} seed={s.scene + 1} count={24} big={11} />
-      <AbsoluteFill style={layer(0.7)}>{s.props.filter((p) => p.layer === "back").map((p) => <Prop key={p.id} p={p} />)}</AbsoluteFill>
+      <AbsoluteFill style={{ ...layer(0.7), filter: "brightness(0.62)" }}>{s.props.filter((p) => p.layer === "back").map((p) => <Prop key={p.id} p={p} />)}</AbsoluteFill>
       <AbsoluteFill style={layer(1)}>
         <div style={{ position: "absolute", left: s.x - s.w * 0.62, top: s.y + s.h * 0.08, width: s.w * 1.24, height: s.h, background: `radial-gradient(ellipse 50% 50% at 50% 50%, ${pal.dark}cc 30%, transparent 70%)` }} />
         <div style={{ position: "absolute", left: s.x - s.w / 2, top: s.y, width: s.w, height: s.h, transformOrigin: "50% 100%", transform: `translateY(${(1 - enter) * 60}px) scale(${1 + breath * 0.0035}, ${1 + breath * 0.008}) rotate(${Math.sin((frame / 30) * 1.3) * 0.5}deg)` }}>
@@ -87,7 +87,7 @@ function Shot({ s, pal, first }: { s: MotionShot; pal: MotionProps["palettes"][n
           {s.ring && frame >= s.ring.at ? <Ring r={s.ring} color={pal.accent} w={s.w} h={s.h} /> : null}
         </div>
       </AbsoluteFill>
-      <AbsoluteFill style={layer(1)}>{s.props.filter((p) => p.layer === "front").map((p) => <Prop key={p.id} p={p} />)}</AbsoluteFill>
+      <AbsoluteFill style={layer(0.4)}>{s.props.filter((p) => p.layer === "front").map((p) => <Prop key={p.id} p={p} />)}</AbsoluteFill>
       <Dust color={pal.accent2} seed={s.scene + 9} count={7} big={30} />
       <AbsoluteFill style={{ background: `linear-gradient(180deg, transparent 66%, ${pal.dark}b8 77%, ${pal.dark}f5 92%)` }} />
     </AbsoluteFill>
@@ -119,13 +119,13 @@ function Captions({ p }: { p: MotionProps }) {
   const c = p.captions.find((x) => frame >= x.start && frame < x.end);
   if (!c) return null;
   const pal = p.palettes[p.shots.find((s) => frame < s.end)?.scene ?? 0]!;
-  const chars = c.words.reduce((n, w) => n + w.text.length * (w.strong ? 1.18 : 1), 0) + (c.words.length - 1) * 0.5;
+  const chars = c.words.reduce((n, w) => n + w.text.length * (w.strong ? 1.18 : 1), 0) + (c.words.length - 1) * 0.65;
   const size = Math.min(104, 960 / (chars * 0.74));
   const pop = interpolate(frame - c.start, [0, 4], [0.86, 1], { ...clamp, easing: Easing.out(Easing.back(2)) });
   return (
-    <div style={{ position: "absolute", left: 0, right: 0, top: p.captionY - 90, height: 180, display: "flex", justifyContent: "center", alignItems: "center", gap: size * 0.3, transform: `scale(${pop})`, fontFamily: FONT, textTransform: "uppercase", whiteSpace: "nowrap" }}>
+    <div style={{ position: "absolute", left: 0, right: 0, top: p.captionY - 90, height: 180, display: "flex", justifyContent: "center", alignItems: "center", gap: size * 0.42, transform: `scale(${pop})`, fontFamily: FONT, textTransform: "uppercase", whiteSpace: "nowrap" }}>
       {c.words.map((w, i) => {
-        const said = frame >= w.at, up = w.strong && said ? interpolate(frame - w.at, [0, 3, 8], [1, 1.16, 1.06], clamp) : 1;
+        const said = frame >= w.at, up = w.strong && said ? interpolate(frame - w.at, [0, 3, 8], [1, 1.1, 1], clamp) : 1;
         return <span key={i} style={{ fontSize: size * (w.strong ? 1.18 : 1), lineHeight: 1, letterSpacing: -1, color: w.strong && said ? pal.accent : "#fff", opacity: said ? 1 : 0.5, transform: `scale(${up})`, WebkitTextStroke: `${size * 0.14}px ${pal.dark}`, paintOrder: "stroke fill", textShadow: `0 ${size * 0.07}px 0 ${pal.dark}` }}>{w.text}</span>;
       })}
     </div>

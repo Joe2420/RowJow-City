@@ -41,7 +41,7 @@ def characters(plan, job, redo):
         print(f"  {p['id']}: {time.time() - t:.0f} s, head moved {moved:.1%}, colours {shift:.1f}: {'used' if info['used'] else 'NOT used, the still stands in'}", flush=True)
     for p in todo:
         d, info = fresh(os.path.join(job, "public", "char", p["id"])), notes[p["id"]]
-        frames = clips.cut(job, p["id"]) if info.get("used") else [Image.open(os.path.join(job, f"cut_{p['id']}.png"))]
+        frames = clips.cut(job, p["id"], p.get("clip_frames")) if info.get("used") else [Image.open(os.path.join(job, f"cut_{p['id']}.png"))]
         info["n"] = len(frames)
         for i, im in enumerate(frames): im.save(os.path.join(d, f"{i:04d}.webp"), "WEBP", quality=92, method=1)
         with open(os.path.join(d, "done.json"), "w") as o: json.dump(info, o)
@@ -62,7 +62,7 @@ def plates(plan, voice, job):
 def props(orders, job, library):
     """Renders what the library does not have yet, in one Blender run."""
     import bake
-    code = open(os.path.join(REPO, "sandbox", "blender", "props.py"), "rb").read()
+    code = b"".join(open(f, "rb").read() for f in (os.path.join(REPO, "sandbox", "blender", "props.py"), bake.__file__))
     todo, want = [], {}
     for o in orders:
         spec = {k: v for k, v in o.items() if k != "id"}

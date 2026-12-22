@@ -25,3 +25,7 @@ Traps on the 6 GB card:
 - One graphics-card job at a time: Blender next to a busy ComfyUI is many times slower.
 - The similar "Turbo" LoRA for Wan 5B is non-commercial, so it is not used.
 - After a change in `sandbox/editor`: `docker build -t rowjow-editor:motion sandbox/editor`.
+
+Measured on 22 Dec 2026 (24 s video, 9 poses, 5 sets, 10 props): voice 137 s, poses 230 s, sets 163 s, cut-outs 17 s, nine gesture clips 1186 s (first settings; now about 60 s a clip plus about 22 s to cut it out), props 125 s, music 42 s, edit 34 s, sound 2 s. The backgrounds run on the processor.
+The gestures are the slow part: give `gesture` to one pose per scene to stay near 20 minutes. Look at the clips: the drift check does not see a stray hand.
+Example plan: `reference/2026-12-22/koda-short.plan.json`.
