@@ -16,9 +16,19 @@ Last updated: 22 Dec 2026.
 | 9. Hardening and scale | In progress | Security review, load test, restore test, failure drills. |
 | Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8, PR 9: bots' demo trades as paper results and evidence) | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
 
-## Phase 9, first part: security check (in review)
+## Phase 9, second part: load, restore and failure drills (in review)
 
-Three gaps found and closed: page reading could be pointed at this PC through some IPv6 addresses or a name that changes its answer, and login tries sent together got around the limit. A new test sweeps over every API route. See [SECURITY](SECURITY.md). Still to do: load test, restore drill with real-size data, failure drills.
+Tried in the cloud with a made-up year of work (5,000 tasks, 200,000 log entries, 50,000 costs, 322 MB):
+
+- **Load:** every console page answers within 0.1 s, except the full check of the audit log (1.8 s). The task list grew to 4.9 MB and was sent again on every change; it now holds all open tasks and the latest 500 finished ones.
+- **Restore:** a backup took 11 s and restored in 9 s with an intact audit chain. Backups were only made by hand; the Town now makes one a day and keeps 14.
+- **Database restart:** it ended the whole Town API. The API now stays up and reconnects, and the live view goes on without missing an event (`test/resilience.test.ts`).
+
+Not tried: Windows and Docker Desktop themselves, many people at once (the Town has one owner).
+
+## Phase 9, first part: security check (merged 22 Dec 2026, PR 33)
+
+Three gaps found and closed: page reading could be pointed at this PC through some IPv6 addresses or a name that changes its answer, and login tries sent together got around the limit. A new test sweeps over every API route. See [SECURITY](SECURITY.md).
 
 ## Departments from the console (merged 22 Dec 2026, PR 32)
 

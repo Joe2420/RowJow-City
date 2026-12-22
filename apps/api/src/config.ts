@@ -57,6 +57,9 @@ const Env = z.object({
   /** The commit every new workspace starts from. */
   ENGINEERING_BASE: z.string().default("origin/main"),
   /** Keys of agents hired in the console. Empty = .rowjow/department-agents.json inside the repository (git-ignored). */
+  /** Hours between automatic database backups while the Town runs (0 = off), and where they go. */
+  BACKUP_EVERY_HOURS: z.coerce.number().min(0).max(24 * 30).default(24),
+  BACKUP_DIR: z.string().optional().or(z.literal("").transform(() => undefined)),
   STAFF_KEYS_FILE: z.string().optional().or(z.literal("").transform(() => undefined)),
   /** Where workspaces live. Empty = .rowjow/work inside the repository (git-ignored). */
   WORKSPACES_DIR: z.string().optional().or(z.literal("").transform(() => undefined)),
