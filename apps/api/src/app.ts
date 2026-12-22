@@ -29,6 +29,11 @@ import { BybitPrices, disabledPrices, type PriceSource } from "./paper/prices.js
 import { DockerRenderer, disabledRenderer, type Renderer } from "./media/render.js";
 import { projectRoutes } from "./routes/projects.js";
 import { noFootage, PexelsFootage, PixabayFootage, type FootageSource } from "./media/footage.js";
+import { aceStepMaker, noMusicMaker, type MusicMaker } from "./media/music.js";
+import { readChampion } from "./media/practice.js";
+import { noWriter, type ScriptWriter } from "./media/writer.js";
+import { roomWriter } from "./media/room.js";
+import { noStudio, studioKit, type StudioKit } from "./media/studio.js";
 import { KokoroVoice, disabledVoice, type Voice } from "./media/voice.js";
 import { DockerSandbox, disabledSandbox, type Sandbox } from "./engineering/sandbox.js";
 import { dockerSemgrep, noSemgrep, type SemgrepRunner } from "./engineering/scan.js";
@@ -60,6 +65,11 @@ export interface AppDeps {
   mediaDir: string;
   /** Real stock footage for the fast-cut edit (Pixabay or Pexels), or none. */
   footage: FootageSource;
+  /** A fresh music track per video (ACE-Step on the owner's PC), or none. */
+  music: MusicMaker;
+  /** Writes a script from a topic (Ollama on the owner's PC), or none. */
+  writer: ScriptWriter;
+  studio: StudioKit;
   /** Trading OS paper desk: public market prices (read only). */
   prices: PriceSource;
 }
@@ -76,7 +86,7 @@ function findRepo(): string | null {
 
 export async function buildApp(input: {
   config: Config; db: Db; runtime?: AgentRuntime; events?: EventHub; model?: ModelClient; search?: SearchClient; fetchPage?: typeof safeFetch;
-  workspaces?: Workspaces | null; sandbox?: Sandbox; semgrep?: SemgrepRunner; osv?: OsvLookup; tracer?: Tracer; voice?: Voice; renderer?: Renderer; mediaDir?: string; footage?: FootageSource; prices?: PriceSource;
+  workspaces?: Workspaces | null; sandbox?: Sandbox; semgrep?: SemgrepRunner; osv?: OsvLookup; tracer?: Tracer; voice?: Voice; renderer?: Renderer; mediaDir?: string; footage?: FootageSource; music?: MusicMaker; writer?: ScriptWriter; studio?: StudioKit; prices?: PriceSource;
 }): Promise<FastifyInstance> {
   const { config, db } = input;
   const runtime = input.runtime ?? runtimeFromConfig(config);
@@ -95,7 +105,7 @@ export async function buildApp(input: {
     : disabledSandbox);
   const media = config.MEDIA === "docker";
   const voice = input.voice ?? (media ? new KokoroVoice(config.VOICE_URL) : disabledVoice);
-  const renderer = input.renderer ?? (media ? new DockerRenderer(config.MEDIA_IMAGE, config.STOP_FILE, undefined, config.MEDIA_MANIM_IMAGE) : disabledRenderer);
+  const renderer = input.renderer ?? (media ? new DockerRenderer(config.MEDIA_IMAGE, config.STOP_FILE, undefined, config.MEDIA_MANIM_IMAGE, config.MEDIA_EDITOR_IMAGE) : disabledRenderer);
   const mediaDir = input.mediaDir ?? config.MEDIA_DIR ?? path.join(repo ?? process.cwd(), "videos");
   const footage = input.footage ?? (!media ? noFootage
     : config.PIXABAY_API_KEY ? new PixabayFootage(config.PIXABAY_API_KEY, path.join(mediaDir, "footage"))
@@ -106,7 +116,10 @@ export async function buildApp(input: {
   const tracer = input.tracer ?? (config.LANGFUSE_URL && config.LANGFUSE_PUBLIC_KEY && config.LANGFUSE_SECRET_KEY
     ? langfuseTracer({ url: config.LANGFUSE_URL, publicKey: config.LANGFUSE_PUBLIC_KEY, secretKey: config.LANGFUSE_SECRET_KEY })
     : noTracer);
-  const deps: AppDeps = { config, db, runtime, events, model, search, fetchPage: input.fetchPage ?? ((url: string) => safeFetch(url, { readPdf: config.DOCLING_URL ? doclingReader(config.DOCLING_URL) : builtinPdfReader })), workspaces, sandbox, semgrep, osv, tracer, voice, renderer, mediaDir, footage, prices };
+  const music = input.music ?? (media && config.MUSIC_URL ? aceStepMaker(config.MUSIC_URL) : noMusicMaker);
+  const writer = input.writer ?? (media && config.OLLAMA_URL ? roomWriter(config.OLLAMA_URL, config.WRITER_MODEL, config.OLLAMA_MODEL) : noWriter);
+  const studio = input.studio ?? (media ? studioKit(config, () => readChampion(mediaDir)) : noStudio);
+  const deps: AppDeps = { config, db, runtime, events, model, search, fetchPage: input.fetchPage ?? ((url: string) => safeFetch(url, { readPdf: config.DOCLING_URL ? doclingReader(config.DOCLING_URL) : builtinPdfReader })), workspaces, sandbox, semgrep, osv, tracer, voice, renderer, mediaDir, footage, music, writer, studio, prices };
   const app = Fastify({
     logger: config.NODE_ENV === "test" ? false : { level: "info", redact: ["req.headers.authorization", "req.headers.cookie"] },
     bodyLimit: 256 * 1024,

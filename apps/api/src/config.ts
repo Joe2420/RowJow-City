@@ -85,6 +85,26 @@ const Env = z.object({
   WHISPER_MODEL: z.string().default("Systran/faster-whisper-small"),
   VOICE_URL: z.string().url().default("http://127.0.0.1:8880"),
   MEDIA_IMAGE: z.string().default("rowjow-media:1"),
+  /** Free scriptwriter for topic-only videos: Ollama on this PC (joe's choice until the January credits). Empty = off. */
+  OLLAMA_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)).default("http://127.0.0.1:11434"),
+  OLLAMA_MODEL: z.string().default("qwen3:8b"),
+  /** The bigger local scriptwriter when installed (Qwen3 30B-A3B: only 3B active, runs on GPU + RAM). */
+  WRITER_MODEL: z.string().default("qwen3:30b"),
+  // The owner's model studio (21 Dec): ComfyUI pictures (Z-Image-Turbo) and the Chatterbox voice with emotion.
+  JUDGE_MODEL: z.string().default("qwen2.5vl:3b"),
+  COMFY_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)).default("http://127.0.0.1:8188"),
+  COMFY_UNET: z.string().default("z_image_turbo_int8_convrot.safetensors"),
+  COMFY_CLIP: z.string().default("qwen_3_4b_fp8_mixed.safetensors"),
+  /** Image-to-video: path of a ComfyUI API-format workflow JSON with {{IMAGE}} {{PROMPT}} {{SEED}} {{FRAMES}} placeholders; empty = still pictures. */
+  COMFY_CLIP_WORKFLOW: z.string().optional().or(z.literal("").transform(() => undefined)),
+  COMFY_CLIP_FRAMES: z.coerce.number().int().min(9).max(161).default(49),
+  COMFY_CLIP_FPS: z.coerce.number().int().min(8).max(60).default(24),
+  COMFY_VAE: z.string().default("ae.safetensors"),
+  EXPRESSIVE_VOICE_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)).default("http://127.0.0.1:8004"),
+  /** ACE-Step 1.5 API on this PC (`uv run acestep-api --port 8002`): a fresh track per video. Empty = library only. */
+  MUSIC_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)).default("http://127.0.0.1:8002"),
+  /** The creator edit (Remotion, `pnpm editor:build`). Empty = plain FFmpeg captions only. If the image is missing, the plain edit is used. */
+  MEDIA_EDITOR_IMAGE: z.string().default("rowjow-editor:1"),
   /** Manim Community Edition (MIT) for animated chart scenes, pinned by digest. Empty = no charts. */
   MEDIA_MANIM_IMAGE: z.string().default("manimcommunity/manim:v0.22.1@sha256:af29da8765a26ab1f9f1d61d401e95d50520753634ed8e343fd5c05283a459e7"),
   /** Where renders are kept. Empty = the videos folder inside the repository (git-ignored). */

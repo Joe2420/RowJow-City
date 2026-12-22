@@ -5,6 +5,8 @@ import type { FormatName, Layout, Scene, SceneTiming } from "./render.js";
 import { FORMATS, finalAudioGraph, LOUDNESS, srt, wrap } from "./render.js";
 import { estimateWords, gluePunctuation, groupWords, headingEvents, isStrong, popCaptions, starredWords, THEMES, type ThemeName, type Word } from "./style.js";
 import { wavDurationMs } from "./voice.js";
+import { alignWords, energyDb, readPcm, speechSpans, trimRange, alignToHeard } from "./align.js";
+import { mouthTrack, planActs, type Act } from "./cartoon.js";
 
 /**
  * The footage edit (joe, 16 Dec 2026: "real quality ... catchy vibes, first
@@ -20,6 +22,65 @@ import { wavDurationMs } from "./voice.js";
  * Everything is written by the Town as files; nothing the model wrote is run.
  */
 
+/** A number said in the script, to count up on screen: "90%", "$10,000", "1.5x", "3". */
+export function parseNumber(word: string): { value: number; prefix: string; suffix: string; decimals: number } | null {
+  const m = /^([$€£]?)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(%|x|k|K)?[.!?,;:]*$/.exec(word.replace(/\*/g, ""));
+  if (!m) return null;
+  const value = Number(`${m[2]!.replace(/,/g, "")}${m[3] ? `.${m[3]}` : ""}`);
+  if (!Number.isFinite(value)) return null;
+  return { value, prefix: m[1] ?? "", suffix: m[4] ?? "", decimals: m[3]?.length ?? 0 };
+}
+
+/** The creator edit's input (edit.json): all from the checked script and the measured voice. */
+export function editProps(o: {
+  style?: "footage" | "cartoon" | "kinetic" | "sketch" | "studio" | "story"; hero?: string; story?: StoryShot[]; acts?: Act[]; mouth?: number[];
+  f: Layout; theme: { accent: string; text: string }; total: number; words: Word[]; starred: Set<string>; sceneStarts: number[]; sceneMs: number[]; beats: number[];
+  hook: { lines: string[]; end: number }; chapters: Array<{ n: number; lines: string[]; start: number; end: number }>;
+}) {
+  const sceneEnd = (t: number) => {
+    const i = o.sceneStarts.findLastIndex((s) => s <= t);
+    return (o.sceneStarts[i] ?? 0) + (o.sceneMs[i] ?? o.total);
+  };
+  const numbers = o.words.flatMap((w, i) => {
+    const n = parseNumber(w.word);
+    if (!n || (n.value < 2 && !n.suffix && !n.prefix)) return [];
+    // A year or a plain small count is not worth a card; money, percentages and big numbers are.
+    if (!n.prefix && !n.suffix && (n.value < 10 || (n.value >= 1900 && n.value <= 2100))) return [];
+    const end = Math.min(w.start + 1600, sceneEnd(w.start) - 100, o.words[i + 6]?.start ?? Infinity);
+    return end - w.start >= 600 ? [{ text: w.word, ...n, start: w.start, end }] : [];
+  });
+  return {
+    style: o.style ?? "footage", ...(o.hero ? { hero: o.hero } : {}), ...(o.story ? { story: o.story } : {}), acts: o.acts ?? [], mouth: o.mouth ?? [],
+    width: o.f.w, height: o.f.h, fps: 30, durationMs: o.total, video: "joined.mp4", accent: o.theme.accent, text: o.theme.text,
+    hook: { lines: o.hook.lines.map((l) => l.toUpperCase()), end: o.hook.end },
+    chapters: o.chapters.map((c) => ({ ...c, lines: c.lines.map((l) => l.toUpperCase()) })),
+    words: o.words.map((w) => ({ word: w.word, start: w.start, end: w.end, strong: isStrong(w.word, o.starred) })),
+    numbers, sceneStarts: o.sceneStarts, beats: o.beats, captionY: o.f.capY, titleY: o.f.hookY,
+  };
+}
+
+/** The hook in two even lines when they fit, else up to three. */
+export function hookFit(text: string, width: number): string[] {
+  const two = balanced(text, width);
+  return two.every((l) => l.length <= Math.round(width * 1.4)) ? two : wrap(text, width).slice(0, 3);
+}
+
+/** One line if it fits, else two lines of about the same length (no lonely last word). */
+export function balanced(text: string, width: number): string[] {
+  const t = text.replace(/\s+/g, " ").trim();
+  if (t.length <= width) return t ? [t] : [];
+  const words = t.split(" ");
+  let best = 1;
+  let diff = Infinity;
+  for (let i = 1; i < words.length; i++) {
+    const d = Math.abs(words.slice(0, i).join(" ").length - words.slice(i).join(" ").length);
+    if (d < diff) { diff = d; best = i; }
+  }
+  return [words.slice(0, best).join(" "), words.slice(best).join(" ")];
+}
+
+/** Captions appear this much before their word is heard. */
+export const CAPTION_LEAD_MS = 70;
 export const EDIT = { minShotMs: 1200, maxShotMs: 2200, firstCutMs: 1500, punch: 1.12 } as const;
 /** Editing rules this edit applies (Video Lab rule keys). */
 export const EDIT_RULES = ["edit_fast_cuts", "edit_zoom_punch", "edit_big_captions"] as const;
@@ -98,18 +159,83 @@ export function motion(move: Move, durS: number): { zoom: string; x: string; y: 
  * staged in jobDir: shot list, captions, hook text, and render.sh. Ends with a
  * quality pass that measures loudness, black frames and frozen frames.
  */
+/** Which drawn look the job asked for (look.txt from the Town), the night den by default. */
+function drawnLook(jobDir: string): { style: "cartoon" | "kinetic" | "sketch" | "studio"; hero?: "byte" | "bull" | "spook" } {
+  let l = "";
+  try { l = readFileSync(path.join(jobDir, "look.txt"), "utf8").trim(); } catch { /* the night den */ }
+  // The studio look (21 Dec): the night den set, big kinetic phrases and one of the new heroes.
+  if (l === "byte" || l === "bull" || l === "spook") return { style: "studio", hero: l };
+  return { style: l === "kinetic" || l === "sketch" ? l : "cartoon" };
+}
+
+/** When each of the director's shots is on screen: shot 1 from the scene start, shot 2 from the clause end nearest halfway. */
+type StoryPlan = { scene: number; shot: number; image: string; camera: string; clip?: string; clipMs?: number };
+type StoryShot = { start: number; end: number; image: string; camera: string; clip?: string; clipMs?: number };
+const withClip = (x: StoryPlan) => (x.clip && x.clipMs ? { clip: x.clip, clipMs: x.clipMs } : {});
+export function storyShots(plan: StoryPlan[], words: Word[], sceneStarts: number[], total: number): StoryShot[] {
+  const out: StoryShot[] = [];
+  sceneStarts.forEach((st, i) => {
+    const end = sceneStarts[i + 1] ?? total;
+    const own = plan.filter((x) => x.scene === i + 1).sort((a, b) => a.shot - b.shot);
+    if (!own.length) return;
+    const ws = words.filter((w) => w.start >= st - 100 && w.start < end - 100);
+    let cut = Math.floor(ws.length / 2);
+    const ends = ws.map((w, k) => (/[.!?,;:]$/.test(w.word) ? k + 1 : -1)).filter((k) => k > 0 && k < ws.length);
+    if (ends.length) cut = ends.reduce((b, k) => (Math.abs(k - ws.length / 2) < Math.abs(b - ws.length / 2) ? k : b), ends[0]!);
+    const mid = own.length > 1 && ws[cut] ? ws[cut]!.start : end;
+    out.push({ start: i === 0 ? 0 : st, end: mid, image: own[0]!.image, camera: own[0]!.camera, ...withClip(own[0]!) });
+    if (own.length > 1 && mid < end) out.push({ start: mid, end, image: own[1]!.image, camera: own[1]!.camera, ...withClip(own[1]!) });
+  });
+  return out;
+}
+
+/** Which sound each cartoon prop makes when it pops in. */
+export const PROP_SFX: Record<string, string> = {
+  money: "sfx_coin.wav", moneyFly: "sfx_coin.wav", chartUp: "sfx_rise.wav", rocket: "sfx_rise.wav", chartDown: "sfx_fall.wav",
+  chart: "sfx_tick.wav", clock: "sfx_tick.wav", calendar: "sfx_tick.wav", warning: "sfx_alarm.wav",
+  shield: "sfx_ding.wav", target: "sfx_ding.wav", brain: "sfx_ding.wav", percent: "sfx_ding.wav",
+};
+
+/** The prop sounds, made from tones (nothing to license), each about half a second. */
+const tone = (inputs: string, graph: string, out: string) => `ffmpeg -nostdin -y -v error ${inputs} -filter_complex "${graph}" -ac 2 ${out}`;
+export const SFX_MAKE: Record<string, string> = {
+  "sfx_coin.wav": tone("-f lavfi -i \"sine=frequency=1319:duration=0.08:sample_rate=48000\" -f lavfi -i \"sine=frequency=1976:duration=0.35:sample_rate=48000\"", "[0:a]volume=0.7[a];[1:a]afade=t=out:st=0.08:d=0.27,volume=0.7[b];[a][b]concat=n=2:v=0:a=1", "sfx_coin.wav"),
+  "sfx_rise.wav": tone("-f lavfi -i \"aevalsrc='0.25*sin(2*PI*(300*t+900*t*t))':d=0.45:s=48000\"", "[0:a]afade=t=in:d=0.05,afade=t=out:st=0.35:d=0.1", "sfx_rise.wav"),
+  "sfx_fall.wav": tone("-f lavfi -i \"aevalsrc='0.25*sin(2*PI*(700*t-500*t*t))':d=0.5:s=48000\"", "[0:a]afade=t=out:st=0.3:d=0.2", "sfx_fall.wav"),
+  "sfx_tick.wav": tone("-f lavfi -i \"aevalsrc='0.4*sin(2*PI*2400*t)*exp(-60*mod(t,0.16))':d=0.48:s=48000\"", "[0:a]volume=0.5", "sfx_tick.wav"),
+  "sfx_alarm.wav": tone("-f lavfi -i \"aevalsrc='0.18*(2*gt(sin(2*PI*880*t),0)-1)*lt(mod(t,0.2),0.1)':d=0.5:s=48000\"", "[0:a]lowpass=f=3000,afade=t=out:st=0.4:d=0.1", "sfx_alarm.wav"),
+  "sfx_ding.wav": tone("-f lavfi -i \"aevalsrc='0.22*(sin(2*PI*1568*t)+0.5*sin(2*PI*3136*t))*exp(-6*t)':d=0.6:s=48000\"", "[0:a]volume=1", "sfx_ding.wav"),
+};
+
 export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName = "vertical", themeName: ThemeName = "night"): { durationMs: number; timings: SceneTiming[]; shots: Shot[]; allCaptions: string } {
   const f: Layout = FORMATS[format];
   const theme = THEMES[themeName] ?? THEMES.night;
-  const footage = JSON.parse(readFileSync(path.join(jobDir, "footage.json"), "utf8")) as { scenes: Array<Array<{ id: string; durationS: number }>> };
-  const speech = scenes.map((_, i) => wavDurationMs(readFileSync(path.join(jobDir, `scene_${i + 1}.wav`))));
+  // No footage staged: the cartoon edit (the mascot acts the script out), drawn by the editor.
+  const cartoon = !existsSync(path.join(jobDir, "footage.json"));
+  const footage = cartoon ? { scenes: [] as Array<Array<{ id: string; durationS: number }>> } : JSON.parse(readFileSync(path.join(jobDir, "footage.json"), "utf8")) as { scenes: Array<Array<{ id: string; durationS: number }>> };
+  // Where each scene's voice really speaks: dead air before and after is cut, captions follow the speech.
+  const heard = scenes.map((sc, i) => {
+    const wav = readFileSync(path.join(jobDir, `scene_${i + 1}.wav`));
+    const full = wavDurationMs(wav);
+    const pcm = readPcm(wav);
+    const spans = pcm ? speechSpans(pcm.samples, pcm.rate) : [];
+    if (!spans.length) return { full, from: 0, to: full, words: null as Word[] | null, mouth: [] as number[] };
+    const { from, to } = trimRange(spans, full);
+    // Word times from speech-to-text when the studio listened to the take; otherwise from the pauses.
+    let asr: Array<{ word: string; start: number; end: number }> = [];
+    try { asr = JSON.parse(readFileSync(path.join(jobDir, `scene_${i + 1}.heard.json`), "utf8")); } catch { /* not listened to */ }
+    const fromAsr = asr.length ? alignToHeard(sc.narration.replace(/\*/g, ""), asr) : [];
+    const words = (fromAsr.length ? fromAsr : alignWords(sc.narration.replace(/\*/g, ""), spans, pcm ? energyDb(pcm.samples, pcm.rate) : [])).map((w) => ({ ...w, start: w.start - from, end: w.end - from }));
+    return { full, from, to, words: words.length ? words : null, mouth: pcm ? mouthTrack(pcm.samples, pcm.rate, from, to) : [] };
+  });
+  const speech = heard.map((h) => h.to - h.from);
   let beats: number[] = [];
   try { beats = ((JSON.parse(readFileSync(path.join(jobDir, "beats.json"), "utf8")) as { beats?: number[] }).beats ?? []).map((b) => Math.round(b * 1000)); } catch { /* no music beats */ }
   // Short pauses between scenes keep the pace up.
   const pad = 350;
   const sceneMs = speech.map((s) => s + pad);
   const total = sceneMs.reduce((a, b) => a + b, 0);
-  const shots = planShots(sceneMs, footage.scenes, beats);
+  let shots = cartoon ? [] : planShots(sceneMs, footage.scenes, beats);
   const lines = ["set -e", "cd /job"];
 
   // 1. Every shot: cut from its clip, filled to the frame, punched in or not, graded, 30 fps.
@@ -129,7 +255,9 @@ export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName
   // 2. The voice: each scene's narration plus a short pause, joined.
   const voiceList: string[] = [];
   scenes.forEach((_, i) => {
-    lines.push(`ffmpeg -nostdin -y -v error -i scene_${i + 1}.wav -af "aresample=48000,apad=pad_dur=${(pad / 1000).toFixed(3)}" -ac 2 voice_${i + 1}.wav`);
+    const h = heard[i]!;
+    const trim = h.from > 0 || h.to < h.full ? `atrim=start=${(h.from / 1000).toFixed(3)}:end=${(h.to / 1000).toFixed(3)},asetpts=PTS-STARTPTS,` : "";
+    lines.push(`ffmpeg -nostdin -y -v error -i scene_${i + 1}.wav -af "${trim}aresample=48000,apad=pad_dur=${(pad / 1000).toFixed(3)}" -ac 2 voice_${i + 1}.wav`);
     voiceList.push(`file 'voice_${i + 1}.wav'`);
   });
   writeFileSync(path.join(jobDir, "voice.txt"), `${voiceList.join("\n")}\n`);
@@ -144,21 +272,29 @@ export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName
     sceneStarts.push(off);
     for (const w of starredWords(sc.narration)) starred.add(w);
     let w: Word[];
-    try { w = JSON.parse(readFileSync(path.join(jobDir, `scene_${i + 1}.words.json`), "utf8")) as Word[]; } catch { w = estimateWords(sc.narration.replace(/\*/g, ""), speech[i]!); }
+    if (heard[i]!.words) w = heard[i]!.words!;
+    else try { w = JSON.parse(readFileSync(path.join(jobDir, `scene_${i + 1}.words.json`), "utf8")) as Word[]; } catch { w = estimateWords(sc.narration.replace(/\*/g, ""), speech[i]!); }
+    // Each caption comes in a moment before its word is heard, so it reads as on time.
+    w = w.map((x) => ({ ...x, start: Math.max(0, x.start - CAPTION_LEAD_MS) }));
     w = gluePunctuation(w.map((x) => ({ word: x.word.replace(/[{}\\]/g, ""), start: x.start + off, end: x.end + off })).filter((x) => x.word));
     words.push(...w);
     for (const g of groupWords(w, f.capWords)) all.push({ start: g[0]!.start, end: g.at(-1)!.end, text: g.map((x) => x.word).join(" ") });
     off += sceneMs[i]!;
   });
-  // 4. Every scene's heading as a big title over its first moments; scene 1's is the hook.
-  const headings = scenes.map((sc, i) => {
-    const start = sceneStarts[i]!;
-    const len = i === 0 ? Math.min(2400, Math.max(1600, speech[0] ?? 2000)) : Math.min(1500, sceneMs[i]! - 200);
-    return { lines: wrap(sc.heading, f.hookWrap).slice(0, 3), startMs: start, endMs: start + Math.max(600, len) };
+  // 4. Scene 1's heading is the hook: big, from the first frame, held for the scene's first sentence or so.
+  //    Later headings stay up for their whole scene as a smaller title, so text never flashes past.
+  const hookLines = wrap(scenes[0]?.heading ?? "", f.hookWrap).slice(0, 3);
+  const headings = hookLines.length && hookLines[0] ? [{ lines: hookLines, startMs: 0, endMs: Math.min(sceneMs[0]! - 150, Math.max(2200, Math.min(3800, speech[0] ?? 2200))) }] : [];
+  const chapters = scenes.slice(1).map((sc, k) => {
+    const i = k + 1;
+    return { lines: balanced(sc.heading, Math.round(f.hookWrap * 1.5)), startMs: sceneStarts[i]!, endMs: sceneStarts[i]! + sceneMs[i]! - 120 };
   }).filter((h) => h.lines.length && h.lines[0]);
   const caps = popCaptions(words, { w: f.w, h: f.h, x: Math.round(f.w / 2), y: f.capY, size: Math.round(f.capSize * 1.4), theme, endMs: total, starred });
   const heads = headingEvents(headings, { x: Math.round(f.w / 2), y: f.hookY, size: Math.round(f.hookSize * 1.25), theme });
-  writeFileSync(path.join(jobDir, "captions.ass"), caps.replace("\n[Events]", `\n${heads.split("\n")[0]}\n\n[Events]`) + `${heads.split("\n").slice(1).join("\n")}\n`);
+  const chaps = headingEvents(chapters, { x: Math.round(f.w / 2), y: f.hookY, size: Math.round(f.hookSize * 0.8), theme, style: "Chap" });
+  const styleLines = `${heads.split("\n")[0]}\n${chaps.split("\n")[0]}`;
+  const events = [...heads.split("\n").slice(1), ...chaps.split("\n").slice(1)].filter(Boolean).join("\n");
+  writeFileSync(path.join(jobDir, "captions.ass"), caps.replace("\n[Events]", `\n${styleLines}\n\n[Events]`) + `${events}\n`);
   // The heavy display fonts travel with the job, since the renderer has no network.
   mkdirSync(path.join(jobDir, "fonts"), { recursive: true });
   if (existsSync(FONTS_DIR)) for (const fn of readdirSync(FONTS_DIR).filter((x) => x.endsWith(".ttf"))) copyFileSync(path.join(FONTS_DIR, fn), path.join(jobDir, "fonts", fn));
@@ -172,20 +308,47 @@ export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName
   const sfx: Array<{ file: string; atMs: number }> = [{ file: "sfx_hit.wav", atMs: 0 }];
   sceneStarts.slice(1).forEach((st) => sfx.push({ file: "sfx_whoosh.wav", atMs: Math.max(0, st - 260) }));
   for (const h of hits.slice(0, 8)) sfx.push({ file: "sfx_pop.wav", atMs: Math.round(h * 1000) });
+  // The story look: the director's shots, two per scene, cut where the scene's words reach halfway
+  // (at a comma or full stop near the middle when there is one). A whoosh into every shot.
+  const storyPlan = (() => { try { return JSON.parse(readFileSync(path.join(jobDir, "story.json"), "utf8")) as StoryPlan[]; } catch { return null; } })();
+  const story = cartoon && storyPlan ? storyShots(storyPlan, words, sceneStarts, total) : null;
+  if (story) story.slice(1).forEach((sh) => { if (!sceneStarts.some((st) => Math.abs(st - sh.start) < 400)) sfx.push({ file: "sfx_whoosh.wav", atMs: Math.max(0, sh.start - 200) }); });
+  // The cartoon: a whoosh on each camera change inside a scene, and each prop arrives with its own sound.
+  const acts: Act[] = cartoon && !story ? planActs(words, total) : [];
+  if (cartoon && !story) {
+    acts.slice(1).forEach((a, k) => {
+      if (a.shot !== acts[k]!.shot && !sceneStarts.some((st) => Math.abs(st - a.start) < 400)) sfx.push({ file: "sfx_whoosh.wav", atMs: Math.max(0, a.start - 200) });
+    });
+    for (const a of acts.filter((x) => x.prop).slice(0, 14)) {
+      const file = PROP_SFX[a.prop!];
+      if (file) sfx.push({ file, atMs: a.start + 130 });
+    }
+  }
   writeFileSync(path.join(jobDir, "sfx.graph"), `${sfx.map((x, i) => `[${i + 1}:a]adelay=${x.atMs}|${x.atMs}[s${i}]`).join(";")};[0:a]${sfx.map((_, i) => `[s${i}]`).join("")}amix=inputs=${sfx.length + 1}:normalize=0:duration=first[a]`);
   // 5. Join, add the picture's text, then two soundtracks: with music (YouTube) and voice only (add a trending sound in the app).
   const music = (() => { try { readFileSync(path.join(jobDir, "music.audio")); return true; } catch { return false; } })();
   writeFileSync(path.join(jobDir, "final.graph"), finalAudioGraph(total / 1000, music));
   const secs = (total / 1000).toFixed(3);
-  lines.push(
-    "ffmpeg -nostdin -y -v error -f concat -safe 0 -i shots.txt -c copy joined.mp4",
+  const finish: string[] = [];
+  const picture: string[] = [];
+  // The cartoon has no footage: a plain moving backdrop stands in for it in the fallback edit.
+  lines.push(cartoon
+    ? `ffmpeg -nostdin -y -v error -f lavfi -i "gradients=s=${f.w}x${f.h}:c0=${theme.top.replace("#", "0x")}:c1=${theme.bottom.replace("#", "0x")}:x0=0:y0=0:x1=${f.w}:y1=${f.h}:speed=0.02:r=30:d=${(total / 1000).toFixed(3)}" -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p joined.mp4`
+    : "ffmpeg -nostdin -y -v error -f concat -safe 0 -i shots.txt -c copy joined.mp4",
     "ffmpeg -nostdin -y -v error -f concat -safe 0 -i voice.txt -c pcm_s16le voice_dry.wav",
     // The sound effects are made here from noise and tones (no files to license), then mixed under the voice.
     "ffmpeg -nostdin -y -v error -f lavfi -i \"anoisesrc=color=pink:duration=0.5:amplitude=0.5:sample_rate=48000\" -af \"highpass=f=500,lowpass=f=7000,afade=t=in:d=0.32:curve=exp,afade=t=out:st=0.32:d=0.18,volume=0.55\" -ac 2 sfx_whoosh.wav",
     "ffmpeg -nostdin -y -v error -f lavfi -i \"sine=frequency=55:duration=0.4:sample_rate=48000\" -f lavfi -i \"anoisesrc=color=brown:duration=0.12:amplitude=0.6:sample_rate=48000\" -filter_complex \"[0:a]volume=1.6,afade=t=out:d=0.4[b];[1:a]afade=t=out:d=0.12[n];[b][n]amix=inputs=2:normalize=0:duration=longest\" -ac 2 sfx_hit.wav",
     "ffmpeg -nostdin -y -v error -f lavfi -i \"sine=frequency=1200:duration=0.07:sample_rate=48000\" -af \"afade=t=out:d=0.07,volume=0.18\" -ac 2 sfx_pop.wav",
+    ...[...new Set(sfx.map((x) => x.file))].filter((x) => SFX_MAKE[x]).map((x) => SFX_MAKE[x]!),
     `ffmpeg -nostdin -y -v error -i voice_dry.wav ${sfx.map((x) => `-i ${x.file} `).join("")}-filter_complex_script sfx.graph -map "[a]" -c:a pcm_s16le voice.wav`,
+  );
+  // The picture: the creator edit (Remotion, rowjow-editor image) draws picture.mp4 between prep.sh and
+  // finish.sh; picture.sh is the plain FFmpeg captions, used when the editor is not there or fails.
+  picture.push(
     `ffmpeg -nostdin -y -v error -i joined.mp4 -filter_complex_script video.graph -map "[v]" -t ${secs} -c:v libx264 -preset veryfast -crf 19 -r 30 picture.mp4`,
+  );
+  finish.push(
     // Input order matches finalAudioGraph: voice is [0:a], music [1:a], picture last.
     `ffmpeg -nostdin -y -v error -i voice.wav ${music ? "-stream_loop -1 -i music.audio " : ""}-i picture.mp4 -filter_complex_script final.graph -map ${music ? 2 : 1}:v -map "[a]" -c:v copy -c:a aac -b:a 160k -ar 48000 -ac 2 -t ${secs} -movflags +faststart video.mp4`,
     `ffmpeg -nostdin -y -v error -i voice.wav -i picture.mp4 -filter_complex "[0:a]${LOUDNESS},aresample=48000[a]" -map 1:v -map "[a]" -c:v copy -c:a aac -b:a 160k -ar 48000 -ac 2 -t ${secs} -movflags +faststart video_voice_only.mp4`,
@@ -194,7 +357,24 @@ export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName
     "rm -rf shot_*.mp4 shot_*.graph joined.mp4 picture.mp4 voice_*.wav voice.wav sfx_*.wav fonts",
     "echo rendered",
   );
-  writeFileSync(path.join(jobDir, "render.sh"), `${lines.join("\n")}\n`);
+  writeFileSync(path.join(jobDir, "prep.sh"), `${lines.join("\n")}\n`);
+  writeFileSync(path.join(jobDir, "picture.sh"), `${["set -e", "cd /job", ...picture].join("\n")}\n`);
+  writeFileSync(path.join(jobDir, "finish.sh"), `${["set -e", "cd /job", "test -s picture.mp4", ...finish].join("\n")}\n`);
+  writeFileSync(path.join(jobDir, "render.sh"), `${[...lines, ...picture, ...finish].join("\n")}\n`);
+  // The cartoon's acts double as its shots: the camera changes on each one.
+  if (cartoon) shots = acts.map((a, i) => ({ scene: 1 + Math.max(0, sceneStarts.findLastIndex((st) => st <= a.start)), clip: 0, startMs: a.start, durMs: a.end - a.start, offsetMs: 0, zoom: 1, move: i === 0 ? "slam" : "push" }));
+  const mouth: number[] = [];
+  if (cartoon) heard.forEach((h, i) => {
+    const at = Math.round((sceneStarts[i]! / 1000) * 30);
+    while (mouth.length < at) mouth.push(0);
+    mouth.push(...h.mouth);
+  });
+  writeFileSync(path.join(jobDir, "edit.json"), JSON.stringify(editProps({
+    ...(story ? { style: "story" as const, story } : cartoon ? drawnLook(jobDir) : { style: "footage" as const }), acts, mouth,
+    f, theme, total, words, starred, sceneStarts, sceneMs, beats,
+    hook: headings[0] ? { lines: hookFit(scenes[0]!.heading, f.hookWrap), end: headings[0].endMs } : { lines: [], end: 0 },
+    chapters: chapters.map((c, k) => ({ n: k + 2, lines: c.lines, start: c.startMs, end: c.endMs })),
+  })));
   writeFileSync(path.join(jobDir, "captions.srt"), srt(all));
   writeFileSync(path.join(jobDir, "shots.json"), JSON.stringify(shots));
   return { durationMs: total, timings: sceneMs.map((d, i) => ({ index: i + 1, durationMs: d })), shots, allCaptions: srt(all) };
