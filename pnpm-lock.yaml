@@ -62,6 +62,9 @@ importers:
       pg:
         specifier: 8.23.1
         version: 8.23.1
+      undici:
+        specifier: 7.30.5
+        version: 7.30.5
       unpdf:
         specifier: 3.1.0
         version: 3.1.0(@napi-rs/canvas@0.1.80)(pdfjs-dist@5.4.296)

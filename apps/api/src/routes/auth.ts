@@ -21,9 +21,10 @@ export function authRoutes({ config, db }: AppDeps): FastifyPluginAsync {
         return reply.code(429).send({ error: "too_many_attempts" });
       }
       const body = Login.parse(req.body);
+      // Counted before the slow password check, so tries sent at the same moment can't slip past the limit.
+      failures.set(req.ip, [...recent, Date.now()]);
       const ownerId = await verifyOwnerPassword(db, body.username, body.password);
       if (!ownerId) {
-        failures.set(req.ip, [...recent, Date.now()]);
         await recordAudit(db, { actorType: "anonymous", action: "owner.login", args: { username: body.username, ip: req.ip }, outcome: "refused" });
         return reply.code(401).send({ error: "invalid_credentials" });
       }

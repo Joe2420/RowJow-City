@@ -103,6 +103,16 @@ Threat model: see "The Town: data model, permissions and threat model (v0.1)" (t
 | The report's figures are written by the Town and checked by the Auditor; the model cannot change them | `routes/finance.ts`, `worker/src/review.ts` | T1, T6 |
 | No agent holds spend, budget, funds or trade capabilities (tested) | `setup-research.ts`, `test/finance.test.ts` | T5 |
 
+## Added in Phase 9 (security check, 22 Dec 2026)
+
+| Control | Where | Threats |
+| --- | --- | --- |
+| Every route the API has is tried without a login, with the wrong kind of login, on another agent's task and with a broken id; a new route without a check fails the test | `test/security.test.ts` | T3, T5 |
+| Page reading refuses every IPv6 way of writing a private address (IPv6 is an allow-list) and checks the address again when it connects, so a name can't change its answer in between | `gateway/web.ts` | T1, T2 |
+| Login tries sent at the same moment all count towards the limit of 5 in 15 minutes | `routes/auth.ts` | T8 |
+
+Known and accepted for now: agent keys have no end date (running `pnpm agents:setup` replaces them), and an event stream that is already open stays open after logging out.
+
 ## Not yet implemented (planned)
 
 - The worker runs as a local process for now (it holds only agent tokens, no keys). Running it inside the Docker sandbox with a network allow-list comes with the Paperclip runtime on joe's PC.

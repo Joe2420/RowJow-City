@@ -1,6 +1,6 @@
 # 0018 Departments from the console
 
-Date: 22 Dec 2026. Status: in review.
+Date: 22 Dec 2026. Status: merged (PR 32).
 
 ## Context
 
