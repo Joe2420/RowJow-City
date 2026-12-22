@@ -12,6 +12,11 @@ export interface LabRunConfig {
   now?: Date;
   /** Optional: joe's app endpoint that receives each new playbook for the bot (https only). */
   push?: { url: string; token: string };
+  /**
+   * Re-read the whole feed instead of only the last few days, so older trades
+   * the app corrected later (e.g. an account label added) replace what is stored.
+   */
+  full?: boolean;
 }
 
 export type LabRunResult =
@@ -40,7 +45,7 @@ export async function runLab(db: Db, cfg: LabRunConfig): Promise<LabRunResult> {
   if (killed.rowCount) return { ran: false, reason: "Trading Lab kill switch is on" };
 
   const last = await db.query<{ since: Date | null }>("SELECT max(closed_at) - interval '3 days' AS since FROM trading_lab_trades");
-  const since = last.rows[0]?.since ? last.rows[0].since.toISOString() : null;
+  const since = !cfg.full && last.rows[0]?.since ? last.rows[0].since.toISOString() : null;
   const feed = await readTradesFeed({ url: cfg.feedUrl, token: cfg.feedToken, ...(cfg.fetchImpl ? { fetchImpl: cfg.fetchImpl } : {}) }, since);
 
   const result = await withTransaction(db, async (tx): Promise<LabRunResult & { ran: true }> => {

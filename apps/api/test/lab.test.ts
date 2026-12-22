@@ -48,6 +48,15 @@ describe("Trading Lab run", () => {
     // Nothing new: nothing stored, the last playbook stands (an hourly run stays cheap).
     expect(r3.ran && r3.unchanged).toBe(true);
     expect((await ctx.ownerDb.query("SELECT 1 FROM trading_lab_playbooks")).rowCount).toBe(1);
+    // A full read asks for the whole feed, and a corrected older trade replaces the stored one.
+    const fixed = { ...rows[0]!, account_label: "Demo 1" };
+    const f4 = feed([fixed]);
+    const r4 = await runLab(ctx.db, { feedUrl: "https://feed.test/trades-feed", feedToken: "tok", stopFile, fetchImpl: f4.fetchImpl, full: true });
+    expect(f4.calls[0]).not.toContain("since=");
+    expect(r4.ran && r4.newTrades).toBe(0);
+    expect(r4.ran && r4.tradesSeen).toBe(47);
+    const stored = await ctx.ownerDb.query<{ trade: { account: string | null } }>("SELECT trade FROM trading_lab_trades WHERE id = $1", [rows[0]!.id]);
+    expect(stored.rows[0]!.trade.account).toBe("Demo 1");
     // The playbook carries the research: out-of-sample, filters and readiness.
     expect(r.playbook.research?.outOfSample.length).toBeGreaterThan(0);
     expect(Array.isArray(r.playbook.research?.readiness)).toBe(true);
