@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Agent, Task, TownEvent } from "../src/api";
 import { AUDIT, AUDIT_AVENUE, HALL, ISLAND_RADIUS, avenueAngle, crowd, departmentSpots, townPlan, walkPath } from "../src/town/layout";
 import { agentViews, describe as describeEvent, resourcesFor } from "../src/town/sim";
+import { ERRAND_MS, errandsFrom } from "../src/town/errands";
 
 const agent = (id: string, over: Partial<Agent> = {}): Agent => ({
   id, display_name: id, role: "specialist", department_id: "d1", status: "active", mission: "", parent_agent_id: null, runtime_agent_id: null, ...over,
@@ -162,5 +163,61 @@ describe("townhall in the town", () => {
     expect(resourcesFor(ev("townhall.propose"))).toEqual(["townhall"]);
     expect(resourcesFor(ev("townhall.decide"))).toEqual(["townhall", "tasks"]);
     expect(describeEvent(ev("townhall.audit", "succeeded", { actor_type: "agent", actor_id: "aud", args_summary: { dissent: 1 } }), new Map([["aud", "Auditor"]]))).toBe("Auditor reviewed the Townhall proposals, with 1 dissent");
+  });
+});
+
+describe("errands: agents walk when something real happens", () => {
+  const T0 = Date.parse("2026-12-20T12:00:00Z");
+  const at = (ms: number) => new Date(T0 + ms).toISOString();
+  const chief = agent("cos", { role: "chief_of_staff", department_id: null });
+  const aud = agent("aud", { role: "auditor", department_id: "audit" });
+  const head = agent("head", { role: "department_head", department_id: "d2" });
+  const res = agent("res", { department_id: "d1" });
+  const people = [chief, aud, head, res];
+  const work = task("t", "assigned", ["res"], { department_id: "d1", title: "Find tools" });
+
+  it("the Chief of Staff carries a new task from you to its department, then goes back", () => {
+    const events = [ev("task.create", "succeeded", { occurred_at: at(0), target_id: "t" })];
+    let er = errandsFrom(events, people, [work], T0 + 1000);
+    expect(er.get("cos")).toMatchObject({ place: { kind: "dept", id: "d1" }, note: 'Handing over "Find tools"' });
+    expect(agentViews(people, [work], null, [], er).find((v) => v.id === "cos")).toMatchObject({ mood: "errand", place: { kind: "dept", id: "d1" } });
+    er = errandsFrom(events, people, [work], T0 + ERRAND_MS + 1);
+    expect(er.size).toBe(0);
+    expect(agentViews(people, [work], null, [], er).find((v) => v.id === "cos")).toMatchObject({ place: { kind: "hall" } });
+  });
+
+  it("an author walks to Audit to hand in work, and the auditor brings the verdict back", () => {
+    const events = [
+      ev("task.transition", "succeeded", { occurred_at: at(0), actor_type: "agent", actor_id: "res", target_id: "t", args_summary: { from: "in_progress", to: "review" } }),
+      ev("task.transition", "succeeded", { occurred_at: at(500), actor_type: "agent", actor_id: "aud", target_id: "t", args_summary: { from: "review", to: "done" } }),
+    ];
+    const er = errandsFrom(events, people, [work], T0 + 1000);
+    expect(er.get("res")?.place).toEqual({ kind: "audit" });
+    expect(er.get("aud")?.place).toEqual({ kind: "dept", id: "d1" });
+  });
+
+  it("department heads go to a Townhall when it is called and sit in while it is held", () => {
+    const er = errandsFrom([ev("townhall.call", "succeeded", { occurred_at: at(0), args_summary: { title: "Townhall 3" } })], people, [], T0 + 1000);
+    expect(er.get("head")).toMatchObject({ place: { kind: "hall" }, note: "Going to Townhall 3" });
+    const m = { id: "m", title: "Townhall 3", status: "auditing" as const, created_at: "", closed_at: null, proposals: 0, pending: 0, dissent: 0 };
+    expect(agentViews(people, [], null, [m]).find((v) => v.id === "head")).toMatchObject({ mood: "meeting", place: { kind: "hall" } });
+  });
+
+  it("the agent who gets an approved Townhall task picks it up at the hall instead of the Chief walking it over", () => {
+    const events = [
+      ev("task.create", "succeeded", { occurred_at: at(0), target_id: "t", args_summary: { via: "townhall" } }),
+      ev("townhall.decide", "succeeded", { occurred_at: at(0), args_summary: { decision: "approved", taskId: "t", assignedTo: "res" } }),
+    ];
+    const er = errandsFrom(events, people, [work], T0 + 1000);
+    expect(er.get("res")?.place).toEqual({ kind: "hall" });
+    expect(er.has("cos")).toBe(false);
+  });
+
+  it("ignores old, refused and unknown events, and never moves a stopped or paused agent", () => {
+    expect(errandsFrom([ev("task.create", "refused", { occurred_at: at(0), target_id: "t" })], people, [work], T0 + 1000).size).toBe(0);
+    expect(errandsFrom([ev("task.create", "succeeded", { occurred_at: at(-ERRAND_MS - 1), target_id: "t" })], people, [work], T0).size).toBe(0);
+    expect(errandsFrom([ev("task.create", "succeeded", { occurred_at: at(0), target_id: "missing" })], people, [work], T0).size).toBe(0);
+    const er = errandsFrom([ev("task.create", "succeeded", { occurred_at: at(0), target_id: "t" })], people, [work], T0 + 1000);
+    expect(agentViews(people, [work], { globalStop: true, stopFile: false }, [], er).find((v) => v.id === "cos")?.mood).toBe("paused");
   });
 });

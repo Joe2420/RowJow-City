@@ -9,6 +9,7 @@ import { Box, Cars, Island, Lamp, NeonTrim, Roads, Tower, glow, lambert } from "
 import { PixelPass } from "./PixelPass";
 import { DEPT_ACCENTS, LabelLayer, LabelProjector, buildingHeight, useLabelSpecs, type LabelSpec } from "./labels";
 import { MOOD_COLOR, agentViews, type AgentView } from "./sim";
+import { errandsFrom } from "./errands";
 
 
 function Pulse({ at, since, color }: { at: Vec2; since: number | undefined; color: string }) {
@@ -112,9 +113,18 @@ function Person({ view, target, halted, calm, onClick }: { view: AgentView; targ
 }
 
 function Scene({ calm, labels }: { calm: boolean; labels: LabelSpec[] }) {
-  const { departments, agents, tasks, stop, approvals, pulses, select, meetings } = useTown();
+  const { departments, agents, tasks, stop, approvals, pulses, select, meetings, events } = useTown();
   const halted = !!stop && (stop.globalStop || stop.stopFile);
-  const views = useMemo(() => agentViews(agents, tasks, stop, meetings), [agents, tasks, stop, meetings]);
+  // Errands end on their own, so re-check the clock every second while any is under way.
+  const [now, setNow] = useState(() => Date.now());
+  const errands = useMemo(() => errandsFrom(events, agents, tasks, now), [events, agents, tasks, now]);
+  useEffect(() => {
+    if (!errands.size) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [errands.size]);
+  useEffect(() => setNow(Date.now()), [events]);
+  const views = useMemo(() => agentViews(agents, tasks, stop, meetings, errands), [agents, tasks, stop, meetings, errands]);
   const plan = useMemo(() => townPlan(departments), [departments]);
   const villageOf = useMemo(() => new Map(plan.villages.map((v) => [v.parentId, v])), [plan]);
   const accentOf = (id: string) => DEPT_ACCENTS[(plan.accentIndex.get(id) ?? 0) % DEPT_ACCENTS.length]!;
@@ -127,13 +137,13 @@ function Scene({ calm, labels }: { calm: boolean; labels: LabelSpec[] }) {
   const placed = useMemo(() => {
     const groups = new Map<string, AgentView[]>();
     for (const v of views) {
-      const key = v.place.kind === "home" ? `d:${v.departmentId}` : v.place.kind;
+      const key = v.place.kind === "home" ? `d:${v.departmentId}` : v.place.kind === "dept" ? `d:${v.place.id}` : v.place.kind;
       (groups.get(key) ?? groups.set(key, []).get(key)!).push(v);
     }
     const out: Array<{ view: AgentView; target: Vec2 }> = [];
     for (const [key, list] of groups) {
       list.forEach((v, i) => {
-        const homeSpot = plan.home.get(v.departmentId ?? "") ?? HALL;
+        const homeSpot = plan.home.get(key.startsWith("d:") ? key.slice(2) : "") ?? HALL;
         const center: Vec2 = key === "hall" ? [HALL[0], HALL[1] + 3] : key === "audit" ? AUDIT : homeSpot;
         out.push({ view: v, target: crowd(center, list.length, i) });
       });

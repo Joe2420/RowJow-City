@@ -253,6 +253,22 @@ describe("townhall", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ask Research to check it" }));
     await waitFor(() => expect(posts).toEqual(["research"]));
   });
+  it("shows the Town's own ideas with why they were dropped, and points a tested one to its project", async () => {
+    useTown.setState({ departments: [{ id: "d2", name: "Video and Media" }] as never });
+    const idea = { problem: "", customer: "", idea: "", department_id: null, department_name: null, evidence: [], confidence: "high", expected_cost_eur: null, expected_upside: "", risks: [], validation_steps: [], research_task_id: "t1", research_status: "completed", created_by: "agent:a1" };
+    routes = {
+      "/api/opportunities": () => [200, [
+        { ...idea, id: "o1", title: "Tilt checklist", status: "validating", decision_note: "Research said test it: people ask weekly.", project_id: "p1" },
+        { ...idea, id: "o2", title: "Fee table", status: "dropped", decision_note: "Research said no: free tables exist.", project_id: null },
+      ]],
+      "/api/projects": () => [200, []],
+    };
+    render(<ProjectsPanel />);
+    expect(await screen.findByText("Research said no: free tables exist.")).toBeTruthy();
+    expect(screen.getAllByText(/the Town's own idea/).length).toBe(2);
+    expect(screen.getByText(/It is a project now/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Make it a project" })).toBeNull();
+  });
   it("proposes a project with only a name; Research fills the rest and approve waits for a whole plan", async () => {
     let sent: Record<string, unknown> | null = null;
     useTown.setState({ departments: [{ id: "d2", name: "Video and Media" }] as never });

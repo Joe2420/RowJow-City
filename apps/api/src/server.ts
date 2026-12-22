@@ -27,13 +27,13 @@ const autopilot = setInterval(() => {
   if (ticking) return;
   ticking = true;
   autopilotTick(db, config.STOP_FILE, config.USD_PER_EUR)
-    .then((r) => { if (r.approved.length || r.calledMeeting || r.closedMeeting || r.idleTasks.length || r.completed.length) app.log.info({ autopilot: r }, "townhall autopilot"); })
+    .then((r) => { if (r.approved.length || r.calledMeeting || r.closedMeeting || r.idleTasks.length || r.completed.length || r.projectSteps.length || r.ideaResearched) app.log.info({ autopilot: r }, "townhall autopilot"); })
     // Projects whose stop rule is hit are paused (a kill switch on the project); the owner resumes or kills them.
     .then(() => checkStopRules(db, config.USD_PER_EUR))
     .then((paused) => { if (paused.length) app.log.warn({ paused }, "projects paused by their stop rule"); })
     // Accepted research fills in empty project plans and moves researched ideas on (no model calls).
     .then(() => applyResearchResults(db))
-    .then((r) => { if (r.filled.length || r.ideas.length) app.log.info({ research: r }, "research results applied"); })
+    .then((r) => { if (r.filled.length || r.ideas.length || r.dropped.length || r.proposed.length) app.log.info({ research: r }, "research results applied"); })
     .catch((err) => app.log.error(err, "townhall autopilot failed"))
     .finally(() => { ticking = false; });
 }, 60_000);

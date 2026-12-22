@@ -1,22 +1,28 @@
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import type { FastifyPluginAsync } from "fastify";
+import type { FastifyPluginAsync, FastifyReply } from "fastify";
 import { z } from "zod";
 import type { AppDeps } from "../app.js";
 import { recordAudit } from "../audit.js";
 import { requireAgent, requireOwner } from "../auth.js";
 import { withTransaction } from "../db.js";
+import { cleanScene } from "../media/clean.js";
 import { ChartSchema, MANIM_LICENCE } from "../media/chart.js";
-import { MOODS, MUSIC_CHOICES, MUSIC_LICENCE, PICTURE_LICENCE, musicLibrary, pickTrack, pictureJob, scenePictures, stageLook, type MusicChoice } from "../media/look.js";
+import { MOODS, MUSIC_CHOICES, MUSIC_LICENCE, PICTURE_LICENCE, musicLibrary, pickTrack, pictureJob, scenePictures, stageLook, trackBeats, type MusicChoice } from "../media/look.js";
 import { FORMAT_NAMES, FORMATS, type FormatName, type Scene } from "../media/render.js";
 import { QUALITY_BAR, type Quality } from "../media/edit.js";
 import { FOOTAGE_LICENCE, stageFootage } from "../media/footage.js";
 import { THEME_NAMES, type ThemeName } from "../media/style.js";
 import { readStop } from "../stop.js";
-import { MediaError, VOICE_LICENCE, VOICES, type VoiceName } from "../media/voice.js";
+import { checkedTake, MediaError, VOICE_LICENCE, VOICES, wavDurationMs, type VoiceName } from "../media/voice.js";
 import { pickRules, rulesText, tagRender } from "../media/videolab.js";
 import { transitionTask } from "./tasks.js";
+import { STYLES } from "../media/practice.js";
+import { CHARACTERS, shotPrompt, voiceFor, type ScenePlan } from "../media/director.js";
+
+const LOOKS = ["rex", "koda", "vexa", "byte", "bull", "spook", "cartoon", "kinetic", "sketch", "footage"] as const;
+type Look = (typeof LOOKS)[number];
 import { authorise, refuse, taskFor, taskTarget } from "./gateway.js";
 
 /**
@@ -57,8 +63,20 @@ const OwnScriptBody = z.object({
   theme: z.enum(THEME_NAMES as [ThemeName, ...ThemeName[]]).default("night"),
   /** "auto" = the first mood that has a track in the music library on this PC, else none. */
   music: z.enum([...MUSIC_CHOICES, "auto"] as unknown as [string, ...string[]]).default("auto"),
+  /** "cartoon": the mascot in his night den (default); "kinetic": bold motion typography; "sketch": hand-drawn
+   * ink on paper; "footage": stock clips. */
+  look: z.enum(LOOKS).default("cartoon"),
   scenes: z.array(OwnScene).min(1).max(10),
 }).refine((b) => b.scenes.reduce((n, s) => n + s.narration.length, 0) <= 6000, { message: "narration is longer than 6000 characters in total" });
+
+/** A video from only a topic: the local scriptwriter writes it. */
+const TopicBody = z.object({
+  topic: z.string().trim().min(3).max(300),
+  notes: z.string().trim().max(1500).default(""),
+  voice: z.enum(VOICES as unknown as [VoiceName, ...VoiceName[]]).default("am_michael"),
+  music: z.enum([...MUSIC_CHOICES, "auto"] as unknown as [string, ...string[]]).default("auto"),
+  look: z.enum(LOOKS).default("cartoon"),
+});
 
 /** Draft posts for each platform. Text only: the Town never posts (social.post and media.publish stay behind G2). */
 const Posts = z.object({
@@ -75,7 +93,7 @@ export const MEDIA_LICENCES = [VOICE_LICENCE, "FFmpeg (LGPL/GPL build) for rende
 interface RenderRow { id: string; version: number; title: string; script: Scene[]; voice: string; format: FormatName; theme: string; script_hash: string; ok: boolean; duration_ms: number; bytes: string; file_sha256: string | null; output_tail: string; runtime_ms: number; created_at: Date; agent_id: string; music: string | null; pictures: number; charts: number; rerender_of: number | null; footage_clips: number; quality_score: number | null; quality: Quality | null; voice_only: boolean }
 
 /** What one render needs; shared by the Producer's render and the owner's "render again". */
-interface RenderJob { taskId: string; agentId: string; title: string; voice: VoiceName; format: FormatName; theme: ThemeName; scenes: Scene[]; music: MusicChoice; rerenderOf: number | null }
+export interface RenderJob { look?: Look; taskId: string; agentId: string; title: string; voice: VoiceName; format: FormatName; theme: ThemeName; scenes: Scene[]; music: MusicChoice; rerenderOf: number | null }
 interface RenderOutcome {
   version: number; ok: boolean; durationMs: number; bytes: number; output: string; pictures: number; charts: number; music: string | null; voiceDown?: string;
   /** Footage edit only: clips used and the quality gate's verdict. */
@@ -87,7 +105,9 @@ interface RenderOutcome {
  * the owner's PC, renders, and records the new version. Narration, pictures
  * and music copies are deleted afterwards; the video and its captions stay.
  */
-async function renderVersion({ db, voice, renderer, mediaDir, footage }: Pick<AppDeps, "db" | "voice" | "renderer" | "mediaDir" | "footage">, job: RenderJob, progress: (step: string) => Promise<void>): Promise<RenderOutcome> {
+export async function renderVersion({ db, voice, renderer, mediaDir, footage, music, studio }: Pick<AppDeps, "db" | "voice" | "renderer" | "mediaDir" | "footage" | "music" | "studio">, job: RenderJob, progress: (step: string) => Promise<void>): Promise<RenderOutcome> {
+  // Markdown and hashtag marks never reach the picture or the voice.
+  job = { ...job, scenes: job.scenes.map(cleanScene) };
   const { taskId: id } = job;
   const v = (await db.query<{ n: number }>("SELECT COALESCE(max(version), 0) + 1 AS n FROM task_media_renders WHERE task_id = $1", [id])).rows[0]!.n;
   const dir = mediaDirFor(mediaDir, id, v);
@@ -98,18 +118,107 @@ async function renderVersion({ db, voice, renderer, mediaDir, footage }: Pick<Ap
   let result: { ok: boolean; durationMs: number; bytes: number; sha: string | null; output: string; runtimeMs: number; charts: number; quality: Quality | null; edits: string[]; voiceOnly: boolean };
   let clips = 0;
   let footageNote = "";
+  let musicNote = "";
   let voiceDown: string | undefined;
   try {
+    // The story look (21 Dec): a character from CHARACTERS, a director's plan, AI pictures and a voice with emotion.
+    const character = job.look ? CHARACTERS[job.look] : undefined;
+    let plan: ScenePlan[] | null = null;
+    if (character && job.format === "vertical" && studio.director.enabled && await studio.picturesUp()) {
+      await progress("Directing: planning the shots and the emotion of each line");
+      try { plan = await studio.director.plan(job.scenes, character); } catch (e) { footageNote = `The director could not plan the shots (${(e as Error).message.slice(0, 120)}), so the drawn look was used.\n`; }
+    }
+    const expressive = plan && await studio.expressive.up();
+    const voiceChecks: Array<number | null> = [];
     for (const [i, s] of job.scenes.entries()) {
       await progress(`Recording the narration (scene ${i + 1} of ${job.scenes.length})`);
       const said = s.narration.replace(/\*/g, ""); // *stars* only mark words to make big on screen
-      const spoken = voice.speakTimed ? await voice.speakTimed(said, job.voice) : { wav: await voice.speak(said, job.voice), words: null };
+      const spoken = expressive && plan
+        ? await (async () => { const take = await checkedTake(studio.expressive, studio.ears, said, { ...voiceFor(plan[i]!.emotion, studio.tuning().voiceBoost, character), speaker: job.look }); voiceChecks.push(take.wer); if (take.heard?.length) writeFileSync(path.join(dir, `scene_${i + 1}.heard.json`), JSON.stringify(take.heard)); return { wav: take.wav, words: null }; })()
+        : voice.speakTimed ? await voice.speakTimed(said, job.voice) : { wav: await voice.speak(said, job.voice), words: null };
       writeFileSync(path.join(dir, `scene_${i + 1}.wav`), spoken.wav);
       if (spoken.words) writeFileSync(path.join(dir, `scene_${i + 1}.words.json`), JSON.stringify(spoken.words));
     }
-    look = stageLook(dir, scenePictures(mediaDir, id, job.scenes.length), pickTrack(mediaDir, job.music, id));
     // Vertical shorts get real footage when a free Pexels key is set; if any scene finds none, the picture style is used.
-    if (footage.enabled && job.format === "vertical") {
+    // The cartoon (default for the "Make a video" card since joe's 20 Dec ask): the mascot acts it out, no stock footage. Agent renders keep footage until they ask for it.
+    // All three drawn looks are made by the editor from the same acts; look.txt says which (and is kept, so a re-render keeps it).
+    if (plan && character) {
+      // One 6 GB graphics card: the voice is freed first, then all pictures are drawn, then the picture
+      // model is freed while the vision model checks them, then weak ones are redrawn once and checked again.
+      await studio.expressive.free?.();
+      const story: Array<{ scene: number; shot: number; image: string; camera: string; score: number; note: string; clip?: string; clipMs?: number }> = [];
+      try {
+        const shots = plan.flatMap((sp, i) => sp.shots.map((shot, k) => ({ i, k, shot, prompt: shotPrompt(shot, character, sp.emotion, STYLES[studio.tuning().style] ?? STYLES[0]), line: job.scenes[i]!.narration.replace(/\*/g, "") })));
+        const pngs: Buffer[] = [];
+        for (const [n, s] of shots.entries()) {
+          await progress(`Drawing picture ${n + 1} of ${shots.length}`);
+          pngs.push(await studio.pictures.draw(s.prompt, { width: 768, height: 1344, seed: 1000 + s.i * 10 + s.k }));
+        }
+        const checks = shots.map(() => ({ score: 10, note: "" }));
+        if (studio.judge.enabled) {
+          await studio.pictures.free?.();
+          try {
+            for (const [n, s] of shots.entries()) { await progress(`Checking picture ${n + 1} of ${shots.length}`); checks[n] = await studio.judge.score(pngs[n]!, s.line, s.shot.action); }
+            const weak = shots.map((_, n) => n).filter((n) => checks[n]!.score < 6);
+            if (weak.length) {
+              await studio.judge.release?.();
+              const again = new Map<number, Buffer>();
+              for (const n of weak) {
+                await progress(`Redrawing picture ${n + 1} (scored ${checks[n]!.score}/10: ${checks[n]!.note.slice(0, 60)})`);
+                again.set(n, await studio.pictures.draw(`${shots[n]!.prompt} Make sure it clearly shows: ${checks[n]!.note}`, { width: 768, height: 1344, seed: 5000 + shots[n]!.i * 10 + shots[n]!.k }));
+              }
+              await studio.pictures.free?.();
+              for (const [n, png] of again) {
+                const second = await studio.judge.score(png, shots[n]!.line, shots[n]!.shot.action);
+                if (second.score > checks[n]!.score) { pngs[n] = png; checks[n] = second; }
+              }
+            }
+          } catch { /* the check is a bonus; the pictures stand */ }
+          await studio.judge.release?.();
+        }
+        await studio.pictures.free?.();
+        // Every checked picture is brought to life by the image-to-video model; a shot that fails stays a still.
+        const clips = new Map<number, { file: string; ms: number }>();
+        if (studio.clips.enabled) {
+          for (const [n, s] of shots.entries()) {
+            await progress(`Animating shot ${n + 1} of ${shots.length}`);
+            try {
+              const c = await studio.clips.animate(pngs[n]!, `${s.shot.action}. ${character.name} moves expressively and naturally, lively facial expression, cinematic ${s.shot.camera} shot, smooth motion, high quality 3D animation.`, { seed: 2000 + s.i * 10 + s.k });
+              const file = `shot_${s.i + 1}_${s.k + 1}.mp4`;
+              writeFileSync(path.join(dir, file), c.mp4);
+              clips.set(n, { file, ms: c.ms });
+            } catch (e) { footageNote += `Shot ${n + 1} stayed a still (${(e as Error).message.slice(0, 100)}).\n`; }
+          }
+          await studio.clips.free?.();
+        }
+        for (const [n, s] of shots.entries()) {
+          const image = `shot_${s.i + 1}_${s.k + 1}.png`;
+          writeFileSync(path.join(dir, image), pngs[n]!);
+          const clip = clips.get(n);
+          story.push({ scene: s.i + 1, shot: s.k + 1, image, camera: s.shot.camera, score: checks[n]!.score, note: checks[n]!.note, ...(clip ? { clip: clip.file, clipMs: clip.ms } : {}) });
+        }
+        writeFileSync(path.join(dir, "story.json"), JSON.stringify(story));
+        writeFileSync(path.join(dir, "plan.json"), JSON.stringify(plan));
+        // What the practice scores: each voice take's word error rate (null = not checked).
+        writeFileSync(path.join(dir, "voice.json"), JSON.stringify({ wer: voiceChecks, tuning: studio.tuning() }));
+      } catch (e) { footageNote = `The pictures could not all be drawn (${(e as Error).message.slice(0, 120)}), so the drawn look was used.\n`; rmSync(path.join(dir, "story.json"), { force: true }); }
+      if (!existsSync(path.join(dir, "story.json"))) job = { ...job, look: "byte" };
+    }
+    // A fresh track for this video from the music maker on this PC; the library is the fallback.
+    let track = pickTrack(mediaDir, job.music, id);
+    if (job.music !== "none" && music.enabled) {
+      await progress("Making the music");
+      const secs = job.scenes.reduce((n, _, i) => n + wavDurationMs(readFileSync(path.join(dir, `scene_${i + 1}.wav`))) / 1000 + 0.4, 0);
+      try {
+        const file = await music.make(mediaDir, job.music, secs, `${id.slice(0, 8)}v${v}`);
+        if (file) { const beats = trackBeats(file); track = { file, mood: job.music, name: path.basename(file), ...(beats ? { beats } : {}) }; }
+      } catch (e) { musicNote = `New music could not be made (${(e as Error).message.slice(0, 160)}), so ${track ? "a library track" : "no music"} was used.\n`; }
+    }
+    look = stageLook(dir, scenePictures(mediaDir, id, job.scenes.length), track);
+    const cartoon = !!job.look && job.look !== "footage" && job.format === "vertical";
+    writeFileSync(path.join(dir, "look.txt"), cartoon ? job.look! : "footage");
+    if (cartoon) writeFileSync(path.join(dir, "cartoon.on"), "1");
+    else if (footage.enabled && job.format === "vertical") {
       await progress("Finding stock footage");
       try {
         const got = await stageFootage(dir, footage, job.scenes);
@@ -122,7 +231,7 @@ async function renderVersion({ db, voice, renderer, mediaDir, footage }: Pick<Ap
     const made = r.exitCode === 0 && existsSync(r.file);
     const data = made ? readFileSync(r.file) : null;
     result = {
-      ok: made, durationMs: r.durationMs, bytes: data?.length ?? 0, sha: data ? createHash("sha256").update(data).digest("hex") : null, output: `${footageNote}${r.output}`.slice(-4000), runtimeMs: r.runtimeMs, charts: made ? r.charts ?? 0 : 0,
+      ok: made, durationMs: r.durationMs, bytes: data?.length ?? 0, sha: data ? createHash("sha256").update(data).digest("hex") : null, output: `${footageNote}${musicNote}${r.output}`.slice(-4000), runtimeMs: r.runtimeMs, charts: made ? r.charts ?? 0 : 0,
       quality: made ? r.quality ?? null : null, edits: made ? r.edits ?? [] : [], voiceOnly: made && existsSync(path.join(dir, "video_voice_only.mp4")),
     };
   } catch (e) {
@@ -131,7 +240,7 @@ async function renderVersion({ db, voice, renderer, mediaDir, footage }: Pick<Ap
   }
   // Narration files, picture and music copies are only inputs; the video and its captions are what is kept.
   for (const f of readdirSync(dir)) {
-    if (/^scene_\d+(\.(wav|words\.json|png|jpg|webp)|_chart\.mov)$/.test(f) || /^clip_\d+_\d+\.mp4$/.test(f) || ["music.audio", "beats.json", "charts.json", "chart.py", "manim"].includes(f)) rmSync(path.join(dir, f), { recursive: true, force: true });
+    if (/^scene_\d+(\.(wav|words\.json|heard\.json|png|jpg|webp)|_chart\.mov)$/.test(f) || /^clip_\d+_\d+\.mp4$/.test(f) || ["music.audio", "beats.json", "charts.json", "chart.py", "manim", "cartoon.on"].includes(f)) rmSync(path.join(dir, f), { recursive: true, force: true });
   }
   if (voiceDown) return { version: v, ok: false, durationMs: 0, bytes: 0, output: voiceDown, pictures: 0, charts: 0, music: null, voiceDown, footageClips: 0, quality: null };
   await db.query(
@@ -142,7 +251,12 @@ async function renderVersion({ db, voice, renderer, mediaDir, footage }: Pick<Ap
   );
   // Video Lab: record which playbook rules this video really has, so real results can judge them.
   if (result.ok && job.scenes[0]) await tagRender(db, id, v, job.scenes[0].heading, result.durationMs, result.edits);
-  return { version: v, ok: result.ok, durationMs: result.durationMs, bytes: result.bytes, output: result.ok ? footageNote : result.output, pictures: look.pictures, charts: result.charts, music: look.music, footageClips: result.ok ? clips : 0, quality: result.quality };
+  return { version: v, ok: result.ok, durationMs: result.durationMs, bytes: result.bytes, output: result.ok ? `${footageNote}${musicNote}` : result.output, pictures: look.pictures, charts: result.charts, music: look.music, footageClips: result.ok ? clips : 0, quality: result.quality };
+}
+
+/** The look a version was made in (older versions have no note: footage). */
+function lookOf(dir: string): Look {
+  try { const l = readFileSync(path.join(dir, "look.txt"), "utf8").trim(); return (LOOKS as readonly string[]).includes(l) ? l as Look : "footage"; } catch { return "footage"; }
 }
 
 export const scriptHash = (title: string, voice: string, scenes: Scene[], look: string) => createHash("sha256").update(JSON.stringify({ title, voice, look, scenes })).digest("hex");
@@ -176,7 +290,7 @@ export function mediaDirFor(root: string, taskId: string, version: number): stri
   return path.join(root, z.string().uuid().parse(taskId), `v${version}`);
 }
 
-export function agentMediaRoutes({ config, db, voice, renderer, mediaDir, footage }: AppDeps): FastifyPluginAsync {
+export function agentMediaRoutes({ config, db, voice, renderer, mediaDir, footage, music, studio }: AppDeps): FastifyPluginAsync {
   const usdPerEur = config.USD_PER_EUR;
   return async (app) => {
     app.addHook("preHandler", requireAgent(db));
@@ -220,7 +334,7 @@ export function agentMediaRoutes({ config, db, voice, renderer, mediaDir, footag
         enabled: voice.enabled && renderer.enabled,
         formats: FORMAT_NAMES,
         // Moods that have at least one track in the music library on the owner's PC.
-        music: MOODS.filter((m) => musicLibrary(mediaDir).some((t) => t.mood === m)),
+        music: music.enabled ? [...MOODS] : MOODS.filter((m) => musicLibrary(mediaDir).some((t) => t.mood === m)),
         last: last.rows[0] ? { version: last.rows[0].version, title: last.rows[0].title, voice: last.rows[0].voice, format: last.rows[0].format, scenes: last.rows[0].script, ok: last.rows[0].ok } : null,
       };
     });
@@ -233,7 +347,7 @@ export function agentMediaRoutes({ config, db, voice, renderer, mediaDir, footag
       if (!voice.enabled || !renderer.enabled) return reply.code(424).send({ error: "media_off", detail: "Video and Media is switched off (MEDIA=off)." });
       const ok = await allow(agentId, id, { taskId: id, op: "render", scenes: b.scenes.length });
       if (!ok.ok) return refuse(reply, ok.reason);
-      const out = await renderVersion({ db, voice, renderer, mediaDir, footage }, { taskId: id, agentId, title: b.title, voice: b.voice, format: b.format, theme: b.theme, scenes: b.scenes, music: b.music, rerenderOf: null }, (step) => progress(agentId, id, step));
+      const out = await renderVersion({ db, voice, renderer, mediaDir, footage, music, studio }, { taskId: id, agentId, title: b.title, voice: b.voice, format: b.format, theme: b.theme, scenes: b.scenes, music: b.music, rerenderOf: null }, (step) => progress(agentId, id, step));
       if (out.voiceDown) {
         await recordAudit(db, { actorType: "agent", actorId: agentId, action: "media.render", targetType: "task", targetId: id, args: { version: out.version, error: "voice_unavailable" }, outcome: "failed" });
         return reply.code(424).send({ error: "voice_unavailable", detail: out.voiceDown });
@@ -310,7 +424,7 @@ export function agentMediaRoutes({ config, db, voice, renderer, mediaDir, footag
 let ownBusy = false;
 export const ownRenders = new Set<Promise<void>>();
 
-export function ownerMediaRoutes({ config, db, mediaDir, voice, renderer, footage }: AppDeps): FastifyPluginAsync {
+export function ownerMediaRoutes({ config, db, mediaDir, voice, renderer, footage, music, writer, studio }: AppDeps): FastifyPluginAsync {
   return async (app) => {
     app.addHook("preHandler", requireOwner(db));
     const owner = (req: { principal: { id: string } | null }) => req.principal!.id;
@@ -392,7 +506,7 @@ export function ownerMediaRoutes({ config, db, mediaDir, voice, renderer, footag
     // the voice and FFmpeg run on the PC as before. Not while the Producer is still working on it.
     app.post("/tasks/:id/media/:version/rerender", async (req, reply) => {
       const { id, version } = Version.parse(req.params);
-      const { music } = z.object({ music: z.enum(MUSIC_CHOICES as unknown as [MusicChoice, ...MusicChoice[]]).optional() }).parse(req.body ?? {});
+      const { music: asked } = z.object({ music: z.enum(MUSIC_CHOICES as unknown as [MusicChoice, ...MusicChoice[]]).optional() }).parse(req.body ?? {});
       if (!voice.enabled || !renderer.enabled) return reply.code(424).send({ error: "media_off", detail: "Video and Media is switched off (MEDIA=off)." });
       const stop = await readStop(db, config.STOP_FILE);
       if (stop.globalStop || stop.stopFile) return reply.code(423).send({ error: "emergency_stop", detail: "The emergency stop is on." });
@@ -401,10 +515,11 @@ export function ownerMediaRoutes({ config, db, mediaDir, voice, renderer, footag
       if (["assigned", "in_progress"].includes(task.status)) return reply.code(409).send({ error: "producer_working", detail: "The Producer is still working on this task." });
       const row = (await db.query<RenderRow>("SELECT * FROM task_media_renders WHERE task_id = $1 AND version = $2", [id, version])).rows[0];
       if (!row) return reply.code(404).send({ error: "no_render" });
-      const mood = music ?? (row.music ? (row.music.split(":")[0] as MusicChoice) : (MOODS.find((m) => musicLibrary(mediaDir).some((t) => t.mood === m)) ?? "none"));
-      const out = await renderVersion({ db, voice, renderer, mediaDir, footage }, {
+      const mood = asked ?? (row.music ? (row.music.split(":")[0] as MusicChoice) : (MOODS.find((m) => musicLibrary(mediaDir).some((t) => t.mood === m)) ?? "none"));
+      const out = await renderVersion({ db, voice, renderer, mediaDir, footage, music, studio }, {
         taskId: id, agentId: row.agent_id, title: row.title, voice: row.voice as VoiceName, format: row.format,
         theme: (THEME_NAMES as string[]).includes(row.theme) ? row.theme as ThemeName : "night", scenes: row.script, music: mood, rerenderOf: version,
+        look: lookOf(mediaDirFor(mediaDir, id, version)),
       }, async () => undefined);
       if (out.voiceDown) return reply.code(424).send({ error: "voice_unavailable", detail: out.voiceDown });
       await recordAudit(db, { actorType: "owner", actorId: owner(req), action: "media.render", targetType: "task", targetId: id, args: { version: out.version, rerenderOf: version, music: out.music, pictures: out.pictures, durationMs: out.durationMs }, outcome: out.ok ? "succeeded" : "failed" });
@@ -414,8 +529,11 @@ export function ownerMediaRoutes({ config, db, mediaDir, voice, renderer, footag
 
     // A video from the owner's own script: a new Video and Media task, rendered at once. No model call and
     // no Townhall item (it has no report), so it costs nothing but the PC's time. Nothing is posted.
-    app.post("/media/own-script", async (req, reply) => {
-      const b = OwnScriptBody.parse(req.body);
+    /**
+     * Starts a video the owner asked for: from their own script, or from only a topic (the local
+     * scriptwriter writes it first). Answers at once; the video is made in the background, one at a time.
+     */
+    async function startVideo(reply: FastifyReply, ownerId: string, b: z.infer<typeof OwnScriptBody>, topic: { topic: string; notes: string } | null) {
       if (!voice.enabled || !renderer.enabled) return reply.code(424).send({ error: "media_off", detail: "Video and Media is switched off (MEDIA=off)." });
       const stop = await readStop(db, config.STOP_FILE);
       if (stop.globalStop || stop.stopFile) return reply.code(423).send({ error: "emergency_stop", detail: "The emergency stop is on." });
@@ -428,38 +546,55 @@ export function ownerMediaRoutes({ config, db, mediaDir, voice, renderer, footag
       if (!dept) return reply.code(404).send({ error: "no_media_department" });
       if (!dept.agent_id) return reply.code(409).send({ error: "no_media_agent", detail: "Video and Media has no agent yet; run agents:setup once." });
       if (ownBusy) return reply.code(409).send({ error: "already_making_a_video", detail: "A video from your own script is still being made. Wait for it to finish (about 3 minutes)." });
-      const ownerId = owner(req);
       const taskId = await withTransaction(db, async (tx) => {
         const t = await tx.query<{ id: string }>(
           `INSERT INTO tasks (title, purpose, requested_by, department_id, status, reviewer_outcome, inputs, status_note)
            VALUES ($1, $2, $3, $4, 'completed', $5, $6, $7) RETURNING id`,
-          [b.title, "A video from your own script. Made by the Town without a model call.", `owner:${ownerId}`, dept.id,
-            JSON.stringify({ verdict: "own_script", notes: "You wrote this script yourself, so no agent or Auditor was involved." }), JSON.stringify({ ownScript: true }), "Making the video"],
+          [b.title, topic ? `A video about "${topic.topic}". The script is written by the free model on this PC, then animated by the Town.` : "A video from your own script. Made by the Town without a model call.", `owner:${ownerId}`, dept.id,
+            JSON.stringify(topic ? { verdict: "own_topic", notes: "You gave the topic; the free local scriptwriter wrote the script. No agent or Auditor was involved." } : { verdict: "own_script", notes: "You wrote this script yourself, so no agent or Auditor was involved." }),
+            JSON.stringify(topic ? { ownScript: true, topic: topic.topic } : { ownScript: true }), topic ? "Writing the script" : "Making the video"],
         );
         const id = t.rows[0]!.id;
-        await recordAudit(tx, { actorType: "owner", actorId: ownerId, action: "task.create", targetType: "task", targetId: id, args: { title: b.title, via: "media.own_script", scenes: b.scenes.length }, outcome: "succeeded" });
+        await recordAudit(tx, { actorType: "owner", actorId: ownerId, action: "task.create", targetType: "task", targetId: id, args: { title: b.title, via: topic ? "media.topic" : "media.own_script", scenes: b.scenes.length }, outcome: "succeeded" });
         return id;
       });
       // "auto" prefers energy: a short wants drive, not a calm bed.
       const ENERGY: MusicChoice[] = ["upbeat", "cinematic", "tense", "inspiring", "playful", "calm"];
-      const music = (b.music === "auto" ? (ENERGY.find((m) => musicLibrary(mediaDir).some((t) => t.mood === m)) ?? "none") : b.music) as MusicChoice;
+      let mood = (b.music === "auto" ? (music.enabled ? "upbeat" : (ENERGY.find((m) => musicLibrary(mediaDir).some((t) => t.mood === m)) ?? "none")) : b.music) as MusicChoice;
       // The render takes minutes, so answer at once and make the video in the background, one at a time.
       ownBusy = true;
       const done = (async () => {
         try {
-          const out = await renderVersion({ db, voice, renderer, mediaDir, footage }, {
-            taskId, agentId: dept.agent_id!, title: b.title, voice: b.voice, format: b.format, theme: b.theme, scenes: b.scenes, music, rerenderOf: null,
+          if (topic) {
+            const w = await writer.write(topic.topic, topic.notes);
+            b = { ...b, title: w.title, scenes: w.scenes.map((s) => ({ ...s, bullets: [] })) };
+            if (b.music === "auto" && music.enabled) mood = w.music;
+            await db.query("UPDATE tasks SET title = $2, status_note = 'Making the video', updated_at = now() WHERE id = $1", [taskId, b.title.slice(0, 200)]);
+            await recordAudit(db, { actorType: "owner", actorId: ownerId, action: "media.script_written", targetType: "task", targetId: taskId, args: { writer: "local", scenes: b.scenes.length }, outcome: "succeeded" });
+          }
+          const out = await renderVersion({ db, voice, renderer, mediaDir, footage, music, studio }, {
+            taskId, agentId: dept.agent_id!, title: b.title, voice: b.voice, format: b.format, theme: b.theme, scenes: b.scenes, music: mood, rerenderOf: null, look: b.look,
           }, async (step) => { await db.query("UPDATE tasks SET status_note = $2, updated_at = now() WHERE id = $1", [taskId, step.slice(0, 200)]); });
           await recordAudit(db, { actorType: "owner", actorId: ownerId, action: "media.render", targetType: "task", targetId: taskId, args: { version: out.version, ownScript: true, format: b.format, scenes: b.scenes.length, music: out.music, footageClips: out.footageClips, durationMs: out.durationMs, ...(out.voiceDown ? { error: "voice_unavailable" } : {}) }, outcome: out.ok ? "succeeded" : "failed" });
           await db.query("UPDATE tasks SET status_note = $2, updated_at = now() WHERE id = $1", [taskId, out.ok ? "" : `The video failed: ${(out.voiceDown ?? out.output).slice(-180)}`]);
         } catch (e) {
-          app.log.error(e, "own-script video failed");
+          app.log.error(e, "owner video failed");
           await db.query("UPDATE tasks SET status_note = $2, updated_at = now() WHERE id = $1", [taskId, `The video failed: ${(e as Error).message.slice(0, 180)}`]).catch(() => undefined);
         } finally { ownBusy = false; }
       })();
       ownRenders.add(done);
       void done.finally(() => ownRenders.delete(done));
       return reply.code(202).send({ taskId, started: true });
+    }
+
+    app.post("/media/own-script", async (req, reply) => startVideo(reply, owner(req), OwnScriptBody.parse(req.body), null));
+
+    // Only a topic: the free scriptwriter on this PC writes a catchy script, then the Town animates it.
+    app.post("/media/topic", async (req, reply) => {
+      const t = TopicBody.parse(req.body);
+      if (!writer.enabled) return reply.code(424).send({ error: "writer_off", detail: "No local scriptwriter is set up (Ollama). Write the script yourself for now." });
+      const b = OwnScriptBody.parse({ title: t.topic.slice(0, 200), voice: t.voice, look: t.look, music: t.music, scenes: [{ heading: t.topic.slice(0, 120), narration: "Written by the local scriptwriter." }] });
+      return startVideo(reply, owner(req), b, { topic: t.topic, notes: t.notes });
     });
 
     // The video itself, with byte ranges so the browser can seek.

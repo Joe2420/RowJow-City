@@ -72,7 +72,7 @@ export interface Opportunity {
   evidence: { note: string; url: string | null; taskId: string | null }[]; confidence: "low" | "medium" | "high";
   expected_cost_eur: string | null; expected_upside: string; risks: string[]; validation_steps: string[];
   status: "idea" | "researching" | "validating" | "approved" | "parked" | "dropped"; decision_note: string;
-  research_task_id: string | null; research_status: string | null; project_id: string | null;
+  research_task_id: string | null; research_status: string | null; project_id: string | null; created_by?: string;
 }
 export interface OpportunityInput { title: string; problem?: string; customer?: string; idea?: string; departmentId?: string | null; confidence?: "low" | "medium" | "high"; expectedCostEur?: number | null; expectedUpside?: string }
 export interface Project {
@@ -191,8 +191,10 @@ export const api = {
   useAsStyleGuide: (taskId: string) => call<{ ok: true }>("POST", "/api/media/style-guide", { taskId }),
   mediaRenders: (taskId: string) => call<MediaRender[]>("GET", `/api/tasks/${encodeURIComponent(taskId)}/media`),
   mediaLibrary: () => call<MediaLibrary>("GET", "/api/media/library"),
-  ownScriptVideo: (b: { title: string; voice?: string; music?: string; scenes: OwnScene[] }) =>
+  ownScriptVideo: (b: { title: string; voice?: string; music?: string; look?: string; scenes: OwnScene[] }) =>
     call<{ taskId: string; started: boolean }>("POST", "/api/media/own-script", b),
+  topicVideo: (b: { topic: string; notes?: string; voice?: string; music?: string; look?: string }) =>
+    call<{ taskId: string; started: boolean }>("POST", "/api/media/topic", b),
   rerenderMedia: (taskId: string, version: number) => call<{ version: number; ok: boolean; pictures: number; music: string | null; output: string }>("POST", `/api/tasks/${encodeURIComponent(taskId)}/media/${version}/rerender`, {}),
   researchStyleGuide: () => call<{ taskId: string; assigned: boolean }>("POST", "/api/media/style-guide/research", {}),
   financeReport: () => call<{ taskId: string; assigned: boolean }>("POST", "/api/finance/report", {}),
