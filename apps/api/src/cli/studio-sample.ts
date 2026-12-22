@@ -27,6 +27,8 @@ const deps = studioDeps(config, mediaDir, () => readChampion(mediaDir));
 const say = clock();
 if (!config.OLLAMA_URL) throw new Error("OLLAMA_URL is not set.");
 
+// A picture or clip model left in memory by an earlier job keeps the big writer from loading (22 Dec: "CUDA out of memory").
+await deps.studio.pictures.free?.();
 const writerModel = await pickWriterModel(config.OLLAMA_URL, config.WRITER_MODEL, config.OLLAMA_MODEL);
 say(`Writers' room on ${writerModel}`);
 // Each character gets its own script, written in its voice (reused today unless NEW_SCRIPT=1).
