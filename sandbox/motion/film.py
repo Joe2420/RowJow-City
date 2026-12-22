@@ -50,7 +50,7 @@ def build(plan, voice, job, chars, plates):
             o = {q: v for q, v in p.items() if q not in ("at", "until", "x", "y", "layer", "land", "plug", "flip", "stops")}
             o.update(id=f"{i + 1}{k + 1}_{p['prop']}", seconds=n / FPS, rimA=plan["palettes"][sc]["accent2"], rimB=plan["palettes"][sc]["accent"])
             rel = lambda q: round((fr(q) - f0) / FPS, 3)
-            if "land" in p: o["run"] = rel(p["land"]); sounds.append(("count", f0, o["run"])); sounds.append(("hit", fr(p["land"]), 0))
+            if "land" in p: o["run"] = rel(p["land"]); sounds.append(("count", f0, o["run"])); sounds.append(("ding", fr(p["land"]) + 9, 0))  # after the word, not on it
             if "plug" in p: o["at"] = rel(p["plug"]) + 0.12; sounds.append(("plug", fr(p["plug"]) + 3, 0))
             if "flip" in p: o["at"] = rel(p["flip"]); sounds.append(("click", fr(p["flip"]), 0))
             if "stops" in p: o["stops"] = [rel(q) for q in p["stops"]]; sounds.append(("spin", f0, max(o["stops"]))); sounds += [("clunk", fr(q), 0) for q in p["stops"]]

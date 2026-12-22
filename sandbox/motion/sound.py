@@ -45,6 +45,7 @@ def fx(name, d):
     if name == "sweep": return whoosh(0.55, 250, 3000) * 0.95
     if name == "pop": t = T(0.13); return np.sin(2 * np.pi * (380 * t + 1500 * t ** 2)) * np.exp(-26 * t) * 0.5
     if name == "hit": t = T(0.5); return np.sin(2 * np.pi * (48 * t + 34 * (1 - np.exp(-18 * t)) / 18 * 2)) * np.exp(-7 * t) * 0.8 + np.pad(tone(1568, 0.4, 9) * 0.16, (0, int(SR * 0.5) - int(SR * 0.4)))
+    if name == "ding": return tone(1568, 0.5, 8) * 0.22 + tone(2352, 0.5, 10) * 0.1
     if name == "clunk": t = T(0.16); return (np.sin(2 * np.pi * 140 * t) * np.exp(-30 * t) + 0.4 * band(RNG.standard_normal(len(t)), 900, 2600) * np.exp(-60 * t)) * 0.6
     if name == "click": t = T(0.09); return band(RNG.standard_normal(len(t)), 1500, 6000) * np.exp(-90 * t) * 0.9 + np.sin(2 * np.pi * 210 * t) * np.exp(-60 * t) * 0.5
     if name == "plug": x = np.zeros(int(SR * 0.7)); c = fx("click", 0) * 0.7; x[:len(c)] += c; a, b = tone(784, 0.5, 7), tone(1175, 0.55, 6); s = int(SR * 0.08); x[s:s + len(a)] += a * 0.2; s = int(SR * 0.17); x[s:s + int(SR * 0.53)] += b[:int(SR * 0.53)] * 0.22; return x
