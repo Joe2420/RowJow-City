@@ -28,6 +28,8 @@ export interface RenderResult extends CheckResult {
   durationMs: number; file: string; /** Scenes drawn as animated charts. */ charts?: number;
   /** Footage edits only: the quality gate's verdict, and the editing rules the video really has. */
   quality?: Quality; edits?: string[];
+  /** The Remotion creator edit drew the picture (false: plain FFmpeg captions). */
+  creatorEdit?: boolean;
 }
 
 export interface Renderer {
@@ -291,7 +293,7 @@ export function writeJob(jobDir: string, scenes: Scene[], format: FormatName = "
 
 export class DockerRenderer implements Renderer {
   readonly enabled = true;
-  constructor(private readonly image: string, private readonly stopFile: string, private readonly timeoutMs = 15 * 60_000, private readonly manimImage = "") {}
+  constructor(private readonly image: string, private readonly stopFile: string, private readonly timeoutMs = 15 * 60_000, private readonly manimImage = "", private readonly editorImage = "") {}
   async render(jobDir: string, scenes: Scene[], format: FormatName = "landscape", theme: ThemeName = "night"): Promise<RenderResult> {
     // On Linux, run as the owner of the job folder so the container can write to it. Docker Desktop (Windows) maps this itself.
     const user = typeof process.getuid === "function" && process.platform === "linux" ? ["--user", `${process.getuid()}:${process.getgid?.() ?? process.getuid()}`] : [];
@@ -312,20 +314,43 @@ export class DockerRenderer implements Renderer {
     }
     // Real footage staged (footage.json): the fast-cut edit. Otherwise the slide video.
     const footage = existsSync(path.join(jobDir, "footage.json"));
-    const edit = footage ? writeEditJob(jobDir, scenes, format, theme) : null;
+    // The cartoon needs the editor to draw the mascot; without it, the slide video is made instead.
+    const cartoon = !footage && !!this.editorImage && existsSync(path.join(jobDir, "cartoon.on"));
+    const edit = footage || cartoon ? writeEditJob(jobDir, scenes, format, theme) : null;
     const job = edit ?? writeJob(jobDir, scenes, format, theme);
-    const r = await runDocker([
+    const ffmpeg = (script: string) => runDocker([
       "--network", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
       "--memory", "2g", "--pids-limit", "256", "--read-only", "--tmpfs", "/tmp:rw,size=256m",
       "-e", "HOME=/tmp", "-e", "XDG_CACHE_HOME=/tmp/cache", ...user,
-      "-v", `${path.resolve(jobDir)}:/job`, "-w", "/job", this.image, "sh", "/job/render.sh",
+      "-v", `${path.resolve(jobDir)}:/job`, "-w", "/job", this.image, "sh", `/job/${script}`,
     ], `rowjow-media-${Date.now()}`, this.stopFile, this.timeoutMs);
+    let r: CheckResult;
+    let editor = false;
+    if (edit && this.editorImage) {
+      // The creator edit: FFmpeg cuts the shots and the voice, Remotion draws the picture, FFmpeg mixes and checks.
+      const a = await ffmpeg("prep.sh");
+      let notes = a.output;
+      if (a.exitCode === 0) {
+        const e = await runDocker([
+          "--network", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+          "--memory", "6g", "--shm-size", "1g", "--pids-limit", "1024", "--read-only", "--tmpfs", "/tmp:rw,size=1g",
+          "-e", "HOME=/tmp", ...user,
+          "-v", `${path.resolve(jobDir)}:/job`, "-w", "/app", this.editorImage, "node", "render.mjs", "/app/build", "/job",
+        ], `rowjow-editor-${Date.now()}`, this.stopFile, this.timeoutMs);
+        editor = e.exitCode === 0;
+        notes += editor ? "creator edit: done\n" : `creator edit failed, plain captions used (${e.output.slice(-300).trim()})\n`;
+        const pic = editor ? null : await ffmpeg("picture.sh");
+        const b = pic && pic.exitCode !== 0 ? pic : await ffmpeg("finish.sh");
+        r = { ...b, output: `${notes}${b.output}`, runtimeMs: a.runtimeMs + e.runtimeMs + (pic?.runtimeMs ?? 0) + b.runtimeMs };
+      } else r = a;
+    } else r = await ffmpeg("render.sh");
     const out: RenderResult = { ...r, charts, output: `${chartNote}${r.output}`, durationMs: job.durationMs, file: path.join(jobDir, "video.mp4") };
     if (edit && r.exitCode === 0) {
       let log = "";
       try { log = readFileSync(path.join(jobDir, "quality.log"), "utf8"); } catch { /* not measured: the gate counts it as failed */ }
       out.quality = qualityGate({ shots: edit.shots, durationMs: edit.durationMs, hook: scenes[0]?.heading ?? "", log, width: FORMATS[format].w, height: FORMATS[format].h });
       out.edits = [...EDIT_RULES];
+      out.creatorEdit = editor;
     }
     return out;
   }

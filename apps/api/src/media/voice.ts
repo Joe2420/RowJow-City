@@ -4,6 +4,8 @@
  * the CPU; no audio leaves the machine.
  */
 
+import { spoken } from "./clean.js";
+
 /** Voices the Producer may pick from (Kokoro's English voices). */
 export const VOICES = ["af_heart", "af_bella", "am_michael", "am_adam", "bf_emma", "bm_george"] as const;
 export type VoiceName = (typeof VOICES)[number];
@@ -30,7 +32,7 @@ export class KokoroVoice implements Voice {
       r = await fetch(`${this.url.replace(/\/$/, "")}/v1/audio/speech`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ model: "kokoro", input: text, voice, response_format: "wav", speed: 1, stream: false }),
+        body: JSON.stringify({ model: "kokoro", input: spoken(text), voice, response_format: "wav", speed: 1, stream: false }),
         signal: AbortSignal.timeout(this.timeoutMs),
       });
     } catch (e) {
@@ -48,7 +50,7 @@ export class KokoroVoice implements Voice {
       const r = await fetch(`${this.url.replace(/\/$/, "")}/dev/captioned_speech`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ model: "kokoro", input: text, voice, response_format: "wav", speed: 1, stream: false }),
+        body: JSON.stringify({ model: "kokoro", input: spoken(text), voice, response_format: "wav", speed: 1, stream: false }),
         signal: AbortSignal.timeout(this.timeoutMs),
       });
       if (r.ok) {
@@ -102,4 +104,69 @@ export function silentWav(ms: number, rate = 24_000): Buffer {
   h.writeUInt32LE(rate, 24); h.writeUInt32LE(rate * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34);
   h.write("data", 36, "ascii"); h.writeUInt32LE(samples * 2, 40);
   return Buffer.concat([h, Buffer.alloc(samples * 2)]);
+}
+
+/**
+ * Narration with emotion (joe, 21 Dec: "more emotion to what he is saying, not bland"): Chatterbox
+ * (MIT) on the owner's GPU, served by sandbox/voice/server.py. Each scene gets the director's emotion
+ * as an exaggeration setting. Only the built-in voice or voices the owner owns or has consent for.
+ */
+export interface ExpressiveVoice {
+  readonly enabled: boolean;
+  up(): Promise<boolean>;
+  speak(text: string, s: { exaggeration: number; cfg_weight: number; temperature: number; seed?: number; instruct?: string; speaker?: string }): Promise<Buffer>;
+  /** Gives the graphics card back at once. */
+  free?(): Promise<void>;
+}
+export const noExpressiveVoice: ExpressiveVoice = { enabled: false, up: async () => false, speak: async () => { throw new MediaError("voice_off", "No expressive voice is set up."); } };
+
+export function chatterboxVoice(baseUrl: string, fetchImpl: typeof fetch = fetch): ExpressiveVoice {
+  const url = (p: string) => new URL(p, baseUrl).toString();
+  return {
+    enabled: true,
+    async free() { await fetchImpl(url("/free"), { method: "POST", signal: AbortSignal.timeout(20_000) }).catch(() => undefined); },
+    async up() { try { return (await fetchImpl(url("/health"), { signal: AbortSignal.timeout(3000) })).ok; } catch { return false; } },
+    async speak(text, s) {
+      const r = await fetchImpl(url("/tts"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: spoken(text), seed: 7, ...s }), signal: AbortSignal.timeout(5 * 60_000) });
+      if (!r.ok) throw new MediaError("voice_failed", `The expressive voice answered ${r.status}: ${(await r.text()).slice(0, 200)}`);
+      return Buffer.from(await r.arrayBuffer());
+    },
+  };
+}
+
+/** Share of the script's words the listener did not hear as written (0 = perfect), after both are normalised. */
+export function wordErrorRate(script: string, heard: string): number {
+  const norm = (t: string) => spoken(t).toLowerCase().replace(/[^a-z0-9' ]+/g, " ").split(/\s+/).filter(Boolean);
+  const a = norm(script), b = norm(heard);
+  if (!a.length) return 0;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length]! / a.length;
+}
+
+/**
+ * A take is listened back by speech-to-text; a garbled one (a skipped, slurred or made-up word, the
+ * "he has a stroke" moment joe heard on 21 Dec) is recorded again with another seed. The best take wins.
+ */
+export async function checkedTake(
+  voice: ExpressiveVoice, ears: { enabled: boolean; transcribe(a: Uint8Array, name: string, lang?: string): Promise<{ text: string; words?: Array<{ word: string; start: number; end: number }> }> },
+  text: string, s: { exaggeration: number; cfg_weight: number; temperature: number; instruct?: string; speaker?: string }, opts: { tries?: number; good?: number } = {},
+): Promise<{ wav: Buffer; wer: number | null; takes: number; heard?: Array<{ word: string; start: number; end: number }> }> {
+  const seeds = [7, 21, 42, 77].slice(0, opts.tries ?? 3);
+  let best: { wav: Buffer; wer: number | null; heard?: Array<{ word: string; start: number; end: number }> } | null = null;
+  for (const [k, seed] of seeds.entries()) {
+    // Each retake is a touch calmer: wild takes are the ones that slur.
+    const wav = await voice.speak(text, { ...s, seed, exaggeration: Math.max(0.3, s.exaggeration - k * 0.1) });
+    if (!ears.enabled) return { wav, wer: null, takes: 1 };
+    let wer: number;
+    let heard: Array<{ word: string; start: number; end: number }> | undefined;
+    try { const t = await ears.transcribe(wav, "take.wav", "en"); wer = wordErrorRate(text, t.text); heard = t.words; } catch { return { wav: best?.wav ?? wav, wer: best?.wer ?? null, takes: k + 1, ...(best?.heard ? { heard: best.heard } : {}) }; }
+    if (!best || best.wer === null || wer < best.wer) best = { wav, wer, ...(heard ? { heard } : {}) };
+    if (wer <= (opts.good ?? 0.1)) return { ...best, takes: k + 1 };
+  }
+  return { ...best!, takes: seeds.length };
 }

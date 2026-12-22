@@ -1,0 +1,50 @@
+{
+  "look": "rex",
+  "title": "Bro, It's 2 A.M.",
+  "music": "hype",
+  "music_brief": "bouncy trap at 140 bpm with punchy 808s, playful synth pluck lead, record scratch before each new scene, drop on the last line",
+  "scenes": [
+    { "heading": "Bro. It's 2 a.m.", "emotion": "hyped",
+      "narration": "Bro. It's *2 a.m.* and you're watching a guy *pressure-wash a driveway*.",
+      "shots": [
+        { "camera": "close-up", "setting": "messy gamer bedroom at night lit by neon LED strips and a phone screen", "action": "Rex stares at his phone, jaw hanging open, totally hypnotised", "motion": "screen light flickers on his face, his pupils spin, slow push in" },
+        { "camera": "over the shoulder", "setting": "the phone screen showing a dirty driveway being blasted clean by a pressure washer", "action": "Rex watches a perfect clean stripe appear on the driveway", "motion": "water blasts across the driveway leaving a satisfying clean stripe, spray mist fills the frame" },
+        { "camera": "medium", "setting": "same bedroom, a neon clock on the wall showing 2:00", "action": "Rex snaps out of it, looks at the camera, points at the phone like 'can you believe this'", "motion": "he whips his head to the camera, gold chain swings, quick zoom in", "text": "2:00" }
+      ] },
+    { "heading": "The feed has no bottom", "emotion": "urgent",
+      "narration": "You're not even *enjoying* it! Your brain's just hooked on *what's next*. The feed has no bottom. *On purpose.*",
+      "shots": [
+        { "camera": "medium", "setting": "the bedroom, Rex sitting on a beanbag", "action": "Rex yawns and keeps scrolling with a bored face", "motion": "thumb flicks up repeatedly, eyelids droop, tail thumps lazily" },
+        { "camera": "top-down", "setting": "a bottomless well made of glowing video tiles", "action": "Rex falls slowly down the endless shaft of videos", "motion": "tiles stream past as he tumbles, arms flailing, camera follows him down" },
+        { "camera": "close-up", "setting": "dark background with a red glowing warning light", "action": "Rex leans into the camera and taps his temple knowingly", "motion": "he leans in fast, taps his head twice, eyebrows raise, red light pulses" }
+      ] },
+    { "heading": "Slot machine in your pocket", "emotion": "playful",
+      "narration": "Every swipe's a *slot machine*. Boring, boring, boring... then *BAM*, one banger. That banger? *That's the hook.*",
+      "shots": [
+        { "camera": "medium", "setting": "neon arcade with a giant slot machine shaped like a phone", "action": "Rex yanks the lever three times with a bored face", "motion": "lever slams down, reels show grey boring clips, he slumps more each time" },
+        { "camera": "low angle", "setting": "the slot machine exploding with gold coins and fire emojis", "action": "jackpot: Rex jumps back as gold coins and fireworks blast out", "motion": "coins burst out toward the camera, fireworks pop, Rex leaps and lands in a hype pose, camera shakes" },
+        { "camera": "close-up", "setting": "a giant glowing fish hook dangling in front of Rex's face", "action": "Rex realises he is hooked and stares cross-eyed at the hook", "motion": "the hook swings into frame, his eyes cross, he gulps" }
+      ] },
+    { "heading": "Fake sunrise", "emotion": "shocked",
+      "narration": "And that bright screen in your face? It tells your brain it's *daytime*. Sleep? *Cancelled.*",
+      "shots": [
+        { "camera": "close-up", "setting": "dark room, the phone blazing like a sun", "action": "Rex shields his eyes from the blinding phone", "motion": "blinding rays shoot out, his sunglasses drop onto his nose by themselves, lens flare sweeps" },
+        { "camera": "wide", "setting": "cartoon brain control room where a little guard flips a switch from MOON to SUN", "action": "a tiny control-room guard flips a big switch to SUN", "motion": "the lever clunks over, alarm lights flash, the room lights up yellow", "text": "SUN" },
+        { "camera": "medium", "setting": "the bedroom where a sleepy cloud with a nightcap gets a red CANCELLED stamp", "action": "a giant red CANCELLED stamp slams onto the sleep cloud", "motion": "the stamp slams down, the cloud deflates with a sad puff, camera bumps on impact", "text": "CANCELLED" }
+      ] },
+    { "heading": "Here's the play", "emotion": "warm",
+      "narration": "So here's the play. Phone on the charger, *across the room*. Alarm clock, not phone. *Tomorrow-you* says thanks.",
+      "shots": [
+        { "camera": "medium", "setting": "the bedroom, a charging dock on a shelf across the room", "action": "Rex tosses the phone onto the far charger like a basketball shot", "motion": "the phone arcs across the room and lands perfectly on the dock, Rex holds the shooting pose" },
+        { "camera": "close-up", "setting": "bedside table with a retro alarm clock", "action": "Rex sets an old-school alarm clock and gives it a fist bump", "motion": "he winds the clock, fist bumps it, the bells jiggle" },
+        { "camera": "medium", "setting": "bright morning, Rex fresh and rested in sunlight", "action": "morning Rex, rested, salutes the camera", "motion": "sunlight sweeps across, he stretches, salutes, sparkles around him" }
+      ] },
+    { "heading": "Comment DRIVEWAY", "emotion": "hyped",
+      "narration": "Comment *DRIVEWAY* if that was literally you. *Rex out.*",
+      "shots": [
+        { "camera": "close-up", "setting": "neon bedroom", "action": "Rex laughs and points straight at the camera", "motion": "he bursts out laughing, points at the lens, chain bounces, quick push in" },
+        { "camera": "medium", "setting": "the same room", "action": "Rex drops an imaginary mic and moonwalks out of frame", "motion": "the mic drops in slow motion, he spins and moonwalks away, lights flash" },
+        { "camera": "wide", "setting": "a sparkling clean driveway at sunrise", "action": "a pressure washer sprays one last perfect clean stripe", "motion": "water sweeps across leaving a gleaming stripe, sun flares" }
+      ] }
+  ]
+}
