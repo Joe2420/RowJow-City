@@ -4,7 +4,7 @@ import difflib, glob, io, json, os, re, subprocess
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from common import CHATTERBOX, VOICE, WHISPER, http, multipart
-from delivery import KINDS, lines, score, stands_out, unlike, voice_print
+from delivery import KINDS, PACE, leans_on, lines, score, small_words, speed, stands_out, unlike, voice_print
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LISTEN = os.environ.get("PROSODY_PYTHON", r"C:\Users\joep0\AI\qwen-tts\.venv\Scripts\python.exe")  # has librosa
@@ -152,7 +152,13 @@ def key_span(words, key, end=0):
 
 def stress(l, src, dst):
     """A short held breath in front of the scene's main idea, and the idea word a little louder. Returns the word's new place."""
-    x, sr = read_wav(open(src, "rb").read()); x = x.copy(); (a, b), m = l["best"]["key"], l["best"]
+    x, sr = read_wav(open(src, "rb").read()); x = x.copy(); (a, b), m = l["best"]["key"], l["best"]; up = float(np.clip(3.0 - m.get("key_db", 0), 0.5, 5.5))
+    lean, t = leans_on(l["text"], l["key"], m), np.arange(len(x)) / sr; l["softened"] = []
+    if "over_db" in lean and not l.get("pinned"):  # (lines joe approved stay as they are) a small word that is still nearly as loud as the idea word is turned down, at most 5 dB
+        top = max(m["words"][i][0] for i in range(l["key"]["at"], l["key"]["at"] + l["key"]["n"]) if m["words"][i][0] is not None) + up
+        for i, w in enumerate(m["small"]):
+            less = float(np.clip(m["words"][i][0] - (top - 4.0), 0, 5)) if w and m["words"][i][0] is not None else 0
+            if less > 0.3: p, q = m["spans"][i]; x *= 10 ** (-less * np.clip(np.minimum((t - p + 0.03) / 0.03, (q + 0.03 - t) / 0.03), 0, 1) / 20); l["softened"].append([w, round(less, 1)])
     run = 0  # words said in one go before it: after a single short one a held breath only blurs both ("just | next")
     for w in l["text"].replace("...", "... ").split()[:l["key"]["at"]]: run = 0 if w[-1] in ".,!?" else run + 1
     if l["key"]["big"] and run > 1:
@@ -161,15 +167,15 @@ def stress(l, src, dst):
         if env[k] < env.max() * 0.3 and gap < 0.16:  # only where the voice already dips, so no sound is cut in half
             cut = int((k + 0.5) * n); f = int(sr * 0.012); hold = int(sr * (0.17 - max(0, gap))); left, right = x[:cut].copy(), x[cut:].copy()
             left[-f:] *= np.linspace(1, 0, f); right[:f] *= np.linspace(0, 1, f); x = np.concatenate([left, np.zeros(hold, x.dtype), right]); a, b = max(a, k / 100) + hold / sr, b + hold / sr
-    up = float(np.clip(3.0 - m.get("key_db", 0), 0.5, 5.5)); t = np.arange(len(x)) / sr
+    t = np.arange(len(x)) / sr
     k = np.clip(np.minimum((t - a + 0.04) / 0.04, (b + 0.05 - t) / 0.05), 0, 1); x *= 10 ** (up * k / 20)
     write_wav(dst, x * min(1, 0.95 / np.abs(x).max()), sr)
     return [round(a, 3), round(b, 3)], round(up, 1)
 
 
-def record(script, job, seed=11, takes=6):
+def record(script, job, seed=11, takes=5, most=15):
     """The best take of every sentence goes to line_<scene>_<n>.wav; all numbers go to takes/report.json. Takes of a sentence whose words,
-    kind and directions did not change since the last report are used again."""
+    kind and directions did not change since the last report are used again. Takes are made in rounds of five: a line stops as soon as it has a good one."""
     d = os.path.join(job, "takes"); os.makedirs(d, exist_ok=True); look = script["look"]; vp = voice_print(look)
     todo = [{**l, "scene": i, "n": k} for i, sc in enumerate(lines(script)) for k, l in enumerate(sc)]
     old = os.path.join(d, "report.json"); same = lambda l: (l["scene"], l["n"], l["text"], l["kind"], l["say"])
@@ -177,41 +183,55 @@ def record(script, job, seed=11, takes=6):
     for l in todo:  # takes made for other words or directions are no longer candidates
         if same(l) not in kept:
             for f in glob.glob(os.path.join(d, f"{l['scene']}_{l['n']}_*.wav")): os.remove(f)
+    json.dump(todo, open(old, "w", encoding="utf8"), ensure_ascii=False)  # a run that is stopped goes on with the takes it has
     pins = os.path.join(d, "approved.json"); pins = json.load(open(pins, encoding="utf8")) if os.path.exists(pins) else {}  # {"sentence": take}: joe liked these, so they stay
     def check(f, l):
         x, sr = read_wav(open(f, "rb").read()); words, _, wrong = word_times(f, starred(l["text"])); snap(words, x, sr)
         if "peak" in KINDS[l["kind"]] and l["key"]["at"] + l["key"]["n"] < len(words): border(x, sr, words, l["key"]["at"] + l["key"]["n"])
-        return wrong, key_gap(words), key_span(words, l["key"], len(x) / sr)
-    def batch(rows, first, count, name):
+        return wrong, key_gap(words), key_span(words, l["key"], len(x) / sr), [[w["start"], w["end"]] for w in words]
+    def batch(rows, name):
         """Takes on the card one by one; the listener (on the processor) checks each while the next is made."""
         made = []
-        with ThreadPoolExecutor(2) as ears:
+        with ThreadPoolExecutor(4) as ears:
             for l in rows:
-                for t in [pins[l["text"]]] if l["text"] in pins else range(first, first + count) if first else range(max(KINDS[l["kind"]].get("takes", count), len(glob.glob(os.path.join(d, f"{l['scene']}_{l['n']}_*.wav"))))):
+                have = len(l.setdefault("takes", [])); old = len(glob.glob(os.path.join(d, f"{l['scene']}_{l['n']}_*.wav"))) if same(l) in kept and not have else 0
+                for t in [pins[l["text"]]] if l["text"] in pins else range(have, max(old, have + takes)):
                     f = os.path.join(d, f"{l['scene']}_{l['n']}_{t}.wav")
-                    if same(l) not in kept or not os.path.exists(f):
+                    if not os.path.exists(f):
                         data = say(l, t, look, seed + l["scene"] * 100 + l["n"] * 10)
                         with open(f, "wb") as o: o.write(data)
                     made.append((l, t, f, ears.submit(check, f, l)))
         heard = [c.result() for *_, c in made]
-        found = tool(LISTEN, "prosody.py", job, name, [{"file": f, "text": l["text"].replace("*", ""), "key": h[2]} for (l, _, f, _), h in zip(made, heard)], os.path.join(d, name + "-out.json"))
+        found = tool(LISTEN, "prosody.py", job, name, [{"file": f, "text": l["text"].replace("*", ""), "key": h[2], "words": h[3]} for (l, _, f, _), h in zip(made, heard)], os.path.join(d, name + "-out.json"))
         if level[0] is None: level[0] = float(np.median([m["db"] for (l, *_), m in zip(made, found) if m and l["kind"] == "plain"] or [-20]))
-        for (l, t, f, _), (wrong, gap, key), m in zip(made, heard, found):
-            l.setdefault("takes", []).append({"take": t, "file": f, "wrong": wrong, "key_gap": gap, "key": key, "score": score(m, l["kind"], vp, wrong, gap, level[0]), **(m or {})})
-    batch(todo, 0, takes, "first")
-    weak = [l for l in todo if l["text"] not in pins and min(t["score"] for t in l["takes"]) > 5 and len(l["takes"]) <= KINDS[l["kind"]].get("takes", takes)]
-    if weak: print("  once more:", "; ".join(l["text"] for l in weak), flush=True); [batch([l for l in weak if ("takes" in KINDS[l["kind"]]) == many], n, takes, f"second{n}") for many, n in ((False, takes), (True, 12)) if any(("takes" in KINDS[l["kind"]]) == many for l in weak)]
+        for (l, t, f, _), (wrong, gap, key, spans), m in zip(made, heard, found):
+            m = {**m, **leans_on(l["text"], l["key"], m), "small": small_words(l["text"], l["key"]), "spans": spans} if m else m
+            l["takes"].append({"take": t, "file": f, "wrong": wrong, "key_gap": gap, "key": key, "score": score(m, l["kind"], vp, wrong, gap, level[0], PACE.get(look, 1.0)), **(m or {})})
+    batch(todo, "round1")
+    for n in range(2, 9):
+        weak = [l for l in todo if l["text"] not in pins and min(t["score"] for t in l["takes"]) > 3 and len(l["takes"]) < max(most, KINDS[l["kind"]].get("takes", 0) + 8)]
+        if not weak: break
+        print(f"  round {n}, {len(weak)} lines:", "; ".join(l["text"] for l in weak), flush=True); batch(weak, f"round{n}")
     http(f"{VOICE}/free", b"", method="POST")
-    for l in todo: l["best"] = min(l["takes"], key=lambda t: t["score"]); l["file"] = os.path.join(job, f"line_{l['scene']}_{l['n']}.wav")
+    for l in todo: l["best"] = min(l["takes"], key=lambda t: t["score"]); l["pinned"] = l["text"] in pins; l["file"] = os.path.join(job, f"line_{l['scene']}_{l['n']}.wav")
     json.dump(todo, open(os.path.join(d, "report.json"), "w", encoding="utf8"), indent=1, ensure_ascii=False)
-    for l in todo: f = l["best"]; print(f"  {l['kind']:8} take {f['take']:2} {f['hz']:5.0f} Hz, end {f.get('end', 0):+5.1f}, {f['rate']:.1f} syl/s, {f['db']:.0f} dB, unlike the voice {unlike(f, vp):.2f}, misheard {f['wrong']}, score {f['score']:5.1f}: {l['text']}", flush=True)
+    for l in todo: f = l["best"]; print(f"  {l['kind']:8} take {f['take']:2} {f['hz']:5.0f} Hz, end {f.get('end', 0):+5.1f}, {f['rate']:.1f} syl/s, {f['db']:.0f} dB, unlike the voice {unlike(f, vp):.2f}, misheard {f['wrong']}, score {f['score']:5.1f}, small word {max(f.get('over_db', -9), f.get('over_st', -9)):+.1f}, {len(l['takes'])} takes: {l['text']}", flush=True)
 
 
 def emphasis(rows, scenes, job):
-    """Listens to the finished track: does every idea word stand out from its line?"""
+    """Listens to the finished track: does every idea word stand out from its line, and is no small word louder than its line's idea word or than the
+    main idea of its scene?"""
     f = os.path.join(job, "voice.wav"); spec = []; ls = [x for s in scenes for x in s["lines"]]
-    for x in ls: spec.append({"file": f, "start": x["start"], "end": x["end"], "text": x["text"].replace("*", ""), "key": [x["key"][0] - x["start"], x["key"][1] - x["start"]]})
-    for x, m in zip(ls, tool(LISTEN, "prosody.py", job, "track", spec, os.path.join(job, "takes", "track-out.json"))):
+    for x in ls: spec.append({"file": f, "start": x["start"], "end": x["end"], "text": x["text"].replace("*", ""), "key": [x["key"][0] - x["start"], x["key"][1] - x["start"]], "words": [[w["start"] - x["start"], w["end"] - x["start"]] for s in scenes for w in s["words"] if x["start"] <= w["start"] < x["end"]]})
+    found = tool(LISTEN, "prosody.py", job, "track", spec, os.path.join(job, "takes", "track-out.json")); by = {id(x): m for x, m in zip(ls, found)}
+    loud = lambda x: max([v[0] for v in by[id(x)]["words"][x["at"]["at"]:x["at"]["at"] + x["at"]["n"]] if v[0] is not None] or [-99])
+    for s in scenes:
+        main = max(s["lines"], key=lambda x: (x["at"]["big"], not x["at"].get("quiet"), loud(x)))
+        for x in s["lines"]:
+            own = leans_on(x["text"], x["at"], by[id(x)]); small = [(v[0], w) for v, w in zip(by[id(x)]["words"], small_words(x["text"], x["at"])) if w and v[0] is not None]
+            x["small_word"] = {**own, "over_main": round(max(small)[0] - loud(main), 2)} if small else {}
+            if own.get("over_db", -9) > 0 or x["small_word"].get("over_main", -9) > 0: print(f"  LEANS on \"{max(small)[1]}\": {x['text']} {x['small_word']}", flush=True)
+    for x, m in zip(ls, found):
         whole = len(x["idea"].split()) == len(x["text"].split()); x.update(measured=m, stands_out=whole or stands_out(m)); print(f"  {'line' if whole else 'ok  ' if x['stands_out'] else 'WEAK'} {x['idea']:15} {m.get('key_st', 0):+5.1f} st {m.get('key_db', 0):+5.1f} dB  {x['kind']}: {x['text']}", flush=True)
 
 
@@ -227,7 +247,7 @@ def assemble(script, job):
         n = int(sr * 0.008); x[:n] *= np.linspace(0, 1, n); x[-n:] *= np.linspace(1, 0, n); parts.append(x)
     gaps = [lead] + [l.get("gap", KINDS[l["kind"]]["gap"]) for l in rows[1:]]
     # Only a line that is slower than its kind should be is hurried, by 10% at most (round 5 ran 12% faster as a whole).
-    speeds = [float(np.clip(KINDS[l["kind"]]["rate"] / l["best"]["rate"], 1.0, 1.1)) for l in rows]
+    speeds = [float(np.clip(speed(l["best"], l["kind"], PACE.get(script["look"], 1.0)) / l["best"]["rate"], 1.0, 1.1)) for l in rows]
     def timed(l, x):
         p = l["file"].replace("line_", "said_"); write_wav(p, x, sr); words, _, wrong = word_times(p, starred(l["text"])); snap(words, x, sr)
         return words, wrong
@@ -237,8 +257,8 @@ def assemble(script, job):
     for l, x, g, q, (words, wrong) in zip(rows, parts, gaps, speeds, heard):
         if l["scene"] == len(out): out.append({"start": round(t, 3), "words": [], "lines": [], "misheard": 0})
         track += [np.zeros(int(g * sr), np.float32), x.astype(np.float32)]; a = t + g; t = a + len(x) / sr; s = out[-1]
-        key = l["key"]; mine = [{**w, "start": round(w["start"] + a, 3), "end": round(w["end"] + a, 3), "key": (2 if key["big"] else 1) if key["at"] <= i < key["at"] + key["n"] else 0} for i, w in enumerate(words)]; s["words"] += mine; span = [w for w in mine if w["key"]]; s["misheard"] += wrong
-        s["lines"].append({"kind": l["kind"], "text": l["text"], "start": round(a, 3), "end": round(t, 3), "idea": " ".join(w["word"].strip(".,!?") for w in span), "key": [span[0]["start"], round(t, 3) if span[-1] is mine[-1] else span[-1]["end"]], "faster": round(q, 3)}); s["end"] = round(t, 3)
+        key = l["key"]; mine = [{**w, "start": round(w["start"] + a, 3), "end": round(w["end"] + a, 3), "key": (0 if key.get("quiet") else 2 if key["big"] else 1) if key["at"] <= i < key["at"] + key["n"] else 0} for i, w in enumerate(words)]; s["words"] += mine; span = mine[key["at"]:key["at"] + key["n"]]; s["misheard"] += wrong
+        s["lines"].append({"kind": l["kind"], "text": l["text"], "start": round(a, 3), "end": round(t, 3), "idea": " ".join(w["word"].strip(".,!?") for w in span), "key": [span[0]["start"], round(t, 3) if span[-1] is mine[-1] else span[-1]["end"]], "faster": round(q, 3), "at": key, "softened": l["softened"]}); s["end"] = round(t, 3)
     for a, b in zip(out, out[1:]): a["end"] = b["start"]
     t += tail; out[-1]["end"] = round(t, 3); track.append(np.zeros(int(tail * sr), np.float32))
     write_wav(os.path.join(job, "voice.wav"), np.concatenate(track), sr)

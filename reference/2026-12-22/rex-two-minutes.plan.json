@@ -279,32 +279,14 @@
         {
           "prop": "stopwatch",
           "at": 9,
-          "until": 11,
+          "until": 99,
           "size": [
-            560,
-            560
+            620,
+            620
           ],
           "height": 7.6,
           "color": "#ff9a2e",
           "color2": "#ff5a36",
-          "x": 540,
-          "y": 340
-        },
-        {
-          "prop": "word",
-          "text": "2",
-          "drop": true,
-          "at": 11,
-          "until": 99,
-          "size": [
-            620,
-            640
-          ],
-          "height": 5.6,
-          "fit": 4.6,
-          "tall": 5.2,
-          "color": "#ffb52e",
-          "color2": "#0f8f8a",
           "x": 540,
           "y": 340
         }

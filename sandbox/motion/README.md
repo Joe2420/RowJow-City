@@ -2,8 +2,15 @@
 
 One 20 to 25 second vertical video from a script and a shot plan, all on this PC. It replaces AI-video backgrounds and big character movement (joe, 22 Dec 2026).
 
-    python make.py <repo>/videos/motion/<name>      # the folder holds script.json and plan.json
-    python make.py <folder> --redo clips,music      # run finished steps again
+**Every script is made twice, with Rex and with Koda**, so joe can choose (22 Dec 2026: "always have two versions to choose from"). One command does both:
+
+    python make.py <repo>/reference/<date>/open-tabs.json --name 8-TABS     # 8-TABS-REX.mp4 and 8-TABS-KODA.mp4 in videos/studio-samples/<date>
+    python make.py <the same> --only rex --redo clips                       # one of them again, with some steps run again
+    python make.py videos/motion/<name>                                     # one job folder with its own script.json and plan.json
+
+- The script: `"versions": ["rex", "koda"]` and `"music": {"rex": "...", "koda": "..."}`; everything else is shared.
+- The plan (`open-tabs.plan.json` next to the script): poses, shots, props and camera moves are shared. `versions.rex` and `versions.koda` hold the character, the face, the sets and the colours, and may change one pose (`"poses": {"t2": {"nudge": [...]}}`) or one shot (`"shots": {"3": {"x": 400}}`). A plan without one of the two stops with a message.
+- `--stop voice` needs no plan yet; `--stop clips` is the moment to look at the poses and set each `nudge`.
 
 Use ComfyUI's Python (`AI\ComfyUI_windows_portable\python_embeded\python.exe`): it already has torch, transformers, Pillow, SciPy and PyAV.
 
@@ -24,24 +31,26 @@ Use ComfyUI's Python (`AI\ComfyUI_windows_portable\python_embeded\python.exe`): 
 
 joe chose the sound of round 5 (22 Dec 2026: "the sound of the old voice is better"). So the voice is fixed and only the delivery varies:
 
+- **Small words stay small** (joe on round 8: "the 'that' gets pronounced way more than the ending fact"). `leans_on` measures every word: a take in which a small word (that, the, it, this, so, a ...; `WEAK`) is louder or higher than the idea word loses points. In the winning take a small word that is still within 4 dB of the idea word is turned down by at most 5 dB, never in a line joe approved. The finished track is checked again, also against the scene's main idea; "LEANS on" means it still does.
+- Rex: until round 8 his description said "fast and full of swagger" and serious lines "every word weighted", so he hit every word. He now has a calmer description built like Koda's, speaks 12% slower (`PACE`) and keeps his own timbre (same voice print).
 - One description per character (`VOICES` in `delivery.py`), the scene's mood and at most a few words for the kind of line. Long directions ("low, deep, slow") change the voice itself. So does Praat, which is gone: no pitch shifting at all.
 - `voices/koda.json` is the voice print of round 5 and `voices/rex.json` that of Rex's round-3 video (middle pitch and average colour). A take that sounds unlike it loses points. Make one with `prosody.py --print <job folder> voices/<name>.json` (the Qwen server's Python).
-- Kinds: hook, fact, worry, question, advice, plain, punch, cta. The kind decides which take wins, the pause before the line and its loudness. `"delivery": [null, "worry", null]` overrules the guess.
+- Kinds: hook, fact, worry, tease (mock-whiny, leans on its idea word, falls), list (quick and light), question, advice, plain, punch (or punchline), cta. The kind decides which take wins, the pause before the line and its loudness. `"delivery": [null, "worry", null]` overrules the guess.
 - fact: an important fact, said with certainty (joe on round 7's "forty videos ago": "sounds more like a question than an important fact"). The last 400 ms fall at least 3 semitones, and the key word is the highest and loudest word and comes down again before it ends. Name it in `delivery`; it is never guessed. Give the fact its own sentence: after a "..." the voice tends to lift it like a question.
 - No line may end going up, except a question: such a take only wins if every take does it. `python test_delivery.py` checks these rules.
 - `takes/approved.json` (`{"sentence": take}`) keeps takes joe liked, or that you picked by their pitch curve, when another line of the same video is fixed.
 - `{"kind": "plain", "gap": 0.6}` sets the silence before one line. `music_stop_scene` in the plan stops the music in the silence before that scene.
 - worry: hushed and sinking at the end, just under half a second of silence before it. Keep the pause between sentences 1 and 2 longer than any pause inside sentence 1, or they sound like one.
-- 6 takes a sentence (12 for worry and fact), more if the best is weak; takes are kept, so a second run only makes what changed.
+- Takes are made in rounds of five: a line stops when its best take scores 3 or lower, or after 15 takes (20 for fact, tease and worry). Takes are kept, so a second run only makes what changed.
 - A line slower than its kind should be is hurried by at most 10%.
 
 ## Making the ideas pop
 
-`"keys"` in a scene names the idea word of every sentence; `!` marks the scene's main idea: `["forty!", "wasn't", "thumb!"]`. Without it the starred words are used.
+`"keys"` in a scene names the idea word of every sentence; `!` marks the scene's main idea: `["forty!", "wasn't", "thumb!"]`. Without it the starred words are used. A list with fewer keys than sentences also works: the last key is the main idea and the other sentences do not pop.
 
 - Every idea word: accent colour (`pop` in the palette), springs in when said, punch-in on the character, a soft tap, a little louder than its line. Props that are already there bump.
 - The main idea also: stands alone and bigger, rays and a shock wave behind the character, a deeper hit, a short held breath before it. One per scene, or nothing stands out.
-- Hang the matching prop on that word in the plan. `icon` has arrow, infinity, next and ticket; `word` does short text (`drop`: it falls in and bounces). `note`, `pile` (`gone`: flies away to one note), `boulder` and `shatter` (`hit`: lands or breaks), `stopwatch`, `checks` (`stops`) and `sparks` came with Rex.
+- Hang the matching prop on that word in the plan. `icon` has arrow, infinity, next and ticket; `word` does short text (`drop`: it falls in and bounces). `note`, `pile` (`gone`: flies away to one note), `boulder` and `shatter` (`hit`: lands or breaks), `stopwatch`, `checks` (`stops`) and `sparks` came with Rex. `tabs` (browser tabs: `pops`, and `shuts` or `fly` into a notepad, one word per tab), `notepad` (`opens`) and the `save` icon came with the open tabs; `"cringe": 11` adds an embarrassed little sound.
 - `"tense": 0.55` on a shot makes it colder and darker (the worried line).
 - The voice step lists every idea word with its pitch and loudness against the rest of its line; WEAK means it does not stand out.
 
@@ -61,4 +70,4 @@ Measured on 22 Dec 2026 (24 s video, 9 poses, 5 sets, 10 props): voice 137 s, po
 Rex (25 s, 9 poses, 16 new props) took about 22 minutes, half of it his voice.
 The gestures are the slow part: give `gesture` to one pose per scene to stay near 20 minutes. Look at the clips: the drift check does not see a stray hand.
 Look at a new video's poses before the clips are made: `--stop clips`, then set each `nudge` in the plan.
-Examples: `reference/2026-12-22/koda-fact.json` and `rex-two-minutes.json`, each with its `.plan.json`.
+Examples: `reference/2026-12-22/open-tabs.json` (both characters), `koda-fact.json` and `rex-two-minutes.json`, each with its `.plan.json`.

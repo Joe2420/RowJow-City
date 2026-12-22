@@ -1,12 +1,12 @@
 """How a spoken line sounds, in numbers: pitch (librosa's pyin), how it ends, how fast it is. Runs in the voice server's own Python,
-which already has librosa: prosody.py <spec.json> <out.json>; the spec is a list of {"file", "start", "end", "text", "key"} (start and end optional; key: the seconds in which the idea word is said)."""
+which already has librosa: prosody.py <spec.json> <out.json>; the spec is a list of {"file", "start", "end", "text", "key", "words"} (all but file and text optional; key: the seconds in which the idea word is said; words: [start, end] of every word)."""
 import json, re, sys
 import numpy as np
 
 
 def syllables(text):
-    """A close count for English: groups of vowels, without a silent e at the end."""
-    n = 0
+    """A close count for English: groups of vowels, without a silent e at the end. A year counts as five ("twenty fourteen"), other digits as one each."""
+    n = sum(5 if len(d) == 4 else len(d) for d in re.findall(r"\d+", text))
     for w in re.findall(r"[a-z']+", text.lower()):
         w = w.replace("'", ""); k = len(re.findall(r"[aeiouy]+", w))
         if re.search(r"[^aeiouyl]es?$", w) and k > 1: k -= 1
@@ -26,7 +26,17 @@ def ending(st, ok, frames=40):
     return last - float(t[0] if last > t[top] - 1 else t[top])
 
 
-def measure(x, sr, text, key=None):
+def word_peaks(words, soft, loud, st, ok):
+    """Every word's loudest moment (dB) and highest pitch (semitones, None when it is hardly voiced): which words does the voice lean on?"""
+    out = []
+    for a, b in words:
+        inside = np.zeros(len(st), bool); inside[max(0, int(a * 100)):max(int(a * 100) + 5, int(b * 100))] = True
+        out.append([round(20 * float(np.log10(np.percentile(soft[inside & loud], 90) + 1e-9)), 2) if (inside & loud).sum() > 2 else None,
+                    round(float(np.percentile(st[inside & ok], 90)), 2) if (inside & ok).sum() > 2 else None])
+    return out
+
+
+def measure(x, sr, text, key=None, words=None):
     import librosa
     hop = sr // 100
     f0, _, _ = librosa.pyin(np.pad(x, sr // 10), fmin=60, fmax=420, sr=sr, frame_length=int(sr * 0.05), hop_length=hop, resolution=0.05)
@@ -54,6 +64,7 @@ def measure(x, sr, text, key=None):
     more["breath"] = round(10 * float(np.log10(F[(fq > 1500) & (fq < 8000)].sum() / F[(fq > 80) & (fq < 1000)].sum())), 2)
     m = librosa.feature.mfcc(y=librosa.resample(x, orig_sr=sr, target_sr=16000), sr=16000, n_mfcc=20, n_fft=512, hop_length=160); e = librosa.feature.rms(y=librosa.resample(x, orig_sr=sr, target_sr=16000), frame_length=512, hop_length=160)[0][:m.shape[1]]
     more["colour"] = [round(float(v), 2) for v in m[1:, e > e.max() * 0.1].mean(1)]  # the voice's own sound, without its loudness
+    if words: more["words"] = word_peaks(words, np.convolve(rms, np.ones(5) / 5, "same"), loud, st, ok)
     if key:  # the idea word against the rest of the line: its highest pitch and its loudest moment
         a, b = int(key[0] * 100), max(int(key[0] * 100) + 6, int(key[1] * 100) + 2); inside = np.zeros(len(st), bool); inside[a:b] = True
         soft = np.convolve(rms, np.ones(5) / 5, "same"); top = lambda z, m: float(np.percentile(z[m], 90))
@@ -63,13 +74,13 @@ def measure(x, sr, text, key=None):
         w = np.where(inside & ok)[0]
         if len(w) > 8: q = max(3, len(w) // 4); more["key_turn"] = round(float(np.median(st[w[-q:]]) - np.percentile(st[w], 92)), 2)  # from its peak to its own end: near 0 means it is still climbing, as in "forty?"
     return {**more, "hz": round(float(np.median(f0[ok])), 1), "st": round(float(np.median(st[ok])), 2), "low": round(float(lo), 2), "high": round(float(hi), 2), "range": round(float(hi - lo), 2), "rise": round(rise, 2),
-            "rate": round(syllables(text) / (talk / 100), 2), "seconds": round(len(x) / sr, 2), "rms": round(float(np.sqrt((x[np.abs(x) > 0.01] ** 2).mean())), 4)}
+            "syllables": syllables(text), "rate": round(syllables(text) / (talk / 100), 2), "seconds": round(len(x) / sr, 2), "rms": round(float(np.sqrt((x[np.abs(x) > 0.01] ** 2).mean())), 4)}
 
 
 def one(r):
     import soundfile as sf
     x, sr = sf.read(r["file"], dtype="float32")
-    return measure(x[int(r.get("start", 0) * sr):int(r["end"] * sr) if "end" in r else None], sr, r["text"], r.get("key"))
+    return measure(x[int(r.get("start", 0) * sr):int(r["end"] * sr) if "end" in r else None], sr, r["text"], r.get("key"), r.get("words"))
 
 
 def make_print(folder, out):
@@ -89,5 +100,5 @@ if __name__ == "__main__" and sys.argv[1] == "--print": make_print(sys.argv[2], 
 elif __name__ == "__main__":
     from concurrent.futures import ProcessPoolExecutor
     rows = json.load(open(sys.argv[1], encoding="utf8"))
-    with ProcessPoolExecutor(min(6, max(1, len(rows) // 3))) as pool: out = list(pool.map(one, rows, chunksize=3))
+    with ProcessPoolExecutor(min(12, max(1, len(rows) // 3))) as pool: out = list(pool.map(one, rows, chunksize=3))
     json.dump(out, open(sys.argv[2], "w"))

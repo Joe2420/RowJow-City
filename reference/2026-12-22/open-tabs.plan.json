@@ -1,0 +1,763 @@
+{
+ "poses": [
+  {
+   "id": "t1",
+   "pose": "He lies awake on his back in bed, tucked in: his head rests on one big puffy white pillow behind it, a thick dark blue blanket covers him up to the chest, both hands hold the edge of the blanket, eyes wide open staring at the camera, small tense mouth, totally awake.",
+   "extra": "Seen from straight above, the pillow is completely visible around the head. ",
+   "light": "soft cool blue moonlight and a purple rim light",
+   "backdrop": "dark purple",
+   "seed": 7,
+   "gesture": "He lies still, his wide eyes blink slowly twice, his fingers tap on the edge of the blanket."
+  },
+  {
+   "id": "t2",
+   "pose": "He counts on his fingers: one hand is raised at chest height with three fingers up, the index finger of the other hand touches them, eyebrows raised, slightly overwhelmed half smile, looking at the camera.",
+   "light": "soft cool blue moonlight and a purple rim light",
+   "backdrop": "dark purple",
+   "seed": 7
+  },
+  {
+   "id": "t3",
+   "pose": "He covers half of his face with one open hand, deeply embarrassed, one eye peeks between the fingers at the camera, cringing crooked mouth, shoulders pulled up.",
+   "light": "soft cool blue moonlight and a purple rim light",
+   "backdrop": "dark purple",
+   "seed": 7
+  },
+  {
+   "id": "t4",
+   "pose": "He holds one small orange spiral notepad in front of his chest with both hands and looks at the camera with a confident knowing smile.",
+   "light": "warm golden lamp light and a soft orange rim light",
+   "backdrop": "warm brown",
+   "seed": 7
+  },
+  {
+   "id": "t5",
+   "pose": "He writes with a yellow pencil on a small open spiral notepad that he holds in front of his chest, looking down at the notepad, focused and happy.",
+   "light": "warm golden lamp light and a soft orange rim light",
+   "backdrop": "warm brown",
+   "seed": 7
+  },
+  {
+   "id": "t6",
+   "pose": "He holds one small closed orange spiral notepad flat on one open hand at chest height and pats it with the other hand, soft satisfied smile, looking at the camera.",
+   "light": "soft silver-blue moonlight and a warm amber rim light",
+   "backdrop": "dark navy blue",
+   "seed": 7
+  },
+  {
+   "id": "t7",
+   "pose": "He is completely relaxed: shoulders low, eyes gently closed, peaceful smile, both hands resting on his chest, breathing out.",
+   "light": "soft silver-blue moonlight and a warm amber rim light",
+   "backdrop": "dark navy blue",
+   "seed": 7,
+   "gesture": "He breathes out slowly: his shoulders and the hands on his chest sink down a little."
+  },
+  {
+   "id": "t8",
+   "pose": "He gives a big clear thumbs up towards the camera with one hand at chest height and winks with one eye, warm grin.",
+   "light": "warm golden morning sunlight and a soft peach rim light",
+   "backdrop": "warm peach",
+   "seed": 7
+  }
+ ],
+ "moves": [
+  {
+   "x": 0.05,
+   "push": 0.1
+  },
+  {
+   "x": -0.05,
+   "push": 0.09
+  },
+  {
+   "x": 0.03,
+   "push": 0.13
+  },
+  {
+   "x": -0.05,
+   "push": 0.08
+  },
+  {
+   "y": 0.02,
+   "push": 0.12
+  }
+ ],
+ "shots": [
+  {
+   "pose": "t1",
+   "scene": 0,
+   "at": 0,
+   "props": [
+    {
+     "prop": "tabs",
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "tabs": [
+      {
+       "x": -2.9,
+       "z": 0.5,
+       "s": 0.85,
+       "turn": -10
+      },
+      {
+       "x": 0,
+       "z": 1.5,
+       "s": 0.8,
+       "turn": 4
+      },
+      {
+       "x": 3.0,
+       "z": 0.7,
+       "s": 0.85,
+       "turn": 12
+      },
+      {
+       "x": -1.5,
+       "z": -1.2,
+       "s": 0.72,
+       "turn": 6
+      },
+      {
+       "x": 1.6,
+       "z": -1.0,
+       "s": 0.72,
+       "turn": -8
+      }
+     ],
+     "at": 0,
+     "until": 99,
+     "pops": [
+      0,
+      2,
+      4,
+      5,
+      7
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "t2",
+   "scene": 1,
+   "at": 0,
+   "props": [
+    {
+     "prop": "tabs",
+     "size": [
+      1080,
+      1000
+     ],
+     "height": 10,
+     "x": 540,
+     "y": 640,
+     "tabs": [
+      {
+       "x": -3.6,
+       "z": 2.6,
+       "s": 0.8,
+       "turn": 14
+      },
+      {
+       "x": 3.5,
+       "z": 2.9,
+       "s": 0.8,
+       "turn": -12
+      },
+      {
+       "x": -3.7,
+       "z": -0.2,
+       "s": 0.8,
+       "turn": -9
+      },
+      {
+       "x": 3.7,
+       "z": 0.2,
+       "s": 0.8,
+       "turn": 10
+      },
+      {
+       "x": -3.3,
+       "z": -3,
+       "s": 0.8,
+       "turn": 12
+      },
+      {
+       "x": 3.4,
+       "z": -2.7,
+       "s": 0.8,
+       "turn": -10
+      }
+     ],
+     "at": 0,
+     "until": 99,
+     "pops": [
+      0,
+      0,
+      1,
+      1.5,
+      2,
+      2.5
+     ],
+     "layer": "back"
+    },
+    {
+     "prop": "tabs",
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "tabs": [
+      {
+       "x": -2.3,
+       "z": 0.1,
+       "s": 1.25,
+       "turn": -7,
+       "text": "EMAILS",
+       "color": "#ff4d8d"
+      },
+      {
+       "x": 2.3,
+       "z": -0.2,
+       "s": 1.25,
+       "turn": 8,
+       "text": "DENTIST",
+       "color": "#3cff96"
+      }
+     ],
+     "at": 2.6,
+     "until": 99,
+     "pops": [
+      3,
+      4.6
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "t3",
+   "scene": 1,
+   "at": 6,
+   "props": [
+    {
+     "prop": "tabs",
+     "size": [
+      1080,
+      1000
+     ],
+     "height": 10,
+     "x": 540,
+     "y": 640,
+     "tabs": [
+      {
+       "x": -3.6,
+       "z": 3.6,
+       "s": 0.75,
+       "turn": 14
+      },
+      {
+       "x": 3.5,
+       "z": 3.9,
+       "s": 0.75,
+       "turn": -12
+      },
+      {
+       "x": -3.9,
+       "z": 1.2,
+       "s": 0.75,
+       "turn": -9
+      },
+      {
+       "x": 3.9,
+       "z": 1.5,
+       "s": 0.75,
+       "turn": 10
+      },
+      {
+       "x": -3.8,
+       "z": -1.2,
+       "s": 0.75,
+       "turn": 12
+      },
+      {
+       "x": 3.8,
+       "z": -1,
+       "s": 0.75,
+       "turn": -10
+      },
+      {
+       "x": -3.6,
+       "z": -3.6,
+       "s": 0.75,
+       "turn": -6
+      },
+      {
+       "x": 3.7,
+       "z": -3.4,
+       "s": 0.75,
+       "turn": 9
+      }
+     ],
+     "at": 6,
+     "until": 99,
+     "pops": [
+      6,
+      6,
+      6,
+      6.5,
+      7,
+      7.5,
+      8,
+      9
+     ],
+     "layer": "back"
+    },
+    {
+     "prop": "tabs",
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "tabs": [
+      {
+       "x": 0,
+       "z": 0,
+       "s": 1.95,
+       "turn": -4,
+       "text": "2014",
+       "color": "#ffcf4a",
+       "side": 1
+      }
+     ],
+     "at": 10.6,
+     "until": 99,
+     "pops": [
+      11
+     ],
+     "cringe": 11
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "t4",
+   "scene": 2,
+   "at": 0,
+   "props": [
+    {
+     "prop": "notepad",
+     "at": 2,
+     "until": 99,
+     "opens": 4,
+     "size": [
+      620,
+      640
+     ],
+     "height": 8.4,
+     "x": 540,
+     "y": 330
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "t5",
+   "scene": 2,
+   "at": 5,
+   "props": [
+    {
+     "prop": "tabs",
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "tabs": [
+      {
+       "x": -3.3,
+       "z": 1.5,
+       "s": 0.8,
+       "turn": -10
+      },
+      {
+       "x": 3.3,
+       "z": 1.5,
+       "s": 0.8,
+       "turn": 10
+      },
+      {
+       "x": -3.5,
+       "z": -1.1,
+       "s": 0.8,
+       "turn": 8,
+       "text": "EMAILS",
+       "color": "#ff4d8d"
+      },
+      {
+       "x": 3.5,
+       "z": -1.1,
+       "s": 0.8,
+       "turn": -8,
+       "text": "DENTIST",
+       "color": "#3cff96"
+      },
+      {
+       "x": 0,
+       "z": 2.0,
+       "s": 0.8,
+       "turn": 3,
+       "text": "2014",
+       "color": "#ffcf4a"
+      }
+     ],
+     "at": 5,
+     "until": 99,
+     "pops": [
+      5,
+      5,
+      5,
+      5,
+      5
+     ],
+     "fly": [
+      5.6,
+      6,
+      6.5,
+      7,
+      7.6
+     ],
+     "to": [
+      0,
+      -0.75
+     ],
+     "pad": 0.86
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "t6",
+   "scene": 3,
+   "at": 0,
+   "props": [
+    {
+     "prop": "tabs",
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "tabs": [
+      {
+       "x": -3.0,
+       "z": 0.8,
+       "s": 0.95,
+       "turn": -9
+      },
+      {
+       "x": 3.0,
+       "z": 0.8,
+       "s": 0.95,
+       "turn": 9
+      },
+      {
+       "x": -1.5,
+       "z": -1.0,
+       "s": 0.85,
+       "turn": 6,
+       "text": "EMAILS",
+       "color": "#ff4d8d"
+      },
+      {
+       "x": 1.6,
+       "z": -1.0,
+       "s": 0.85,
+       "turn": -6,
+       "text": "DENTIST",
+       "color": "#3cff96"
+      },
+      {
+       "x": 0,
+       "z": 1.5,
+       "s": 0.85,
+       "turn": 2,
+       "text": "2014",
+       "color": "#ffcf4a"
+      }
+     ],
+     "at": 0,
+     "until": 99,
+     "pops": [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "shuts": [
+      1,
+      2,
+      2.9,
+      3.6,
+      4.4
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "t7",
+   "scene": 3,
+   "at": 5,
+   "props": [
+    {
+     "prop": "icon",
+     "icon": "save",
+     "at": 5,
+     "until": 99,
+     "size": [
+      600,
+      560
+     ],
+     "height": 5.6,
+     "color": "#6fb4ff",
+     "color2": "#2a3f9e",
+     "x": 540,
+     "y": 330
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "t8",
+   "scene": 4,
+   "at": 0,
+   "props": [
+    {
+     "prop": "tabs",
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "tabs": [
+      {
+       "x": 0,
+       "z": 0,
+       "s": 1.7,
+       "turn": -5,
+       "text": "TONIGHT",
+       "color": "#ff7a59"
+      }
+     ],
+     "at": 0,
+     "until": 4,
+     "pops": [
+      0
+     ],
+     "shuts": [
+      3.6
+     ]
+    },
+    {
+     "prop": "word",
+     "text": "CLOSED",
+     "at": 4,
+     "until": 99,
+     "size": [
+      1060,
+      520
+     ],
+     "height": 4.6,
+     "fit": 7.9,
+     "tall": 4.2,
+     "color": "#ffffff",
+     "color2": "#ff5a36",
+     "x": 540,
+     "y": 350
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  }
+ ],
+ "music_quiet_scene": 2,
+ "versions": {
+  "rex": {
+   "character": {
+    "name": "Rex",
+    "look": "Rex, a neon-green cartoon raptor dinosaur with a big rounded head, huge yellow eyes and small white teeth, wearing a plain open black bomber jacket and a thick gold chain",
+    "parts": "both arms and both hands"
+   },
+   "face": {
+    "pose": "t2",
+    "box": [
+     0.3,
+     0.25,
+     0.74,
+     0.54
+    ]
+   },
+   "sets": [
+    {
+     "id": "s1",
+     "set_prompt": "A cosy prehistoric cartoon bedroom inside a friendly stone cave at night: a chunky stone and wood bed with a thick blanket at the back, big ferns, a small nightstand cut from a tree trunk, a round window with a deep blue starry sky, all lamps off, dark purple and blue moonlight.",
+     "seed": 5
+    },
+    {
+     "id": "s2",
+     "set_prompt": "A cosy prehistoric cartoon bedroom inside a friendly stone cave at night: a chunky stone and wood bed with a thick blanket at the back, big ferns, a small nightstand cut from a tree trunk, a round window with a deep blue starry sky, a messy blanket, clothes on the floor, moody purple and cyan light.",
+     "seed": 5
+    },
+    {
+     "id": "s3",
+     "set_prompt": "A cosy prehistoric cartoon bedroom inside a friendly stone cave in the late evening: a chunky stone and wood bed with a thick blanket at the back, big ferns, a small nightstand cut from a tree trunk, a round window with a dark blue sky, one bedside lamp switched on, a notepad and a pencil on the nightstand, warm golden lamp light.",
+     "seed": 5
+    },
+    {
+     "id": "s4",
+     "set_prompt": "A cosy prehistoric cartoon bedroom inside a friendly stone cave late at night: a chunky stone and wood bed with a thick blanket at the back, big ferns, a small nightstand cut from a tree trunk, a round window with a big full moon, very tidy and calm, a closed notepad on the nightstand, soft silver-blue moonlight.",
+     "seed": 5
+    },
+    {
+     "id": "s5",
+     "set_prompt": "A cosy prehistoric cartoon bedroom inside a friendly stone cave in the early morning: a chunky stone and wood bed with a thick blanket at the back, big ferns, a small nightstand cut from a tree trunk, a round window with golden sunlight streaming in, fresh and tidy, floating dust in the sunbeams, peach and gold light.",
+     "seed": 5
+    }
+   ],
+   "palettes": [
+    {
+     "accent": "#2ed3c6",
+     "accent2": "#8b5cff",
+     "dark": "#120a2e",
+     "pop": "#5ff0df"
+    },
+    {
+     "accent": "#ff9a2e",
+     "accent2": "#2ed3c6",
+     "dark": "#1c0f33",
+     "pop": "#ffb52e"
+    },
+    {
+     "accent": "#ffbf4d",
+     "accent2": "#ff7a3c",
+     "dark": "#3d210a",
+     "pop": "#ffe04a"
+    },
+    {
+     "accent": "#7fb6ff",
+     "accent2": "#2ed3c6",
+     "dark": "#0a1430",
+     "pop": "#8fe8ff"
+    },
+    {
+     "accent": "#ffd25e",
+     "accent2": "#ff5a36",
+     "dark": "#55290c",
+     "pop": "#ffd25e"
+    }
+   ],
+   "poses": {}
+  },
+  "koda": {
+   "character": {
+    "name": "Koda",
+    "look": "Koda, a chunky cartoon red panda with thin round glasses with clear lenses and big dark brown eyes, a plain backwards orange cap, a plain purple hoodie and orange-red fur with cream cheeks"
+   },
+   "face": {
+    "pose": "t2",
+    "box": [
+     0.32,
+     0.4,
+     0.76,
+     0.585
+    ]
+   },
+   "sets": [
+    {
+     "id": "s1",
+     "set_prompt": "A cosy small bedroom at night: a bed with a soft duvet at the back, plants, a wooden nightstand, a big window with a deep blue starry sky, all lamps off, dark purple and blue moonlight.",
+     "seed": 5
+    },
+    {
+     "id": "s2",
+     "set_prompt": "A cosy small bedroom at night: a bed with a soft duvet at the back, plants, a wooden nightstand, a big window with a deep blue starry sky, a messy blanket, clothes on the floor, moody purple and cyan light.",
+     "seed": 5
+    },
+    {
+     "id": "s3",
+     "set_prompt": "A cosy small bedroom in the late evening: a bed with a soft duvet at the back, plants, a wooden nightstand, a big window with a dark blue sky, one bedside lamp switched on, a notepad and a pencil on the nightstand, warm golden lamp light.",
+     "seed": 5
+    },
+    {
+     "id": "s4",
+     "set_prompt": "A cosy small bedroom late at night: a bed with a soft duvet at the back, plants, a wooden nightstand, a big window with a big full moon, very tidy and calm, a closed notepad on the nightstand, soft silver-blue moonlight.",
+     "seed": 5
+    },
+    {
+     "id": "s5",
+     "set_prompt": "A cosy small bedroom in the early morning: a bed with a soft duvet at the back, plants, a wooden nightstand, a big window with golden sunlight streaming in, fresh and tidy, floating dust in the sunbeams, peach and gold light.",
+     "seed": 5
+    }
+   ],
+   "palettes": [
+    {
+     "accent": "#38e1ff",
+     "accent2": "#8b5cff",
+     "dark": "#0e0824",
+     "pop": "#38e1ff"
+    },
+    {
+     "accent": "#ff6fae",
+     "accent2": "#6a5cff",
+     "dark": "#170a2c",
+     "pop": "#ffd23a"
+    },
+    {
+     "accent": "#ffc46b",
+     "accent2": "#ff8a4c",
+     "dark": "#2c1408",
+     "pop": "#ffd25e"
+    },
+    {
+     "accent": "#a9c8ff",
+     "accent2": "#4a6cff",
+     "dark": "#060a1e",
+     "pop": "#9fd0ff"
+    },
+    {
+     "accent": "#ffd25e",
+     "accent2": "#ff7a59",
+     "dark": "#2a1210",
+     "pop": "#ffd25e"
+    }
+   ],
+   "poses": {}
+  }
+ }
+}

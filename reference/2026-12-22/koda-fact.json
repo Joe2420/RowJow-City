@@ -113,6 +113,19 @@
         "off",
         "complain",
         "let it!"
+      ],
+      "delivery": [
+        null,
+        null,
+        null,
+        {
+          "kind": "tease",
+          "say": "knowing, mock whining on complain, falling"
+        },
+        {
+          "kind": "punch",
+          "gap": 0.62
+        }
       ]
     },
     {

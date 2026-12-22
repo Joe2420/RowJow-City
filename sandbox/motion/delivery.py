@@ -5,9 +5,15 @@ A scene can overrule the guess with "delivery", one entry per sentence: a kind, 
 import json, os, re
 
 VOICES = {"koda": "a warm, slightly nasal young man, relaxed and playful, with a dry deadpan wit",
-          "rex": "a cocky, high-energy young man with a bright, raspy edge, fast and full of swagger"}  # both from the Town's own characters (director.ts)
+          # Until round 8 "fast and full of swagger": that made him hit every small word. In a test this calmer one, built like Koda's, had no misheard
+          # words and fewer rising ends, at the same distance from his voice print.
+          "rex": "a confident young man with a bright, slightly raspy voice, relaxed and playful, with a cheeky swagger"}
 MOOD = {"playful": "playful and teasing, a smile in the voice, brisk", "serious": "serious and grounded, every word weighted, brisk",
-        "calm": "calm and gentle, close to the microphone, unhurried but flowing", "warm": "warm and kind, smiling", "hyped": "hyped and quick", "excited": "excited and quick, grinning"}
+        "calm": "calm and gentle, close to the microphone, unhurried but flowing", "warm": "warm and kind, smiling", "hyped": "hyped and quick", "excited": "excited and quick, grinning",
+        "curious": "curious and a little sly"}
+MOODS = {"rex": {"playful": "playful and teasing, a smile in the voice, natural", "serious": "serious and grounded, natural", "excited": "excited, grinning"}}  # no "every word weighted" for him
+PACE = {"rex": 0.88}  # how fast he should speak against the speeds below
+SAME = {"punchline": "punch", "statement": "plain"}  # other names a script may use
 # st: pitch against the voice's own middle, in semitones. rate: syllables a second. rise: how far the last 300 ms must go up; sink: how far down.
 # gap: the silence before the line. pause: the longest silence kept inside it. db: loudness against the others. hush: how many dB quieter than the
 # plain lines the voice itself must speak. hint: words added to the mood ("" = nothing added); the takes go through them in turn.
@@ -16,6 +22,9 @@ KINDS = {
     # An important fact: certain, the key word is the peak in pitch and loudness, and the last 400 ms fall at least 3 semitones. Named by the script, never guessed.
     "fact": {"st": 0.0, "rate": 4.5, "range": 7, "end": -3.0, "peak": True, "gap": 0.3, "pause": 0.2, "db": 1.0, "takes": 12, "hint": ["stating a hard fact, certain"], "chatterbox": (0.6, 0.55, 0.6)},
     # Worried: not a statement said lower, but hushed, tight and quick, and it sinks at the end.
+    # A teasing, slightly mock-whiny line that leans on its idea word and comes down.
+    "tease": {"st": 0.5, "rate": 3.6, "range": 9, "end": -3.0, "peak": True, "mood": "playful and knowing", "gap": 0.3, "pause": 0.2, "db": 0.5, "takes": 12, "hint": ["mock whining on the key word"], "chatterbox": (0.8, 0.4, 0.8)},
+    "list": {"st": 0.5, "rate": 4.6, "range": 4, "gap": 0.16, "pause": 0.15, "db": 0.0, "hint": ["", "quick and light"], "chatterbox": (0.5, 0.4, 0.7)},
     "worry": {"st": 0.0, "rate": 5.2, "range": 3, "most": 9, "sink": -2.0, "hush": 2.5, "gap": 0.39, "pause": 0.14, "db": -3.0, "takes": 12, "mood": "suddenly worried", "hint": [
         "hushed and uneasy, a little too quick, the voice sinking at the end", "quiet and nervous, tense, trailing off", "concerned, almost whispering, a scared realisation", "uneasy and low, breath held, falling at the end"], "chatterbox": (0.7, 0.45, 0.8)},
     "question": {"st": 1.0, "rate": 5.0, "rise": 3.0, "range": 8, "gap": 0.2, "pause": 0.2, "db": 0.5, "hint": ["", "a curious question, the last word rises", "wondering out loud, the voice goes up at the end"], "chatterbox": (0.75, 0.35, 0.85)},
@@ -55,7 +64,7 @@ def lines(script):
     for sc, row, key in zip(script["scenes"], kinds(script), keys(script)):
         given = sc.get("delivery") or [None] * len(row); part = []
         for t, k, o, w in zip(sentences(sc["narration"]), row, given, key):
-            mood = KINDS[k].get("mood") or MOOD.get(sc["emotion"], sc["emotion"]); own = o if isinstance(o, dict) else {}; hints = ["", own["say"], own["say"]] if own.get("say") else KINDS[k]["hint"]
+            mood = KINDS[k].get("mood") or {**MOOD, **MOODS.get(script["look"], {})}.get(sc["emotion"], sc["emotion"]); own = o if isinstance(o, dict) else {}; hints = ["", own["say"], own["say"]] if own.get("say") else KINDS[k]["hint"]
             part.append({"text": t, "kind": k, "key": w, "say": [f"{who}. Delivery: {mood}{', ' + h if h else ''}." for h in hints]})
             if "gap" in own: part[-1]["gap"] = own["gap"]
         out.append(part)
@@ -69,11 +78,19 @@ def tokens(text):
 def keys(script):
     """The idea words of every sentence: {"at": first word, "n": how many, "big": True for a scene's main idea}. The writer names them in the
     scene's "keys", one entry per sentence ("wasn't", or "forty!" for the main idea); otherwise the starred words, a number, a contrast word
-    or the last long word, and the last starred line of the scene is its main idea."""
+    or the last long word, and the last starred line of the scene is its main idea. A shorter list than there are sentences also works: each key goes to
+    the first sentence that has it, the last one is the main idea, and the other sentences do not pop ("quiet": only their stress is checked)."""
     bare = lambda w: re.sub(r"[^a-z0-9']", "", w.lower()); out = []
     for sc in script["scenes"]:
-        ls = sentences(sc["narration"]); given = sc.get("keys") or [None] * len(ls); row = []
-        if len(given) != len(ls): raise ValueError(f"\"{sc['heading']}\" has {len(ls)} sentences but {len(given)} keys.")
+        ls = sentences(sc["narration"]); given = sc.get("keys") or [None] * len(ls); row = []; short = len(given) != len(ls)
+        if short:
+            spread = [None] * len(ls); main = any(g.endswith("!") for g in given)
+            for j, g in enumerate(given):
+                has = lambda l: f" {' '.join(bare(w) for w in g.split())} " in f" {' '.join(bare(w) for w in tokens(l))} "
+                i = next((i for i, l in enumerate(ls) if spread[i] is None and has(l)), None)
+                if i is None: raise ValueError(f"The key \"{g}\" is not in \"{sc['heading']}\".")
+                spread[i] = g if main or j < len(given) - 1 else g + "!"
+            given = spread
         star = [i for i, l in enumerate(ls) if "*" in l]
         for i, (l, g) in enumerate(zip(ls, given)):
             ws = [bare(w) for w in tokens(l)]
@@ -86,7 +103,7 @@ def keys(script):
             else:
                 at = next((k for k, w in enumerate(ws) if re.search(r"^\d+$|^(never|always|nobody|nothing|everyone|not|only|zero|half|double|million|hundred)$|n't$", w)), None); n = 1
                 if at is None: at = max((k for k, w in enumerate(ws) if len(w) > 3), default=len(ws) - 1)
-            row.append({"at": at, "n": n, "big": bool(star) and i == star[-1]})
+            row.append({"at": at, "n": n, "big": bool(star) and i == star[-1] and not short, **({"quiet": True} if short else {})})
         out.append(row)
     return out
 
@@ -111,8 +128,29 @@ def kinds(script):
         given = sc.get("delivery")
         if given:
             if len(given) != len(row): raise ValueError(f"Scene {n + 1} has {len(row)} sentences but {len(given)} deliveries.")
-            row = [(g.get("kind") if isinstance(g, dict) else g) or k for g, k in zip(given, row)]
+            row = [(g.get("kind") if isinstance(g, dict) else g) or k for g, k in zip(given, row)]; row = [SAME.get(k, k) for k in row]
         out.append(row)
+    return out
+
+
+WEAK = set("a an the that that's this these those it it's its so of to in on at for from by with as is are was were be been am do does did can could will would "
+           "you your you're i i'm me my we our he she they his her their and or but if than then there there's here here's just now".split())
+
+
+def small_words(text, key):
+    """One entry per word: the word itself if it is a small one outside the idea, else None."""
+    ws = [re.sub(r"[^a-z0-9']", "", w.lower()) for w in tokens(text)]
+    return [w if w in WEAK and not key["at"] <= i < key["at"] + key["n"] else None for i, w in enumerate(ws)]
+
+
+def leans_on(text, key, m):
+    """Does the voice lean on a small word (that, the, it, so ...)? {"over_db", "over_st", "over"}: how much the loudest and the highest small word
+    are above the line's idea word, and which word it is. Above 0 is wrong (joe, 22 Dec 2026: "the 'that' gets pronounced way more than the ending fact")."""
+    if not m or not m.get("words"): return {}
+    ws = small_words(text, key); mine = range(key["at"], key["at"] + key["n"]); out = {}; small = [i for i, w in enumerate(ws) if w]
+    for k, name in ((0, "over_db"), (1, "over_st")):
+        top = [m["words"][i][k] for i in mine if m["words"][i][k] is not None]; rest = [(m["words"][i][k], ws[i]) for i in small if m["words"][i][k] is not None]
+        if top and rest: v, w = max(rest); out[name] = round(v - max(top), 2); out.setdefault("over", w)
     return out
 
 
@@ -121,11 +159,16 @@ def stands_out(m):
     return bool(m) and "key_st" in m and (m["key_st"] >= 1.0 or m["key_db"] >= 1.5)
 
 
-def score(m, kind, vp, wrong, key_gap=None, level=None):
+def speed(m, kind, pace=1.0):
+    """The syllables a second this line should have. A very short line is all ending, and endings are drawn out."""
+    return KINDS[kind]["rate"] * pace * (0.7 if m.get("syllables", 9) <= 3 else 1.0)
+
+
+def score(m, kind, vp, wrong, key_gap=None, level=None, pace=1.0):
     """0 is perfect. A misheard word costs more than anything else. level: how loud the plain statements were spoken, in dB. vp: the voice print."""
     if m is None: return 999.0
-    k = KINDS[kind]; p = 40.0 * wrong
-    p += 0.5 * abs(m["st"] - (vp["middle"] if vp else 6.5) - k["st"]) + 2.0 * abs(m["rate"] * (1.08 if m["rate"] < k["rate"] else 1) - k["rate"]) + 0.5 * max(0, k["range"] - m["range"])
+    k = KINDS[kind]; p = 40.0 * wrong; rate = speed(m, kind, pace)
+    p += 0.5 * abs(m["st"] - (vp["middle"] if vp else 6.5) - k["st"]) + 2.0 * abs(m["rate"] * (1.08 if m["rate"] < rate else 1) - rate) + 0.5 * max(0, k["range"] - m["range"])
     if "rise" in k: p += 2.0 * max(0, k["rise"] - m["rise"])
     p += 5.0 * max(0, unlike(m, vp) - (1.1 if "hush" in k else 0.9))  # it must stay the same voice; a hushed line may differ a little more
     if "most" in k: p += 0.5 * max(0, m["range"] - k["most"])
@@ -134,6 +177,8 @@ def score(m, kind, vp, wrong, key_gap=None, level=None):
     if kind != "question" and end > 0.5: p += 25.0 + 2.0 * end  # a statement that ends going up sounds like a question: only a misheard word is worse
     if "end" in k and end > k["end"]: p += 6.0 + 2.0 * (end - k["end"])
     if k.get("peak"): p += 4.0 * (m.get("key_st", 0) < 0.5) + 4.0 * (m.get("key_db", 0) < 0.5) + 2.0 * max(0, m.get("key_turn", 0) + 2.0)
+    for name, w in (("over_db", 1.5), ("over_st", 0.7)):  # a small word is never the peak of a line
+        if m.get(name, -9) > 0: p += 3.0 + w * m[name]
     if "hush" in k and level is not None: p += 0.7 * max(0, m["db"] - (level - k["hush"]))
     if "key_st" in m and not stands_out(m): p += 1.5
     if kind == "advice" and key_gap is not None and key_gap < 0.08: p += 1.5

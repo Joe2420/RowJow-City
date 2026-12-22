@@ -46,6 +46,10 @@ def fx(name, d):
     if name == "pop": t = T(0.13); return np.sin(2 * np.pi * (380 * t + 1500 * t ** 2)) * np.exp(-26 * t) * 0.5
     if name == "tap": t = T(0.16); return np.sin(2 * np.pi * (110 * t + 60 * (1 - np.exp(-40 * t)) / 40)) * np.exp(-24 * t) * 0.6 + band(RNG.standard_normal(len(t)), 1800, 5000) * np.exp(-110 * t) * 0.3
     if name == "hit": t = T(0.5); return np.sin(2 * np.pi * (48 * t + 34 * (1 - np.exp(-18 * t)) / 18 * 2)) * np.exp(-7 * t) * 0.8 + np.pad(tone(1568, 0.4, 9) * 0.16, (0, int(SR * 0.5) - int(SR * 0.4)))
+    if name == "swish": return whoosh(0.24, 900, 5200) * 0.4
+    if name == "flip": t = T(0.26); return band(RNG.standard_normal(len(t)), 700, 5000) * np.sin(np.pi * t / 0.26) ** 3 * 0.5 + np.pad(fx("click", 0) * 0.6, (int(SR * 0.15), int(SR * 0.26) - int(SR * 0.15) - int(SR * 0.09)))
+    if name == "cringe":  # two notes that rub against each other and sag
+        t = T(0.62); p = 2 * np.pi * (470 * t - 150 * t ** 2 + 2.2 * np.sin(2 * np.pi * 7 * t) / 2); return (np.sin(p) + 0.8 * np.sin(p * 1.06) + 0.25 * np.sin(2 * p)) * np.minimum(1, t / 0.02) * np.exp(-3.6 * t) * 0.2
     if name == "ding": return tone(1568, 0.5, 8) * 0.22 + tone(2352, 0.5, 10) * 0.1
     if name == "clunk": t = T(0.16); return (np.sin(2 * np.pi * 140 * t) * np.exp(-30 * t) + 0.4 * band(RNG.standard_normal(len(t)), 900, 2600) * np.exp(-60 * t)) * 0.6
     if name == "click": t = T(0.09); return band(RNG.standard_normal(len(t)), 1500, 6000) * np.exp(-90 * t) * 0.9 + np.sin(2 * np.pi * 210 * t) * np.exp(-60 * t) * 0.5

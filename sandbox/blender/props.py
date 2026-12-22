@@ -3,7 +3,7 @@ The studio's 3D props, built and animated in code and rendered by Blender's EEVE
   blender -b -P sandbox/blender/props.py -- spec.json out_dir [--save scene.blend]
 spec.json: [{"id": "coins1", "prop": "coins", "seconds": 1.5, "size": [1080, 1920], ...the prop's own settings}]
 Each prop becomes out_dir/<id>/0000.png and so on, 30 pictures a second.
-Props: phone, coins, clock, word, counter, tiles, reels, charge, switch, icon, note, pile, boulder, shatter, stopwatch, checks, sparks, and test (phone, coins and clock together).
+Props: phone, coins, clock, word, counter, tiles, reels, charge, switch, icon, note, pile, boulder, shatter, stopwatch, checks, sparks, tabs, notepad, and test (phone, coins and clock together).
 """
 import json, math, os, random, sys, time
 import bpy
@@ -344,7 +344,7 @@ def switch(root, n, p):
 
 
 def icon(root, n, p):
-    """One thick 3D sign that jumps in on a word: arrow (points right and knocks), infinity, next, ticket."""
+    """One thick 3D sign that jumps in on a word: arrow (points right and knocks), infinity, next, ticket, save (a floppy disk)."""
     g = empty("icon", root); k = p["icon"]; m = mat("face", p.get("color", GOLD), 0.1, 0.25, 0.75, coat=1); back = mat("back", p.get("color2", PURPLE), 0.2, 0.3, 0.7)
     def solid(name, shapes, at=(0, 0)):
         plate(name, shapes, 0.55, 0.12, m, g).location = (at[0], 0, at[1]); b = plate(name + "b", shapes, 0.5, 0.2, back, g); b.location = (at[0], 0.42, at[1])
@@ -356,6 +356,11 @@ def icon(root, n, p):
         notch = lambda x, s: [(x + s * 0.36 * math.cos(a), 0.36 * math.sin(a)) for a in (math.radians(90 - 180 * j / 10) for j in range(11))]
         solid("ticket", [[(-2.3, 1.15), (2.3, 1.15)] + notch(2.3, -1) + [(2.3, -1.15), (-2.3, -1.15)] + notch(-2.3, 1)[::-1]])
         t = text(p.get("text", "WIN?"), 2.4, 0.16, 0.03, mat("ink", p.get("ink", "#5a1030"), 0, 0.4, 0.1), parent=g); t.location = (0, -0.42, 0)
+    if k == "save":
+        solid("disk", [[(-1.7, 1.7), (1.25, 1.7), (1.7, 1.25), (1.7, -1.7), (-1.7, -1.7)]])
+        for name, w, h, x, z, y, c in (("metal", 1.7, 1.05, -0.1, 1.12, -0.33, "#dfe6f5"), ("slot", 0.36, 0.72, 0.38, 1.12, -0.42, "#39415f"), ("label", 2.5, 1.55, 0, -0.78, -0.33, "#ffffff")):
+            plate(name, [outline(w, h, 0.09)], 0.14, 0.03, mat(name, c, 0.6 if name == "metal" else 0, 0.3, 0.1), g).location = (x, y, z)
+        for z in (-0.45, -0.8, -1.15): plate("line", [outline(1.9, 0.12, 0.05)], 0.05, 0.01, mat("line", "#9aa6c8", 0, 0.5), g).location = (0, -0.42, z)
     if k == "infinity":
         for name, r, mm, y in (("tube", 0.36, m, 0), ("tubeb", 0.44, back, 0.4)):
             c = bpy.data.curves.new(name, "CURVE"); c.dimensions, c.bevel_depth, c.bevel_resolution = "3D", r, 8
@@ -488,6 +493,56 @@ def sparks(root, n, p):
             t = f / FPS - t0; r = v * (1 - math.exp(-3 * max(0, t))) / 3; key(o, f, (1.35 * r * math.cos(a), 0.6, r * math.sin(a) - 1.6 * max(0, t) ** 2), (90, -math.degrees(a), 0), 0.001 if t < 0 else max(0.001, 1.3 - t * 1.5))
 
 
+def tab(parent, label, color):
+    """A little glowing browser window: a coloured bar with three dots and a cross, and a page with a word or some lines on it."""
+    g = empty("tab", parent); bar, ink = mat("bar", color, 0, 0.35, 0.75, coat=1), mat("ink", "#1b1638", 0, 0.5); white = mat("page", "#f6f4ff", 0, 0.4, 0.22); grey = mat("grey", "#b9b4d6", 0, 0.5, 0.1)
+    plate("body", [outline(3.2, 2.4, 0.26)], 0.3, 0.08, mat("body", "#241d47", 0.2, 0.3, coat=1), g); plate("bar", [outline(3.0, 0.52, 0.18)], 0.08, 0.02, bar, g).location = (0, -0.17, 0.84)
+    for k in range(3): plate("dot", [outline(0.17, 0.17, 0.08)], 0.05, 0.01, white, g).location = (-1.24 + 0.27 * k, -0.24, 0.84)
+    for a in (45, -45): o = plate("x", [outline(0.32, 0.08, 0.035)], 0.05, 0.01, white, g); o.location = (1.24, -0.24, 0.84); o.rotation_euler = (math.radians(90), math.radians(a), 0)
+    plate("page", [outline(2.96, 1.56, 0.14)], 0.08, 0.02, white, g).location = (0, -0.17, -0.27)
+    if label:
+        t = text(label, 1, 0.08, 0.015, ink, parent=g); bpy.context.view_layer.update(); k = min(2.6 / t.dimensions.x, 1.1 / t.dimensions.y); t.scale = (k,) * 3; t.location = (0, -0.26, -0.27)
+    else:
+        plate("block", [outline(0.95, 1.1, 0.1)], 0.05, 0.01, bar, g).location = (-0.85, -0.23, -0.27)
+        for k, w in enumerate((1.5, 1.2, 1.4)): plate("l", [outline(w, 0.17, 0.07)], 0.05, 0.01, grey, g).location = (-0.2 + w / 2, -0.23, 0.13 - 0.38 * k)
+    return g
+
+
+def pad(parent, n, opens, written=()):
+    """A spiral notepad. Its cover flips up and over at `opens` seconds; a line of writing appears at every moment in `written`."""
+    g = empty("pad", parent); w, h = 3.7, 4.5; plate("back", [outline(w, h, 0.2)], 0.22, 0.06, mat("back", "#7a4a24", 0, 0.6), g).location.y = 0.16; plate("paper", [outline(w - 0.16, h - 0.16, 0.14)], 0.16, 0.03, mat("paper", "#fff8e6", 0, 0.6, 0.18), g)
+    rule, ring, ink = mat("rule", "#a9c4ea", 0, 0.6), mat("ring", "#d9deea", 0.9, 0.25), mat("pen", "#2b2350", 0, 0.5)
+    for k in range(6): plate("r", [outline(w - 0.6, 0.045, 0.02)], 0.03, 0.005, rule, g).location = (0, -0.1, 1.2 - 0.58 * k)
+    top = empty("hinge", g); top.location = (0, -0.12, h / 2 - 0.12); plate("cover", [outline(w, h, 0.2)], 0.12, 0.04, mat("cover", "#ff8a3c", 0, 0.45, 0.25, coat=1), top).location = (0, -0.05, -h / 2 + 0.12); t = text("TABS", 1.15, 0.06, 0.012, mat("name", "#fff8e6", 0, 0.5, 0.2), parent=top); t.location = (0, -0.16, -h / 2 + 0.4)
+    for k in range(9): bpy.ops.mesh.primitive_torus_add(major_radius=0.2, minor_radius=0.045, major_segments=20, minor_segments=8); o = bpy.context.object; o.parent = g; o.data.materials.append(ring); o.location = (-w / 2 + 0.35 + k * (w - 0.7) / 8, 0, h / 2 - 0.02); o.rotation_euler = (0, math.radians(90), 0)
+    for f in range(n + 1): u = min(1, max(0, (f / FPS - opens) / 0.3)); key(top, f, rot=(-178 * u * u * (3 - 2 * u), 0, 0)); 
+    for k, s0 in enumerate(written):
+        q = w - 0.9 - 0.45 * (k % 3); o = plate("ink", [outline(q, 0.17, 0.08)], 0.05, 0.01, ink, g)
+        for f in range(n + 1): u = min(1, max(0, (f / FPS - s0) / 0.12)); o.location = (-(w - 0.9) / 2 + q * u / 2, -0.13, 1.35 - 0.58 * k); o.scale = (max(0.001, u), 1, 1); o.keyframe_insert("location", frame=f); o.keyframe_insert("scale", frame=f)
+    return g
+
+
+def notepad(root, n, p):
+    """A notepad that jumps in closed and flips open at `at` seconds."""
+    g = empty("np", root); pad(g, n, p.get("at", 0.5))
+    for f in range(n + 1):
+        t = f / FPS; key(g, f, (0, 0, -0.45 + 0.06 * math.sin(t * 2.2)), (4 * math.sin(t * 1.7) - 6, 0, -16 + 8 * math.sin(t * 1.3)), max(0.001, spring(t * 2)))
+
+
+def tabs(root, n, p):
+    """Browser tabs that pop open one by one (`pops`, seconds). They float; `shuts`: each snaps shut; `fly`: each flies into the notepad at `to`."""
+    to = p.get("to", [0, -1.6]); fly = p.get("fly"); shuts = p.get("shuts"); colors = (CYAN, PINK, GOLD, GREEN, PURPLE)
+    if fly: g = empty("where", root); g.location = (to[0], 0.4, to[1]); g.rotation_euler = (math.radians(-10), 0, math.radians(-8)); g.scale = (p.get("pad", 0.8),) * 3; pad(g, n, -1, [s + 0.34 for s in fly])
+    for i, c in enumerate(p["tabs"]):
+        e = tab(root, c.get("text"), c.get("color", colors[i % 5])); s0 = p["pops"][i]; size, turn = c.get("s", 1), c.get("turn", 0)
+        for f in range(n + 1):
+            t = f / FPS; u = spring((t - s0) * 2.4, 0.5); at = [c["x"], c.get("y", -0.12 * i), c["z"] + 0.09 * math.sin(t * 2.1 + i * 1.7)]; rot = [5 * math.sin(t * 1.6 + i), 2 * math.sin(t * 1.9 + i * 2), turn + 6 * math.sin(t * 1.3 + i)]; k = size * max(0, u); flat = 1
+            if c.get("side"): at[0] += (1 - min(1, u)) * 8 * c["side"]; k = size if t >= s0 else 0
+            if fly and t > fly[i]: q = min(1, (t - fly[i]) / 0.36); q *= q; at = [at[0] + (to[0] - at[0]) * q, at[1] - 1.5 * math.sin(math.pi * q), at[2] + (to[1] - at[2]) * q + 1.2 * math.sin(math.pi * q)]; rot[2] += 200 * q; k *= 1 - 0.85 * q; k = 0 if q >= 1 else k
+            if shuts and t > shuts[i]: q = (t - shuts[i]) / 0.13; flat = max(0.03, 1 - q * 1.3); k = 0 if q >= 1 else k * (1 + 0.12 * math.sin(math.pi * min(1, q)))
+            key(e, f, at, rot, 1); e.scale = (max(0.001, k),) * 2 + (max(0.001, k * flat),); e.keyframe_insert("scale", frame=f)
+
+
 def test(root, n, p):
     a, b, c = empty("a", root), empty("b", root), empty("c", root)
     phone(a, n, {"side": 1}); a.location, a.scale = (0.9, 0, -1.2), (0.8,) * 3
@@ -495,7 +550,7 @@ def test(root, n, p):
     coins(c, n, {})
 
 
-PROPS = {k: globals()[k] for k in ("phone", "coins", "clock", "word", "counter", "tiles", "reels", "charge", "switch", "icon", "note", "pile", "boulder", "shatter", "stopwatch", "checks", "sparks", "test")}
+PROPS = {k: globals()[k] for k in ("phone", "coins", "clock", "word", "counter", "tiles", "reels", "charge", "switch", "icon", "note", "pile", "boulder", "shatter", "stopwatch", "checks", "sparks", "tabs", "notepad", "test")}
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:]

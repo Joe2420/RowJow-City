@@ -1,6 +1,7 @@
 """
-The motion studio: one short video from a script and a shot plan, all on this PC.
-  python make.py <job folder with script.json and plan.json> [--redo step,step]
+The motion studio: short videos from a script and a shot plan, all on this PC. Every script is made twice, with Rex and with Koda, so joe can choose.
+  python make.py <repo>/reference/<date>/<name>.json --name 8-TABS     (with <name>.plan.json next to it) makes 8-TABS-REX.mp4 and 8-TABS-KODA.mp4
+  python make.py <job folder with script.json and plan.json> [--redo step,step]     makes one of them again
 Steps (a finished step is kept; name it after --redo to run it again): voice, poses, sets, cutouts, clips, plates, props, music, edit, sound.
 One graphics-card job at a time; every step's seconds go to times.json. 3D props are kept in videos/motion/props and reused.
 """
@@ -89,23 +90,60 @@ def edit(job):
     if r.returncode: raise RuntimeError("The editor failed: " + (r.stdout + r.stderr)[-1500:])
 
 
+WHO = ("rex", "koda")  # joe, 22 Dec 2026: "always have two versions to choose from"
+
+
+def version(script, plan, who):
+    """One character's script and plan. "music" may name a brief per character. In the plan, versions.<who> holds the character, the face, the sets, the
+    colours and what differs per pose or shot (merged by pose id and by shot number); the poses, shots, props and camera moves are shared."""
+    out = {k: v for k, v in script.items() if k not in ("versions", "music")}; tune = script.get("music"); out["look"] = who
+    out["music_brief"] = tune[who] if isinstance(tune, dict) else script.get("music_brief") or tune
+    if plan is None: return out, None
+    own = plan.get("versions", {}).get(who)
+    if own is None: raise SystemExit(f"The plan has no \"{who}\" version. Every script gets both: {', '.join(WHO)}.")
+    p = {k: v for k, v in plan.items() if k != "versions"}; p.update({k: v for k, v in own.items() if k not in ("poses", "shots")})
+    p["poses"] = [{**x, **own.get("poses", {}).get(x["id"], {})} for x in plan["poses"]]
+    p["shots"] = [{**x, **own.get("shots", {}).get(str(i + 1), {})} for i, x in enumerate(plan["shots"])]
+    return out, p
+
+
+def both(a):
+    """The script with every character, one after the other (one graphics card)."""
+    src = os.path.abspath(a.job); script = read(src); f = src[:-5] + ".plan.json"; plan = read(f) if os.path.exists(f) else None
+    todo = [w for w in script.get("versions") or WHO if not a.only or w in a.only.split(",")]; name = a.name or os.path.basename(src)[:-5]
+    if plan is None and a.stop != "voice": raise SystemExit(f"{f} is missing.")
+    if not a.only and set(todo) != set(WHO): raise SystemExit("A script is made with both characters; use --only to make one of them again.")
+    for who, (s, p) in [(w, version(script, plan, w)) for w in todo]:  # both are checked before the first one starts
+        job = os.path.join(a.out, "motion", f"{os.path.basename(src)[:-5]}-{who}"); os.makedirs(job, exist_ok=True); print(f"==== {who}: {job}", flush=True)
+        json.dump(s, open(os.path.join(job, "script.json"), "w", encoding="utf8"), indent=1, ensure_ascii=False)
+        if p: json.dump(p, open(os.path.join(job, "plan.json"), "w", encoding="utf8"), indent=1, ensure_ascii=False)
+        one(job, set(a.redo.split(",")), a.stop)
+        if not a.stop:
+            d = os.path.join(a.out, "studio-samples", os.path.basename(os.path.dirname(src))); os.makedirs(d, exist_ok=True); f = os.path.join(d, f"{name}-{who.upper()}.mp4")
+            shutil.copy(os.path.join(job, "video.mp4"), f); print("video:", f, flush=True)
+
+
 def main():
     a = argparse.ArgumentParser(); a.add_argument("job"); a.add_argument("--redo", default=""); a.add_argument("--stop", default="")
-    a = a.parse_args(); job = os.path.abspath(a.job); redo = set(a.redo.split(","))
+    a.add_argument("--only", default=""); a.add_argument("--name", default=""); a.add_argument("--out", default=os.path.join(REPO, "videos"))
+    a = a.parse_args(); both(a) if a.job.endswith(".json") else one(os.path.abspath(a.job), set(a.redo.split(",")), a.stop)
+
+
+def one(job, redo, stop):
     os.makedirs(os.path.join(job, "public"), exist_ok=True)
     library = os.path.abspath(os.path.join(job, "..", "props")); os.makedirs(library, exist_ok=True)
-    script, plan, T = read(os.path.join(job, "script.json")), read(os.path.join(job, "plan.json")), Times(os.path.join(job, "times.json"))
+    script, T = read(os.path.join(job, "script.json")), Times(os.path.join(job, "times.json"))
     p = lambda *x: os.path.join(job, *x)
     need = lambda step, *files: step in redo or not all(os.path.exists(p(f)) for f in files)
-    ids = [x["id"] for x in plan["poses"]]
     import film, pictures, sound
     import voice as speech
     if need("voice", "voice.json"): comfy_free(); T.run("voice", lambda: speech.make(script, job))
-    voice = read(p("voice.json"))
+    if stop == "voice": return  # time to write the plan
+    voice, plan = read(p("voice.json")), read(p("plan.json")); ids = [x["id"] for x in plan["poses"]]
     if need("poses", *[f"pose_{i}.png" for i in ids]): T.run("pictures of the character", lambda: pictures.poses(plan, job, ids if "poses" in redo else None))
     if need("sets", *[f"set_{s['id']}.png" for s in plan["sets"]]): T.run("pictures of the sets", lambda: pictures.sets(plan, job, [s["id"] for s in plan["sets"]] if "sets" in redo else None))
     if need("cutouts", *[f"cut_{i}.png" for i in ids]): T.run("cut-outs", lambda: pictures.cutouts(plan, job, ids if "cutouts" in redo else None))
-    if a.stop == "clips": return  # time to look at the poses and place each `nudge`
+    if stop == "clips": return  # time to look at the poses and place each `nudge`
     if need("clips", *[os.path.join("public", "char", i, "done.json") for i in ids]): T.run("arm gestures", lambda: characters(plan, job, "clips" in redo))
     notes = {i: read(p("public", "char", i, "done.json")) for i in ids}
     comfy_free(); time.sleep(2)
@@ -117,7 +155,7 @@ def main():
     T.run("3D props", lambda: props(orders, job, library))
     if faces: film.clear_faces(made, job)
     if need("music", "music.wav"): T.run("music", lambda: sound.music(script["music_brief"], voice["seconds"], p("music.wav"), int((re.search(r"(\d+) bpm", script["music_brief"]) or [0, 80])[1])))
-    if a.stop == "edit": return
+    if stop == "edit": return
     T.run("editing", lambda: edit(job))
     def finish():
         q = plan.get("music_quiet_scene"); s = voice["scenes"][q] if q is not None else None
