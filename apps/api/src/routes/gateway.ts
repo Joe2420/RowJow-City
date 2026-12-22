@@ -9,6 +9,7 @@ import { rollMonthlyBudgets } from "../budgets.js";
 import { requireAgent } from "../auth.js";
 import { withTransaction, type Db } from "../db.js";
 import { loadPolicyInput } from "../facts.js";
+import { activeLessons, recordUses, withLessons } from "../lessons.js";
 import { ModelUnavailable, type ModelResult } from "../gateway/model.js";
 import { GatewayError } from "../gateway/web.js";
 import { costUsd, upperBoundUsd } from "../pricing.js";
@@ -173,7 +174,10 @@ export function gatewayRoutes({ config, db, model, search, fetchPage, tracer }: 
       const agentId = me(req);
       const b = ModelBody.parse(req.body);
       if (!b.taskId === !b.meetingId) return reply.code(400).send({ error: "give_task_or_meeting" });
-      const inputChars = b.system.length + b.messages.reduce((n, m) => n + m.content.length, 0);
+      // What the agent learned from work that was sent back goes in here, so an agent can neither skip nor change it.
+      const lessons = b.taskId ? await activeLessons(db, agentId, b.purpose) : [];
+      const system = withLessons(b.system, lessons);
+      const inputChars = system.length + b.messages.reduce((n, m) => n + m.content.length, 0);
       const routed = modelFor(b.purpose, config);
       // Worst case: a decline on a cheaper routed model (Haiku or Sonnet) is done again on the main model.
       const estimate = upperBoundUsd(model.model, inputChars, b.maxTokens) + (routed ? upperBoundUsd(routed, inputChars, b.maxTokens) : 0);
@@ -208,7 +212,7 @@ export function gatewayRoutes({ config, db, model, search, fetchPage, tracer }: 
       let failure: string | null = null;
       /** Declined calls are billed too; they are booked alongside the answer. */
       const declined: Array<{ model: string; usage: ModelResult["usage"] }> = [];
-      const ask = (m: string | undefined) => model.complete({ system: b.system, messages: b.messages, maxTokens: b.maxTokens, effort: b.effort, jsonSchema: b.jsonSchema, model: m, cacheChars: b.cacheChars });
+      const ask = (m: string | undefined) => model.complete({ system, messages: b.messages, maxTokens: b.maxTokens, effort: b.effort, jsonSchema: b.jsonSchema, model: m, cacheChars: b.cacheChars });
       for (const m of routed ? [routed, undefined] : [undefined]) {
         try {
           result = await ask(m);
@@ -242,6 +246,7 @@ export function gatewayRoutes({ config, db, model, search, fetchPage, tracer }: 
           );
         }
         if (result) {
+          if (b.taskId) await recordUses(tx, lessons, b.taskId);
           await tx.query(
             `INSERT INTO cost_entries (kind, agent_id, task_id, meeting_id, provider, model, tokens_in, tokens_out, runtime_ms, amount, currency, source)
              VALUES ('actual', $1, $2, $9, 'anthropic', $3, $4, $5, $6, $7, 'USD', $8)`,
@@ -252,13 +257,13 @@ export function gatewayRoutes({ config, db, model, search, fetchPage, tracer }: 
         }
         await recordAudit(tx, {
           actorType: "agent", actorId: agentId, action: "gateway.model.invoke", targetType: b.taskId ? "task" : "townhall", targetId: (b.taskId ?? b.meetingId)!,
-          args: { purpose: b.purpose, model: result?.model ?? routed ?? model.model, ...(declined.length ? { declinedOn: declined.map((d) => d.model) } : {}), costUsd: Number(actual.toFixed(6)), tokensOut: result?.usage.output_tokens ?? 0, ...(failure ? { error: failure } : {}) },
+          args: { purpose: b.purpose, model: result?.model ?? routed ?? model.model, ...(lessons.length ? { lessons: lessons.map((l) => l.id) } : {}), ...(declined.length ? { declinedOn: declined.map((d) => d.model) } : {}), costUsd: Number(actual.toFixed(6)), tokensOut: result?.usage.output_tokens ?? 0, ...(failure ? { error: failure } : {}) },
           outcome: result ? "succeeded" : "failed",
         });
       });
       if (tracer.enabled) {
         const ended = Date.now();
-        const base = { agentId, taskId: b.taskId ?? null, meetingId: b.meetingId ?? null, purpose: b.purpose, start: started, end: ended, input: { system: b.system, messages: b.messages } };
+        const base = { agentId, taskId: b.taskId ?? null, meetingId: b.meetingId ?? null, purpose: b.purpose, start: started, end: ended, input: { system, messages: b.messages } };
         const usage = (u: ModelResult["usage"]) => ({ input: u.input_tokens, output: u.output_tokens, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 });
         for (const d of declined) tracer.record({ ...base, model: d.model, usage: usage(d.usage), costUsd: costUsd(d.model, d.usage), declined: true });
         if (result) tracer.record({ ...base, model: result.model, usage: usage(result.usage), costUsd: costUsd(result.model, result.usage), output: result.text });

@@ -7,6 +7,7 @@ import { MOOD_COLOR, MOOD_LABEL, agentViews, type AgentView } from "../town/sim"
 import { TownhallSection } from "./Townhall";
 import { signText } from "./Money";
 import { LabEvidence } from "./Lab";
+import { Lessons } from "./Lessons";
 import { VideoLab } from "./VideoLab";
 import { OwnScript } from "./OwnScript";
 import { PaperDesk } from "./PaperDesk";
@@ -261,6 +262,8 @@ function useAgentView(id: string): View {
     tabs: [
       { id: "overview", label: "Overview", body: overview },
       { id: "work", label: "Tasks", count: open.length, body: work },
+      // Only agents whose own work is reviewed learn from it.
+      ...(a?.role === "specialist" || a?.role === "project_lead" ? [{ id: "lessons", label: "Lessons", body: () => <Lessons agentId={id} /> }] : []),
     ],
   };
 }

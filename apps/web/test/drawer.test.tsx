@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SidePanel } from "../src/console/Drawer";
 import { useTown } from "../src/store";
@@ -55,5 +55,22 @@ describe("details window", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(useTown.getState().selection).toBeNull();
     expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
+  });
+
+  it("shows what an agent learned, with a switch for each lesson", async () => {
+    const lesson = { id: "l1", text: "Date every figure.", status: "kept", result: "Sent back with it: 0 of 5 tasks. Before: 2 of 6.", tried: 5, before_tasks: 6, before_back: 2, source_task_id: "t2", source_title: "Old digest", created_at: "2026-12-22T10:00:00Z" };
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).includes("/api/lessons")) calls.push(`${init?.method} ${url} ${init?.body ?? ""}`.trim());
+      return new Response(JSON.stringify(String(url).includes("/api/lessons?") ? [lesson, { ...lesson, id: "l2", text: "Shorter summaries.", status: "dropped" }] : {}));
+    }));
+    render(<SidePanel />);
+    useTown.getState().select({ kind: "agent", id: "a1" });
+    fireEvent.click(await screen.findByRole("tab", { name: "Lessons" }));
+    expect(await screen.findByText("Date every figure.")).toBeTruthy();
+    expect(screen.getAllByText(/Sent back with it: 0 of 5/)).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Switch on: Shorter summaries." })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Switch off: Date every figure." }));
+    await waitFor(() => expect(calls).toContain('POST /api/lessons/l1/switch {"on":false}'));
   });
 });

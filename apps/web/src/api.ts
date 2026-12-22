@@ -5,6 +5,10 @@ export interface Agent {
   id: string; display_name: string; role: string; department_id: string | null; status: string;
   mission: string; parent_agent_id: string | null; runtime_agent_id: string | null;
 }
+export interface Lesson {
+  id: string; text: string; status: "waiting" | "testing" | "kept" | "dropped" | "off"; result: string; tried: number;
+  before_tasks: number | null; before_back: number | null; source_task_id: string | null; source_title: string | null; created_at: string;
+}
 export interface Task {
   id: string; title: string; status: string; department_id: string; lead_agent_id: string | null;
   assignees: string[]; priority: number; risk_level: string; required_gates: string[];
@@ -180,6 +184,8 @@ export const api = {
   recentEvents: (n: number) => call<TownEvent[]>("GET", `/api/audit?tail=${n}`),
   killSwitches: () => call<KillSwitch[]>("GET", "/api/kill-switches"),
   setAgentStatus: (id: string, status: "active" | "paused" | "retired") => call("POST", `/api/agents/${id}/status`, { status }),
+  lessons: (agentId: string) => call<Lesson[]>("GET", `/api/lessons?agentId=${agentId}`),
+  switchLesson: (id: string, on: boolean) => call<{ ok: true }>("POST", `/api/lessons/${id}/switch`, { on }),
   moveTask: (id: string, to: string, note?: string) => call("POST", `/api/tasks/${id}/transition`, note ? { to, note } : { to }),
   task: (id: string) => call<TaskDetail>("GET", `/api/tasks/${id}`),
   costs: () => call<Costs>("GET", "/api/costs"),

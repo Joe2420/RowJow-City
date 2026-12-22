@@ -17,7 +17,7 @@ function fakeTown(writes: string[], reviewing = false) {
   const town: Town = {
     myTasks: async () => [task],
     task: async () => task,
-    move: async (_id, to, ro) => { moves.push(ro ? `${to}:${ro.verdict}` : to); },
+    move: async (_id, to, ro, lesson) => { moves.push(`${ro ? `${to}:${ro.verdict}` : to}${lesson ? ` (${lesson})` : ""}`); },
     block: async (_id, note) => { moves.push(`blocked:${note}`); },
     model: async (r) => {
       prompts.push(r.purpose);
@@ -99,6 +99,18 @@ describe("audit review", () => {
     expect(r.verdict).toBe("changes_requested");
     expect(f.prompts).toEqual([]);
     expect(f.moves).toEqual(["in_progress:changes_requested"]);
+  });
+
+  it("passes on the lesson when it sends work back, and drops it when it accepts", async () => {
+    for (const [verdict, move] of [["changes_requested", "in_progress:changes_requested (Date every figure.)"], ["accepted", "approved:accepted"]] as const) {
+      const f = fakeTown([], true);
+      await f.town.fetch("t", "https://s1.example/");
+      await f.town.fetch("t", "https://s2.example/");
+      f.setReport(GOOD);
+      f.town.model = async () => ({ text: JSON.stringify({ verdict, notes: "N.", issues: [], lesson: "Date every figure." }), costUsd: 0.02 });
+      await runReview(f.town, "t");
+      expect(f.moves).toEqual([move]);
+    }
   });
 
   it("asks the model once the citations hold up, and approves on accept", async () => {
