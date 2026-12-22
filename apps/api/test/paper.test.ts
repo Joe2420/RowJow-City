@@ -29,6 +29,8 @@ const PLAYBOOK: Playbook = {
 
 /** Scripted market: a flat price per symbol, and candles that can be replaced to move the market. */
 const price: Record<string, number> = { BTCUSDT: 100, SOLUSDT: 50, ETHUSDT: 10 };
+/** How far each coin moved over the last 48 hours, as a fraction (0.1 = rose 10% into today's price). The desk's rule follows it; flat = no trade. */
+const trend: Record<string, number> = {};
 let later: Candle[] = [];
 let pricesUp = true;
 const prices: PriceSource = {
@@ -39,7 +41,12 @@ const prices: PriceSource = {
     if (!p) throw new Error(`${symbol} is not listed`);
     if (interval === 5 && opts.start !== undefined) return later.filter((k) => k.t >= opts.start!);
     const now = Date.now();
-    return Array.from({ length: Math.min(opts.limit, 48) }, (_, i) => ({ t: now - (opts.limit - i) * interval * 60_000, o: p, h: p * 1.01, l: p * 0.99, c: p }));
+    const n = Math.min(opts.limit, 48);
+    const d = interval === 60 ? (trend[symbol] ?? 0) : 0;
+    return Array.from({ length: n }, (_, i) => {
+      const c = p * (1 - (d * (n - 1 - i)) / Math.max(1, n - 1));
+      return { t: now - (opts.limit - i) * interval * 60_000, o: c, h: c * 1.01, l: c * 0.99, c };
+    });
   },
 };
 
@@ -146,36 +153,42 @@ describe("Phase 7: Trading OS paper desk", () => {
     expect(live.rowCount).toBe(0);
   });
 
-  it("opens checked paper trades, gets reviewed, and the Town closes them at the target", async () => {
-    ideas = [idea("BTCUSDT", "long", 98, 104), idea("SOLUSDT", "short", 51, 48, "AI 15min")];
+  it("opens paper trades by the desk's rule, gets reviewed, and the Town closes them at the target", async () => {
+    trend.BTCUSDT = 0.1;
+    trend.SOLUSDT = -0.1;
     const id = await deskTask();
     const r = await workPass(researcher(), auditor(), () => {}, { paperTrader: trader() });
     expect(r.halted).toBeNull();
+    trend.BTCUSDT = 0;
+    trend.SOLUSDT = 0;
 
     const d = (await owner("GET", `/api/tasks/${id}`)).json();
     expect(d.task.status).toBe("approved");
     expect(d.report.checks.kind).toBe("paper");
-    expect(d.report.body_md).toMatch(/- \*\*BTCUSDT long\*\* on ROWJOW 30min: entry 100, stop 98, target 104 \(reward to risk 2.00\)/);
+    expect(d.report.body_md).toMatch(/- \*\*BTCUSDT long\*\* on ROWJOW 30min: entry 100, stop [\d.]+, target [\d.]+ \(reward to risk 2.00\)/);
     expect(d.report.body_md).toMatch(/Paper only/);
-    expect(d.report.body_md).toMatch(/Refused by the Town's rules\n- SOLUSDT short: .*remembered losing pattern/);
+    // SOL is falling, but a short there is a losing pattern the Lab remembers: the rule never proposes it.
+    expect(d.report.body_md).toMatch(/SOLUSDT short: the Lab remembers this as a losing pattern/);
     expect(auditorSaw).toContain("BTCUSDT | ROWJOW 30min | keep");
 
     let desk = (await owner("GET", "/api/paper/desk")).json();
     expect(desk.open).toHaveLength(1);
     expect(desk.open[0]).toMatchObject({ asset: "BTCUSDT", direction: "long", entry: 100, mark: 100, openR: 0 });
+    const target = desk.open[0].target as number;
 
     // The market reaches the target in a finished five-minute candle.
     const opened = new Date(desk.open[0].openedAt).getTime();
-    later = [{ t: opened + 1, o: 100, h: 101, l: 99, c: 100 }, { t: opened + 300_001, o: 100, h: 104.5, l: 99.5, c: 104 }];
+    later = [{ t: opened + 1, o: 100, h: 101, l: 99, c: 100 }, { t: opened + 300_001, o: 100, h: target + 0.5, l: 99.5, c: target }];
     const s = await settleOpen(ctx.db, prices, ctx.config.STOP_FILE, new Date(opened + 3_600_000));
     expect(s).toMatchObject({ checked: 1, closed: 1 });
     desk = (await owner("GET", "/api/paper/desk")).json();
     expect(desk.open).toHaveLength(0);
-    expect(desk.closed[0]).toMatchObject({ asset: "BTCUSDT", reason: "target", r: 2, pnlUsd: 200 });
-    expect(desk.stats).toMatchObject({ trades: 1, wins: 1, totalR: 2, pnlUsd: 200 });
+    expect(desk.closed[0]).toMatchObject({ asset: "BTCUSDT", reason: "target" });
+    expect(desk.closed[0].r).toBeCloseTo(2, 1);
+    expect(desk.stats).toMatchObject({ trades: 1, wins: 1 });
 
     const acts = (await ctx.ownerDb.query("SELECT action, outcome FROM audit_events WHERE action LIKE 'paper.%' ORDER BY seq_no")).rows;
-    expect(acts).toEqual([{ action: "paper.open", outcome: "succeeded" }, { action: "paper.open", outcome: "refused" }, { action: "paper.close", outcome: "succeeded" }]);
+    expect(acts).toEqual([{ action: "paper.open", outcome: "succeeded" }, { action: "paper.close", outcome: "succeeded" }]);
     expect((await ctx.ownerDb.query("SELECT * FROM audit_verify()")).rowCount).toBe(0);
     // Positions and closes are append-only.
     await expect(ctx.ownerDb.query("UPDATE paper_closes SET r = 5")).rejects.toThrow();
@@ -183,16 +196,18 @@ describe("Phase 7: Trading OS paper desk", () => {
   });
 
   it("lets the owner close a paper trade at the live price", async () => {
-    ideas = [idea("SOLUSDT", "long", 49, 52, "AI 15min")];
+    trend.SOLUSDT = 0.05; // rising: the rule goes long
     await deskTask();
     await workPass(researcher(), auditor(), () => {}, { paperTrader: trader() });
     const open = (await owner("GET", "/api/paper/desk")).json().open;
     expect(open).toHaveLength(1);
     price.SOLUSDT = 50.5;
     const c = await owner("POST", `/api/paper/positions/${open[0].id}/close`);
-    expect(c.json()).toMatchObject({ ok: true, exitPrice: 50.5, r: 0.5 });
+    expect(c.json()).toMatchObject({ ok: true, exitPrice: 50.5 });
+    expect(c.json().r).toBeGreaterThan(0);
     expect((await owner("POST", `/api/paper/positions/${open[0].id}/close`)).statusCode).toBe(404);
     price.SOLUSDT = 50;
+    trend.SOLUSDT = 0;
   });
 
   it("only the Paper Trader on its own task may open paper trades, within the limits", async () => {
