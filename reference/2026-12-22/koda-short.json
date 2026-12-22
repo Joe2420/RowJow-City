@@ -1,0 +1,43 @@
+{
+  "look": "koda",
+  "title": "Your Thumb Runs the Night",
+  "music": "calm",
+  "music_brief": "lo-fi chillhop at 80 bpm, soft vinyl crackle, mellow Rhodes chords, light boom-bap drums; drums drop out for scene 4 and return on the last line",
+  "target_seconds": 22,
+  "scenes": [
+    { "heading": "Your thumb did that", "emotion": "playful",
+      "narration": "One more video, you said... *forty* videos ago. That wasn't you. That was your *thumb*.",
+      "set": "cosy dark bedroom at night, fairy lights, a glowing phone on the duvet, purple and teal palette",
+      "shots": [
+        { "camera": "medium close-up", "gesture": "Koda holds the phone up and looks at his own thumb suspiciously", "prop": "phone sliding in with a glowing screen" },
+        { "camera": "close-up", "gesture": "Koda points at his thumb with the other paw, eyebrow raised", "prop": "a small 3D counter ticking from 1 to 40" }
+      ] },
+    { "heading": "No last page", "emotion": "serious",
+      "narration": "Books end. Shows end. The feed *never* does. No last page... just *next*.",
+      "set": "the same bedroom, a book on the nightstand, cooler blue light",
+      "shots": [
+        { "camera": "medium", "gesture": "Koda closes a book with one paw and nods", "prop": "3D words THE END popping up" },
+        { "camera": "close-up", "gesture": "Koda holds the phone toward the camera, shrugging", "prop": "an endless stack of 3D video tiles scrolling upward" }
+      ] },
+    { "heading": "A tiny lottery", "emotion": "playful",
+      "narration": "Every swipe is a *lottery ticket*. Boring, boring... *jackpot*. That maybe is the hook.",
+      "set": "the bedroom tinted neon pink and gold like a tiny casino",
+      "shots": [
+        { "camera": "medium", "gesture": "Koda taps the phone three times, unimpressed", "prop": "3D slot reels spinning and stopping on grey tiles" },
+        { "camera": "close-up", "gesture": "Koda's eyes widen and he holds up the phone like a trophy", "prop": "gold coins and hearts bursting in 3D" }
+      ] },
+    { "heading": "Give the night an ending", "emotion": "calm",
+      "narration": "So give your night an *ending*. Phone charges outside the room. Lights off. Your thumb will complain. *Let it.*",
+      "set": "the bedroom in soft moonlight, a charger on a hallway shelf visible through the door",
+      "shots": [
+        { "camera": "medium", "gesture": "Koda places the phone down and pats it goodnight", "prop": "a charging cable plugging in with a soft green glow" },
+        { "camera": "close-up", "gesture": "Koda smiles calmly and tucks his thumb into his fist", "prop": "a 3D light switch flipping off, room dims" }
+      ] },
+    { "heading": "Comment THUMB", "emotion": "warm",
+      "narration": "Comment *THUMB* if yours runs the show.",
+      "set": "the bedroom in warm morning light",
+      "shots": [
+        { "camera": "close-up", "gesture": "Koda gives a slow thumbs up to the camera and winks", "prop": "3D word THUMB with a bevel and glow" }
+      ] }
+  ]
+}
