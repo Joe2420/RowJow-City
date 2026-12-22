@@ -41,7 +41,8 @@ export interface MediaRender { version: number; title: string; format: "vertical
   /** Footage edit: stock clips used, the quality gate, and whether a voice-only copy exists. */
   footage_clips?: number; quality_score?: number | null; quality?: { score: number; pass: boolean; checks: { name: string; ok: boolean; detail: string }[] } | null; voice_only?: boolean;
 }
-export interface MediaLibrary { moods: { mood: string; tracks: number }[]; musicFolder: string; picturesFolder: string }
+export interface MediaLibrary { moods: { mood: string; tracks: number }[]; voices?: string[]; musicFolder: string; picturesFolder: string }
+export interface OwnScene { heading: string; narration: string; footage?: string }
 
 /** Phase 6: the Townhall. */
 export type MeetingStatus = "preparing" | "auditing" | "open" | "closed" | "cancelled";
@@ -182,6 +183,8 @@ export const api = {
   useAsStyleGuide: (taskId: string) => call<{ ok: true }>("POST", "/api/media/style-guide", { taskId }),
   mediaRenders: (taskId: string) => call<MediaRender[]>("GET", `/api/tasks/${encodeURIComponent(taskId)}/media`),
   mediaLibrary: () => call<MediaLibrary>("GET", "/api/media/library"),
+  ownScriptVideo: (b: { title: string; voice?: string; music?: string; scenes: OwnScene[] }) =>
+    call<{ taskId: string; started: boolean }>("POST", "/api/media/own-script", b),
   rerenderMedia: (taskId: string, version: number) => call<{ version: number; ok: boolean; pictures: number; music: string | null; output: string }>("POST", `/api/tasks/${encodeURIComponent(taskId)}/media/${version}/rerender`, {}),
   researchStyleGuide: () => call<{ taskId: string; assigned: boolean }>("POST", "/api/media/style-guide/research", {}),
   financeReport: () => call<{ taskId: string; assigned: boolean }>("POST", "/api/finance/report", {}),

@@ -8,6 +8,7 @@ import { TownhallSection } from "./Townhall";
 import { signText } from "./Money";
 import { LabEvidence } from "./Lab";
 import { VideoLab } from "./VideoLab";
+import { OwnScript } from "./OwnScript";
 import { PaperDesk } from "./PaperDesk";
 import { ApprovalCard, FinanceControl, ROLE, StyleGuideControl, TaskDetailView, TaskRow, useAct } from "./Panels";
 
@@ -37,7 +38,7 @@ export function StatusPill({ status }: { status: string }) {
 
 /** Department tools: the department-specific controls get a tab of their own. */
 const TOOLS: Record<string, { label: string; body: () => ReactElement }> = {
-  "Video and Media": { label: "Video Lab", body: () => <><VideoLab /><StyleGuideControl /></> },
+  "Video and Media": { label: "Video Lab", body: () => <><OwnScript /><VideoLab /><StyleGuideControl /></> },
   "Trading Lab": { label: "Lab results", body: () => <LabEvidence /> },
   "Trading OS": { label: "Paper desk", body: () => <PaperDesk /> },
   "Finance and Operations": { label: "Finance report", body: () => <FinanceControl /> },

@@ -209,6 +209,8 @@ export function TaskDetailView({ id, inDrawer = false }: { id: string; inDrawer?
           {t.reviewer_outcome.notes ? <p>{t.reviewer_outcome.notes}</p> : null}
         </article>
       ) : null}
+      {t.status === "completed" && t.status_note ? (t.status_note.startsWith("The video failed") ? <p className="error">{t.status_note}</p> : <p className="muted">Now: {t.status_note}…</p>) : null}
+      {!d.report && !["assigned", "in_progress"].includes(t.status) ? <LookControl key={t.updated_at} taskId={t.id} handedIn={0} /> : null}
       {d.report ? (
         <>
           <h3>Report v{d.report.version}</h3>
