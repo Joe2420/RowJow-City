@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { around, frameChange, shrinkPng, type Box } from "./palette.js";
+import { around, edgeMarks, frameChange, shrinkPng, type Box } from "./palette.js";
 
 /**
  * The director (joe, 21 Dec 2026: the drawn pictures "look trash" and don't show what is said; he wants
@@ -357,13 +357,15 @@ export function seenSize(w: number, h: number): { w: number; h: number } {
 /** Calmer than this, a clip looks like a still; a jump bigger than FLASH between two frames is the whole picture flashing (measured on the 21 and 22 Dec clips). */
 export const STILL_CHANGE = 0.035;
 export const FLASH_CHANGE = 0.3;
+/** Share of the frame's edge with standing marks (clean clips: under 0.0006; the ones with scribbles: 0.0025). */
+export const MARKED_EDGE = 0.0012;
 const eyeColour = (s?: string) => { const c = (s ?? "").toLowerCase(); return /blue|cyan|teal/.test(c) ? "blue" : /green/.test(c) ? "green" : /yellow|gold|amber|orange/.test(c) ? "yellow" : /red|pink/.test(c) ? "red" : /purple|violet/.test(c) ? "purple" : /brown|black|dark/.test(c) ? "dark" : null; };
 
 /**
  * What went wrong in a clip, from what was seen in its picture and in its frames. A change counts when two
  * frames agree, since one odd answer is often the model's mistake. steps: the change from each frame to the next.
  */
-export function clipFaults(picture: FrameSeen, frames: FrameSeen[], change: number, steps: number[] = [], keep = ""): string[] {
+export function clipFaults(picture: FrameSeen, frames: FrameSeen[], change: number, steps: number[] = [], keep = "", marks = 0): string[] {
   const out: string[] = [];
   const twice = (hit: (f: FrameSeen) => boolean) => frames.filter(hit).length >= Math.min(2, frames.length);
   if (picture.glasses === "yes" && twice((f) => f.glasses === "no")) out.push("the glasses disappear");
@@ -374,6 +376,7 @@ export function clipFaults(picture: FrameSeen, frames: FrameSeen[], change: numb
   if (other) out.push(`the eyes turn ${other}`);
   if (picture.face !== "broken" && frames.some((f) => f.face === "broken")) out.push("the face breaks");
   if (steps.some((s) => s > FLASH_CHANGE)) out.push("the whole picture flashes");
+  if (marks > MARKED_EDGE) out.push("marks stand at the edge");
   if (change < STILL_CHANGE) out.push("it hardly moves");
   return out;
 }
@@ -461,7 +464,7 @@ export function ollamaJudge(baseUrl: string, model: string, fetchImpl: typeof fe
         const change = grids.slice(1).reduce((s, g) => s + frameChange(grids[0]!, g) / it.frames.length, 0);
         const seen: FrameSeen[] = [];
         if (it.frames.length) for (const png of all) seen.push(await chat<FrameSeen>(model, frameQuestion(), FRAME_FORMAT, png));
-        const faults = it.frames.length ? clipFaults(seen[0]!, seen.slice(1), change, grids.slice(1).map((g, k) => frameChange(grids[k]!, g)), character.keep) : [];
+        const faults = it.frames.length ? clipFaults(seen[0]!, seen.slice(1), change, grids.slice(1).map((g, k) => frameChange(grids[k]!, g)), character.keep, edgeMarks(shrinkPng(it.picture, 240, 416), it.frames.map((f) => shrinkPng(f, 240, 416)))) : [];
         out.push({ faults, still: it.frames.length > 0 && change < STILL_CHANGE, change: Math.round(change * 1000) / 1000, face: around(faces) });
       }
       return out;

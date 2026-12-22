@@ -169,6 +169,31 @@ export function frameChange(a: Grid, b: Grid): number {
   return s / a.rgb.length / 255;
 }
 
+/**
+ * Marks the video model leaves at the edges (white scribbles in the corners, 22 Dec): thin and bright, not in
+ * the picture, and standing still in every later frame while the scene moves. Share of the outer 10%, 0-1.
+ */
+export function edgeMarks(picture: Grid, frames: Grid[]): number {
+  if (frames.length < 2) return 0;
+  const { w, h } = picture;
+  const y = (g: Grid, i: number) => (0.299 * g.rgb[i * 3]! + 0.587 * g.rgb[i * 3 + 1]! + 0.114 * g.rgb[i * 3 + 2]!) / 255;
+  // Thin: clearly brighter than what is right around it (a lit wall that slides into view is not a mark).
+  const sharp = (g: Grid, r: number, c: number) => {
+    let s = 0, k = 0;
+    for (let dr = -4; dr <= 4; dr += 2) for (let dc = -4; dc <= 4; dc += 2) if (r + dr >= 0 && r + dr < h && c + dc >= 0 && c + dc < w) { s += y(g, (r + dr) * w + c + dc); k++; }
+    return y(g, r * w + c) - s / k;
+  };
+  let marks = 0, n = 0;
+  for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
+    if (r > h * 0.1 && r < h * 0.9 && c > w * 0.1 && c < w * 0.9) continue;
+    n++;
+    const i = r * w + c;
+    const v = frames.map((g) => y(g, i));
+    if (Math.min(...v) - y(picture, i) > 0.2 && Math.max(...v) - Math.min(...v) < 0.2 && frames.every((g) => sharp(g, r, c) > 0.12)) marks++;
+  }
+  return marks / Math.max(1, n);
+}
+
 /** Used when nobody could say where the face is: the house style keeps the character's face in this part. */
 export const USUAL_FACE: Box = { x0: 0.18, y0: 0.16, x1: 0.82, y1: 0.55 };
 

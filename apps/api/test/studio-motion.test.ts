@@ -1,8 +1,8 @@
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { CHARACTERS, clipFaults, fitPlan, motionPrompt, seenSize, SHOTS, shotsFor } from "../src/media/director.js";
+import { CHARACTERS, clipFaults, fitPlan, MARKED_EDGE, motionPrompt, seenSize, SHOTS, shotsFor } from "../src/media/director.js";
 import { framesFor, sceneCuts, STORY, storyShots, storyText, type StoryPlan } from "../src/media/edit.js";
-import { contrast, frameChange, lookOfPicture, placeText, shrinkPng, titleStyle, USUAL_FACE } from "../src/media/palette.js";
+import { contrast, edgeMarks, frameChange, lookOfPicture, placeText, shrinkPng, titleStyle, USUAL_FACE } from "../src/media/palette.js";
 import { looseEnding, madeUpStats, mendEnding, repeatedLines, shortHeading } from "../src/media/writer.js";
 
 /** A small RGB PNG drawn by a function, written with the given row filter. */
@@ -146,6 +146,12 @@ describe("the clip check", () => {
   it("knows the size the vision model measures its boxes in", () => {
     expect(seenSize(480, 832)).toEqual({ w: 700, h: 1204 });
     expect(seenSize(768, 1344)).toEqual({ w: 756, h: 1344 });
+  });
+  it("finds thin marks that stand at the edge, not a bright wall that moves in", () => {
+    const at = (mark: boolean, wall: number) => shrinkPng(png(60, 104, (x, y) => (mark && y === 100 && x > 5 && x < 20 ? [255, 255, 255] : x < wall ? [200, 200, 200] : [30, 20, 40])), 60, 104);
+    expect(edgeMarks(at(false, 0), [at(true, 0), at(true, 0), at(true, 0)])).toBeGreaterThan(MARKED_EDGE);
+    expect(edgeMarks(at(false, 0), [at(false, 12), at(false, 14), at(false, 16)])).toBeLessThan(MARKED_EDGE);
+    expect(clipFaults(ok, [ok, ok, ok], 0.1, [], "", 0.0025)).toEqual(["marks stand at the edge"]);
   });
   it("measures change between frames", () => {
     const a = shrinkPng(png(12, 16, () => [0, 0, 0]), 12, 16), b = shrinkPng(png(12, 16, () => [255, 255, 255]), 12, 16);

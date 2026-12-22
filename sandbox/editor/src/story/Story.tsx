@@ -59,7 +59,8 @@ function Shot({ shot, k, p }: { shot: EditShot; k: number; p: EditProps }) {
     <AbsoluteFill style={{ overflow: "hidden" }}>
       {clip && clipMs ? (
         // An animated shot (image-to-video on the owner's PC); the camera move is gentler because the shot already moves.
-        <AbsoluteFill style={{ transformOrigin: origin, transform: `scale(${near}) translate(${x * 0.4}px, ${y * 0.4}px) scale(${1 + (scale - 1) * 0.5 + punch + (kind === 1 ? tr * 0.3 : 0)})`, filter: kind === 0 && tr ? `blur(${tr * 14}px)` : undefined }}>
+        // At least 7% closer, since the video model leaves stray marks along the edges.
+        <AbsoluteFill style={{ transformOrigin: origin, transform: `scale(${near}) translate(${x * 0.4}px, ${y * 0.4}px) scale(${1.07 + (scale - 1) * 0.5 + punch + (kind === 1 ? tr * 0.3 : 0)})`, filter: kind === 0 && tr ? `blur(${tr * 14}px)` : undefined }}>
           <ClipPlayer clip={clip} clipMs={clipMs} start={start} end={end} />
         </AbsoluteFill>
       ) : <Img src={staticFile(image)} style={{ width: "100%", height: "100%", objectFit: "cover", transformOrigin: origin, transform: `scale(${near}) translate(${x}px, ${y}px) scale(${scale + punch + (kind === 1 ? tr * 0.3 : 0)}) rotate(${rot}deg)`, filter: kind === 0 && tr ? `blur(${tr * 14}px)` : undefined }} />}
