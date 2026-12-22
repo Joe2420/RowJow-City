@@ -50,6 +50,6 @@ for (const [n, look] of looks.entries()) {
   const r = await makeOne(deps, script, look, n + 1, file, say);
   if (!r.ok) { say(`${look}: FAILED\n${r.output}`); continue; }
   appendFileSync(path.join(mediaDir, "studio-samples", "diary.jsonl"), JSON.stringify({ day, topic, look, title: script.title, seconds: r.seconds, pictures: r.pictures, wer: r.wer, score: r.score, file }) + "\n");
-  say(`${look}: done, ${r.seconds} s video, ${r.story ? `pictures ${r.pictures.join("/")} out of 10, ` : "NOT the AI-picture look (see the note), "}score ${r.score} -> ${file}${r.output ? `\n${r.output}` : ""}`);
+  say(`${look}: done, ${r.seconds} s video, ${r.story ? `pictures ${r.pictures.length ? `${r.pictures.join("/")} out of 10` : "not checked"}, ` : "NOT the AI-picture look (see the note), "}score ${r.score} -> ${file}${r.output ? `\n${r.output}` : ""}`);
 }
 say("All done.");

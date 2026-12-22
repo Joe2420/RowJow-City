@@ -1,6 +1,6 @@
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { CHARACTERS, clipFaults, fitPlan, MARKED_EDGE, motionPrompt, seenSize, SHOTS, shotsFor } from "../src/media/director.js";
+import { CHARACTERS, clipFaults, fitPlan, MARKED_EDGE, motionPrompt, ollamaJudge, seenSize, SHOTS, shotsFor } from "../src/media/director.js";
 import { framesFor, sceneCuts, STORY, storyShots, storyText, type StoryPlan } from "../src/media/edit.js";
 import { contrast, edgeMarks, frameChange, lookOfPicture, placeText, shrinkPng, titleStyle, USUAL_FACE } from "../src/media/palette.js";
 import { looseEnding, madeUpStats, mendEnding, repeatedLines, shortHeading } from "../src/media/writer.js";
@@ -158,6 +158,25 @@ describe("the clip check", () => {
     expect(frameChange(a, a)).toBe(0);
     expect(frameChange(a, b)).toBe(1);
   });
+});
+
+describe("the picture check when an answer is lost (22 Dec)", () => {
+  const answer = (o: unknown) => Response.json({ message: { content: JSON.stringify(o) } });
+  const judge = (broken: (img: string) => boolean) => ollamaJudge("http://o", "see", (async (u: string | URL, init?: RequestInit) => {
+    if (String(u).endsWith("/api/generate")) return Response.json({});
+    const m = JSON.parse(String(init?.body)).messages[0] as { content: string; images?: string[] };
+    if (m.images && broken(m.images[0]!)) return new Response("out of memory", { status: 500 });
+    return answer(m.images ? { seen: "x", character: "panda", objects: "phone", anatomy: "clean", text: "none", lower_third: "calm", written: "none" } : m.content.startsWith("The brief") ? { key_objects: ["phone"] } : { found: ["phone"], line_match: 5, star: "on_model" });
+  }) as typeof fetch, "think", 1);
+  const items = [1, 2].map((b) => ({ png: Buffer.from([b]), line: "l", brief: "b" }));
+  it("tries again, and one lost picture does not stop the others", async () => {
+    let n = 0;
+    expect((await judge(() => n++ === 0).scoreAll!(items)).map((r) => r.score)).toEqual([10, 10]);
+    const r = await judge((i) => i === "AQ==").scoreAll!(items);
+    expect(r.map((x) => x.score)).toEqual([0, 10]);
+    expect(r[0]!.note).toContain("Not checked");
+  });
+  it("says so when nothing could be checked", async () => { await expect(judge(() => true).scoreAll!(items)).rejects.toThrow("500"); });
 });
 
 describe("the ending (Koda, 22 Dec)", () => {

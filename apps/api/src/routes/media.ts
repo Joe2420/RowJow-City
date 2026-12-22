@@ -20,7 +20,7 @@ import { checkedTake, MediaError, VOICE_LICENCE, VOICES, wavDurationMs, type Voi
 import { pickRules, rulesText, tagRender } from "../media/videolab.js";
 import { transitionTask } from "./tasks.js";
 import { STYLES } from "../media/practice.js";
-import { CHARACTERS, motionPrompt, shotPrompt, VOICE_REFERENCE, voiceFor, type ClipCheck, type ScenePlan } from "../media/director.js";
+import { CHARACTERS, CLIP_LOOKS, motionPrompt, shotPrompt, VOICE_REFERENCE, voiceFor, type ClipCheck, type ScenePlan } from "../media/director.js";
 
 const LOOKS = ["rex", "koda", "vexa", "byte", "bull", "spook", "cartoon", "kinetic", "sketch", "footage"] as const;
 type Look = (typeof LOOKS)[number];
@@ -153,7 +153,7 @@ export async function renderVersion({ db, voice, renderer, mediaDir, footage, mu
       // One 6 GB graphics card: the voice is freed first, then all pictures are drawn, then the picture
       // model is freed while the vision model checks them, then weak ones are redrawn once and checked again.
       await studio.expressive.free?.();
-      const story: Array<StoryPlan & { score: number; note: string; clipCheck?: { faults: string[]; change: number } }> = [];
+      const story: Array<StoryPlan & { score: number | null; note: string; clipCheck?: { faults: string[]; change: number } }> = [];
       try {
         // The voice is recorded, so every shot's length is known before anything is drawn: a very short scene
         // gets fewer shots, and each clip is made as long as its shot (it never has to stop on its last frame).
@@ -172,7 +172,7 @@ export async function renderVersion({ db, voice, renderer, mediaDir, footage, mu
           await progress(`Drawing picture ${n + 1} of ${shots.length}`);
           pngs.push(await studio.pictures.draw(s.prompt, { width: 768, height: 1344, seed: 1000 + s.i * 10 + s.k }));
         }
-        const checks = shots.map(() => ({ score: 10, note: "" }));
+        const checks: Array<{ score: number | null; note: string }> = shots.map(() => ({ score: null, note: "not checked" }));
         if (studio.judge.enabled) {
           await studio.pictures.free?.();
           try {
@@ -184,7 +184,7 @@ export async function renderVersion({ db, voice, renderer, mediaDir, footage, mu
               return out;
             };
             for (const [n, c] of (await checkAll(shots.map((_, n) => n), (n) => pngs[n]!)).entries()) checks[n] = c;
-            const weak = shots.map((_, n) => n).filter((n) => checks[n]!.score < 7);
+            const weak = shots.map((_, n) => n).filter((n) => (checks[n]!.score ?? 10) < 7);
             if (weak.length) {
               await studio.judge.release?.();
               await studio.gpuIdle();
@@ -195,9 +195,13 @@ export async function renderVersion({ db, voice, renderer, mediaDir, footage, mu
               }
               await studio.pictures.free?.();
               const seconds = await checkAll(weak, (n) => again.get(n)!);
-              for (const [k, n] of weak.entries()) if (seconds[k]!.score > checks[n]!.score) { pngs[n] = again.get(n)!; checks[n] = seconds[k]!; }
+              for (const [k, n] of weak.entries()) if (seconds[k]!.score > (checks[n]!.score ?? 0)) { pngs[n] = again.get(n)!; checks[n] = seconds[k]!; }
             }
-          } catch { /* the check is a bonus; the pictures stand */ }
+          } catch (e) {
+            // The pictures stand, but nobody may read them as checked.
+            footageNote += `The picture check stopped (${(e as Error).message.slice(0, 120)}).\n`;
+            await progress(`The picture check stopped: ${(e as Error).message.slice(0, 120)}`);
+          }
           await studio.judge.release?.();
         }
         await studio.pictures.free?.();
@@ -227,7 +231,7 @@ export async function renderVersion({ db, voice, renderer, mediaDir, footage, mu
         const clipChecks = new Map<number, ClipCheck>();
         const look = async (which: Array<[number, Clip | undefined]>) => {
           const items: Array<{ picture: Buffer; frames: Buffer[] }> = [];
-          for (const [n, c] of which) items.push({ picture: pngs[n]!, frames: c && renderer.frames ? await renderer.frames(dir, c.file, [0.35, 0.65, 0.95].map((u) => u * (c.ms - 60))).catch(() => []) : [] });
+          for (const [n, c] of which) items.push({ picture: pngs[n]!, frames: c && renderer.frames ? await renderer.frames(dir, c.file, CLIP_LOOKS.map((u) => u * (c.ms - 60))).catch(() => []) : [] });
           return studio.judge.checkClips!(items, character, (k) => progress(`Checking clip ${which[k]![0] + 1} of ${shots.length}`));
         };
         if (studio.judge.enabled && studio.judge.checkClips) {

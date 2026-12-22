@@ -228,7 +228,7 @@ export function ollamaDirector(baseUrl: string, model: string, opts: { fetchImpl
  */
 export interface Judge { readonly enabled: boolean; score(png: Buffer, line: string, brief: string, star?: string, text?: string): Promise<{ score: number; note: string }>; release?(): Promise<void>;
   /** Many pictures at once: all looks first, then all comparisons, so the graphics card swaps models once and not twice per picture. */
-  /** Many clips at once: a few frames of each against its picture, and where the face is in all of them. */
+  /** Many clips at once: frames spread over each (CLIP_LOOKS) against its picture, and where the face is. All are compared as pixels; the model looks at three. */
   checkClips?(items: Array<{ picture: Buffer; frames: Buffer[] }>, character: Character, onStep?: (n: number) => Promise<void> | void): Promise<ClipCheck[]>;
   scoreAll?(items: Array<{ png: Buffer; line: string; brief: string; text?: string }>, star?: string, onStep?: (what: "Looking at" | "Judging", n: number) => Promise<void> | void): Promise<Array<{ score: number; note: string }>> }
 /** The judge's two halves apart, so many pictures can be looked at first and compared after, with one model swap in all. */
@@ -354,6 +354,11 @@ export function seenSize(w: number, h: number): { w: number; h: number } {
   return { w: Math.ceil((w * k) / 28) * 28, h: Math.ceil((h * k) / 28) * 28 };
 }
 
+/** Moments in a clip to check, as shares of its length. Ten, since a white flash can last under a quarter of a second (22 Dec). */
+export const CLIP_LOOKS = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.98];
+/** The three the vision model looks at. */
+const three = <T>(l: T[]): T[] => (l.length <= 3 ? l : [0.34, 0.67, 1].map((u) => l[Math.round((l.length - 1) * u)]!));
+
 /** Calmer than this, a clip looks like a still; a jump bigger than FLASH between two frames is the whole picture flashing (measured on the 21 and 22 Dec clips). */
 export const STILL_CHANGE = 0.035;
 export const FLASH_CHANGE = 0.3;
@@ -418,8 +423,12 @@ export function judgeNote(o: JudgeAnswers & { seen?: string; written?: string },
 }
 
 /** model: the vision model that looks; textModel: the model that compares (defaults to the vision model). */
-export function ollamaJudge(baseUrl: string, model: string, fetchImpl: typeof fetch = fetch, textModel = model): TwoStepJudge {
+export function ollamaJudge(baseUrl: string, model: string, fetchImpl: typeof fetch = fetch, textModel = model, retryMs = 4000): TwoStepJudge {
+  // One failed answer (a model that did not load in time, cut-off JSON) gets a second try.
   const chat = async <T>(m: string, content: string, format: object, png?: Buffer): Promise<T> => {
+    try { return await ask<T>(m, content, format, png); } catch { await new Promise((ok) => setTimeout(ok, retryMs)); return ask<T>(m, content, format, png); }
+  };
+  const ask = async <T>(m: string, content: string, format: object, png?: Buffer): Promise<T> => {
     const r = await fetchImpl(new URL("/api/chat", baseUrl).toString(), {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -457,14 +466,15 @@ export function ollamaJudge(baseUrl: string, model: string, fetchImpl: typeof fe
       const out: ClipCheck[] = [];
       for (const [n, it] of items.entries()) {
         await onStep?.(n);
-        const all = [it.picture, ...it.frames];
+        const some = three(it.frames);
+        const all = [it.picture, ...some];
         const faces: Box[] = [];
         for (const png of all) { const f = await faceIn(png); if (f) faces.push(f); }
-        const grids = it.frames.length ? all.map((png) => shrinkPng(png)) : [];
+        const grids = it.frames.length ? [it.picture, ...it.frames].map((png) => shrinkPng(png)) : [];
         const change = grids.slice(1).reduce((s, g) => s + frameChange(grids[0]!, g) / it.frames.length, 0);
         const seen: FrameSeen[] = [];
         if (it.frames.length) for (const png of all) seen.push(await chat<FrameSeen>(model, frameQuestion(), FRAME_FORMAT, png));
-        const faults = it.frames.length ? clipFaults(seen[0]!, seen.slice(1), change, grids.slice(1).map((g, k) => frameChange(grids[k]!, g)), character.keep, edgeMarks(shrinkPng(it.picture, 240, 416), it.frames.map((f) => shrinkPng(f, 240, 416)))) : [];
+        const faults = it.frames.length ? clipFaults(seen[0]!, seen.slice(1), change, grids.slice(1).map((g, k) => frameChange(grids[k]!, g)), character.keep, edgeMarks(shrinkPng(it.picture, 240, 416), some.map((f) => shrinkPng(f, 240, 416)))) : [];
         out.push({ faults, still: it.frames.length > 0 && change < STILL_CHANGE, change: Math.round(change * 1000) / 1000, face: around(faces) });
       }
       return out;
@@ -478,11 +488,22 @@ export function ollamaJudge(baseUrl: string, model: string, fetchImpl: typeof fe
       return { score, note };
     },
     async scoreAll(items, star, onStep) {
-      const looks: Look[] = [];
-      for (const [n, it] of items.entries()) { await onStep?.("Looking at", n); looks.push(await look(it.png)); }
+      // One picture that can't be checked scores 0 with the reason, so it is drawn again; it never stops the rest
+      // (22 Dec: one lost answer cancelled every check, unseen). When none can be checked, the caller hears it.
+      const looks: Array<Look | Error> = [];
+      for (const [n, it] of items.entries()) { await onStep?.("Looking at", n); looks.push(await look(it.png).catch((e: unknown) => e as Error)); }
       if (textModel !== model) await unload(model);
       const out: Array<{ score: number; note: string }> = [];
-      for (const [n, it] of items.entries()) { await onStep?.("Judging", n); const { score, note } = await compare(looks[n]!, it.line, it.brief, star, it.text); out.push({ score, note }); }
+      let failed: Error | null = null;
+      let lost = 0;
+      for (const [n, it] of items.entries()) {
+        await onStep?.("Judging", n);
+        const seen = looks[n]!;
+        const r = seen instanceof Error ? seen : await compare(seen, it.line, it.brief, star, it.text).catch((e: unknown) => e as Error);
+        if (r instanceof Error) { failed = r; lost++; }
+        out.push(r instanceof Error ? { score: 0, note: `Not checked: ${r.message.slice(0, 120)}` } : { score: r.score, note: r.note });
+      }
+      if (failed && lost === items.length) throw failed;
       if (textModel !== model) await unload(textModel);
       return out;
     },
