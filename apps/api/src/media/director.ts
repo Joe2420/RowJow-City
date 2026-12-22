@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { around, frameChange, shrinkPng, type Box } from "./palette.js";
 
 /**
  * The director (joe, 21 Dec 2026: the drawn pictures "look trash" and don't show what is said; he wants
@@ -17,9 +18,9 @@ export const CAMERAS = ["extreme close-up", "close-up", "medium", "wide", "low a
 export type Camera = (typeof CAMERAS)[number];
 
 /** A character: how the picture model draws them and the narrator voice they speak with (a Kokoro voice, used as Chatterbox's reference). */
-export interface Character { name: string; look: string; voice: string; /** Who they are, for the writers' room. */ persona?: string; /** How the voice should sound, for voice models that take a description (Qwen3-TTS). */ voiceStyle?: string }
-export interface Shot { action: string; face?: string; setting: string; camera: Camera; text?: string }
-export interface ScenePlan { emotion: Emotion; shots: [Shot, Shot] }
+export interface Character { name: string; look: string; voice: string; /** Who they are, for the writers' room. */ persona?: string; /** How the voice should sound, for voice models that take a description (Qwen3-TTS). */ voiceStyle?: string; /** What must stay the same while a picture moves (the video model drifts, most of all in the eyes). */ keep?: string }
+export interface Shot { action: string; /** What moves in the clip: the character, something around them, the camera. */ motion?: string; face?: string; setting: string; camera: Camera; text?: string }
+export interface ScenePlan { emotion: Emotion; shots: Shot[] }
 export interface FilmPlan { scenes: ScenePlan[]; music: string | null }
 
 /**
@@ -30,21 +31,22 @@ export const FILM_STYLE = "Cinematic still from a high-budget stylized 3D animat
 
 /** Characters to choose from (joe, 21 Dec: "new characters", "more fictional, go hard, catchy"). Looks carry no fixed expression: the director sets it per shot. */
 export const CHARACTERS: Record<string, Character> = {
-  rex: { name: "Rex", voice: "am_puck", persona: "Rex, a cocky, loud, big-hearted raptor who talks like a hyped-up best friend, teases the viewer and makes everything sound like a dare", voiceStyle: "a cocky, high-energy young man with a bright, raspy edge, fast and full of swagger", look: "Rex, a neon-green cartoon raptor dinosaur with huge yellow eyes, wearing a black bomber jacket, a thick gold chain and white sneakers" },
-  koda: { name: "Koda", voice: "am_onyx", persona: "Koda, a chill, nerdy red panda who explains things with surprising little facts and dry jokes, like a smart older brother", voiceStyle: "a warm, slightly nasal young man, relaxed and playful, with a dry deadpan wit", look: "Koda, a chunky cartoon red panda with round glasses, a backwards orange cap, a purple hoodie and a striped tail" },
-  vexa: { name: "Vexa", voice: "af_nova", persona: "Vexa, a calm, sharp cyber-ninja cat who speaks in short cool lines, a little mysterious, like she is letting you in on a secret", voiceStyle: "a young woman with a low, smooth, confident voice, cool and controlled, half-whispering the key lines", look: "Vexa, a sleek black cartoon cat with big golden eyes, a glowing cyan visor pushed up on her head, a dark suit with glowing cyan stripes and a short cape" },
+  rex: { name: "Rex", voice: "am_puck", persona: "Rex, a cocky, loud, big-hearted raptor who talks like a hyped-up best friend, teases the viewer and makes everything sound like a dare", voiceStyle: "a cocky, high-energy young man with a bright, raspy edge, fast and full of swagger", look: "Rex, a neon-green cartoon raptor dinosaur with huge yellow eyes, wearing a black bomber jacket, a thick gold chain and white sneakers", keep: "huge yellow eyes, neon-green skin, the black jacket and the gold chain" },
+  koda: { name: "Koda", voice: "am_onyx", persona: "Koda, a chill, nerdy red panda who explains things with surprising little facts and dry jokes, like a smart older brother", voiceStyle: "a warm, slightly nasal young man, relaxed and playful, with a dry deadpan wit", look: "Koda, a chunky cartoon red panda with round glasses, a backwards orange cap, a purple hoodie and a striped tail", keep: "dark brown eyes behind round glasses, orange-red fur, the orange cap and the purple hoodie" },
+  vexa: { name: "Vexa", voice: "af_nova", persona: "Vexa, a calm, sharp cyber-ninja cat who speaks in short cool lines, a little mysterious, like she is letting you in on a secret", voiceStyle: "a young woman with a low, smooth, confident voice, cool and controlled, half-whispering the key lines", look: "Vexa, a sleek black cartoon cat with big golden eyes, a glowing cyan visor pushed up on her head, a dark suit with glowing cyan stripes and a short cape", keep: "big golden eyes, black fur, the cyan visor and the dark suit with cyan stripes" },
 };
 
 /** What the narrator voices read so Chatterbox can learn each character's voice (synthetic Kokoro voices, Apache-2.0). */
 export const VOICE_REFERENCE = "Wait, wait, wait. You did what? No way! Okay, listen to me. This changes everything, and I mean everything. Ready? Let's go!";
 
 export const DIRECTOR_PROMPT = `You are the director of a viral animated short film. You get the script (scenes with narration) and the main character.
-Return a music brief and, for EVERY scene, an emotion and exactly 2 shots.
+Return a music brief and, for EVERY scene, an emotion and exactly as many shots as that scene asks for (2 to 4).
 
 emotion: how the narrator should sound, one of: ${EMOTIONS.join(", ")}. The hook is shocked or urgent; the problem serious or urgent; the fix warm or hyped; the last line playful or hyped. Never calm for bad news.
 
-Each shot is ONE frozen frame of a big-budget animated film. Shot 1 shows the first half of the narration, shot 2 the second half.
+Each shot is ONE frozen frame of a big-budget animated film. The shots are cut fast, about 2 seconds each: together they show the narration in order, shot 1 its first words and the last shot its last words. Clearly different pictures: another pose, another prop or symbol, another camera; never twice "holding a phone". Keep the place, light and colours the same within a scene, so the cuts feel like one moment.
 - action: what the character is DOING, with a strong full-body pose, and the concrete objects that show what is said. Turn every idea into a BIG VISUAL METAPHOR a viewer gets in one second: "addicted to the phone" = glowing chains from the phone wrapped around his wrists; "dopamine hit" = the phone screen is a jackpot slot machine spitting golden coins into his face; "you lost 200 dollars" = he stares at a phone where a red -$200 chart crashes like a falling rocket; "time flies" = the clock hands are spinning so fast they blur. Literal, specific, visual, cinematic. 20 to 40 words. Call the character by name; never describe their looks.
+- motion: what MOVES in the 2 seconds after this frame, 15 to 35 words, present tense, in this order: 1. the character does ONE big physical action with their whole body (jumps back, throws both arms up, spins around, leans right into the camera, slams the phone down, gasps and covers the mouth, falls backwards, yanks the chain); 2. something around them moves (coins burst out, papers fly past, curtains blow, smoke swirls, chains snap, a lamp swings; never flashing or flickering light, it ruins the whole picture); 3. ONE camera move (camera dollies in fast, orbits, whip pans, cranes up, pulls back). It must be possible from the pose in action. Never "looks", "stands", "holds", "stares" or "breathes" as the main action.
 - face: the facial expression in 3 to 8 words that matches the emotion (wide terrified eyes, jaw dropped; exhausted droopy eyes with dark circles; huge triumphant grin). Only smile when the line is happy.
 - setting: where it happens, with lighting and colors that match the emotion. 6 to 15 words.
 - camera: one of ${CAMERAS.join(", ")}. Use at least 4 different cameras in the film, never the same camera twice in a row; use extreme close-up for the strongest feeling and wide or low angle for the big metaphors.
@@ -53,6 +55,12 @@ Each shot is ONE frozen frame of a big-budget animated film. Shot 1 shows the fi
 No logos, no real brands, no real people.
 
 music: one line for a composer describing instrumental background music that fits THIS topic's world and its emotional arc: genre, 3 or 4 instruments, tempo in bpm and mood (for late-night phone scrolling: dreamy synthwave at 95 bpm, airy pads, a ticking-clock hi-hat, soft 808 kick, rising into hopeful chords at the end). Never aggressive phonk, cowbell or heavy metal unless the topic is about racing, fights or anger. Instrumental only, no vocals.`;
+
+/** Usual shots per scene, and the most. About 2 seconds each, like real shorts (22 Dec: two shots of 3 to 5 seconds still looked like pictures). */
+export const SHOTS = 3;
+export const MAX_SHOTS = 4;
+/** Shots for a line, from how long it takes to say. Short clips also keep the character on-model: after 2 to 3 seconds of big movement the video model loses the glasses and the colours. */
+export const shotsFor = (narration: string) => Math.max(2, Math.min(MAX_SHOTS, Math.round((narration.split(/\s+/).filter(Boolean).length / 2.4 + 0.35) / 2.1)));
 
 export const DIRECTOR_SCHEMA = {
   type: "object",
@@ -67,8 +75,8 @@ export const DIRECTOR_SCHEMA = {
         properties: {
           emotion: { type: "string", enum: [...EMOTIONS] },
           shots: {
-            type: "array", minItems: 2, maxItems: 2,
-            items: { type: "object", required: ["action", "face", "setting", "camera"], properties: { action: { type: "string" }, face: { type: "string" }, setting: { type: "string" }, camera: { type: "string", enum: [...CAMERAS] }, text: { type: "string" } } },
+            type: "array", minItems: 2, maxItems: MAX_SHOTS,
+            items: { type: "object", required: ["action", "motion", "face", "setting", "camera"], properties: { action: { type: "string" }, motion: { type: "string" }, face: { type: "string" }, setting: { type: "string" }, camera: { type: "string", enum: [...CAMERAS] }, text: { type: "string" } } },
           },
         },
       },
@@ -76,8 +84,8 @@ export const DIRECTOR_SCHEMA = {
   },
 };
 
-const ShotZ = z.object({ action: z.string().trim().min(8).max(400), face: z.string().trim().max(120).optional(), setting: z.string().trim().min(3).max(200), camera: z.enum(CAMERAS), text: z.string().trim().max(24).optional() });
-const PlanZ = z.object({ music: z.string().trim().max(400).optional(), scenes: z.array(z.object({ emotion: z.enum(EMOTIONS), shots: z.array(ShotZ).min(1).max(3) })) });
+const ShotZ = z.object({ action: z.string().trim().min(8).max(400), motion: z.string().trim().max(400).optional(), face: z.string().trim().max(120).optional(), setting: z.string().trim().min(3).max(200), camera: z.enum(CAMERAS), text: z.string().trim().max(24).optional() });
+const PlanZ = z.object({ music: z.string().trim().max(400).optional(), scenes: z.array(z.object({ emotion: z.enum(EMOTIONS), shots: z.array(ShotZ).min(1).max(4) })) });
 
 /** The writing a picture may carry: a number or at most two short words; anything else comes out misspelled ("1 hour scropled", 21 Dec). */
 export function cleanText(text?: string): string | undefined {
@@ -95,17 +103,20 @@ function cleanShot(shot: Shot): Shot {
   const text = cleanText(raw);
   const strip = (s: string) => s.replace(/(^|[\s(:])(?:'([^']{1,80})'|"([^"]{1,80})"|“([^”]{1,80})”|‘([^’]{1,80})’)(?![\p{L}\d])/gu, (all, pre: string, ...q: Array<string | undefined>) =>
     text && letters(q.slice(0, 4).find(Boolean) ?? "") === letters(text) ? all : `${pre}glowing shapes`);
-  return { ...rest, action: strip(rest.action), setting: strip(rest.setting), ...(text ? { text } : {}) };
+  return { ...rest, action: strip(rest.action), ...(rest.motion ? { motion: strip(rest.motion) } : {}), setting: strip(rest.setting), ...(text ? { text } : {}) };
 }
 
-/** Checks the plan and fills gaps, so there is always one plan per scene with two shots. */
-export function fitPlan(raw: unknown, scenes: number): ScenePlan[] {
+/** Checks the plan and fills gaps, so there is always one plan per scene with its number of shots. */
+export function fitPlan(raw: unknown, scenes: number, counts: number[] = []): ScenePlan[] {
   const p = PlanZ.parse(raw);
   return [...Array(scenes)].map((_, i) => {
     const s = p.scenes[i] ?? p.scenes.at(-1)!;
     const a = s.shots[0]!;
-    const b = s.shots[1] ?? { ...a, camera: a.camera === "close-up" ? "wide" as const : "close-up" as const };
-    return { emotion: s.emotion, shots: [cleanShot(a), cleanShot(b)] };
+    const want = counts[i] ?? SHOTS;
+    const shots = s.shots.slice(0, want);
+    // A missing shot is the first one again from another camera.
+    for (const camera of ["wide", "close-up", "low angle", "medium"] as const) if (shots.length < want && !shots.some((x) => x.camera === camera)) shots.push({ ...a, camera });
+    return { emotion: s.emotion, shots: shots.map(cleanShot) };
   });
 }
 
@@ -134,6 +145,26 @@ export function shotPrompt(shot: Shot, character: Character, emotion: Emotion, s
   return `${CAMERA_WORDS[shot.camera] ?? shot.camera} of ${character.look}. ${shot.action.replace(/\.$/, "")}.${face} Setting: ${shot.setting.replace(/\.$/, "")}, ${LIGHT[emotion]}.${text} ${style}.`;
 }
 
+/** For a shot whose motion the director left out or wrote as standing still. */
+const BIG_MOVE: Record<Emotion, string> = {
+  shocked: "jerks backwards, throws both arms up and gasps; papers and dust fly past; the camera dollies in fast",
+  urgent: "leans right into the camera, waving both arms; papers and dust whirl around; the camera pushes in with a slight shake",
+  serious: "slowly shakes the head, then slams a fist down; dust jumps off the table; the camera orbits around",
+  calm: "stretches both arms wide and sinks back with a long breath; the curtains move and dust floats by; the camera cranes up",
+  warm: "opens both arms, nods and steps forward; leaves and sparkles drift past; the camera glides in",
+  playful: "hops from foot to foot, points at the viewer and laughs; confetti and bubbles fly past; the camera orbits around",
+  hyped: "jumps high with both fists up, spins and lands; confetti bursts out; the camera cranes up fast",
+};
+const STILL = /^\W*(?:\w+\W+){0,3}?(?:looks?|stands?|holds?|stares?|breathes?|sits?|remains?|stays?)\b/i;
+
+/** The video model's prompt for one shot: the movement first and most, then what must not change. The picture already shows the scene. */
+export function motionPrompt(shot: Shot, character: Character, emotion: Emotion, harder = false): string {
+  const own = shot.motion?.trim().replace(/[.\s]+$/, "") ?? "";
+  const big = `${character.name} ${BIG_MOVE[emotion]}`;
+  const move = own.length < 20 || STILL.test(own) ? big : harder ? `${own}. ${big}` : own;
+  return `${move}. One big, clear, energetic movement from the first frame to the last, expressive cartoon acting. ${character.keep ? `${character.name} keeps ${character.keep}: the same face, the same clothes and the same colours in every frame. ` : ""}The light and the background colours stay as they are. No signs, no writing. Smooth high quality 3D animated film.`;
+}
+
 const DELIVERY: Record<Emotion, string> = {
   shocked: "shocked and breathless, eyes wide, the words tumbling out", urgent: "urgent and intense, leaning in, fast", serious: "serious and grounded, slower, every word weighted",
   calm: "calm and gentle, soft, unhurried", warm: "warm and kind, smiling", playful: "playful and teasing, bouncy, laughing a little", hyped: "hyped up and loud, high energy, like a sports commentator",
@@ -159,7 +190,7 @@ export function ollamaDirector(baseUrl: string, model: string, opts: { fetchImpl
   return {
     enabled: true,
     async plan(scenes, character) {
-      const script = scenes.map((s, i) => `Scene ${i + 1} (${s.heading}): ${s.narration.replace(/\*/g, "")}`).join("\n");
+      const script = scenes.map((s, i) => `Scene ${i + 1} (${shotsFor(s.narration)} shots; ${s.heading}): ${s.narration.replace(/\*/g, "")}`).join("\n");
       let last: Error = new Error("The director returned no plan.");
       try {
         for (let attempt = 0; attempt < 2; attempt++) {
@@ -170,13 +201,13 @@ export function ollamaDirector(baseUrl: string, model: string, opts: { fetchImpl
               model, stream: false, think: false, format: DIRECTOR_SCHEMA, keep_alive: "2m", options: { temperature: 0.8, num_ctx: 8192 },
               messages: [{ role: "system", content: DIRECTOR_PROMPT }, { role: "user", content: `Main character: ${character.name}.\nScript (${scenes.length} scenes, return ${scenes.length} scene plans):\n${script}\nReturn the JSON only.` }],
             }),
-            signal: AbortSignal.timeout(opts.timeoutMs ?? 6 * 60_000),
+            signal: AbortSignal.timeout(opts.timeoutMs ?? 10 * 60_000),
           });
           if (!r.ok) throw new Error(`The director answered ${r.status}`);
           const j = (await r.json()) as { message?: { content?: string } };
           try {
             const raw = JSON.parse((j.message?.content ?? "").replace(/^[\s\S]*?(\{)/, "$1")) as unknown;
-            return { scenes: fitPlan(raw, scenes.length), music: planMusic(raw) };
+            return { scenes: fitPlan(raw, scenes.length, scenes.map((s) => shotsFor(s.narration))), music: planMusic(raw) };
           } catch (e) { last = e as Error; }
         }
         throw last;
@@ -197,9 +228,13 @@ export function ollamaDirector(baseUrl: string, model: string, opts: { fetchImpl
  */
 export interface Judge { readonly enabled: boolean; score(png: Buffer, line: string, brief: string, star?: string, text?: string): Promise<{ score: number; note: string }>; release?(): Promise<void>;
   /** Many pictures at once: all looks first, then all comparisons, so the graphics card swaps models once and not twice per picture. */
+  /** Many clips at once: a few frames of each against its picture, and where the face is in all of them. */
+  checkClips?(items: Array<{ picture: Buffer; frames: Buffer[] }>, character: Character, onStep?: (n: number) => Promise<void> | void): Promise<ClipCheck[]>;
   scoreAll?(items: Array<{ png: Buffer; line: string; brief: string; text?: string }>, star?: string, onStep?: (what: "Looking at" | "Judging", n: number) => Promise<void> | void): Promise<Array<{ score: number; note: string }>> }
 /** The judge's two halves apart, so many pictures can be looked at first and compared after, with one model swap in all. */
 export interface TwoStepJudge extends Judge { look(png: Buffer): Promise<Look>; compare(look: Look, line: string, brief: string, star?: string, text?: string): Promise<{ score: number; note: string; answers: JudgeAnswers }>; release(which?: "look" | "compare"): Promise<void> }
+/** faults: empty when the clip is fine. still: it hardly moves. change: how much the frames differ, 0-1. face: where the face is over the whole clip. */
+export interface ClipCheck { faults: string[]; still: boolean; change: number; face: Box | null }
 export const noJudge: Judge = { enabled: false, score: async () => ({ score: 10, note: "not checked" }) };
 
 /**
@@ -291,6 +326,58 @@ export function judgeScore(a: JudgeAnswers): number {
   return Math.max(0, Math.min(10, s));
 }
 
+/**
+ * The clip check (joe, 22 Dec: "animated and not pictures only"; the 22 Dec Koda also had brown eyes turning
+ * blue, and strong movement can lose the glasses or make the whole picture flash). The small vision model
+ * does not see stray signs popping up at the edges (tried three ways), so the prompts ask for none. Asked about each frame on its own, without saying what is expected.
+ */
+export interface FrameSeen { glasses?: string; hat?: string; eyes?: string; face?: string }
+export function frameQuestion(): string {
+  return `One frame of an animated film. Answer in JSON:
+- glasses: "yes" if the main character wears glasses, else "no".
+- hat: "yes" if the main character wears a hat or cap, else "no".
+- eyes: the colour of the main character's irises, one word (brown, black, blue, green, yellow, red...); "closed" if the eyes are shut or not visible.
+- face: "clean", "odd" (smeared, lopsided) or "broken" (melted, doubled, extra eyes or mouths).
+Return JSON only.`;
+}
+const FRAME_FORMAT = { type: "object", required: ["glasses", "hat", "eyes", "face"], properties: { glasses: { type: "string", enum: ["yes", "no"] }, hat: { type: "string", enum: ["yes", "no"] }, eyes: { type: "string" }, face: { type: "string", enum: ["clean", "odd", "broken"] } } };
+const FACE_QUESTION = `Locate the main character's face (from the forehead to the chin). Return JSON only: {"bbox_2d": [x1, y1, x2, y2]} in pixels.`;
+const FACE_FORMAT = { type: "object", required: ["bbox_2d"], properties: { bbox_2d: { type: "array", items: { type: "integer" } } } };
+/**
+ * The size at which Qwen2.5-VL really sees a picture, which its boxes are measured in: sides in steps of 28,
+ * and small pictures enlarged to 1024 patches (measured on 22 Dec: a 480x832 frame gives boxes in 700x1204).
+ */
+export function seenSize(w: number, h: number): { w: number; h: number } {
+  const least = 1024 * 28 * 28;
+  if (w * h >= least) return { w: Math.round(w / 28) * 28, h: Math.round(h / 28) * 28 };
+  const k = Math.sqrt(least / (w * h));
+  return { w: Math.ceil((w * k) / 28) * 28, h: Math.ceil((h * k) / 28) * 28 };
+}
+
+/** Calmer than this, a clip looks like a still; a jump bigger than FLASH between two frames is the whole picture flashing (measured on the 21 and 22 Dec clips). */
+export const STILL_CHANGE = 0.035;
+export const FLASH_CHANGE = 0.3;
+const eyeColour = (s?: string) => { const c = (s ?? "").toLowerCase(); return /blue|cyan|teal/.test(c) ? "blue" : /green/.test(c) ? "green" : /yellow|gold|amber|orange/.test(c) ? "yellow" : /red|pink/.test(c) ? "red" : /purple|violet/.test(c) ? "purple" : /brown|black|dark/.test(c) ? "dark" : null; };
+
+/**
+ * What went wrong in a clip, from what was seen in its picture and in its frames. A change counts when two
+ * frames agree, since one odd answer is often the model's mistake. steps: the change from each frame to the next.
+ */
+export function clipFaults(picture: FrameSeen, frames: FrameSeen[], change: number, steps: number[] = [], keep = ""): string[] {
+  const out: string[] = [];
+  const twice = (hit: (f: FrameSeen) => boolean) => frames.filter(hit).length >= Math.min(2, frames.length);
+  if (picture.glasses === "yes" && twice((f) => f.glasses === "no")) out.push("the glasses disappear");
+  if (picture.hat === "yes" && twice((f) => f.hat === "no")) out.push("the hat disappears");
+  // Eyes shut in the picture: the character's own eye colour is the right one.
+  const was = eyeColour(picture.eyes) ?? eyeColour(keep.split(",")[0]);
+  const other = was && frames.map((f) => eyeColour(f.eyes)).find((c) => c && c !== was && twice((f) => eyeColour(f.eyes) === c));
+  if (other) out.push(`the eyes turn ${other}`);
+  if (picture.face !== "broken" && frames.some((f) => f.face === "broken")) out.push("the face breaks");
+  if (steps.some((s) => s > FLASH_CHANGE)) out.push("the whole picture flashes");
+  if (change < STILL_CHANGE) out.push("it hardly moves");
+  return out;
+}
+
 const LOOK_FORMAT = {
   type: "object", required: ["seen", "character", "objects", "action", "anatomy", "text", "lower_third"],
   properties: {
@@ -350,10 +437,35 @@ export function ollamaJudge(baseUrl: string, model: string, fetchImpl: typeof fe
     const answers: JudgeAnswers & Look = { ...seen, ...match, ...(seen.written === undefined ? {} : { text_ok: textMatches(seen.written, text) }), key_objects: want, found: want.filter((w) => low.includes(w.toLowerCase().trim())).length };
     return { score: judgeScore(answers), note: judgeNote(answers, text), answers };
   };
+  const faceIn = async (png: Buffer): Promise<Box | null> => {
+    const { w, h } = seenSize(png.readUInt32BE(16), png.readUInt32BE(20));
+    const b = (await chat<{ bbox_2d?: number[] }>(model, FACE_QUESTION, FACE_FORMAT, png)).bbox_2d;
+    if (b?.length !== 4) return null;
+    const box = { x0: Math.max(0, b[0]! / w), y0: Math.max(0, b[1]! / h), x1: Math.min(1, b[2]! / w), y1: Math.min(1, b[3]! / h) };
+    const area = (box.x1 - box.x0) * (box.y1 - box.y0);
+    // A sliver or the whole frame is a miss, not a face.
+    return box.x1 > box.x0 && box.y1 > box.y0 && area > 0.01 && area < 0.8 ? box : null;
+  };
   return {
     enabled: true,
     look,
     compare,
+    async checkClips(items, character, onStep) {
+      const out: ClipCheck[] = [];
+      for (const [n, it] of items.entries()) {
+        await onStep?.(n);
+        const all = [it.picture, ...it.frames];
+        const faces: Box[] = [];
+        for (const png of all) { const f = await faceIn(png); if (f) faces.push(f); }
+        const grids = it.frames.length ? all.map((png) => shrinkPng(png)) : [];
+        const change = grids.slice(1).reduce((s, g) => s + frameChange(grids[0]!, g) / it.frames.length, 0);
+        const seen: FrameSeen[] = [];
+        if (it.frames.length) for (const png of all) seen.push(await chat<FrameSeen>(model, frameQuestion(), FRAME_FORMAT, png));
+        const faults = it.frames.length ? clipFaults(seen[0]!, seen.slice(1), change, grids.slice(1).map((g, k) => frameChange(grids[k]!, g)), character.keep) : [];
+        out.push({ faults, still: it.frames.length > 0 && change < STILL_CHANGE, change: Math.round(change * 1000) / 1000, face: around(faces) });
+      }
+      return out;
+    },
     async release(which) {
       if (which !== "compare") await unload(model);
       if (which !== "look" && textModel !== model) await unload(textModel);

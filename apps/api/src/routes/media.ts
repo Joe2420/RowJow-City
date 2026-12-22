@@ -11,7 +11,8 @@ import { cleanScene } from "../media/clean.js";
 import { ChartSchema, MANIM_LICENCE } from "../media/chart.js";
 import { MOODS, MUSIC_CHOICES, MUSIC_LICENCE, PICTURE_LICENCE, musicLibrary, pickTrack, pictureJob, scenePictures, stageLook, trackBeats, type MusicChoice } from "../media/look.js";
 import { FORMAT_NAMES, FORMATS, type FormatName, type Scene } from "../media/render.js";
-import { QUALITY_BAR, type Quality } from "../media/edit.js";
+import { framesFor, QUALITY_BAR, shotCount, speechTimeline, storyShots, type Quality, type StoryPlan } from "../media/edit.js";
+import { lookOfPicture } from "../media/palette.js";
 import { FOOTAGE_LICENCE, stageFootage } from "../media/footage.js";
 import { THEME_NAMES, type ThemeName } from "../media/style.js";
 import { readStop } from "../stop.js";
@@ -19,7 +20,7 @@ import { checkedTake, MediaError, VOICE_LICENCE, VOICES, wavDurationMs, type Voi
 import { pickRules, rulesText, tagRender } from "../media/videolab.js";
 import { transitionTask } from "./tasks.js";
 import { STYLES } from "../media/practice.js";
-import { CHARACTERS, shotPrompt, VOICE_REFERENCE, voiceFor, type ScenePlan } from "../media/director.js";
+import { CHARACTERS, motionPrompt, shotPrompt, VOICE_REFERENCE, voiceFor, type ClipCheck, type ScenePlan } from "../media/director.js";
 
 const LOOKS = ["rex", "koda", "vexa", "byte", "bull", "spook", "cartoon", "kinetic", "sketch", "footage"] as const;
 type Look = (typeof LOOKS)[number];
@@ -152,9 +153,20 @@ export async function renderVersion({ db, voice, renderer, mediaDir, footage, mu
       // One 6 GB graphics card: the voice is freed first, then all pictures are drawn, then the picture
       // model is freed while the vision model checks them, then weak ones are redrawn once and checked again.
       await studio.expressive.free?.();
-      const story: Array<{ scene: number; shot: number; image: string; camera: string; score: number; note: string; clip?: string; clipMs?: number }> = [];
+      const story: Array<StoryPlan & { score: number; note: string; clipCheck?: { faults: string[]; change: number } }> = [];
       try {
-        const shots = plan.flatMap((sp, i) => sp.shots.map((shot, k) => ({ i, k, shot, prompt: shotPrompt(shot, character, sp.emotion, STYLES[studio.tuning().style] ?? STYLES[0]), line: job.scenes[i]!.narration.replace(/\*/g, "") })));
+        // The voice is recorded, so every shot's length is known before anything is drawn: a very short scene
+        // gets fewer shots, and each clip is made as long as its shot (it never has to stop on its last frame).
+        const time = speechTimeline(dir, job.scenes);
+        plan = plan.map((sp, i) => ({ ...sp, shots: sp.shots.slice(0, shotCount(time.sceneMs[i]!, sp.shots.length)) }));
+        const name = (i: number, k: number) => `shot_${i + 1}_${k + 1}.png`;
+        const cuts = new Map(storyShots(plan.flatMap((sp, i) => sp.shots.map((shot, k) => ({ scene: i + 1, shot: k + 1, image: name(i, k), camera: shot.camera }))), time.words, time.sceneStarts, time.total, time.starred).map((x) => [x.image, x]));
+        const shots = plan.flatMap((sp, i) => sp.shots.map((shot, k) => {
+          const on = cuts.get(name(i, k))!;
+          // What is said over this very shot; the whole scene when that is only a scrap.
+          const said = time.words.filter((w) => w.start >= on.start - 50 && w.start < on.end - 50).map((w) => w.word);
+          return { i, k, shot, emotion: sp.emotion, ms: on.end - on.start, prompt: shotPrompt(shot, character, sp.emotion, STYLES[studio.tuning().style] ?? STYLES[0]), line: said.length >= 5 ? said.join(" ") : job.scenes[i]!.narration.replace(/\*/g, "") };
+        }));
         const pngs: Buffer[] = [];
         for (const [n, s] of shots.entries()) {
           await progress(`Drawing picture ${n + 1} of ${shots.length}`);
@@ -190,25 +202,66 @@ export async function renderVersion({ db, voice, renderer, mediaDir, footage, mu
         }
         await studio.pictures.free?.();
         // Every checked picture is brought to life by the image-to-video model; a shot that fails stays a still.
-        const clips = new Map<number, { file: string; ms: number }>();
+        type Clip = { file: string; ms: number };
+        const clips = new Map<number, Clip>();
+        const animate = async (n: number, again?: ClipCheck): Promise<Clip | null> => {
+          const s = shots[n]!;
+          try {
+            const c = await studio.clips.animate(pngs[n]!, motionPrompt(s.shot, character, s.emotion, again?.still), { seed: (again ? 7000 : 2000) + s.i * 10 + s.k, frames: framesFor(s.ms) });
+            const file = `shot_${s.i + 1}_${s.k + 1}${again ? "b" : ""}.mp4`;
+            writeFileSync(path.join(dir, file), c.mp4);
+            return { file, ms: c.ms };
+          } catch (e) { footageNote += `Shot ${n + 1}${again ? " was not redone" : " stayed a still"} (${(e as Error).message.slice(0, 100)}).\n`; return null; }
+        };
         if (studio.clips.enabled) {
           await studio.gpuIdle();
           for (const [n, s] of shots.entries()) {
-            await progress(`Animating shot ${n + 1} of ${shots.length}`);
-            try {
-              const c = await studio.clips.animate(pngs[n]!, `${s.shot.action}. ${character.name} moves expressively and naturally, lively facial expression, cinematic ${s.shot.camera} shot, smooth motion, high quality 3D animation.`, { seed: 2000 + s.i * 10 + s.k });
-              const file = `shot_${s.i + 1}_${s.k + 1}.mp4`;
-              writeFileSync(path.join(dir, file), c.mp4);
-              clips.set(n, { file, ms: c.ms });
-            } catch (e) { footageNote += `Shot ${n + 1} stayed a still (${(e as Error).message.slice(0, 100)}).\n`; }
+            await progress(`Animating shot ${n + 1} of ${shots.length} (${(s.ms / 1000).toFixed(1)} s)`);
+            const c = await animate(n);
+            if (c) clips.set(n, c);
           }
           await studio.clips.free?.();
         }
+        // The clip check (22 Dec: stray marks at the edges, brown eyes turning blue): three frames of each clip
+        // against its picture. A clip that drifts, or hardly moves, is made once more, and the better one stays.
+        const clipChecks = new Map<number, ClipCheck>();
+        const look = async (which: Array<[number, Clip | undefined]>) => {
+          const items: Array<{ picture: Buffer; frames: Buffer[] }> = [];
+          for (const [n, c] of which) items.push({ picture: pngs[n]!, frames: c && renderer.frames ? await renderer.frames(dir, c.file, [0.35, 0.65, 0.95].map((u) => u * (c.ms - 60))).catch(() => []) : [] });
+          return studio.judge.checkClips!(items, character, (k) => progress(`Checking clip ${which[k]![0] + 1} of ${shots.length}`));
+        };
+        if (studio.judge.enabled && studio.judge.checkClips) {
+          try {
+            for (const [n, c] of (await look(shots.map((_, n) => [n, clips.get(n)]))).entries()) clipChecks.set(n, c);
+            const bad = [...clipChecks].filter(([n, c]) => clips.has(n) && c.faults.length).map(([n]) => n);
+            await studio.judge.release?.();
+            if (bad.length) {
+              await studio.gpuIdle();
+              const second = new Map<number, Clip>();
+              for (const n of bad) {
+                await progress(`Redoing clip ${n + 1} (${clipChecks.get(n)!.faults.join(", ").slice(0, 90)})`);
+                const c = await animate(n, clipChecks.get(n));
+                if (c) second.set(n, c);
+              }
+              await studio.clips.free?.();
+              const seen = await look([...second]);
+              for (const [k, [n, c]] of [...second].entries()) {
+                const better = seen[k]!.faults.length < clipChecks.get(n)!.faults.length;
+                rmSync(path.join(dir, better ? clips.get(n)!.file : c.file), { force: true });
+                if (better) { clips.set(n, c); clipChecks.set(n, seen[k]!); }
+              }
+            }
+          } catch (e) { footageNote += `Not every clip could be checked (${(e as Error).message.slice(0, 100)}).\n`; }
+          await studio.judge.release?.();
+        }
         for (const [n, s] of shots.entries()) {
-          const image = `shot_${s.i + 1}_${s.k + 1}.png`;
+          const image = name(s.i, s.k);
           writeFileSync(path.join(dir, image), pngs[n]!);
           const clip = clips.get(n);
-          story.push({ scene: s.i + 1, shot: s.k + 1, image, camera: s.shot.camera, score: checks[n]!.score, note: checks[n]!.note, ...(clip ? { clip: clip.file, clipMs: clip.ms } : {}) });
+          const check = clipChecks.get(n);
+          // The text takes its colours and its place from the picture.
+          const pictured = (() => { try { return lookOfPicture(pngs[n]!); } catch { return undefined; } })();
+          story.push({ scene: s.i + 1, shot: s.k + 1, image, camera: s.shot.camera, score: checks[n]!.score, note: checks[n]!.note, ...(clip ? { clip: clip.file, clipMs: clip.ms } : {}), ...(check ? { face: check.face, clipCheck: { faults: check.faults, change: check.change } } : {}), ...(pictured ? { look: pictured } : {}) });
         }
         writeFileSync(path.join(dir, "story.json"), JSON.stringify(story));
         writeFileSync(path.join(dir, "plan.json"), JSON.stringify(plan));

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { comfyClipMaker, comfyPictureMaker, noClipMaker, noPictureMaker, type ClipMaker, type PictureMaker } from "./comfy.js";
 import { noDirector, noJudge, ollamaDirector, ollamaJudge, type Director, type Judge } from "./director.js";
 import { speachesTranscriber, noTranscriber, type Transcriber } from "./words.js";
+import { pickWriterModel } from "./room.js";
 import { DEFAULT_TUNING, type Tuning } from "./practice.js";
 import { chatterboxVoice, noExpressiveVoice, type ExpressiveVoice } from "./voice.js";
 
@@ -30,10 +31,11 @@ export async function waitOllamaEmpty(baseUrl: string, fetchImpl: typeof fetch =
   }
 }
 
-export function studioKit(c: { OLLAMA_URL?: string; OLLAMA_MODEL: string; JUDGE_MODEL: string; COMFY_URL?: string; COMFY_UNET: string; COMFY_CLIP: string; COMFY_VAE: string; COMFY_CLIP_WORKFLOW?: string; COMFY_CLIP_FRAMES?: number; COMFY_CLIP_FPS?: number; EXPRESSIVE_VOICE_URL?: string; WHISPER_URL?: string; WHISPER_MODEL?: string }, tuning: () => Tuning = () => DEFAULT_TUNING): StudioKit {
+export function studioKit(c: { OLLAMA_URL?: string; OLLAMA_MODEL: string; WRITER_MODEL?: string; JUDGE_MODEL: string; COMFY_URL?: string; COMFY_UNET: string; COMFY_CLIP: string; COMFY_VAE: string; COMFY_CLIP_WORKFLOW?: string; COMFY_CLIP_FRAMES?: number; COMFY_CLIP_FPS?: number; EXPRESSIVE_VOICE_URL?: string; WHISPER_URL?: string; WHISPER_MODEL?: string }, tuning: () => Tuning = () => DEFAULT_TUNING): StudioKit {
   const comfy = c.COMFY_URL;
   return {
-    director: c.OLLAMA_URL ? ollamaDirector(c.OLLAMA_URL, c.OLLAMA_MODEL) : noDirector,
+    // The bigger local model directs when it is installed: the small one planned "holds a phone" for every shot (22 Dec).
+    director: c.OLLAMA_URL ? { enabled: true, plan: async (scenes, character) => ollamaDirector(c.OLLAMA_URL!, await pickWriterModel(c.OLLAMA_URL!, c.WRITER_MODEL, c.OLLAMA_MODEL)).plan(scenes, character) } : noDirector,
     judge: c.OLLAMA_URL && c.JUDGE_MODEL ? ollamaJudge(c.OLLAMA_URL, c.JUDGE_MODEL, fetch, c.OLLAMA_MODEL) : noJudge,
     // Steps and shift come from the practice's current best settings at each picture.
     pictures: comfy ? { enabled: true, free: () => comfyPictureMaker(comfy, { unet: c.COMFY_UNET, clip: c.COMFY_CLIP, vae: c.COMFY_VAE }).free!(), draw: (prompt, o) => { const t = tuning(); return comfyPictureMaker(comfy, { unet: c.COMFY_UNET, clip: c.COMFY_CLIP, vae: c.COMFY_VAE, steps: t.steps, shift: t.shift }).draw(prompt, o); } } : noPictureMaker,
