@@ -289,6 +289,58 @@ describe("Townhall autopilot", () => {
     expect((await tick()).approved).toEqual(["Retry the stuck change another way"]);
   });
 
+  it("collects a few reports per Townhall while other work is still under way", async () => {
+    // joe, 22 Dec 2026: no new budget until the Town spends less. Each meeting costs about the same, whatever its size.
+    await ctx.ownerDb.query("UPDATE townhall_meetings SET status = 'cancelled' WHERE status IN ('preparing','auditing','open')");
+    await ctx.ownerDb.query("UPDATE tasks SET status = 'cancelled' WHERE status NOT IN ('completed','cancelled','archived')");
+    await ctx.ownerDb.query("UPDATE tasks SET status = 'archived', updated_at = now() - interval '30 days' WHERE status IN ('approved','completed','archived')");
+    await ctx.ownerDb.query("UPDATE budgets SET spent_actual = 0 WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
+    const now = new Date();
+    const at = () => autopilotTick(ctx.db, STOP, 1.1, now);
+    const first = await approvedReport("First finding");
+    const busy = (await ctx.ownerDb.query<{ id: string }>(
+      "INSERT INTO tasks (title, requested_by, department_id, status) VALUES ('Still researching', 'owner', $1, 'in_progress') RETURNING id", [staff.departmentId],
+    )).rows[0]!.id;
+    const status = async () => (await ctx.app.inject({ method: "GET", url: "/api/townhall-autopilot", headers: { cookie } })).json().nextTownhall;
+    expect((await at()).calledMeeting).toBeNull();
+    expect((await status()).why).toContain("once 3 reports are in");
+
+    // The third report starts it.
+    await approvedReport("Second finding");
+    expect((await at()).calledMeeting).toBeNull();
+    await approvedReport("Third finding");
+    const r = await at();
+    expect(r.calledMeeting).toBeTruthy();
+    await ctx.ownerDb.query("UPDATE townhall_meetings SET status = 'cancelled' WHERE id = $1", [r.calledMeeting]);
+
+    // A single report goes on its own once nothing else is coming, or after waiting long enough.
+    await ctx.ownerDb.query("UPDATE tasks SET status = 'archived', updated_at = now() - interval '30 days' WHERE status IN ('approved','completed')");
+    await ctx.ownerDb.query("UPDATE tasks SET updated_at = now() - interval '7 hours' WHERE id = $1", [await approvedReport("Lonely finding")]);
+    expect((await at()).calledMeeting).toBeTruthy();
+    await ctx.ownerDb.query("UPDATE townhall_meetings SET status = 'cancelled' WHERE status IN ('preparing','auditing','open')");
+    await approvedReport("Last finding");
+    await ctx.ownerDb.query("UPDATE tasks SET status = 'cancelled' WHERE id = $1", [busy]);
+    expect((await at()).calledMeeting).toBeTruthy();
+    await ctx.ownerDb.query("UPDATE townhall_meetings SET status = 'cancelled' WHERE status IN ('preparing','auditing','open')");
+    void first;
+  });
+
+  it("gives no new improvement task to a department whose last one was rejected", async () => {
+    await ctx.ownerDb.query("UPDATE townhall_settings SET idle_work = true");
+    await ctx.ownerDb.query("UPDATE tasks SET status = 'cancelled' WHERE status NOT IN ('completed','cancelled','archived','rejected')");
+    await ctx.ownerDb.query("UPDATE tasks SET created_at = now() - interval '2 days' WHERE requested_by = 'system:townhall-autopilot'");
+    await ctx.ownerDb.query(
+      `INSERT INTO tasks (title, requested_by, department_id, status, inputs) VALUES ('Improve sources', 'system:townhall-autopilot', $1, 'rejected', '{"improve":{}}')`,
+      [staff.departmentId],
+    );
+    await ctx.ownerDb.query("UPDATE tasks SET created_at = now() - interval '1 day' WHERE title = 'Improve sources'");
+    const r = await autopilotTick(ctx.db, STOP, 1.1, new Date());
+    const dept = (await ctx.ownerDb.query<{ name: string }>("SELECT name FROM departments WHERE id = $1", [staff.departmentId])).rows[0]!.name;
+    expect(r.idleTasks).not.toContain(dept);
+    await ctx.ownerDb.query("UPDATE townhall_settings SET idle_work = false");
+    await ctx.ownerDb.query("UPDATE tasks SET status = 'cancelled' WHERE requested_by = 'system:townhall-autopilot' AND status NOT IN ('completed','cancelled','archived','rejected')");
+  });
+
   it("only the owner can change or read the autopilot", async () => {
     expect((await ctx.app.inject({ method: "POST", url: "/api/townhall-autopilot", payload: { autopilot: false } })).statusCode).toBe(401);
     expect((await ctx.app.inject({ method: "GET", url: "/api/townhall-waiting" })).statusCode).toBe(401);

@@ -150,6 +150,15 @@ export interface Trigger {
  * with work done. A Townhall is cheap and turns finished work into next steps, so it runs ahead of pace
  * too while the hard cap has room; only the new tasks it creates wait for the pace (joe, 20 Dec 2026).
  */
+/**
+ * Batching (joe, 22 Dec 2026: no new budget until the Town spends less). Each Townhall costs about $0.25
+ * whatever its size, so reports are collected until there are a few, unless nothing else is coming
+ * (no other work is under way) or the oldest one has waited long enough.
+ */
+export const TOWNHALL_MIN_REPORTS = 3;
+export const TOWNHALL_MAX_WAIT_HOURS = 6;
+const WORK_UNDER_WAY = "('ready','assigned','in_progress','review')";
+
 export async function townhallTrigger(q: Db | pg.PoolClient, pace: Pace, now = new Date()): Promise<Trigger> {
   const live = (await q.query<{ status: string; called_by: string; pending: string }>(
     `SELECT m.status, m.called_by, (SELECT count(*) FROM townhall_proposals p WHERE p.meeting_id = m.id AND p.decision = 'pending') AS pending
@@ -174,6 +183,15 @@ export async function townhallTrigger(q: Db | pg.PoolClient, pace: Pace, now = n
       "SELECT 1 FROM audit_events WHERE action = 'task.transition' AND outcome = 'succeeded' AND ($1::timestamptz IS NULL OR occurred_at > $1) LIMIT 1", [last],
     )).rowCount;
   if (!reportsWaiting && !due) return { call: false, why: "No finished reports are waiting. The next Townhall starts within a minute of the Auditor accepting one.", reportsWaiting };
+  if (reportsWaiting && reportsWaiting < TOWNHALL_MIN_REPORTS) {
+    const oldest = (await q.query<{ at: Date | null }>(`SELECT min(t.updated_at) AS at FROM tasks t WHERE ${UNDISCUSSED_SQL}`)).rows[0]?.at ?? null;
+    const waitedMs = oldest ? now.getTime() - new Date(oldest).getTime() : 0;
+    const more = !!(await q.query(`SELECT 1 FROM tasks WHERE status IN ${WORK_UNDER_WAY} LIMIT 1`)).rowCount;
+    if (more && waitedMs < TOWNHALL_MAX_WAIT_HOURS * 3_600_000) {
+      const left = Math.max(1, Math.ceil((TOWNHALL_MAX_WAIT_HOURS * 3_600_000 - waitedMs) / 3_600_000));
+      return { call: false, why: `${r} wait${reportsWaiting === 1 ? "s" : ""}. To save money, a Townhall starts once ${TOWNHALL_MIN_REPORTS} reports are in, when the other agents have finished their work, or in about ${left} h at the latest.`, reportsWaiting };
+    }
+  }
   const what = reportsWaiting ? r : "the weekly look-back";
   if (pace.ok) return { call: true, why: `Starting a Townhall for ${what}.`, reportsWaiting };
   if (!reportsWaiting) return { call: false, why: "The weekly look-back waits until spending is back on pace.", reportsWaiting };
@@ -268,7 +286,11 @@ export async function autopilotTick(db: Db, stopFile: string, usdPerEur: number,
             AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.department_id = d.id
                              AND t.status IN ('proposed','awaiting_approval','ready','assigned','in_progress','blocked','review','approved'))
             AND NOT EXISTS (SELECT 1 FROM kill_switches k WHERE k.active AND k.scope_type = 'department' AND k.scope_id = d.id::text)
-          ORDER BY d.name`,
+            -- No new improvement task where the last one was rejected or cancelled in the last 3 days: it would likely go the same way.
+            AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.id = (SELECT t2.id FROM tasks t2 WHERE t2.department_id = d.id AND t2.requested_by = $1
+                                                                  AND t2.inputs ? 'improve' ORDER BY t2.created_at DESC LIMIT 1)
+                             AND t.status IN ('rejected','cancelled') AND t.updated_at > $2::timestamptz - interval '3 days')
+          ORDER BY d.name`, [AUTOPILOT, now.toISOString()],
       )).rows;
       for (const d of idle) {
         if (today >= settings.maxAutoTasksPerDay) break;
