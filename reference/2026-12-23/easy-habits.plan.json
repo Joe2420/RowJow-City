@@ -598,9 +598,9 @@
      "pose": "He points far to the side with one straight stretched-out arm, at chest height, towards the edge of the picture. Completely unimpressed deadpan face: both eyes half closed in the same way, flat straight mouth, looking at the camera.",
      "nudge": [
       {
-       "x": 0.2,
-       "y": 0.66,
-       "r": 0.15,
+       "x": 0.15,
+       "y": 0.58,
+       "r": 0.14,
        "dx": -0.02
       }
      ]

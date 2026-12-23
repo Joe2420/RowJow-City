@@ -576,7 +576,90 @@
      "pop": "#ffd25e"
     }
    ],
-   "poses": {}
+   "poses": {
+    "b1": {
+     "seed": 9,
+     "pose": "He holds a plain black smartphone with both paws at chest height and stares down at its screen, angry, eyebrows pulled together, mouth tightly closed in a flat pressed line, no teeth visible.",
+     "nudge": [
+      {
+       "x": 0.5,
+       "y": 0.72,
+       "r": 0.18,
+       "dy": -0.01,
+       "turn": 3
+      }
+     ]
+    },
+    "b3": {
+     "seed": 9,
+     "pose": "He holds a plain black smartphone low in front of his belly with both paws, about to put it down, and looks at the camera, calm and serious, closed mouth. Smooth soft furry paws.",
+     "nudge": [
+      {
+       "x": 0.5,
+       "y": 0.74,
+       "r": 0.2,
+       "dy": 0.028
+      }
+     ]
+    },
+    "b4": {
+     "gesture": "He breathes in slowly: his chest and shoulders rise a little. The eyes stay closed."
+    },
+    "b5": {
+     "nudge": [
+      {
+       "x": 0.5,
+       "y": 0.72,
+       "r": 0.2,
+       "dy": -0.015
+      }
+     ]
+    },
+    "b6": {
+     "nudge": [
+      {
+       "x": 0.4,
+       "y": 0.7,
+       "r": 0.12,
+       "dy": -0.012,
+       "turn": 3
+      }
+     ]
+    },
+    "b7": {
+     "nudge": [
+      {
+       "x": 0.36,
+       "y": 0.7,
+       "r": 0.09,
+       "dx": 0.008,
+       "dy": -0.012,
+       "turn": 5
+      }
+     ]
+    },
+    "b8": {
+     "nudge": [
+      {
+       "x": 0.5,
+       "y": 0.74,
+       "r": 0.2,
+       "dy": -0.012
+      }
+     ]
+    },
+    "b9": {
+     "nudge": [
+      {
+       "x": 0.27,
+       "y": 0.71,
+       "r": 0.14,
+       "dy": -0.035,
+       "turn": 6
+      }
+     ]
+    }
+   }
   }
  }
 }

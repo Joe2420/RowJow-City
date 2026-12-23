@@ -247,7 +247,7 @@ def word(root, n, p):
                 i += 1
             x += cw
     if "strike" in p:
-        w = max(q for _, _, q in probe) * k + 0.7; bar = empty("strike", g); bar.location = (-w / 2, -0.75, 0); plate("bar", [outline(w, 0.42, 0.18)], 0.3, 0.1, mat("bar", "#ff2f45", 0, 0.3, 0.9, coat=1), bar).location.x = w / 2
+        w = max(q for _, _, q in probe) * k + 0.2; bar = empty("strike", g); bar.location = (-w / 2, -0.75, w / 2 * math.sin(math.radians(7))); plate("bar", [outline(w, 0.42, 0.18)], 0.3, 0.1, mat("bar", "#ff2f45", 0, 0.3, 0.9, coat=1), bar).location.x = w / 2
         for f in range(n + 1): u = out((f / FPS - p["strike"]) / 0.22); key(bar, f, rot=(0, 7, 0)); bar.scale = (max(0.001, u), 1 if u else 0.001, 1 if u else 0.001); bar.keyframe_insert("scale", frame=f)
     for f in range(n + 1):
         t = f / FPS; up = 0  # `drop`: it falls in from above and bounces twice
@@ -672,10 +672,10 @@ def bubble(root, n, p):
 
 def letters(root, n, p):
     """Keyboard keys that shoot up while someone types too fast."""
-    rnd = random.Random(p.get("seed", 6)); ms = [mat(f"cap{i}", c, 0, 0.35, 0.25, coat=1) for i, c in enumerate(("#f6f4ff", p.get("color", "#ff4d5e"), "#2b2450"))]; dark, light = mat("ink", "#1b1638", 0, 0.5), mat("inkl", "#ffffff", 0, 0.4, 0.5); low = -p.get("height", 6.2) / 2 - 1; every = p.get("every", 0.07)
+    rnd = random.Random(p.get("seed", 6)); ms = [mat(f"cap{i}", c, 0, 0.35, 0.25, coat=1) for i, c in enumerate(("#f6f4ff", p.get("color", "#ff4d5e"), "#2b2450"))]; dark, light = mat("ink", "#1b1638", 0, 0.5), mat("inkl", "#ffffff", 0, 0.4, 0.5); low = -p.get("height", 6.2) / 2 + 0.3; every = p.get("every", 0.07)
     for i in range(min(30, int(n / FPS / every) + 5)):
-        e = empty("key", root); plate("cap", [outline(1.15, 1.15, 0.24)], 0.55, 0.14, ms[i % 3], e); t0 = i * every - 0.35; ch = text(rnd.choice("WHATNOSERIUY!?"), 0.85, 0.06, 0.012, light if i % 3 else dark, parent=e); ch.location.y = -0.32; a = rnd.uniform(-1, 1); a = a + 0.25 * (1 if a > 0 else -1); vx, vz = a * 3.6, rnd.uniform(9.5, 13.5); spin = [rnd.uniform(-260, 260) for _ in range(3)]; size = rnd.uniform(0.75, 1.15)
-        for f in range(n + 1): t = f / FPS - t0; u = max(0, t); key(e, f, (a * 0.8 + vx * u, -0.05 * i, low + vz * u - 9 * u * u), [s * u for s in spin], size if t > 0 else 0.001)
+        e = empty("key", root); plate("cap", [outline(1.15, 1.15, 0.24)], 0.55, 0.14, ms[i % 3], e); t0 = i * every - 0.35; ch = text(rnd.choice("WHATNOSERUY!?"), 1.75, 0.06, 0.012, light if i % 3 else dark, parent=e); ch.location.y = -0.47; a = rnd.uniform(-1, 1); a = a + 0.25 * (1 if a > 0 else -1); vx, vz = a * 2.5, rnd.uniform(9.5, 13.5); spin = [rnd.uniform(-70, 70), rnd.uniform(-170, 170), rnd.uniform(-70, 70)]; size = rnd.uniform(0.75, 1.15)
+        for f in range(n + 1): t = f / FPS - t0; u = max(0, t); key(e, f, (a * 0.8 + vx * u, -0.05 * i, low + vz * u - 9 * u * u), [s * u for s in spin], max(0.001, size * min(1, max(0, vz * u - 9 * u * u) / 1.3)))  # small at the bottom, so no key is cut off by the edge
 
 
 def three(root, n, p):

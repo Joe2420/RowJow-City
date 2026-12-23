@@ -397,7 +397,7 @@ def rhythm(job):
     x, sr = read_wav(open(os.path.join(job, "voice.wav"), "rb").read()); v = json.load(open(os.path.join(job, "voice.json"), encoding="utf8")); ls = [(i, l) for i, s in enumerate(v["scenes"]) for l in s["lines"]]; got = {"phrase": [], "beat": [], "scene": [], "inside": []}
     runs = quiet_runs(x, sr); used = []
     for (i, a), (j, b) in zip(ls, ls[1:]):
-        r = max((r for r in runs if r[1] > a["end"] - 0.35 and r[0] < b["start"] + 0.15), key=lambda r: r[1] - r[0], default=[0, 0]); used.append(r)
+        r = max((r for r in runs if r[1] > max(a["end"] - 0.35, a["start"] + 0.1) and r[0] < b["start"] + 0.15), key=lambda r: r[1] - r[0], default=[0, 0]); used.append(r)
         got["scene" if i != j else "beat" if KINDS[b["kind"]]["gap"] >= 0.39 else "phrase"].append(r[1] - r[0])
     got["inside"] = [b - a for a, b in runs if [a, b] not in used and b - a >= 0.08 and a > ls[0][1]["start"] and b < ls[-1][1]["end"]]
     zero = np.abs(x) < 1 / 32768; n = sr // 100; dead = zero[:len(x) // n * n].reshape(-1, n).all(1).sum() / 100; talk = ls[-1][1]["end"] - ls[0][1]["start"]
