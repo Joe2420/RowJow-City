@@ -28,7 +28,7 @@ A bell with what needs joe or went wrong, a Settings page, backups on demand, an
 
 joe can add comments and files to a task; its agent and the Auditor read them with the task. Migration `0047_task_notes.sql`. See [DECISIONS/0020](DECISIONS/0020-comments-and-files-on-tasks.md).
 
-## Search and earlier work (in review)
+## Search and earlier work (merged 23 Dec 2026, PR 35)
 
 A search box over tasks, reports, pages read, projects, ideas, Townhall decisions and lessons. Research starts from the Town's own earlier reports, and the Townhall turns down a repeat of a recent task. Migration `0046_search.sql`. See [DECISIONS/0019](DECISIONS/0019-search-and-earlier-work.md).
 
