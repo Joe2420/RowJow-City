@@ -19,7 +19,7 @@ let taskId: string;
 let app: TestCtx["app"];
 const routes: Array<{ method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; url: string }> = [];
 const NOBODY = "00000000-0000-4000-8000-000000000000";
-const fill = (url: string, id: string) => url.replace(":id", id).replace(":pid", NOBODY).replace(":version", "1");
+const fill = (url: string, id: string) => url.replace(":id", id).replace(":pid", NOBODY).replace(":noteId", NOBODY).replace(":version", "1");
 const must = <T>(what: string): T => new Proxy({}, { get: (_t, k) => { if (k === "then") return undefined; if (k === "enabled") return true; throw new Error(`${what}.${String(k)} was reached`); } }) as T;
 
 beforeAll(async () => {

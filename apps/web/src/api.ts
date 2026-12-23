@@ -161,12 +161,14 @@ export class ApiError extends Error {
   }
 }
 
+/** A File is sent as it is; anything else as JSON. */
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const raw = body instanceof Blob;
   const res = await fetch(path, {
     method,
     credentials: "same-origin",
-    headers: body === undefined ? {} : { "content-type": "application/json" },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    headers: body === undefined ? {} : { "content-type": raw ? "application/octet-stream" : "application/json" },
+    ...(body === undefined ? {} : { body: raw ? body : JSON.stringify(body) }),
   });
   const text = await res.text();
   const data = text ? JSON.parse(text) : null;
@@ -174,8 +176,14 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return data as T;
 }
 
+export interface TaskNotesView {
+  comments: { id: string; body: string; created_at: string }[];
+  /** readable: an agent can read its text. */
+  files: { id: string; name: string; bytes: number; readable: boolean; created_at: string }[];
+}
+
 export interface SearchHit {
-  kind: "task" | "report" | "source" | "project" | "idea" | "decision" | "lesson";
+  kind: "task" | "report" | "source" | "project" | "idea" | "decision" | "lesson" | "comment" | "file";
   id: string; title: string; snippet: string; status: string; at: string;
   open: { kind: "task" | "agent"; id: string } | { kind: "hall" } | { kind: "projects" };
 }
@@ -205,6 +213,10 @@ export const api = {
   lessons: (agentId: string) => call<Lesson[]>("GET", `/api/lessons?agentId=${agentId}`),
   switchLesson: (id: string, on: boolean) => call<{ ok: true }>("POST", `/api/lessons/${id}/switch`, { on }),
   moveTask: (id: string, to: string, note?: string) => call("POST", `/api/tasks/${id}/transition`, note ? { to, note } : { to }),
+  taskNotes: (id: string) => call<TaskNotesView>("GET", `/api/tasks/${id}/notes`),
+  addTaskComment: (id: string, body: string) => call("POST", `/api/tasks/${id}/comments`, { body }),
+  addTaskFile: (id: string, file: File) => call("POST", `/api/tasks/${id}/files?name=${encodeURIComponent(file.name)}`, file),
+  removeTaskNote: (id: string, kind: "comments" | "files", noteId: string) => call("DELETE", `/api/tasks/${id}/${kind}/${noteId}`),
   task: (id: string) => call<TaskDetail>("GET", `/api/tasks/${id}`),
   costs: () => call<Costs>("GET", "/api/costs"),
   resetModelBudget: () => call<{ ok: true; spentBefore: number; limit: number }>("POST", "/api/costs/reset", {}),

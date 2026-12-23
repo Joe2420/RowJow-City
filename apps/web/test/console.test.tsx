@@ -5,6 +5,7 @@ import { useTown } from "../src/store";
 import { VideoLab } from "../src/console/VideoLab";
 import { DepartmentsPanel } from "../src/console/Departments";
 import { MoneyPanel } from "../src/console/Money";
+import { TaskNotes } from "../src/console/TaskNotes";
 import { ProjectsPanel } from "../src/console/Projects";
 
 type Handler = (method: string, body: unknown) => [number, unknown];
@@ -19,7 +20,7 @@ beforeEach(() => {
     const method = init?.method ?? "GET";
     calls.push(`${method} ${path}`);
     const h = routes[`${method} ${path}`] ?? routes[path];
-    const [status, body] = h ? h(method, init?.body ? JSON.parse(String(init.body)) : undefined) : [404, { error: "not_found" }];
+    const [status, body] = h ? h(method, init?.body ? (init.body instanceof Blob ? init.body : JSON.parse(String(init.body))) : undefined) : [404, { error: "not_found" }];
     return new Response(JSON.stringify(body), { status });
   }));
   // jsdom has no EventSource or WebGL: the console must still work.
@@ -41,6 +42,35 @@ const loggedIn: Record<string, Handler> = {
   "/api/audit": () => [200, []],
   "/api/townhall": () => [200, []],
 };
+
+describe("comments and files on a task", () => {
+  it("adds a comment and a file, says when an agent can't read one, and removes only after a second click", async () => {
+    let comments: object[] = [];
+    let files: object[] = [{ id: "f1", name: "chart.png", bytes: 2048, readable: false, created_at: "2026-12-20T10:00:00Z" }];
+    const sent: unknown[] = [];
+    routes = {
+      ...loggedIn,
+      "/api/tasks/t1": () => [200, { task: { id: "t1", title: "Look up fees", status: "in_progress", assignees: [] }, report: null, sources: [], cost: { usd: 0, modelCalls: 0 } }],
+      "/api/tasks/t1/notes": () => [200, { comments, files }],
+      "POST /api/tasks/t1/comments": (_m, b) => { sent.push(b); comments = [{ id: "c1", body: "Only spot fees", created_at: "2026-12-20T10:00:00Z" }]; return [201, {}]; },
+      "POST /api/tasks/t1/files": () => { files = [...files, { id: "f2", name: "fees.csv", bytes: 10, readable: true, created_at: "2026-12-20T10:00:00Z" }]; return [201, {}]; },
+      "DELETE /api/tasks/t1/comments/c1": () => { comments = []; return [200, { ok: true }]; },
+    };
+    render(<TaskNotes taskId="t1" status="in_progress" />);
+    expect(await screen.findByText(/agents can't read this one/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("New comment"), { target: { value: " Only spot fees " } });
+    fireEvent.click(screen.getByRole("button", { name: "Add comment" }));
+    expect(await screen.findByText("Only spot fees")).toBeTruthy();
+    expect(sent).toEqual([{ body: "Only spot fees" }]);
+    fireEvent.change(screen.getByLabelText("Add files"), { target: { files: [new File(["a,b"], "fees.csv")] } });
+    const link = await screen.findByRole("link", { name: "fees.csv" });
+    expect(link.getAttribute("href")).toBe("/api/tasks/t1/files/f2");
+    fireEvent.click(screen.getByRole("button", { name: "Remove this comment" }));
+    expect(calls).not.toContain("DELETE /api/tasks/t1/comments/c1");
+    fireEvent.click(screen.getByRole("button", { name: "Really remove?" }));
+    await waitFor(() => expect(screen.queryByText("Only spot fees")).toBeNull());
+  });
+});
 
 describe("search", () => {
   const hit = (kind: string, title: string, open: object, snippet = "") => ({ kind, id: `${kind}-${title}`, title, snippet, status: "", at: "2026-12-20T10:00:00Z", open });
