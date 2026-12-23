@@ -176,6 +176,17 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return data as T;
 }
 
+export interface TownAlert {
+  id: string; level: "urgent" | "warn" | "info"; title: string; detail: string;
+  open: { kind: "task"; id: string } | { kind: "hall" } | { kind: "projects" } | { kind: "settings" };
+}
+export interface SettingsView {
+  models: { use: string; model: string }[];
+  taskLimit: { calls: number; usd: number };
+  backups: { everyHours: number; files: { name: string; automatic: boolean; at: string; bytes: number }[] };
+}
+export interface ServiceState { name: string; for: string; state: "running" | "not running" | "off" | "set" | "not set" }
+
 export interface TaskNotesView {
   comments: { id: string; body: string; created_at: string }[];
   /** readable: an agent can read its text. */
@@ -213,6 +224,11 @@ export const api = {
   lessons: (agentId: string) => call<Lesson[]>("GET", `/api/lessons?agentId=${agentId}`),
   switchLesson: (id: string, on: boolean) => call<{ ok: true }>("POST", `/api/lessons/${id}/switch`, { on }),
   moveTask: (id: string, to: string, note?: string) => call("POST", `/api/tasks/${id}/transition`, note ? { to, note } : { to }),
+  alerts: () => call<TownAlert[]>("GET", "/api/alerts"),
+  settings: () => call<SettingsView>("GET", "/api/settings"),
+  services: () => call<ServiceState[]>("GET", "/api/services"),
+  setBudgetLimit: (b: { scopeType: string; scopeId: string; limit: number; warnAtPct: number }) => call("POST", "/api/budgets/limit", b),
+  backUpNow: () => call<{ name: string; bytes: number }>("POST", "/api/backups", {}),
   taskNotes: (id: string) => call<TaskNotesView>("GET", `/api/tasks/${id}/notes`),
   addTaskComment: (id: string, body: string) => call("POST", `/api/tasks/${id}/comments`, { body }),
   addTaskFile: (id: string, file: File) => call("POST", `/api/tasks/${id}/files?name=${encodeURIComponent(file.name)}`, file),

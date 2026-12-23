@@ -128,6 +128,9 @@ export function describe(e: TownEvent, names: ReadonlyMap<string, string>): stri
     case "ledger.record": return `${who} booked ${String(args.kind ?? "money").replace("_", " ")} of ${String(args.currency ?? "EUR")} ${String(args.amount ?? "?")} for ${target || "the Town"}${refused}`;
     case "ledger.internal": return `${who} booked an internal payment of EUR ${String(args.amount ?? "?")}${refused}`;
     case "ledger.reverse": return `${who} reversed a ledger entry${refused}`;
+    case "budget.limit": return `${who} changed a monthly limit to ${String(args.to ?? "?")}`;
+    case "backup.run": return e.outcome === "failed" ? "A backup failed" : `${who} made a backup`;
+    case "data.export": return `${who} exported the Town's data`;
     case "budget.reset": return `${who} topped up credits and started the model cap again${refused}`;
     case "kill_switch.set": return `${who} set a kill switch${refused}`;
     case "kill_switch.clear": return `${who} cleared a kill switch${refused}`;
