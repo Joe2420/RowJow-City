@@ -70,6 +70,7 @@ joe chose the sound of round 5 (22 Dec 2026: "the sound of the old voice is bett
 ## Hands, faces and phones
 
 - A thumbs up never goes through the video model (it became a fist): give that pose `nudge`, not `gesture`.
+- Look at every gesture clip: after half a second the video model opens crossed arms and closed eyes again. `"clip_frames": 14` keeps only the good start (it then plays back and forth), or use `nudge`.
 - `"keep": "all"` on a pose (someone in bed) keeps the whole picture, pillow and blanket too, instead of cutting the character out.
 - `"face": {"pose", "box"}` marks the face in one pose; it is found in the others, and props in front move aside or shrink to keep it free. Coins fly around it.
 - The picture model likes to put a real logo on the back of a phone, also when told not to. Look at every phone; `extra` adds a sentence to a pose's prompt.

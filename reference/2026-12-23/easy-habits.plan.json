@@ -127,12 +127,12 @@
      "color": "#ffffff",
      "color2": "#8b5cff",
      "when": {
-      "strike": 2.6
+      "strike": 2.15
      },
      "sfx": [
       [
        "strike",
-       2.6
+       2.15
       ]
      ]
     }
@@ -432,7 +432,15 @@
    ],
    "poses": {
     "h1": {
-     "gesture": "He nods very slightly, his eyes blink slowly, one eyebrow lifts."
+     "nudge": [
+      {
+       "x": 0.5,
+       "y": 0.74,
+       "r": 0.2,
+       "dy": -0.014,
+       "turn": 2
+      }
+     ]
     },
     "h2": {
      "nudge": [
@@ -578,7 +586,8 @@
    ],
    "poses": {
     "h1": {
-     "gesture": "He nods very slightly, his eyes blink slowly."
+     "gesture": "He nods very slightly, his eyes blink slowly.",
+     "clip_frames": 14
     },
     "h2": {
      "seed": 9,

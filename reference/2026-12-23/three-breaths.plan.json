@@ -445,7 +445,8 @@
     "b4": {
      "seed": 11,
      "pose": "He breathes in deeply and peacefully. His green eyelids are completely shut, each eye is only one dark curved line, no yellow visible, closed mouth, small peaceful smile, chin a little up, both hands resting flat on his chest.",
-     "gesture": "He breathes in slowly: his chest and the hands on it rise a little. The eyes stay closed."
+     "gesture": "He breathes in slowly: his chest and the hands on it rise a little. The eyes stay closed.",
+     "clip_frames": 20
     },
     "b5": {
      "nudge": [
@@ -603,7 +604,8 @@
      ]
     },
     "b4": {
-     "gesture": "He breathes in slowly: his chest and shoulders rise a little. The eyes stay closed."
+     "gesture": "He breathes in slowly: his chest and shoulders rise a little. The eyes stay closed.",
+     "clip_frames": 12
     },
     "b5": {
      "nudge": [
@@ -658,6 +660,9 @@
        "turn": 6
       }
      ]
+    },
+    "b2": {
+     "clip_frames": 13
     }
    }
   }
