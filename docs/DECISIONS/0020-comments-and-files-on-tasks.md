@@ -1,6 +1,6 @@
 # 0020 Comments and files on tasks
 
-Date: 23 Dec 2026. Status: in review.
+Date: 23 Dec 2026. Status: merged 23 Dec 2026 (PR 36).
 
 ## Context
 

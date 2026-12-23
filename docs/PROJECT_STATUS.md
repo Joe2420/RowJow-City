@@ -20,7 +20,7 @@ Last updated: 23 Dec 2026.
 
 A bell with what needs joe or went wrong, a Settings page, backups on demand, and the Town's work as one ZIP. No migration. See [DECISIONS/0021](DECISIONS/0021-alerts-export-settings.md).
 
-## Comments and files on tasks (in review)
+## Comments and files on tasks (merged 23 Dec 2026, PR 36)
 
 joe can add comments and files to a task; its agent and the Auditor read them with the task. Migration `0047_task_notes.sql`. See [DECISIONS/0020](DECISIONS/0020-comments-and-files-on-tasks.md).
 
