@@ -273,6 +273,17 @@ describe("the model studio: director, pictures, story shots (21 Dec)", () => {
     expect(r).toEqual({ wav: Buffer.from([21]), wer: 0, takes: 2 });
     expect(seeds).toEqual([7, 21]);
   });
+  it("counts the words that were not said clearly in the practice score", async () => {
+    const { unclearWords } = await import("../src/media/voice.js");
+    const { championScores, DEFAULT_TUNING, videoScore } = await import("../src/media/practice.js");
+    const { toMsWords } = await import("../src/media/words.js");
+    const heard = toMsWords([{ word: " Put", start: 0, end: 0.3, probability: 0.31 }, { word: " another", start: 0.3, end: 0.45, probability: 0.99 }, { word: " to", start: 0.45, end: 0.55, probability: 0.9 }, { word: " blrgh", start: 0.6, end: 0.9, probability: 0.1 }, { word: " there.", start: 0.9, end: 1.2 }]);
+    expect(unclearWords("Put another one to there.", heard)).toEqual(["Put", "another"]);
+    expect(videoScore([8, 6], [0.1, 0.1], 0.1)).toBe(5.5);
+    const day = { day: "2026-12-23", tuning: DEFAULT_TUNING, knob: "steps", kept: true, topic: "", look: "rex" };
+    expect(championScores([{ ...day, score: 7 }])).toEqual([7]);
+    expect(championScores([{ ...day, score: 7 }, { ...day, score: 6, unclear: [] }, { ...day, score: 9, kept: false, unclear: [] }])).toEqual([6]);
+  });
   it("practises one setting a day and keeps it only when it clearly wins", async () => {
     const { DEFAULT_TUNING, keepTrial, trialFor, videoScore, readChampion } = await import("../src/media/practice.js");
     const changed = [0, 1, 2, 3].map((d) => trialFor(DEFAULT_TUNING, d));

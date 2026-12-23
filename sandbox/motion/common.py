@@ -17,6 +17,22 @@ def http(url, body=None, headers=None, timeout=600, method=None):
         return r.read()
 
 
+def wait_for_player():
+    """joe's games come first: while a full-screen program (not a browser) is in front, the studio starts nothing new on the graphics card."""
+    if os.name != "nt": return
+    import ctypes
+    from ctypes import wintypes
+    said = False; u, k = ctypes.windll.user32, ctypes.windll.kernel32
+    while True:
+        state = ctypes.c_int(); ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state)); name = ctypes.create_unicode_buffer(512)
+        if state.value == 2:  # some full-screen window; 3 is a full-screen game
+            pid, n = wintypes.DWORD(), wintypes.DWORD(512); u.GetWindowThreadProcessId(u.GetForegroundWindow(), ctypes.byref(pid)); h = k.OpenProcess(0x1000, False, pid.value)
+            if h: k.QueryFullProcessImageNameW(h, 0, name, ctypes.byref(n)); k.CloseHandle(h)
+        if state.value != 3 and not (state.value == 2 and not any(b in name.value.lower() for b in ("chrome", "msedge", "firefox", "vlc", "explorer", "wallpaper", "claude"))): return
+        if not said: print("  a full-screen game is running: waiting", flush=True); said = True
+        time.sleep(20)
+
+
 def multipart(fields, name, filename, data):
     b = uuid.uuid4().hex
     parts = [f'--{b}\r\ncontent-disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in fields]
@@ -43,7 +59,8 @@ class Times:
 
 # ---- ComfyUI ----
 def comfy_free():
-    http(f"{COMFY}/free", {"unload_models": True, "free_memory": True}, timeout=30)
+    try: http(f"{COMFY}/free", {"unload_models": True, "free_memory": True}, timeout=30)
+    except OSError: pass  # not running: it holds no graphics memory
 
 
 def comfy_upload(data, name):

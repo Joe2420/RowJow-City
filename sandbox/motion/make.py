@@ -117,7 +117,7 @@ def both(a):
         job = os.path.join(a.out, "motion", f"{os.path.basename(src)[:-5]}-{who}"); os.makedirs(job, exist_ok=True); print(f"==== {who}: {job}", flush=True)
         json.dump(s, open(os.path.join(job, "script.json"), "w", encoding="utf8"), indent=1, ensure_ascii=False)
         if p: json.dump(p, open(os.path.join(job, "plan.json"), "w", encoding="utf8"), indent=1, ensure_ascii=False)
-        one(job, set(a.redo.split(",")), a.stop)
+        one(job, set(a.redo.split(",")), a.stop, f"{name}-{who.upper()}")
         if not a.stop:
             d = os.path.join(a.out, "studio-samples", os.path.basename(os.path.dirname(src))); os.makedirs(d, exist_ok=True); f = os.path.join(d, f"{name}-{who.upper()}.mp4")
             shutil.copy(os.path.join(job, "video.mp4"), f); print("video:", f, flush=True)
@@ -129,7 +129,7 @@ def main():
     a = a.parse_args(); both(a) if a.job.endswith(".json") else one(os.path.abspath(a.job), set(a.redo.split(",")), a.stop)
 
 
-def one(job, redo, stop):
+def one(job, redo, stop, name=""):
     os.makedirs(os.path.join(job, "public"), exist_ok=True)
     library = os.path.abspath(os.path.join(job, "..", "props")); os.makedirs(library, exist_ok=True)
     script, T = read(os.path.join(job, "script.json")), Times(os.path.join(job, "times.json"))
@@ -163,6 +163,11 @@ def one(job, redo, stop):
         x, lufs = sound.mix(job, voice, sounds, (s["start"], s["end"]) if s else None, stop=(voice["scenes"][q - 1]["lines"][-1]["end"], k["words"][0]["start"]) if k else None)
         sound.mux(p("public", "picture.mp4"), x, p("video.mp4")); print(f"  {lufs:.1f} LUFS")
     T.run("sound", finish)
+    def words():
+        import pronounce
+        n, bad, mix, weak = speech.listen_twice(job, p("video.mp4")); r = pronounce.log(name or os.path.basename(job), script["look"], n, [f for b in bad.values() for f in b.values()], mix, weak)
+        print(f"  {r['flagged']} of {n} words not clear: {r['which']}; misheard under the music: {r['under_music']}; weak: {r['weak']}", flush=True)
+    T.run("listening to the video", words)
     print("total", round(sum(T.rows.values()) / 60, 1), "min;", p("video.mp4"))
 
 

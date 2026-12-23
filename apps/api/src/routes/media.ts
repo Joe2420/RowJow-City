@@ -16,7 +16,7 @@ import { lookOfPicture } from "../media/palette.js";
 import { FOOTAGE_LICENCE, stageFootage } from "../media/footage.js";
 import { THEME_NAMES, type ThemeName } from "../media/style.js";
 import { readStop } from "../stop.js";
-import { checkedTake, MediaError, VOICE_LICENCE, VOICES, wavDurationMs, type VoiceName } from "../media/voice.js";
+import { checkedTake, MediaError, unclearWords, VOICE_LICENCE, VOICES, wavDurationMs, type VoiceName } from "../media/voice.js";
 import { pickRules, rulesText, tagRender } from "../media/videolab.js";
 import { transitionTask } from "./tasks.js";
 import { STYLES } from "../media/practice.js";
@@ -137,11 +137,12 @@ export async function renderVersion({ db, voice, renderer, mediaDir, footage, mu
     const narrator = expressive && character && await studio.expressive.prepareVoice?.(character.voice, () => voice.speak(VOICE_REFERENCE, character.voice as VoiceName)) ? character.voice : undefined;
     if (expressive) await progress(`Voice: ${narrator ? `${character!.name}'s own narrator voice` : "the built-in voice"}`);
     const voiceChecks: Array<number | null> = [];
+    const unclear: string[] = [];
     for (const [i, s] of job.scenes.entries()) {
       await progress(`Recording the narration (scene ${i + 1} of ${job.scenes.length})`);
       const said = s.narration.replace(/\*/g, ""); // *stars* only mark words to make big on screen
       const spoken = expressive && plan
-        ? await (async () => { const take = await checkedTake(studio.expressive, studio.ears, said, { ...voiceFor(plan[i]!.emotion, studio.tuning().voiceBoost, character), speaker: job.look, ...(narrator ? { voice: narrator } : {}) }); voiceChecks.push(take.wer); if (take.heard?.length) writeFileSync(path.join(dir, `scene_${i + 1}.heard.json`), JSON.stringify(take.heard)); return { wav: take.wav, words: null }; })()
+        ? await (async () => { const take = await checkedTake(studio.expressive, studio.ears, said, { ...voiceFor(plan[i]!.emotion, studio.tuning().voiceBoost, character), speaker: job.look, ...(narrator ? { voice: narrator } : {}) }); voiceChecks.push(take.wer); unclear.push(...unclearWords(said, take.heard ?? [])); if (take.heard?.length) writeFileSync(path.join(dir, `scene_${i + 1}.heard.json`), JSON.stringify(take.heard)); return { wav: take.wav, words: null }; })()
         : voice.speakTimed ? await voice.speakTimed(said, job.voice) : { wav: await voice.speak(said, job.voice), words: null };
       writeFileSync(path.join(dir, `scene_${i + 1}.wav`), spoken.wav);
       if (spoken.words) writeFileSync(path.join(dir, `scene_${i + 1}.words.json`), JSON.stringify(spoken.words));
@@ -269,8 +270,8 @@ export async function renderVersion({ db, voice, renderer, mediaDir, footage, mu
         }
         writeFileSync(path.join(dir, "story.json"), JSON.stringify(story));
         writeFileSync(path.join(dir, "plan.json"), JSON.stringify(plan));
-        // What the practice scores: each voice take's word error rate (null = not checked).
-        writeFileSync(path.join(dir, "voice.json"), JSON.stringify({ wer: voiceChecks, tuning: studio.tuning() }));
+        // What the practice scores: each voice take's word error rate (null = not checked) and the words that were not said clearly.
+        writeFileSync(path.join(dir, "voice.json"), JSON.stringify({ wer: voiceChecks, unclear, words: job.scenes.reduce((n, s) => n + s.narration.split(/\s+/).filter(Boolean).length, 0), tuning: studio.tuning() }));
       } catch (e) { footageNote = `The pictures could not all be drawn (${(e as Error).message.slice(0, 120)}), so the drawn look was used.\n`; rmSync(path.join(dir, "story.json"), { force: true }); }
       if (!existsSync(path.join(dir, "story.json"))) job = { ...job, look: "byte" };
     }

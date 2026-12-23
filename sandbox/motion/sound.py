@@ -8,6 +8,7 @@ from voice import read_wav
 
 SR = 48000
 RNG = np.random.default_rng(4)
+UNDER = 20.0  # dB between a spoken line and the music under it
 
 
 def music(brief, seconds, path, bpm):
@@ -115,7 +116,14 @@ def mix(job, voice, sounds, quiet=None, target=-14.0, stop=None):
     if stop: t = np.arange(n) / SR; m = m * (1 - np.clip(np.minimum((t - stop[0]) / 0.03, (stop[1] - t) / 0.02), 0, 1))[:, None]  # the band stops dead and comes back
     env = np.sqrt(np.convolve(v ** 2, np.ones(2400) / 2400, "same")); env = maximum_filter1d(env, int(0.36 * SR))  # the music stays down in the short pauses between sentences instead of jumping up in each
     talk = lfilter([0.0002], [1, -0.9998], np.clip(env / 0.05, 0, 1))
-    out = v[:, None] + m * (0.42 - 0.24 * talk)[:, None]
+    m -= 0.45 * sosfilt(butter(1, [900, 4000], "band", fs=SR, output="sos"), m, axis=0) * talk[:, None]  # room for the consonants
+    m *= (0.38 - 0.27 * talk)[:, None]  # 0.18 under the voice until round 10: a soft line ("Three slow breaths") was buried
+    down = np.ones(n)
+    for l in (l for s in voice["scenes"] for l in s["lines"]):  # and every line is at least UNDER dB above the music, however soft it is said
+        a, b = int(l["start"] * SR), min(n, int(l["end"] * SR)); x = v[a:b]; gap = 20 * np.log10(np.sqrt((x[np.abs(x) > 0.01] ** 2).mean()) / (np.sqrt((m[a:b] ** 2).mean()) + 1e-9)) if (np.abs(x) > 0.01).any() else 99
+        down[max(0, a - int(0.1 * SR)):b + int(0.05 * SR)] = min(1, 10 ** ((gap - UNDER) / 20))
+    w = int(0.12 * SR); m *= np.convolve(np.pad(down, w, "edge"), np.ones(w) / w, "same")[w:-w][:, None]
+    out = v[:, None] + m
     e = np.zeros(n)
     for name, f, d in sounds:
         x = fx(name, d); s = int(f / 30 * SR) - (int(0.16 * SR) if name in ("whoosh", "sweep") else 0); x = x[max(0, -s):]; s = max(0, s); x = x[:max(0, n - s)]; e[s:s + len(x)] += x
