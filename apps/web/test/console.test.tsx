@@ -5,6 +5,8 @@ import { useTown } from "../src/store";
 import { VideoLab } from "../src/console/VideoLab";
 import { DepartmentsPanel } from "../src/console/Departments";
 import { MoneyPanel } from "../src/console/Money";
+import { Alerts } from "../src/console/Alerts";
+import { Settings } from "../src/console/Settings";
 import { TaskNotes } from "../src/console/TaskNotes";
 import { ProjectsPanel } from "../src/console/Projects";
 
@@ -42,6 +44,69 @@ const loggedIn: Record<string, Handler> = {
   "/api/audit": () => [200, []],
   "/api/townhall": () => [200, []],
 };
+
+describe("alerts", () => {
+  const alert = (id: string, title: string, open: object = { kind: "task", id: "t1" }) => ({ id, level: "warn", title, detail: "Why", open });
+  beforeEach(() => localStorage.clear());
+
+  it("counts only what the owner hasn't seen yet, and opens what an alert is about", async () => {
+    let list = [alert("a", "Blocked: Compare fees"), alert("b", "Project paused: Shop", { kind: "projects" })];
+    routes = { "/api/alerts": () => [200, list] };
+    let went = "";
+    const { unmount } = render(<Alerts onView={(v) => { went = v; }} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Alerts, 2 new" }));
+    fireEvent.click(screen.getByRole("button", { name: /Compare fees/ }));
+    expect(useTown.getState().selection).toEqual({ kind: "task", id: "t1" });
+    unmount();
+    list = [...list, alert("c", "The last backup failed", { kind: "settings" })];
+    render(<Alerts onView={(v) => { went = v; }} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Alerts, 1 new" }));
+    fireEvent.click(screen.getByRole("button", { name: /backup failed/ }));
+    expect(went).toBe("settings");
+  });
+
+  it("says so when all is well", async () => {
+    routes = { "/api/alerts": () => [200, []] };
+    render(<Alerts onView={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Alerts" }));
+    expect(screen.getByText(/Nothing needs you/)).toBeTruthy();
+  });
+});
+
+describe("settings", () => {
+  const budget = { scope_type: "provider", scope_id: "anthropic", period: "monthly", currency: "USD", limit_amount: "15", spent_actual: "14.96", committed: "0", warn_at_pct: 80, hard_stop: true };
+  const base: Record<string, Handler> = {
+    "/api/costs": () => [200, { budgets: [budget], topTasks: [] }],
+    "/api/settings": () => [200, { models: [{ use: "Writing", model: "claude-opus-5-5" }], taskLimit: { calls: 40, usd: 2 }, backups: { everyHours: 24, files: [{ name: "rowjow-auto-x.dump", automatic: true, at: "2026-12-23T13:16:24Z", bytes: 944176 }] } }],
+    "/api/services": () => [200, [{ name: "Web search", for: "Research", state: "not running" }]],
+    "/api/townhall-autopilot": () => [200, { autopilot: true, idleWork: true, maxAutoTasksPerDay: 6, autoTasksToday: 0, pace: { ok: true, spent: 0, allowedByToday: 1, cap: 15 } }],
+  };
+
+  it("asks again before it raises a spending limit, but not before it lowers one", async () => {
+    const sent: unknown[] = [];
+    routes = { ...base, "POST /api/budgets/limit": (_m, b) => { sent.push(b); return [200, { ok: true }]; } };
+    render(<Settings />);
+    const limit = await screen.findByLabelText("Monthly limit for model calls (anthropic)");
+    fireEvent.change(limit, { target: { value: "25" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(sent).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Yes, allow up to $25.00 a month" }));
+    await waitFor(() => expect(sent).toEqual([{ scopeType: "provider", scopeId: "anthropic", limit: 25, warnAtPct: 80 }]));
+    fireEvent.change(limit, { target: { value: "10" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+  });
+
+  it("shows services, backups and the export, and makes a backup", async () => {
+    routes = { ...base, "POST /api/backups": () => [201, { name: "rowjow-y.dump", bytes: 1 }] };
+    render(<Settings />);
+    expect(await screen.findByText("not running")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Download everything/ }).getAttribute("href")).toBe("/api/export");
+    fireEvent.click(screen.getByRole("button", { name: "Back up now" }));
+    await waitFor(() => expect(calls).toContain("POST /api/backups"));
+    expect(await screen.findByText(/Backup made/)).toBeTruthy();
+  });
+});
 
 describe("comments and files on a task", () => {
   it("adds a comment and a file, says when an agent can't read one, and removes only after a second click", async () => {

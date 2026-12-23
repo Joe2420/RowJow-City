@@ -27,7 +27,7 @@ export interface TestCtx {
 }
 
 /** Fresh schema, all migrations, one owner, and an app connected as the least-privilege role. */
-export async function setup(stopFile = `/tmp/rowjow-test-stop-${process.pid}`, opts: { runtime?: AgentRuntime } & Partial<Pick<AppDeps, "model" | "search" | "fetchPage" | "sandbox" | "semgrep" | "osv" | "workspaces" | "voice" | "renderer" | "mediaDir" | "footage" | "music" | "writer" | "studio" | "prices">> = {}): Promise<TestCtx> {
+export async function setup(stopFile = `/tmp/rowjow-test-stop-${process.pid}`, opts: { runtime?: AgentRuntime } & Partial<Pick<AppDeps, "model" | "search" | "fetchPage" | "sandbox" | "semgrep" | "osv" | "workspaces" | "voice" | "renderer" | "mediaDir" | "footage" | "music" | "writer" | "studio" | "prices" | "backups">> = {}): Promise<TestCtx> {
   const ownerDb = new pg.Client({ connectionString: OWNER_URL });
   await ownerDb.connect();
   await ownerDb.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");

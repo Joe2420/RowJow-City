@@ -18,7 +18,11 @@ import { runTrendStudy } from "./media/videolab.js";
 loadDotEnv();
 const config = loadConfig();
 const db = createPool(config.APP_DATABASE_URL);
-const app = await buildApp({ config, db });
+const backups = {
+  dir: path.resolve(config.BACKUP_DIR ?? "../../backups"), everyHours: config.BACKUP_EVERY_HOURS,
+  dump: (file: string) => pgTool("pg_dump", ["-Fc", "--no-owner", new URL(config.DATABASE_URL).pathname.slice(1)], config.DATABASE_URL, { stdoutFile: file }),
+};
+const app = await buildApp({ config, db, backups });
 
 if (config.API_HOST !== "127.0.0.1" && config.API_HOST !== "localhost" && config.API_HOST !== "::1") {
   app.log.warn(`API_HOST is ${config.API_HOST}: the Town API should listen on localhost only until a hosted deployment is approved.`);
@@ -107,13 +111,11 @@ if (ytKey) {
 // A database backup once a day while the Town runs (no model calls). A failure is logged and tried again in an hour.
 let backupTimer: NodeJS.Timeout | null = null;
 if (config.BACKUP_EVERY_HOURS > 0) {
-  const dir = path.resolve(config.BACKUP_DIR ?? "../../backups");
   let busy = false;
   const backup = () => {
     if (busy) return;
     busy = true;
-    const dump = (file: string) => pgTool("pg_dump", ["-Fc", "--no-owner", new URL(config.DATABASE_URL).pathname.slice(1)], config.DATABASE_URL, { stdoutFile: file });
-    autoBackup({ dir, dump, everyHours: config.BACKUP_EVERY_HOURS })
+    autoBackup(backups)
       .then(async (r) => {
         if (!r.file) return;
         app.log.info(`backup written: ${r.file} (${r.bytes} bytes)`);
