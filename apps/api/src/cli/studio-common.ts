@@ -38,7 +38,8 @@ export async function makeOne(deps: ReturnType<typeof studioDeps>, script: Writt
   if (!r.ok || !existsSync(video)) return { ok: false as const, output: r.output };
   copyFileSync(video, outFile);
   const read = <T,>(f: string, d: T): T => { try { return JSON.parse(readFileSync(path.join(dir, f), "utf8")) as T; } catch { return d; } };
-  const pictures = read<Array<{ score?: number }>>("story.json", []).map((s) => s.score ?? 10);
+  const shots = read<Array<{ score?: number | null }>>("story.json", []);
+  const pictures = shots.map((s) => s.score).filter((n): n is number => typeof n === "number"); // only the ones that were really checked
   const wer = read<{ wer: Array<number | null> }>("voice.json", { wer: [] }).wer.filter((w): w is number => w !== null);
-  return { ok: true as const, seconds: Math.round(r.durationMs / 1000), pictures, wer, score: videoScore(pictures, wer), story: pictures.length > 0, output: r.output, dir };
+  return { ok: true as const, seconds: Math.round(r.durationMs / 1000), pictures, wer, score: videoScore(pictures, wer), story: shots.length > 0, output: r.output, dir };
 }

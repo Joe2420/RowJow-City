@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { runDocker, type CheckResult } from "../engineering/sandbox.js";
 import { collectCharts, manimArgs, writeCharts, type Chart } from "./chart.js";
@@ -36,6 +36,8 @@ export interface Renderer {
   readonly enabled: boolean;
   /** Renders scene_<n>.wav + text into video.mp4 inside jobDir. */
   render(jobDir: string, scenes: Scene[], format?: FormatName, theme?: ThemeName): Promise<RenderResult>;
+  /** Stills (small PNGs) from a clip in jobDir, at these moments, to check what the video model did. */
+  frames?(jobDir: string, clip: string, atMs: number[]): Promise<Buffer[]>;
 }
 
 /**
@@ -294,6 +296,21 @@ export function writeJob(jobDir: string, scenes: Scene[], format: FormatName = "
 export class DockerRenderer implements Renderer {
   readonly enabled = true;
   constructor(private readonly image: string, private readonly stopFile: string, private readonly timeoutMs = 15 * 60_000, private readonly manimImage = "", private readonly editorImage = "") {}
+  async frames(jobDir: string, clip: string, atMs: number[]): Promise<Buffer[]> {
+    if (!/^[\w.-]+$/.test(clip)) throw new Error("Bad clip name");
+    const user = typeof process.getuid === "function" && process.platform === "linux" ? ["--user", `${process.getuid()}:${process.getgid?.() ?? process.getuid()}`] : [];
+    const out = atMs.map((_, i) => `check_${clip}_${i}.png`);
+    const r = await runDocker([
+      "--network", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+      "--memory", "1g", "--pids-limit", "128", "--read-only", "--tmpfs", "/tmp:rw,size=64m", "-e", "HOME=/tmp", ...user,
+      "-v", `${path.resolve(jobDir)}:/job`, "-w", "/job", this.image, "sh", "-c",
+      `set -e; ${atMs.map((ms, i) => `ffmpeg -nostdin -y -v error -ss ${(Math.max(0, ms) / 1000).toFixed(3)} -i ${clip} -frames:v 1 -pix_fmt rgb24 ${out[i]}`).join("; ")}`,
+    ], `rowjow-frames-${Date.now()}`, this.stopFile, 60_000);
+    try {
+      if (r.exitCode !== 0) throw new Error(`No frames from ${clip}: ${r.output.slice(-200).trim()}`);
+      return out.map((f) => readFileSync(path.join(jobDir, f)));
+    } finally { for (const f of out) rmSync(path.join(jobDir, f), { force: true }); }
+  }
   async render(jobDir: string, scenes: Scene[], format: FormatName = "landscape", theme: ThemeName = "night"): Promise<RenderResult> {
     // On Linux, run as the owner of the job folder so the container can write to it. Docker Desktop (Windows) maps this itself.
     const user = typeof process.getuid === "function" && process.platform === "linux" ? ["--user", `${process.getuid()}:${process.getgid?.() ?? process.getuid()}`] : [];

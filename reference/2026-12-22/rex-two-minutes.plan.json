@@ -1,0 +1,548 @@
+{
+  "character": {
+    "name": "Rex",
+    "look": "Rex, a neon-green cartoon raptor dinosaur with a big rounded head, huge yellow eyes and small white teeth, wearing a plain open black bomber jacket and a thick gold chain",
+    "parts": "both arms and both hands"
+  },
+  "face": {
+    "pose": "r4",
+    "box": [
+      0.3,
+      0.25,
+      0.74,
+      0.54
+    ]
+  },
+  "poses": [
+    {
+      "id": "r1",
+      "pose": "He stands upright with both hands on his hips, one eyebrow raised very high, a sly teasing half smile, looking at the camera.",
+      "light": "warm orange key light and a teal rim light",
+      "backdrop": "deep teal",
+      "seed": 7,
+      "nudge": [
+        {
+          "x": 0.5,
+          "y": 0.6,
+          "r": 0.2,
+          "dy": -0.01
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "pose": "He holds up one hand at chest height showing exactly two raised claws in a V sign, the other arm hangs down, completely deadpan face, half-closed eyelids, flat mouth, looking at the camera.",
+      "light": "warm orange key light and a teal rim light",
+      "backdrop": "deep teal",
+      "seed": 7,
+      "nudge": [
+        {
+          "x": 0.22,
+          "y": 0.54,
+          "r": 0.12,
+          "dy": -0.022,
+          "turn": 5
+        }
+      ]
+    },
+    {
+      "id": "r3",
+      "pose": "He shrugs under a heavy invisible weight, shoulders slumped, both open palms raised at chest height, tired worried eyebrows, small sad mouth, looking at the camera.",
+      "light": "cool blue key light and a pale blue rim light",
+      "backdrop": "dark blue",
+      "seed": 7,
+      "gesture": "He shrugs: both open palms go up a little and sink down again."
+    },
+    {
+      "id": "r4",
+      "pose": "He raises one flat open palm towards the camera in a calm no gesture, serious face, lowered eyebrows, closed mouth, looking at the camera.",
+      "light": "cool blue key light and a pale blue rim light",
+      "backdrop": "dark blue",
+      "seed": 7,
+      "nudge": [
+        {
+          "x": 0.2,
+          "y": 0.6,
+          "r": 0.14,
+          "turn": 11
+        }
+      ]
+    },
+    {
+      "id": "r5",
+      "pose": "He punches one fist down into the open palm of his other hand in front of his chest, big confident toothy grin, looking at the camera.",
+      "light": "bright yellow sunlight and a soft orange rim light",
+      "backdrop": "warm brown",
+      "seed": 7,
+      "nudge": [
+        {
+          "x": 0.38,
+          "y": 0.7,
+          "r": 0.11,
+          "dy": 0.022,
+          "dx": 0.015
+        }
+      ]
+    },
+    {
+      "id": "r6",
+      "pose": "He points one finger straight at the camera with an outstretched arm, excited wide eyes, big open-mouthed grin.",
+      "light": "bright yellow sunlight and a soft orange rim light",
+      "backdrop": "warm brown",
+      "seed": 7,
+      "nudge": [
+        {
+          "x": 0.26,
+          "y": 0.6,
+          "r": 0.13,
+          "dy": -0.02,
+          "turn": -6
+        }
+      ]
+    },
+    {
+      "id": "r7",
+      "pose": "He holds a small flat tablet made of rough grey stone in one hand in front of his chest and taps it with one finger of the other hand, looking down at it with a satisfied smile.",
+      "light": "warm golden afternoon light and a teal rim light",
+      "backdrop": "dark teal",
+      "seed": 7,
+      "extra": "The tablet is a plain prehistoric slab of grey rock with nothing on it, not a phone, no camera, no logo. ",
+      "nudge": [
+        {
+          "x": 0.52,
+          "y": 0.68,
+          "r": 0.17,
+          "dy": -0.014,
+          "turn": -4
+        }
+      ]
+    },
+    {
+      "id": "r8",
+      "pose": "He leans back a little with both arms crossed over his chest, relaxed proud smile, looking at the camera.",
+      "light": "warm golden afternoon light and a teal rim light",
+      "backdrop": "dark teal",
+      "seed": 7,
+      "nudge": [
+        {
+          "x": 0.5,
+          "y": 0.7,
+          "r": 0.22,
+          "dy": -0.012,
+          "turn": 2
+        }
+      ]
+    },
+    {
+      "id": "r9",
+      "pose": "He gives a big clear thumbs up towards the camera with one hand at chest height and winks with one eye, warm toothy grin.",
+      "light": "warm golden sunlight and a soft orange rim light",
+      "backdrop": "warm brown",
+      "seed": 7,
+      "nudge": [
+        {
+          "x": 0.28,
+          "y": 0.67,
+          "r": 0.13,
+          "dy": -0.035,
+          "turn": 6
+        }
+      ]
+    }
+  ],
+  "sets": [
+    {
+      "id": "s1",
+      "set_prompt": "A bright prehistoric cartoon office inside a friendly stone cave: a chunky stone and wood desk at the back buried in messy piles of blank coloured sticky notes, blank sticky notes all over the walls, big ferns, a round window with a jungle outside, warm orange and teal light.",
+      "seed": 5
+    },
+    {
+      "id": "s2",
+      "set_prompt": "A prehistoric cartoon office inside a stone cave in the evening: a chunky stone and wood desk at the back with piles of blank sticky notes, a huge round boulder casting a long dark shadow on the wall, big ferns, a round window with a dark blue sky, cool moody blue light.",
+      "seed": 5
+    },
+    {
+      "id": "s3",
+      "set_prompt": "A bright prehistoric cartoon office inside a friendly stone cave: a perfectly tidy empty stone and wood desk at the back, one strong sunbeam falling through a round window, floating dust, big fresh ferns, bright yellow and orange light.",
+      "seed": 5
+    },
+    {
+      "id": "s4",
+      "set_prompt": "A prehistoric cartoon office inside a friendly stone cave in the warm late afternoon: a stone and wood desk at the back with a clean cup and one small stack of blank coloured sticky notes, a round window with a golden jungle outside, big ferns, amber and teal light.",
+      "seed": 5
+    },
+    {
+      "id": "s5",
+      "set_prompt": "A clean and calm prehistoric cartoon office inside a friendly stone cave at golden hour: an empty stone and wood desk at the back, golden sunlight pouring through a big round window, ferns, floating dust in the light, gold and orange light.",
+      "seed": 5
+    }
+  ],
+  "palettes": [
+    {
+      "accent": "#ff9a2e",
+      "accent2": "#2ed3c6",
+      "dark": "#4a2410",
+      "pop": "#ffb52e"
+    },
+    {
+      "accent": "#7fb6ff",
+      "accent2": "#3f6bff",
+      "dark": "#0a1430",
+      "pop": "#8fd0ff"
+    },
+    {
+      "accent": "#ffe04a",
+      "accent2": "#ff9a2e",
+      "dark": "#573005",
+      "pop": "#ffe04a"
+    },
+    {
+      "accent": "#ffbf4d",
+      "accent2": "#2ed3c6",
+      "dark": "#3d260a",
+      "pop": "#6df0a0"
+    },
+    {
+      "accent": "#ffd25e",
+      "accent2": "#ff5a36",
+      "dark": "#55290c",
+      "pop": "#ffd25e"
+    }
+  ],
+  "moves": [
+    {
+      "x": 0.05,
+      "push": 0.12
+    },
+    {
+      "x": -0.05,
+      "push": 0.08
+    },
+    {
+      "x": 0.03,
+      "push": 0.14
+    },
+    {
+      "x": -0.05,
+      "push": 0.09
+    },
+    {
+      "y": 0.02,
+      "push": 0.12
+    }
+  ],
+  "shots": [
+    {
+      "pose": "r1",
+      "scene": 0,
+      "at": 0,
+      "props": [
+        {
+          "prop": "pile",
+          "at": 0,
+          "until": 99,
+          "size": [
+            1080,
+            620
+          ],
+          "height": 5.4,
+          "wide": 6.2,
+          "count": 14,
+          "lead": 9,
+          "x": 540,
+          "y": 1290
+        },
+        {
+          "prop": "note",
+          "text": "TOMORROW",
+          "at": 5,
+          "until": 99,
+          "size": [
+            620,
+            560
+          ],
+          "height": 7.0,
+          "color": "#ff9a2e",
+          "x": 250,
+          "y": 330,
+          "side": -1
+        }
+      ],
+      "scale": 1.05,
+      "y": 305
+    },
+    {
+      "pose": "r2",
+      "scene": 0,
+      "at": 7,
+      "props": [
+        {
+          "prop": "stopwatch",
+          "at": 9,
+          "until": 99,
+          "size": [
+            620,
+            620
+          ],
+          "height": 7.6,
+          "color": "#ff9a2e",
+          "color2": "#ff5a36",
+          "x": 540,
+          "y": 340
+        }
+      ],
+      "scale": 1.05,
+      "y": 305
+    },
+    {
+      "pose": "r3",
+      "scene": 1,
+      "at": 0,
+      "scale": 1.0,
+      "props": [
+        {
+          "prop": "boulder",
+          "text": "DREAD",
+          "at": 2,
+          "until": 99,
+          "hit": 5,
+          "size": [
+            860,
+            620
+          ],
+          "height": 6.4,
+          "x": 540,
+          "y": 310
+        }
+      ],
+      "y": 305
+    },
+    {
+      "pose": "r4",
+      "scene": 1,
+      "at": 7,
+      "props": [
+        {
+          "prop": "clock",
+          "at": 9,
+          "until": 12,
+          "size": [
+            540,
+            540
+          ],
+          "height": 5.7,
+          "color": "#7fb6ff",
+          "color2": "#ffffff",
+          "x": 540,
+          "y": 330
+        },
+        {
+          "prop": "shatter",
+          "text": "NOTHING",
+          "at": 12,
+          "until": 99,
+          "hit": 13.45,
+          "size": [
+            1080,
+            620
+          ],
+          "height": 6,
+          "fit": 8.8,
+          "color": "#ffffff",
+          "color2": "#3f6bff",
+          "x": 540,
+          "y": 360
+        }
+      ],
+      "scale": 1.05,
+      "y": 305
+    },
+    {
+      "pose": "r5",
+      "scene": 2,
+      "at": 0,
+      "props": [
+        {
+          "prop": "word",
+          "text": "THE RULE",
+          "at": 2,
+          "until": 4,
+          "size": [
+            1040,
+            440
+          ],
+          "height": 4.2,
+          "fit": 8.6,
+          "tall": 4.2,
+          "color2": "#ff9a2e",
+          "x": 540,
+          "y": 350
+        },
+        {
+          "prop": "stopwatch",
+          "at": 4,
+          "until": 99,
+          "size": [
+            600,
+            600
+          ],
+          "height": 7.6,
+          "color": "#ffe04a",
+          "color2": "#ff5a36",
+          "x": 540,
+          "y": 345
+        }
+      ],
+      "scale": 1.05,
+      "y": 305
+    },
+    {
+      "pose": "r6",
+      "scene": 2,
+      "at": 10,
+      "props": [
+        {
+          "prop": "note",
+          "text": "LATER",
+          "at": 10,
+          "until": 12,
+          "size": [
+            560,
+            560
+          ],
+          "height": 7.0,
+          "color": "#ff7a3c",
+          "x": 540,
+          "y": 330,
+          "side": 1
+        },
+        {
+          "prop": "sparks",
+          "at": 12,
+          "until": 99,
+          "size": [
+            1080,
+            900
+          ],
+          "height": 9,
+          "color": "#ffe04a",
+          "color2": "#ff9a2e",
+          "x": 540,
+          "y": 350,
+          "layer": "back"
+        },
+        {
+          "prop": "word",
+          "text": "NOW",
+          "at": 12,
+          "until": 99,
+          "size": [
+            900,
+            560
+          ],
+          "height": 4.6,
+          "fit": 6.6,
+          "tall": 4.6,
+          "color": "#ffe04a",
+          "color2": "#ff5a36",
+          "x": 540,
+          "y": 345
+        }
+      ],
+      "scale": 1.05,
+      "y": 305
+    },
+    {
+      "pose": "r7",
+      "scene": 3,
+      "at": 0,
+      "props": [
+        {
+          "prop": "checks",
+          "at": 3,
+          "until": 99,
+          "stops": [
+            3,
+            6
+          ],
+          "size": [
+            760,
+            440
+          ],
+          "height": 4.4,
+          "x": 540,
+          "y": 340
+        }
+      ],
+      "scale": 1.05,
+      "y": 305
+    },
+    {
+      "pose": "r8",
+      "scene": 3,
+      "at": 7,
+      "props": [
+        {
+          "prop": "pile",
+          "at": 7,
+          "until": 99,
+          "gone": 10.3,
+          "size": [
+            1000,
+            620
+          ],
+          "height": 6.2,
+          "wide": 3.6,
+          "count": 15,
+          "x": 540,
+          "y": 330
+        }
+      ],
+      "scale": 1.05,
+      "y": 305
+    },
+    {
+      "pose": "r9",
+      "scene": 4,
+      "at": 0,
+      "props": [
+        {
+          "prop": "checks",
+          "at": 2,
+          "until": 6,
+          "stops": [
+            2
+          ],
+          "size": [
+            480,
+            440
+          ],
+          "height": 4.4,
+          "x": 540,
+          "y": 340
+        },
+        {
+          "prop": "word",
+          "text": "DONE",
+          "at": 6,
+          "until": 99,
+          "size": [
+            1040,
+            520
+          ],
+          "height": 4.6,
+          "fit": 7.6,
+          "tall": 4.6,
+          "color": "#ffffff",
+          "color2": "#ff5a36",
+          "x": 540,
+          "y": 350
+        }
+      ],
+      "scale": 1.05,
+      "y": 305
+    }
+  ],
+  "music_stop_scene": 2,
+  "music_quiet_scene": 3
+}

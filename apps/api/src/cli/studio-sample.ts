@@ -27,6 +27,8 @@ const deps = studioDeps(config, mediaDir, () => readChampion(mediaDir));
 const say = clock();
 if (!config.OLLAMA_URL) throw new Error("OLLAMA_URL is not set.");
 
+// A picture or clip model left in memory by an earlier job keeps the big writer from loading (22 Dec: "CUDA out of memory").
+await deps.studio.pictures.free?.();
 const writerModel = await pickWriterModel(config.OLLAMA_URL, config.WRITER_MODEL, config.OLLAMA_MODEL);
 say(`Writers' room on ${writerModel}`);
 // Each character gets its own script, written in its voice (reused today unless NEW_SCRIPT=1).
@@ -48,6 +50,6 @@ for (const [n, look] of looks.entries()) {
   const r = await makeOne(deps, script, look, n + 1, file, say);
   if (!r.ok) { say(`${look}: FAILED\n${r.output}`); continue; }
   appendFileSync(path.join(mediaDir, "studio-samples", "diary.jsonl"), JSON.stringify({ day, topic, look, title: script.title, seconds: r.seconds, pictures: r.pictures, wer: r.wer, score: r.score, file }) + "\n");
-  say(`${look}: done, ${r.seconds} s video, ${r.story ? `pictures ${r.pictures.join("/")} out of 10, ` : "NOT the AI-picture look (see the note), "}score ${r.score} -> ${file}${r.output ? `\n${r.output}` : ""}`);
+  say(`${look}: done, ${r.seconds} s video, ${r.story ? `pictures ${r.pictures.length ? `${r.pictures.join("/")} out of 10` : "not checked"}, ` : "NOT the AI-picture look (see the note), "}score ${r.score} -> ${file}${r.output ? `\n${r.output}` : ""}`);
 }
 say("All done.");

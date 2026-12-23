@@ -161,7 +161,7 @@ describe("scriptwriter for topic-only videos (free model on the PC)", () => {
       const chats = sent.filter((x) => x.url.endsWith("/api/chat")).length;
       return Response.json({ message: { content: JSON.stringify(chats === 1 ? short : long) } });
     }) as typeof fetch;
-    const w = await ollamaWriter("http://127.0.0.1:11434", "qwen3:8b", { fetchImpl: fake }).write("why traders blow up accounts", "");
+    const w = await ollamaWriter("http://127.0.0.1:11434", "qwen3:8b", { fetchImpl: fake }).write("why traders blow up accounts", "90% of traders blow their account. Risk one percent per trade.");
     const chats = sent.filter((x) => x.url.endsWith("/api/chat"));
     expect(chats).toHaveLength(2);
     expect(chats[0]!.body).toMatchObject({ model: "qwen3:8b", stream: false, think: false });
@@ -171,6 +171,18 @@ describe("scriptwriter for topic-only videos (free model on the PC)", () => {
     expect(w.music).toBe("tense");
     expect(w.scenes).toHaveLength(4);
     expect(w.scenes[0]).toEqual({ heading: "90% Blow Up", narration: "Ninety percent of traders *blow* their account." });
+  });
+
+  it("uses the longest nearly long enough script after the last try, but never a far too short one", async () => {
+    const { ollamaWriter, wordCount } = await import("../src/media/writer.js");
+    const script = (words: number) => ({ title: `${words}`, music: "tense", scenes: [0, 1, 2, 3].map((i) => ({ heading: `Scene ${i}`, narration: `${Array.from({ length: words / 4 }, (_, k) => `word${i}x${k}`).join(" ")}.` })) });
+    const run = (sizes: number[]) => {
+      let n = 0;
+      const fake = (async (u: string | URL) => Response.json(String(u).endsWith("/api/chat") ? { message: { content: JSON.stringify(script(sizes[n++]!)) } } : {})) as typeof fetch;
+      return ollamaWriter("http://o", "m", { fetchImpl: fake }).write("t", "");
+    };
+    expect(wordCount((await run([72, 76, 40])).scenes)).toBe(76);
+    await expect(run([40, 60, 68])).rejects.toThrow(/only 68 words/);
   });
 
   it("the example script is long enough to pass its own check", async () => {
@@ -215,8 +227,19 @@ describe("the model studio: director, pictures, story shots (21 Dec)", () => {
     expect(plan).toHaveLength(2);
     expect(plan[0]!.shots[1]!.camera).toBe("wide");
     const prompt = shotPrompt(plan[0]!.shots[0]!, CHARACTERS.rex!, "shocked");
-    expect(prompt).toContain("2D animated film");
+    expect(prompt).toContain("3D animated feature film");
+    expect(prompt.startsWith("Close-up of Rex")).toBe(true);
     expect(prompt).toContain('"-$200"');
+    const { judgeScore, planMusic } = await import("../src/media/director.js");
+    const best = { line_match: 5, key_objects: ["phone", "chains"], found: 2, star: "on_model", anatomy: "clean", text: "readable", lower_third: "calm" };
+    expect(judgeScore(best)).toBe(10);
+    expect(judgeScore({ ...best, line_match: 3, found: 1, lower_third: "busy" })).toBe(6);
+    expect(judgeScore({ ...best, line_match: 1, found: 0 })).toBeLessThanOrEqual(4);
+    expect(judgeScore({ ...best, anatomy: "broken" })).toBe(2);
+    expect(planMusic({ music: "dreamy synthwave at 95 bpm, airy pads", scenes: [] })).toBe("dreamy synthwave at 95 bpm, airy pads");
+    const { briefBpm, musicCaption } = await import("../src/media/music.js");
+    expect(briefBpm("dreamy synthwave at 95 bpm")).toBe(95);
+    expect(musicCaption("lofi piano.")).toContain("instrumental, no vocals");
     expect(voiceFor("hyped").exaggeration).toBeGreaterThan(voiceFor("calm").exaggeration);
   });
   it("asks ComfyUI for a picture and downloads it", async () => {
@@ -287,11 +310,11 @@ describe("the model studio: director, pictures, story shots (21 Dec)", () => {
       if (sys.startsWith("You are the head writer")) return Response.json({ message: { content: JSON.stringify({ angles: [{ hook: "Your thumb has a mind", insight: "variable rewards", payoff: "Thumb down", score: 8 }, { hook: "meh", insight: "x", payoff: "y", score: 3 }, { hook: "a", insight: "b", payoff: "c", score: 2 }, { hook: "d", insight: "e", payoff: "f", score: 1 }], best: 0 }) } });
       if (sys.startsWith("You are a ruthless")) return Response.json({ message: { content: JSON.stringify({ scores: { hook: 6, tension: 8, specific: 8, spoken: 8, payoff: 8, true: 9 }, fixes: ["Line 1: start on the thumb"] }) } });
       drafts++;
-      return Response.json({ message: { content: JSON.stringify(script(drafts === 1 ? "first" : "second")) } });
+      return Response.json({ message: { content: JSON.stringify(script(drafts === 1 ? "first" : "next")) } });
     }) as typeof fetch;
     const room = writersRoom("http://x", "qwen3:30b", { fetchImpl: fake });
     const out = await room.write("Why you can't stop scrolling", "");
-    expect(out.title).toBe("second");
+    expect(out.title).toBe("next");
     expect(drafts).toBe(2);
     expect(room.lastNotes?.angle).toContain("Your thumb has a mind");
   });
@@ -311,17 +334,51 @@ describe("the model studio: director, pictures, story shots (21 Dec)", () => {
     expect(r.ms).toBe(2042);
     expect(r.mp4.length).toBe(4);
   });
-  it("scores a picture with the local vision model and clamps the score", async () => {
+  it("judges a picture blind: the vision model describes it, then the text model compares it with the line", async () => {
     const { ollamaJudge } = await import("../src/media/director.js");
-    let sent: { model?: string; messages?: { images?: string[] }[] } = {};
+    const sent: Array<{ model?: string; think?: boolean; messages?: { content?: string; images?: string[] }[] }> = [];
     const fake = (async (_u: string | URL, init?: RequestInit) => {
-      sent = JSON.parse(String(init?.body));
-      return Response.json({ message: { content: JSON.stringify({ score: 14, note: "coins missing" }) } });
+      const body = JSON.parse(String(init?.body));
+      sent.push(body);
+      const answer = body.messages[0].images
+        ? { seen: "a green raptor staring at a phone", character: "green raptor in a black jacket", objects: "phone, desk", action: "staring, shocked", anatomy: "clean", text: "none", lower_third: "busy" }
+        : body.messages[0].content.startsWith("The brief") ? { key_objects: ["phone", "red chart"] }
+        : { found: ["Phone", "gold chain"], line_match: 3, star: "on_model" };
+      return Response.json({ message: { content: JSON.stringify(answer) } });
     }) as typeof fetch;
-    const r = await ollamaJudge("http://127.0.0.1:11434", "qwen2.5vl:3b", fake).score(Buffer.from([1, 2, 3]), "You lost 200 dollars.", "raptor staring at a red chart");
-    expect(r).toEqual({ score: 10, note: "coins missing" });
-    expect(sent.model).toBe("qwen2.5vl:3b");
-    expect(sent.messages?.[0]?.images?.[0]).toBe("AQID");
+    const r = await ollamaJudge("http://127.0.0.1:11434", "qwen2.5vl:3b", fake, "qwen3:8b").score(Buffer.from([1, 2, 3]), "You lost 200 dollars.", "raptor staring at a red chart", "Rex, a green cartoon raptor");
+    // line 3/5 = 1, objects 1/2 = 2 (the gold chain was not asked for), star 2, anatomy 1, busy lower third 0
+    expect(r.score).toBe(6);
+    expect(r.note).toBe("Shows: a green raptor staring at a phone. line 3/5, objects 1/2 (phone, red chart), busy lower third.");
+    expect(sent[0]!.model).toBe("qwen2.5vl:3b");
+    expect(sent[0]!.messages?.[0]?.content).not.toContain("red chart");
+    expect(sent[0]!.messages?.[0]?.images?.[0]).toBe("AQID");
+    // Then it only reads the writing, still without being told what was meant.
+    expect(sent[1]!.messages?.[0]?.content).toContain("Write exactly any text visible");
+    expect(sent[1]!.messages?.[0]?.images?.[0]).toBe("AQID");
+    expect(sent[2]!.model).toBe("qwen3:8b");
+    expect(sent[2]!.think).toBe(false);
+    // The objects are chosen from the brief alone, before the description is shown.
+    expect(sent[2]!.messages?.[0]?.content).toContain("red chart");
+    expect(sent[2]!.messages?.[0]?.content).not.toContain("staring at a phone");
+    expect(sent[3]!.messages?.[0]?.content).toContain("Rex, a green cartoon raptor");
+  });
+  it("looks at all pictures before comparing any, so the graphics card swaps models once", async () => {
+    const { ollamaJudge } = await import("../src/media/director.js");
+    const calls: string[] = [];
+    const fake = (async (u: string | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      if (String(u).endsWith("/api/generate")) { calls.push(`unload ${body.model}`); return Response.json({}); }
+      calls.push(body.model);
+      const n = body.messages[0].images?.[0];
+      const answer = n ? { seen: n === "AQ==" ? "one" : "two", character: "raptor", objects: "phone", action: "x", anatomy: "clean", text: "none", lower_third: "calm" }
+        : body.messages[0].content.startsWith("The brief") ? { key_objects: ["phone"] }
+        : { found: ["phone"], star: "on_model", line_match: String(body.messages[0].content).includes("shows: one") ? 5 : 2 };
+      return Response.json({ message: { content: JSON.stringify(answer) } });
+    }) as typeof fetch;
+    const r = await ollamaJudge("http://o", "see", fake, "think").scoreAll!([1, 2].map((b) => ({ png: Buffer.from([b]), line: "l", brief: "b" })), "Rex");
+    expect(calls).toEqual(["see", "see", "see", "see", "unload see", "think", "think", "think", "think", "unload think"]);
+    expect(r.map((x) => x.score)).toEqual([10, 4]);
   });
   it("cuts each scene's two shots at the clause end nearest halfway", async () => {
     const { storyShots } = await import("../src/media/edit.js");

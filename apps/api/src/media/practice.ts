@@ -16,7 +16,7 @@ export const DEFAULT_TUNING: Tuning = { steps: 8, shift: 3, style: 0, voiceBoost
 /** Picture styles to try; 0 is the house style. */
 export const STYLES = [
   FILM_STYLE,
-  "key frame from a high-budget 3D animated feature film, stylised characters, soft global illumination, subsurface skin, cinematic depth of field, vivid color grade, vertical 9:16 composition with the main subject in the upper two thirds and a calmer lower third, sharp focus, no subtitles, no watermark",
+  "Still frame from a premium 2D animated film, bold clean ink outlines, rich cel shading, cinematic lighting with strong rim light, vivid saturated colors, expressive exaggerated acting, detailed painted background, vertical 9:16 frame with the subject in the upper two thirds, no watermark, no captions",
   "anime film key visual, crisp line art, dramatic cel shading, glowing highlights, painterly sky and background, dynamic pose, vertical 9:16 composition with the main subject in the upper two thirds and a calmer lower third, sharp focus, no subtitles, no watermark",
   "graphic-novel panel brought to life, thick ink lines, halftone textures, bold flat colors with strong spot color, high contrast, vertical 9:16 composition with the main subject in the upper two thirds and a calmer lower third, sharp focus, no subtitles, no watermark",
 ];

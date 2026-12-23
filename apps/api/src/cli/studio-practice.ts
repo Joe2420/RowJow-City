@@ -35,7 +35,7 @@ const script = await writersRoom(config.OLLAMA_URL, writerModel, { host: CHARACT
 const day = new Date().toISOString().slice(0, 10);
 const file = path.join(dir, `${day}-${look}.mp4`);
 const r = await makeOne(studioDeps(config, mediaDir, () => trial.tuning), script, look, 9, file, say);
-if (!r.ok || !r.story) { say(`No scored video today:\n${r.output}`); process.exit(1); }
+if (!r.ok || !r.story || !r.pictures.length) { say(`No scored video today:\n${r.output}`); process.exit(1); }
 
 const championScores = diary.filter((d) => d.kept).map((d) => d.score);
 const kept = n === 0 || keepTrial(r.score, championScores);
