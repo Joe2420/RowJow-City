@@ -14,7 +14,7 @@ import { words } from "./ideas.js";
 type Q = Db | pg.PoolClient;
 
 export interface Hit {
-  kind: "task" | "report" | "source" | "project" | "idea" | "decision" | "lesson";
+  kind: "task" | "report" | "source" | "project" | "idea" | "decision" | "lesson" | "comment" | "file";
   id: string;
   title: string;
   snippet: string;
@@ -52,6 +52,8 @@ const PARTS: Array<{ kind: Hit["kind"]; open: Hit["open"]["kind"]; text: string;
     kind: "decision", open: "hall", text: "concat_ws(' ', d.title, d.purpose, d.decision_note)",
     cols: "d.id, d.title, d.decision AS status, coalesce(d.decided_at, d.created_at) AS at, d.meeting_id AS ref", from: "townhall_proposals d",
   },
+  { kind: "comment", open: "task", text: "c.body", cols: "c.id, t.title, '' AS status, c.created_at AS at, t.id AS ref", from: "task_comments c JOIN tasks t ON t.id = c.task_id" },
+  { kind: "file", open: "task", text: "f.name || ' ' || f.text", cols: "f.id, f.name AS title, '' AS status, f.created_at AS at, f.task_id AS ref", from: "task_files f" },
   { kind: "lesson", open: "agent", text: "l.text", cols: "l.id, a.display_name AS title, l.status, l.created_at AS at, l.agent_id AS ref", from: "agent_lessons l JOIN agents a ON a.id = l.agent_id" },
 ];
 

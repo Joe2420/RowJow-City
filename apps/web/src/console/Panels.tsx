@@ -5,6 +5,7 @@ import { MOOD_COLOR, MOOD_LABEL, agentViews, inTown, describe } from "../town/si
 import { TownhallSection } from "./Townhall";
 import { DepartmentsPanel } from "./Departments";
 import { MoneyPanel } from "./Money";
+import { TaskNotes } from "./TaskNotes";
 import { ProjectsPanel } from "./Projects";
 import { LabEvidence } from "./Lab";
 
@@ -203,6 +204,7 @@ export function TaskDetailView({ id, inDrawer = false }: { id: string; inDrawer?
       {t.status === "blocked" && t.status_note ? <p className="error">Blocked: {t.status_note}</p> : null}
       {t.status === "in_progress" && t.status_note ? <p className="muted">Now: {t.status_note}…</p> : null}
       <div className="row"><AssignControl t={t} /></div>
+      <TaskNotes taskId={t.id} status={t.status} />
       {t.status === "approved" ? (
         <p className="muted">
           The Auditor accepted this, so nothing is needed from you. The next Townhall turns it into next steps and marks it done.{" "}

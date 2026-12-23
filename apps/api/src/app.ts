@@ -28,6 +28,7 @@ import { agentFinanceRoutes, ownerFinanceRoutes } from "./routes/finance.js";
 import { BybitPrices, disabledPrices, type PriceSource } from "./paper/prices.js";
 import { DockerRenderer, disabledRenderer, type Renderer } from "./media/render.js";
 import { departmentRoutes } from "./routes/departments.js";
+import { taskNoteRoutes } from "./routes/task-notes.js";
 import { searchRoutes } from "./routes/search.js";
 import { lessonRoutes } from "./routes/lessons.js";
 import { projectRoutes } from "./routes/projects.js";
@@ -183,6 +184,7 @@ export async function buildApp(input: {
   await app.register(departmentRoutes(deps), { prefix: "/api" });
   await app.register(lessonRoutes(deps), { prefix: "/api" });
   await app.register(searchRoutes(deps), { prefix: "/api" });
+  await app.register(taskNoteRoutes(deps), { prefix: "/api" });
   await app.register(labRoutes(deps), { prefix: "/api" });
   await app.register(videoLabRoutes(deps), { prefix: "/api" });
   await app.register(autopilotRoutes(deps), { prefix: "/api" });
