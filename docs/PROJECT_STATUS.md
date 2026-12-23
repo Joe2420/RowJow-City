@@ -16,6 +16,10 @@ Last updated: 23 Dec 2026.
 | 9. Hardening and scale | In progress | Security review, load test, restore test, failure drills. |
 | Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8, PR 9: bots' demo trades as paper results and evidence) | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
 
+## Alerts, data export and settings (in review)
+
+A bell with what needs joe or went wrong, a Settings page, backups on demand, and the Town's work as one ZIP. No migration. See [DECISIONS/0021](DECISIONS/0021-alerts-export-settings.md).
+
 ## Comments and files on tasks (in review)
 
 joe can add comments and files to a task; its agent and the Auditor read them with the task. Migration `0047_task_notes.sql`. See [DECISIONS/0020](DECISIONS/0020-comments-and-files-on-tasks.md).

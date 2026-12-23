@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Login } from "./console/Login";
 import { Console, Ticker } from "./console/Panels";
 import { SidePanel } from "./console/Drawer";
+import { Alerts } from "./console/Alerts";
+import { Settings } from "./console/Settings";
 import { Search } from "./console/Search";
 import { StopButton } from "./console/StopButton";
 import { useTown } from "./store";
@@ -27,7 +29,7 @@ function showProjects(tries = 20) {
 
 export function App() {
   const { me, checked, init, logout, approvals, error, setError } = useTown();
-  const [view, setView] = useState<"town" | "console">(() => (hasWebGL() ? "town" : "console"));
+  const [view, setView] = useState<"town" | "console" | "settings">(() => (hasWebGL() ? "town" : "console"));
   useEffect(() => { void init(); }, [init]);
 
   if (!checked) return <main className="login"><p>Loading…</p></main>;
@@ -39,7 +41,9 @@ export function App() {
         <nav>
           <button aria-pressed={view === "town"} onClick={() => setView("town")}>Town</button>
           <button aria-pressed={view === "console"} onClick={() => setView("console")}>Console{approvals.length ? <b className="badge">{approvals.length}</b> : null}</button>
+          <button aria-pressed={view === "settings"} onClick={() => setView("settings")}>Settings</button>
         </nav>
+        <Alerts onView={(v) => { if (v === "settings") setView("settings"); else { setView("console"); showProjects(); } }} />
         <Search onProjects={() => { setView("console"); showProjects(); }} />
         <StopButton />
         <button className="small" onClick={() => void logout()}>Log out</button>
@@ -50,7 +54,7 @@ export function App() {
           <div className="town">
             <Suspense fallback={<p className="muted center">Building the town…</p>}><Town /></Suspense>
           </div>
-        ) : (
+        ) : view === "settings" ? <Settings /> : (
           <Console />
         )}
         <SidePanel />

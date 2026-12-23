@@ -24,6 +24,18 @@ function ProposalCard({ w, busy, act, queued }: { w: WaitingProposal; busy: bool
   );
 }
 
+/** The three choices about how much the Town does by itself; also on the settings page. */
+export function AutopilotSwitches({ st, busy, act }: { st: AutopilotStatus; busy: boolean; act: (fn: () => Promise<unknown>) => void }) {
+  return (
+    <div className="row">
+      <label><input type="checkbox" checked={st.autopilot} disabled={busy} onChange={(e) => act(() => api.setAutopilot({ autopilot: e.target.checked }))} /> Townhall decides by itself</label>
+      <label><input type="checkbox" checked={st.idleWork} disabled={busy || !st.autopilot} onChange={(e) => act(() => api.setAutopilot({ idleWork: e.target.checked }))} /> Give idle departments work</label>
+      <label>Up to <input type="number" min={0} max={20} value={st.maxAutoTasksPerDay} disabled={busy} aria-label="Automatic tasks per day"
+        onChange={(e) => act(() => api.setAutopilot({ maxAutoTasksPerDay: Math.max(0, Math.min(20, Number(e.target.value) || 0)) }))} /> new tasks a day</label>
+    </div>
+  );
+}
+
 export function AutopilotBox() {
   const meetings = useTown((s) => s.meetings);
   const refresh = useTown((s) => s.refresh);
@@ -49,12 +61,7 @@ export function AutopilotBox() {
   const forYou = waiting.filter((w) => !QUEUED_REASONS.includes(w.waiting_reason));
   return (
     <div className="autopilot">
-      <div className="row">
-        <label><input type="checkbox" checked={st.autopilot} disabled={busy} onChange={(e) => act(() => api.setAutopilot({ autopilot: e.target.checked }))} /> Townhall decides by itself</label>
-        <label><input type="checkbox" checked={st.idleWork} disabled={busy || !st.autopilot} onChange={(e) => act(() => api.setAutopilot({ idleWork: e.target.checked }))} /> Give idle departments work</label>
-        <label>Up to <input type="number" min={0} max={20} value={st.maxAutoTasksPerDay} disabled={busy} aria-label="Automatic tasks per day"
-          onChange={(e) => act(() => api.setAutopilot({ maxAutoTasksPerDay: Math.max(0, Math.min(20, Number(e.target.value) || 0)) }))} /> new tasks a day</label>
-      </div>
+      <AutopilotSwitches st={st} busy={busy} act={act} />
       <p className="muted">
         {st.autopilot ? `Today: ${st.autoTasksToday} of ${st.maxAutoTasksPerDay} automatic tasks. ` : "Off: every decision waits for you. "}
         {st.pace.cap !== null ? `Model spend $${st.pace.spent.toFixed(2)} of $${st.pace.allowedByToday.toFixed(2)} allowed by today${st.pace.ok ? "." : ", so new work is paused until the month catches up. Finished reports still get their Townhall; its new tasks wait."}` : ""}
