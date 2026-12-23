@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from delivery import KINDS, choose, groups, keys, kinds, leans_on, lines, pause, score
 from pronounce import agree, fails, log, rejoin, respell, why, year
 from prosody import ending
-from voice import audible, lay, misheard, quiet_runs, settle, shorten_pauses, split, whole
+from voice import audible, last_border, lay, misheard, quiet_runs, settle, shorten_pauses, split, whole
 
 BASE = {"st": 7.0, "rate": 4.5, "range": 9, "rise": -2.0, "end": -4.0, "key_st": 2.0, "key_db": 2.0, "key_turn": -4.0, "db": -20, "colour": []}
 
@@ -133,6 +133,11 @@ def test_a_clearer_take_must_pass_the_other_checks():
     good = {"end": -3.0, "rise": -2.0, "over_db": -3.0}
     assert not fails(good, "fact", 0.8) and fails({**good, "end": 2.0}, "fact", 0.8) and fails({**good, "over_db": 1.0}, "fact", 0.8) and fails({**good, "key_st": -10.8, "key_db": 0.0}, "fact", 0.8) and fails({**good, "runs_on": True}, "fact", 0.8) and fails(good, "fact", 1.6)
     assert fails(good, "question", 0.8) and not fails({**good, "rise": 4.0, "end": 5.0}, "question", 0.8)
+
+
+def test_a_last_small_word_starts_at_the_dip():
+    x = np.concatenate([tone(0.4), 0.1 * tone(0.06), tone(0.2), air(0.1)]); assert abs(last_border(x, SR, 0.0, 0.66) - 0.43) < 0.03
+    assert last_border(np.concatenate([tone(0.6), air(0.1)]), SR, 0.0, 0.6) is None
 
 
 def test_the_log_keeps_one_line_per_video():

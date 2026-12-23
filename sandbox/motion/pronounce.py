@@ -57,7 +57,7 @@ def agree(one, two):
 
 def fails(m, kind, far):
     """The checks a clearer take must still pass: the ending, the stress, a pause before it, the voice's own sound."""
-    end = m.get("end", m.get("rise", 0)); return bool(m.get("silent") or m.get("wrong") or m.get("runs_on") or m.get("over_db", -9) > 0 or "key_st" in m and not stands_out(m) or far > 1.3 or (m.get("rise", 0) < 0 if kind == "question" else end > 0.5))
+    end = m.get("end", m.get("rise", 0)); return bool(m.get("silent") or m.get("wrong") or m.get("runs_on") or m.get("track_stress") or m.get("over_db", -9) > 0 or "key_st" in m and not stands_out(m) or far > 1.3 or (min(m.get("rise", 0), end) < 1.5 if kind == "question" else end > 0.5))
 
 
 def log(video, look, words, flagged, mix, weak=(), path=None):

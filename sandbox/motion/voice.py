@@ -237,6 +237,13 @@ def border(x, sr, words, k):
     if b > a: words[k - 1]["end"] = words[k]["start"] = round((a + int(np.argmin([(x[(i - 1) * n:(i + 2) * n] ** 2).mean() for i in range(a, b)]))) / 100, 2)
 
 
+def last_border(x, sr, a, b):
+    """Where an idea word gives way to one last small word ("proud | of."), between a and b seconds: the deepest dip that is at least 4 dB under both
+    sides, or None. The listener put it 0.14 s late, so "of" was made louder together with "proud"."""
+    n = sr // 100; e = 20 * np.log10(np.sqrt((x[:len(x) // n * n].reshape(-1, n) ** 2).mean(1)) + 1e-6); e = np.convolve(e, np.ones(3) / 3, "same"); lo, hi = int((a + 0.15) * 100), min(int(b * 100), len(e)) - 4
+    deep = [(min(e[int(a * 100):k].max(), e[k + 1:hi + 4].max()) - e[k], k) for k in range(lo, hi)]; d, k = max(deep, default=(0, 0)); return k / 100 if d >= 4 else None
+
+
 def key_span(words, key, end=0):
     """The seconds in which a line's idea word (or two) is said. The listener cuts the last word short, so that one runs to the line's end."""
     ws = words[key["at"]:key["at"] + key["n"]]
@@ -246,11 +253,17 @@ def key_span(words, key, end=0):
 def stress(l, src, dst):
     """A short held breath in front of the scene's main idea, and the idea word a little louder. Returns the word's new place."""
     x, sr = read_wav(open(src, "rb").read()); x = x.copy(); (a, b), m = l["best"]["key"], l["best"]; up = float(np.clip(3.0 - m.get("key_db", 0), 0.5, 5.5))
+    j = l["key"]["at"] + l["key"]["n"]
+    if j == len(m.get("small", [])) - 1 and m["small"][j] and (k := last_border(x, sr, m["spans"][j - 1][0], audible(x, sr)[1])):
+        n = sr // 100; e = np.convolve(np.sqrt((x[:len(x) // n * n].reshape(-1, n) ** 2).mean(1)), np.ones(5) / 5, "same"); b = k; m = {**m, "spans": [list(p) for p in m["spans"]], "words": [list(w) for w in m["words"]]}
+        m["spans"][j - 1][1], m["spans"][j] = k, [k, audible(x, sr)[1]]
+        for i in (j - 1, j): p, q = m["spans"][i]; m["words"][i][0] = round(20 * float(np.log10(np.percentile(e[int(p * 100):max(int(p * 100) + 3, int(q * 100))], 90) + 1e-9)), 2)
     lean, t = leans_on(l["text"], l["key"], m), np.arange(len(x)) / sr; l["softened"] = []
     if "over_db" in lean and m.get("small") and not l.get("pinned"):  # (lines joe approved stay as they are) a small word that is still nearly as loud as the idea word is turned down, at most 5 dB
         top = max(m["words"][i][0] for i in range(l["key"]["at"], l["key"]["at"] + l["key"]["n"]) if m["words"][i][0] is not None) + up
         for i, w in enumerate(m["small"]):
-            near = next((v[0] for j, v in list(enumerate(m["words"]))[i + 1:] if not m["small"][j] and v[0] is not None), None)  # the word it leads to: "of" is not as loud as "proud"
+            near = next((v[0] for j, v in list(enumerate(m["words"]))[i + 1:] if not m["small"][j] and v[0] is not None), None)  # the word it leads to
+            if near is None: near = next((v[0] for j, v in reversed(list(enumerate(m["words"]))[:i]) if not m["small"][j] and v[0] is not None), None)  # or, at the end of a line, the one it follows: "proud of"
             less = float(np.clip(max(m["words"][i][0] - (top - 4.0), 0 if near is None or m["words"][i][0] < near - 2 else m["words"][i][0] - near + 3.5), 0, 5)) if w and m["words"][i][0] is not None else 0
             if less > 0.3: p, q = m["spans"][i]; x *= 10 ** (-less * np.clip(np.minimum((t - p + 0.03) / 0.03, (q + 0.03 - t) / 0.03), 0, 1) / 20); l["softened"].append([w, round(less, 1)])
     run = 0  # words said in one go before it: after a single short one a held breath only blurs both ("just | next")
@@ -262,7 +275,7 @@ def stress(l, src, dst):
             cut = int((k + 0.5) * n); f = int(sr * 0.012); hold = int(sr * (0.17 - max(0, gap))); left, right = x[:cut].copy(), x[cut:].copy()
             left[-f:] *= np.linspace(1, 0, f); right[:f] *= np.linspace(0, 1, f); x = np.concatenate([left, np.zeros(hold, x.dtype), right]); a, b = max(a, k / 100) + hold / sr, b + hold / sr
     t = np.arange(len(x)) / sr
-    k = np.clip(np.minimum((t - a + 0.04) / 0.04, (b + 0.05 - t) / 0.05), 0, 1); x *= 10 ** (up * k / 20)
+    k = np.clip(np.minimum((t - a + 0.04) / 0.04, (b + (0.0 if j == len(m.get("small", [])) - 1 else 0.05) - t) / 0.05), 0, 1); x *= 10 ** (up * k / 20)
     write_wav(dst, x * min(1, 0.95 / np.abs(x).max()), sr)
     return [round(a, 3), round(b, 3)], round(up, 1)
 
@@ -325,9 +338,9 @@ def record(script, job, seed=11, takes=5, most=15):
         rate(); save()
     def rate():
         for l in todo:
-            for t in l.get("takes", []) + l.get("solo", []): t.update(leans_on(l["text"], l["key"], t)); t["score"] = score(None if t.get("silent") else t, l["kind"], vp, t["wrong"], t["key_gap"], level[0], PACE.get(look, 1.0), MIDDLE.get(look)); t["score"] = round(t["score"] + 8.0 * sum(f["why"] != "misheard" for f in flags(t)), 2)
+            for t in l.get("takes", []) + l.get("solo", []): t.update(leans_on(l["text"], l["key"], t)); t["score"] = score(None if t.get("silent") else t, l["kind"], vp, t["wrong"], t["key_gap"], level[0], PACE.get(look, 1.0), MIDDLE.get(look)); t["score"] = round(t["score"] + 8.0 * sum(f["why"] != "misheard" for f in flags(t)) + 10.0 * bool(t.get("track_stress")), 2)
     def flags(t):
-        """The words of a take that are not clear, in two hearings (in its take and alone), and in the finished track if it was tried there."""
+        """The words of a take that are not clear: in two hearings (in its take and alone), and in the finished track if it was tried there."""
         a, b = ({int(i): f for i, f in t.get(k, {}).items()} for k in ("heard1", "heard2")); return list({**(agree(a, b) if "heard2" in t else a), **{int(i): f for i, f in t.get("in_track", {}).items()}}.values())
     unclear = lambda t, unknown=99: (len(flags(t)), len(t["weak"]) if "weak" in t else unknown)
     def pick(row):
@@ -477,8 +490,10 @@ def make(script, job, rounds=3):
     """The voice track. The finished track is heard again: a line that is only unclear there gets another take, and the clearest track is kept."""
     best, keep = None, ("voice.wav", "voice.json"); d = os.path.join(job, "takes"); rep = os.path.join(d, "report.json")
     for n in range(rounds):
-        record(script, job); assemble(script, job); words, bad, _, weak = listen_twice(job); count = (sum(len(f) for f in bad.values()), len(weak))
-        print(f"  track {n + 1}: {count[0]} of {words} words not clear, {count[1]} weak ({', '.join(f['word'] for f in weak)})" + "".join(f"; {f['word']} {f['why']}" + (f" (heard {f['heard']})" if f.get("heard") else "") for q in bad.values() for f in q.values()), flush=True)
+        record(script, job); assemble(script, job); words, bad, _, weak = listen_twice(job); v = json.load(open(os.path.join(job, "voice.json"), encoding="utf8"))
+        off = {(i, r) for i, s in enumerate(v["scenes"]) for r, l in enumerate(s["lines"]) if not l["stands_out"] or max(l["small_word"].get("over_db", -9), l["small_word"].get("over_main", -9)) > 0}  # the stress went wrong in the finished track
+        count = (sum(len(f) for f in bad.values()) + len(off), len(weak))
+        print(f"  track {n + 1}: {sum(len(f) for f in bad.values())} of {words} words not clear, {len(off)} lines with the wrong stress, {count[1]} weak ({', '.join(f['word'] for f in weak)})" + "".join(f"; {f['word']} {f['why']}" + (f" (heard {f['heard']})" if f.get("heard") else "") for q in bad.values() for f in q.values()), flush=True)
         if best is None or count < best:
             best = count
             for f in keep: shutil.copy(os.path.join(job, f), os.path.join(d, "best_" + f))
@@ -486,9 +501,9 @@ def make(script, job, rounds=3):
         rows = json.load(open(rep, encoding="utf8")); seen = {}
         for l in rows:
             r = seen[l["scene"]] = seen.get(l["scene"], -1) + 1
-            if (l["scene"], r) in bad and not l["pinned"]:
+            if ((l["scene"], r) in bad or (l["scene"], r) in off) and not l["pinned"]:
                 for t in l["takes"] + l.get("solo", []):
-                    if t["take"] == l["best"]["take"]: t["in_track"] = bad[l["scene"], r]
+                    if t["take"] == l["best"]["take"]: t["in_track"] = bad.get((l["scene"], r), {}); t["track_stress"] = (l["scene"], r) in off
         json.dump(rows, open(rep, "w", encoding="utf8"), indent=1, ensure_ascii=False)
     for f in keep: shutil.copy(os.path.join(d, "best_" + f), os.path.join(job, f))
 
