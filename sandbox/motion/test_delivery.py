@@ -3,6 +3,7 @@ import os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from delivery import KINDS, choose, groups, keys, kinds, leans_on, lines, pause, score
+from pronounce import agree, fails, log, rejoin, respell, why, year
 from prosody import ending
 from voice import audible, lay, misheard, quiet_runs, settle, shorten_pauses, split, whole
 
@@ -112,6 +113,33 @@ def test_a_line_can_be_written_for_one_character():
     s = {"look": "koda", "scenes": [{"narration": "One. Two.", "emotion": "calm", "delivery": [{"kind": "fact", "speak": {"koda": "One!"}}, {"kind": "fact", "speak": "Two!"}]}]}
     assert [l.get("speak") for l in lines(s)[0]] == ["One!", "Two!"]
     assert [l.get("speak") for l in lines({**s, "look": "rex"})[0]] == [None, "Two!"]
+
+
+def test_a_year_and_a_tricky_word_are_respelled_for_the_voice_only():
+    assert year(2014) == "twenty fourteen" and year(2005) == "two thousand five" and year(1999) == "nineteen ninety nine" and year(1905) == "nineteen oh five"
+    assert respell("That thing you said in 2014.", "koda") == "That thing you said in twenty fourteen." and respell("It costs $2014 or 2,014.", "koda") == "It costs $2014 or 2,014."
+    assert respell("The BAD thing, badly.", "rex", {"bad thing": "badd thing"}) == "The badd thing, badly."
+    h = [{"word": w, "start": i, "end": i + 1, "probability": 0.9} for i, w in enumerate("said in twenty fourteen".split())]; got = rejoin(h, "said in 2014.")
+    assert [x["word"] for x in got] == ["said", "in", "2014"] and got[-1]["end"] == 4
+
+
+def test_an_unclear_word_is_flagged():
+    assert why("thing", 0.3, 0.4) == "unsure" and why("another", 0.99, 0.15) == "swallowed" and why("the", 0.99, 0.08) is None and why("proud", 0.99, 0.3) is None
+    soft, hard = {"word": "want", "why": "unsure"}, {"word": "bad", "why": "misheard"}
+    assert agree({0: soft}, {}) == {} and agree({0: soft}, {0: soft}) == {0: soft} and agree({}, {3: hard}) == {3: hard} and agree({3: soft}, {3: hard})[3]["why"] == "misheard"
+
+
+def test_a_clearer_take_must_pass_the_other_checks():
+    good = {"end": -3.0, "rise": -2.0, "over_db": -3.0}
+    assert not fails(good, "fact", 0.8) and fails({**good, "end": 2.0}, "fact", 0.8) and fails({**good, "over_db": 1.0}, "fact", 0.8) and fails({**good, "runs_on": True}, "fact", 0.8) and fails(good, "fact", 1.6)
+    assert fails(good, "question", 0.8) and not fails({**good, "rise": 4.0, "end": 5.0}, "question", 0.8)
+
+
+def test_the_log_keeps_one_line_per_video():
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        f = os.path.join(d, "log.jsonl"); log("a", "rex", 10, [{"word": "bad", "why": "misheard", "heard": "bat"}], [], f); log("b", "koda", 10, [], [], f); log("a", "rex", 10, [], [], f)
+        assert [l.count('"flagged": 0') for l in open(f, encoding="utf8")] == [1, 1]
 
 
 if __name__ == "__main__":

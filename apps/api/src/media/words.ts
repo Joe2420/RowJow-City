@@ -12,7 +12,8 @@ import path from "node:path";
  * [{ "word": "Hello", "start": 120, "end": 480 }].
  */
 
-export interface TimedWord { word: string; start: number; end: number }
+/** p: how sure the listener was of the word (0 to 1), when it says so. */
+export interface TimedWord { word: string; start: number; end: number; p?: number }
 export interface Transcript { text: string; language: string | null; words: TimedWord[] }
 
 export interface Transcriber {
@@ -29,13 +30,13 @@ export const noTranscriber: Transcriber = {
 export const MAX_AUDIO_BYTES = 300_000_000;
 
 /** Seconds (OpenAI-style verbose_json) to whole milliseconds, in order, without overlaps or empty words. */
-export function toMsWords(words: ReadonlyArray<{ word: string; start: number; end: number }>): TimedWord[] {
+export function toMsWords(words: ReadonlyArray<{ word: string; start: number; end: number; probability?: number }>): TimedWord[] {
   const out: TimedWord[] = [];
   for (const w of words) {
     const word = w.word.trim();
     if (!word || !Number.isFinite(w.start) || !Number.isFinite(w.end)) continue;
     const start = Math.max(0, Math.round(w.start * 1000), out.at(-1)?.end ?? 0);
-    out.push({ word, start, end: Math.max(start + 1, Math.round(w.end * 1000)) });
+    out.push({ word, start, end: Math.max(start + 1, Math.round(w.end * 1000)), ...(typeof w.probability === "number" ? { p: Math.round(w.probability * 100) / 100 } : {}) });
   }
   return out;
 }
@@ -63,7 +64,7 @@ export function speachesTranscriber(baseUrl: string, model: string, opts: { fetc
       if (language) form.append("language", language);
       const res = await f(url("/v1/audio/transcriptions"), { method: "POST", body: form, signal: AbortSignal.timeout(opts.timeoutMs ?? 20 * 60_000) });
       if (!res.ok) throw new Error(`Speech-to-text failed (${res.status}): ${(await res.text()).slice(0, 300)}`);
-      const j = (await res.json()) as { text?: string; language?: string; words?: Array<{ word: string; start: number; end: number }> };
+      const j = (await res.json()) as { text?: string; language?: string; words?: Array<{ word: string; start: number; end: number; probability?: number }> };
       return { text: (j.text ?? "").trim(), language: j.language ?? null, words: toMsWords(j.words ?? []) };
     },
   };

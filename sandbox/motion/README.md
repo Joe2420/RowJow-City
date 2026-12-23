@@ -16,7 +16,7 @@ Use ComfyUI's Python (`AI\ComfyUI_windows_portable\python_embeded\python.exe`): 
 
 | Step | Made with | File |
 |---|---|---|
-| voice | Qwen3-TTS on 8005, up to three sentences in one take (if it is down the run stops; `VOICE_STANDIN=1` lets Chatterbox on 8004 read instead); see below | `voice.py`, `delivery.py`, `prosody.py` |
+| voice | Qwen3-TTS on 8005, up to three sentences in one take (if it is down the run stops; `VOICE_STANDIN=1` lets Chatterbox on 8004 read instead); see below | `voice.py`, `delivery.py`, `prosody.py`, `pronounce.py` |
 | poses, sets | Z-Image-Turbo in ComfyUI: the character on a plain backdrop, each set with nobody in it | `pictures.py` |
 | cutouts | BiRefNet (MIT), ComfyUI's own background-removal node | `pictures.py` |
 | clips | Wan 2.2 5B with the FastWan LoRA (Apache-2.0), 576x832, 33 frames, 4 steps: arms and paws only. A clip whose head moves over 5% or whose colours shift is dropped and the still is used. Poses with `nudge` need no video model: a paw or a book moves as one solid piece | `clips.py` |
@@ -34,7 +34,7 @@ joe on round 9: "Rex having some pauses between phrases feels a bit off". Measur
 - Up to three neighbouring sentences (16 words) are read in one take, so the voice makes its own rhythm. The voice server cuts text at a full stop followed by a space and puts pure silence there; `whole` in `voice.py` hides the full stop behind an invisible character, so the server needs no change.
 - Each take is cut into its sentences in the silence between them and every sentence is scored as before. One take wins for the whole group; a sentence that is bad in it may come from another take.
 - A sentence that is still weak after that gets up to ten takes of its own (`solo_*`, numbers from 100); one wins only when it is clearly better. Every chosen piece is listened to alone, so no word of its neighbour is left in it.
-- Between sentences the voice's own silence is kept inside limits: 0.14 to 0.24 s, and 0.36 to 0.48 s for a beat (punchline, worried line, new scene). Rex's are 8% shorter. `"gap"` in a `delivery` entry still sets one by hand. Hesitations inside a line are cut to 0.13 s (0.2 s with a comma).
+- Between sentences the voice's own silence is kept inside limits: 0.14 to 0.24 s, and 0.36 to 0.48 s for a beat (punchline, worried line, new scene). Rex's are 8% shorter and Koda's 16% (`GAPS`, scaled to each one's speaking pace). `"gap"` in a `delivery` entry still sets one by hand. Hesitations inside a line are cut to 0.13 s (0.2 s with a comma).
 - No cut is hard: lines keep some of their own air, faded into soft room tone under the whole track. The music no longer jumps up in every short pause.
 - `python voice.py --rhythm <job folder> ...` prints the gaps the ear hears (24 dB under the voice) and any digital silence. Run it on an old and a new job to compare.
 
@@ -55,6 +55,21 @@ joe chose the sound of round 5 (22 Dec 2026: "the sound of the old voice is bett
 - Takes are made in rounds of five: a line stops when its best take scores 3.5 or lower, or after 15 takes (20 for fact, tease and worry). Takes are kept, so a second run only makes what changed.
 - A line that stays weak can get `"speak"` in its `delivery` entry: other punctuation of the same words ("Watch the pile... shrink."), used for every second take. `{"koda": "..."}` does it for one character only. The captions keep the narration.
 - A line slower than its kind should be is hurried by at most 10%.
+
+## Every word clear
+
+joe on round 10: "getting way better, some small pronouncing errors". `pronounce.py` flags a word when the listener mishears it, is less than 50% sure of it, or when it is swallowed (under 0.085 s a syllable, 0.05 s for a small word).
+
+- Every chosen line is heard twice, in its take and alone; the finished track is heard per scene and as a whole. A misheard word counts in either hearing, an unsure or swallowed one only when both find fault with that word.
+- A flagged phrase is said again by itself: new seeds, "a little slower, every word clear", never hurried afterwards, at most 15 takes. The take with the fewest flagged words wins if it still passes the stress, ending, pause and voice checks (`fails`).
+- A line that is only unclear in the finished track is replaced too; of at most three tracks the clearest is kept.
+- `voices/lexicon.json` respells words for the voice only (`all`, `rex`, `koda`; the captions keep the script's spelling). Years need no entry: 2014 is read as "twenty fourteen". Add a word when it keeps coming back in the log.
+- `reference/pronunciation-log.jsonl` has one line per video: how many words, how many flagged and which, and what is misheard under the music. The nightly practice (`apps/api`, `pnpm studio:practice`) counts the unclear words too and takes their share times 5 off its score.
+- `python voice.py --words <job folder> ...` checks finished videos. The listener is a small model that knows English well: a word it gets right can still sound a little off.
+- Koda has Rex's calmer directions since round 11 (no "brisk"); his description and voice print did not change.
+- The music sits at least 20 dB under every spoken line, however soft (`UNDER` in `sound.py`), and makes room for the consonants.
+- A small word that is as loud as the word it leads to ("of proud") is turned down, at most 5 dB.
+- The studio starts no new take while a full-screen game is in front.
 
 ## Making the ideas pop
 

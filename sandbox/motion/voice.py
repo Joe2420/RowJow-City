@@ -1,13 +1,15 @@
 """Step 1: the narration (Qwen3-TTS). Up to three neighbouring sentences are read in one take, so the rhythm between them is the voice's own (joe on
 round 9: Rex's pauses between phrases feel off); each take is then cut into its sentences, and every sentence is judged by its kind (delivery.py): are all
 words understood, does it sound like the chosen voice, do pitch, speed and ending fit? Then the word times (faster-whisper) for captions and cuts.
-  python voice.py --rhythm <job folder> ...     lists the silences of finished voice tracks"""
-import difflib, glob, io, json, os, re, subprocess, sys
+  python voice.py --rhythm <job folder> ...     lists the silences of finished voice tracks
+  python voice.py --words <job folder> ...      lists the words that are not said clearly (pronounce.py)"""
+import difflib, glob, io, json, os, re, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import CHATTERBOX, VOICE, WHISPER, http, multipart
+from common import CHATTERBOX, VOICE, WHISPER, http, multipart, wait_for_player
 from delivery import KINDS, MIDDLE, PACE, choose, groups, leans_on, lines, pause, score, small_words, speed, stands_out, together, tokens, unlike, voice_print
+from pronounce import agree, bare, fails, rejoin, respell, why
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LISTEN = os.environ.get("PROSODY_PYTHON", r"C:\Users\joep0\AI\qwen-tts\.venv\Scripts\python.exe")  # has librosa
@@ -88,16 +90,19 @@ def misheard(a, b):
 
 
 def word_times(path, text):
+    """Where every written word is said: (words, the missing ones, how much was misheard per word). A word that is not clear has a "flag"."""
     body, head = multipart([("model", os.environ.get("WHISPER_MODEL", "Systran/faster-whisper-small")), ("response_format", "verbose_json"), ("timestamp_granularities[]", "word"), ("language", "en")], "file", "a.wav", open(path, "rb").read())
     heard = json.loads(http(f"{WHISPER}/v1/audio/transcriptions", body, head))["words"]
-    heard = [{"word": p, "start": h["start"] + (h["end"] - h["start"]) * k / len(ps), "end": h["start"] + (h["end"] - h["start"]) * (k + 1) / len(ps)} for h in heard for ps in [SAME.get(norm(h["word"]), h["word"]).split() or [h["word"]]] for k, p in enumerate(ps)]
-    words = text.replace("...", "... ").split()
+    heard = [{"word": p, "probability": h.get("probability", 1), "start": h["start"] + (h["end"] - h["start"]) * k / len(ps), "end": h["start"] + (h["end"] - h["start"]) * (k + 1) / len(ps)} for h in heard for ps in [SAME.get(norm(h["word"]), h["word"]).split() or [h["word"]]] for k, p in enumerate(ps)]
+    heard = rejoin(heard, text); words = text.replace("...", "... ").split()
     a, b = [norm(w) for w in words], [norm(h["word"]) for h in heard]
-    at = [None] * len(words)
+    at = [None] * len(words); off = misheard(a, b); flags = [{"word": re.sub(r"[*.,!?…]", "", w), "why": "misheard", "heard": ""} if o else None for w, o in zip(words, off)]
     for t, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
         if t == "equal" or (t == "replace" and i2 - i1 == j2 - j1):
             for k in range(i2 - i1):
-                at[i1 + k] = (heard[j1 + k]["start"], heard[j1 + k]["end"])
+                h = heard[j1 + k]; at[i1 + k] = (h["start"], h["end"])
+                if t == "equal" and not flags[i1 + k] and (y := why(a[i1 + k] if "'" not in words[i1 + k] else words[i1 + k].strip("*.,!?"), h["probability"], h["end"] - h["start"])): flags[i1 + k] = {"word": re.sub(r"[*.,!?…]", "", words[i1 + k]), "why": y, "p": round(h["probability"], 2), "seconds": round(h["end"] - h["start"], 2)}
+        if t != "equal" and flags[min(i1, len(words) - 1)]: flags[min(i1, len(words) - 1)]["heard"] = " ".join(b[j1:j2]) or "nothing"
     missing = [w for w, t in zip(words, at) if t is None]
     known = [(i, t) for i, t in enumerate(at) if t]
     for i, t in enumerate(at):  # a word the listener missed sits between its neighbours
@@ -106,7 +111,7 @@ def word_times(path, text):
             nxt = min((k for k in known if k[0] > i), default=(len(at), (prev[1][1] + 0.3 * (len(at) - prev[0]),) * 2))
             step = (nxt[1][0] - prev[1][1]) / (nxt[0] - prev[0])
             at[i] = (prev[1][1] + step * (i - prev[0] - 0.5), prev[1][1] + step * (i - prev[0] + 0.5))
-    return [{"word": re.sub(r"\*", "", w), "strong": "*" in w, "start": round(s, 3), "end": round(e, 3)} for w, (s, e) in zip(words, at)], missing, misheard(a, b)
+    return [{"word": re.sub(r"\*", "", w), "strong": "*" in w, "start": round(s, 3), "end": round(e, 3), **({"flag": f} if f else {})} for w, (s, e), f in zip(words, at, flags)], missing, off
 
 
 def snap(words, x, sr):
@@ -164,10 +169,16 @@ def whole(text):
     return re.sub(r"(?<=[.!?])\s+", "\u200b ", text)
 
 
+def faults(ws):
+    """{word number: its flag} for a list of words."""
+    return {i: w["flag"] for i, w in enumerate(ws) if "flag" in w}
+
+
 def say(row, look_say, take, look, seed):
     """One take of one to three sentences. Qwen follows the spoken direction. If its server is down the run stops: another voice in the middle of a video is worse than no video.
     With VOICE_STANDIN=1 Chatterbox reads the lines instead, with its emotion settings."""
-    text = whole(" ".join(spoken(l["speak"] if "speak" in l and take % 2 else l["text"], l["kind"] == "cta") for l in row))
+    wait_for_player()
+    text = whole(" ".join(respell(spoken(l["speak"] if "speak" in l and take % 2 else l["text"], l["kind"] == "cta"), look) for l in row))
     try: return http(f"{VOICE}/tts", {"text": text, "voice": look, "instruct": look_say[take % len(look_say)], "seed": seed + take, "temperature": 0.75})
     except OSError as e:
         if os.environ.get("VOICE_STANDIN") != "1": raise RuntimeError(f"Qwen3-TTS on {VOICE} does not answer ({e}). Start it and run this again: the takes so far are kept.")
@@ -225,10 +236,11 @@ def stress(l, src, dst):
     """A short held breath in front of the scene's main idea, and the idea word a little louder. Returns the word's new place."""
     x, sr = read_wav(open(src, "rb").read()); x = x.copy(); (a, b), m = l["best"]["key"], l["best"]; up = float(np.clip(3.0 - m.get("key_db", 0), 0.5, 5.5))
     lean, t = leans_on(l["text"], l["key"], m), np.arange(len(x)) / sr; l["softened"] = []
-    if "over_db" in lean and not l.get("pinned"):  # (lines joe approved stay as they are) a small word that is still nearly as loud as the idea word is turned down, at most 5 dB
+    if "over_db" in lean and m.get("small") and not l.get("pinned"):  # (lines joe approved stay as they are) a small word that is still nearly as loud as the idea word is turned down, at most 5 dB
         top = max(m["words"][i][0] for i in range(l["key"]["at"], l["key"]["at"] + l["key"]["n"]) if m["words"][i][0] is not None) + up
         for i, w in enumerate(m["small"]):
-            less = float(np.clip(m["words"][i][0] - (top - 4.0), 0, 5)) if w and m["words"][i][0] is not None else 0
+            near = next((v[0] for j, v in list(enumerate(m["words"]))[i + 1:] if not m["small"][j] and v[0] is not None), None)  # the word it leads to: "of" is not as loud as "proud"
+            less = float(np.clip(max(m["words"][i][0] - (top - 4.0), 0 if near is None or m["words"][i][0] < near - 2 else m["words"][i][0] - near + 3.5), 0, 5)) if w and m["words"][i][0] is not None else 0
             if less > 0.3: p, q = m["spans"][i]; x *= 10 ** (-less * np.clip(np.minimum((t - p + 0.03) / 0.03, (q + 0.03 - t) / 0.03), 0, 1) / 20); l["softened"].append([w, round(less, 1)])
     run = 0  # words said in one go before it: after a single short one a held breath only blurs both ("just | next")
     for w in l["text"].replace("...", "... ").split()[:l["key"]["at"]]: run = 0 if w[-1] in ".,!?" else run + 1
@@ -250,8 +262,8 @@ def record(script, job, seed=11, takes=5, most=15):
     d = os.path.join(job, "takes"); os.makedirs(d, exist_ok=True); look = script["look"]; vp = voice_print(look); todo, sets = [], []
     for i, sc in enumerate(lines(script)):
         for a, b in groups(sc):
-            row = [{**l, "scene": i, "n": a + k, "first": a, "with": " ".join(x["text"] for x in sc[a:b]), "own": l["say"], "say": together(sc[a:b], script, script["scenes"][i]["emotion"])} for k, l in enumerate(sc[a:b])]; todo += row; sets.append(row)
-    old = os.path.join(d, "report.json"); same = lambda l: (l["scene"], l["n"], l["text"], l["kind"], l["say"], l.get("with"), l.get("speak"))
+            row = [{**l, "scene": i, "n": a + k, "first": a, "with": " ".join(x["text"] for x in sc[a:b]), "own": l["say"], "say": together(sc[a:b], script, script["scenes"][i]["emotion"]), **({"said": said} if (said := respell(" ".join(x["text"] for x in sc[a:b]), look)) != " ".join(x["text"] for x in sc[a:b]) else {})} for k, l in enumerate(sc[a:b])]; todo += row; sets.append(row)
+    old = os.path.join(d, "report.json"); same = lambda l: (l["scene"], l["n"], l["text"], l["kind"], l["say"], l.get("with"), l.get("speak"), l.get("said"))
     was = json.load(open(old, encoding="utf8")) if os.path.exists(old) else []; kept = {json.dumps(same(l)): l for l in was}; level = [None]
     raw = lambda row, t: os.path.join(d, f"take_{row[0]['scene']}_{row[0]['n']}_{t}.wav")
     solo = lambda l, t: os.path.join(d, f"solo_{l['scene']}_{l['n']}_{t}.wav")
@@ -261,6 +273,8 @@ def record(script, job, seed=11, takes=5, most=15):
             for f in glob.glob(raw(row, "*")) + [f for l in row for f in glob.glob(solo(l, "*"))]: os.remove(f)
         elif all(before) and all(w["key"] == l["key"] for w, l in zip(before, row)) and len({len(w.get("takes", [])) for w in before}) == 1:
             for w, l in zip(before, row): l["takes"] = [t for t in w.get("takes", []) if os.path.exists(raw(row, t["take"]))]; l["solo"] = [t for t in w.get("solo", []) if os.path.exists(solo(l, t["take"]))]
+    for l in todo:  # the last run may have been started from another folder
+        for t in l.get("takes", []) + l.get("solo", []): t["file"] = os.path.join(d, os.path.basename(t["file"].replace("\\", "/")))
     def save():
         with open(old + ".new", "w", encoding="utf8") as o: json.dump(todo, o, indent=1, ensure_ascii=False)
         os.replace(old + ".new", old)
@@ -279,9 +293,9 @@ def record(script, job, seed=11, takes=5, most=15):
             ws = settle([{**w, "start": w["start"] - z, "end": w["end"] - z} for w in words[i:i + c]], s, e)
             if "peak" in KINDS[l["kind"]] and l["key"]["at"] + l["key"]["n"] < len(ws): border(y, sr, ws, l["key"]["at"] + l["key"]["n"])
             dips = sum(1 for p0, p1 in quiet_runs(y, sr) if p0 > s and p1 < e and p1 - p0 > 0.12)
-            out.append({"file": p, "wrong": sum(off[i:i + c]) + 5 * skipped, "key_gap": key_gap(ws), "key": key_span(ws, l["key"], e), "spans": [[w["start"], w["end"]] for w in ws], "gap": cut["gap"], "dips": dips, "runs_on": bool(cut["gap"] is not None and cut["gap"] < 0.05)}); i += c
+            out.append({"file": p, "wrong": sum(off[i:i + c]) + 5 * skipped, "key_gap": key_gap(ws), "key": key_span(ws, l["key"], e), "spans": [[w["start"], w["end"]] for w in ws], "gap": cut["gap"], "dips": dips, "runs_on": bool(cut["gap"] is not None and cut["gap"] < 0.05), "heard1": faults(words[i:i + c])}); i += c
         return out
-    def batch(rows, name, alone_=False):
+    def batch(rows, name, alone_=False, clear=False):
         """Takes on the card one by one; the listener (on the processor) checks each while the next is made."""
         made = []
         with ThreadPoolExecutor(4) as ears:
@@ -290,24 +304,36 @@ def record(script, job, seed=11, takes=5, most=15):
                 for t in [pin] if pin is not None else range(have, max(there, have + takes)):
                     f = solo(row[0], t) if alone_ else raw(row, t)
                     if not os.path.exists(f):
-                        data = say(row, row[0]["own" if alone_ else "say"], t, look, seed + row[0]["scene"] * 100 + row[0]["n"] * 10)
+                        data = say(row, [f"{row[0]['own'][0][:-1]}, a little slower, every word clear."] if clear else row[0]["own" if alone_ else "say"], t, look, seed + row[0]["scene"] * 100 + row[0]["n"] * 10)
                         with open(f, "wb") as o: o.write(data)
                     made.append((row, t, ears.submit(check, f, row, t)))
         cut = [(l, t, h) for row, t, c in made for l, h in zip(row, c.result())]
         found = tool(LISTEN, "prosody.py", job, name, [{"file": h["file"], "text": l["text"].replace("*", ""), "key": h["key"], "words": h["spans"]} for l, _, h in cut], os.path.join(d, name + "-out.json"))
         if level[0] is None: level[0] = float(np.median([m["db"] for (l, *_), m in zip(cut, found) if m and l["kind"] == "plain"] or [-20]))
-        for (l, t, h), m in zip(cut, found): l.setdefault("solo" if alone_ else "takes", []).append({"take": t, **h, **({**m, "small": small_words(l["text"], l["key"])} if m else {"silent": True})})
+        for (l, t, h), m in zip(cut, found): l.setdefault("solo" if alone_ else "takes", []).append({"take": t, **h, **({**m, "small": small_words(l["text"], l["key"])} if m else {"silent": True}), **({"clear": True} if clear else {})})
         rate(); save()
     def rate():
         for l in todo:
-            for t in l.get("takes", []) + l.get("solo", []): t.update(leans_on(l["text"], l["key"], t)); t["score"] = score(None if t.get("silent") else t, l["kind"], vp, t["wrong"], t["key_gap"], level[0], PACE.get(look, 1.0), MIDDLE.get(look))
+            for t in l.get("takes", []) + l.get("solo", []): t.update(leans_on(l["text"], l["key"], t)); t["score"] = score(None if t.get("silent") else t, l["kind"], vp, t["wrong"], t["key_gap"], level[0], PACE.get(look, 1.0), MIDDLE.get(look)); t["score"] = round(t["score"] + 8.0 * sum(f["why"] != "misheard" for f in flags(t)), 2)
+    def flags(t):
+        """The words of a take that are not clear, in two hearings (in its take and alone), and in the finished track if it was tried there."""
+        a, b = ({int(i): f for i, f in t.get(k, {}).items()} for k in ("heard1", "heard2")); return list({**(agree(a, b) if "heard2" in t else a), **{int(i): f for i, f in t.get("in_track", {}).items()}}.values())
     def pick(row):
         """The takes of one group, and its cost. A sentence read by itself only wins when it is clearly better: it does not share the rhythm."""
         which, cost = choose([list(z) for z in zip(*[[t["score"] for t in l["takes"]] for l in row])]); out = [l["takes"][k] for l, k in zip(row, which)]
         for i, l in enumerate(row):
             best = min(l.get("solo") or [out[i]], key=lambda t: t["score"])
             if best["score"] + 3.0 < out[i]["score"] and pinned(row) is None: out[i] = best
+            if flags(out[i]) and pinned(row) is None:  # a clearer take, if it still passes the stress, ending, pause and voice checks
+                ok = [t for t in l["takes"] + l.get("solo", []) if len(flags(t)) < len(flags(out[i])) and not fails(t, l["kind"], unlike(t, vp))]
+                if ok: out[i] = min(ok, key=lambda t: (len(flags(t)), t["score"]))
         return out, cost
+    old_ones = [(row, l, t, raw(row, t["take"]) if k == "takes" else solo(l, t["take"])) for row in sets for l in row for k in ("takes", "solo") for t in l.get(k, []) if "heard1" not in t]
+    if old_ones:  # takes from before the word check: listen to them once more
+        files = {f: [l] if os.path.basename(f).startswith("solo") else row for row, l, _, f in old_ones}
+        with ThreadPoolExecutor(4) as ears: again = dict(zip(files, ears.map(lambda f: word_times(f, " ".join(starred(l["text"]) for l in files[f]))[0], files)))
+        for row, l, t, f in old_ones: k = next(i for i, x in enumerate(files[f]) if x is l); n = [len(tokens(x["text"])) for x in files[f]]; t["heard1"] = faults(again[f][sum(n[:k]):sum(n[:k + 1])])
+        save()
     known = [t["db"] for l in todo if l["kind"] == "plain" for t in l.get("takes", []) if "db" in t]
     if known: level[0] = float(np.median(known))
     for row in sets:
@@ -323,20 +349,26 @@ def record(script, job, seed=11, takes=5, most=15):
     for n in (1, 2):  # sentences that are still weak get takes of their own
         weak = [[l] for row in sets if pinned(row) is None and len(row) > 1 for l, t in zip(row, pick(row)[0]) if t["score"] > 6 and len(l.get("solo", [])) < 5 * n] if most else []
         if weak: print(f"  on their own, {len(weak)} lines:", "; ".join(l["text"] for l, in weak), flush=True); batch(weak, f"solo{n}", True)
-    http(f"{VOICE}/free", b"", method="POST")
     def alone(l, t):
         """Listens to one cut-out sentence by itself: a word of its neighbour left in it would be heard twice next to another take."""
-        t["wrong_alone"] = sum(word_times(t["file"], starred(l["text"]))[2]); t["wrong"] = max(t["wrong"], t["wrong_alone"])
-    for _ in range(12):  # until every chosen piece is right on its own
-        todo_ = [(l, t) for row in sets for l, t in zip(row, pick(row)[0]) if "wrong_alone" not in t]
-        if not todo_: break
-        with ThreadPoolExecutor(4) as ears: list(ears.map(lambda q: alone(*q), todo_))
-        rate()
+        ws, _, off = word_times(t["file"], starred(l["text"])); t["wrong_alone"] = sum(off); t["heard2"] = faults(ws); t["wrong"] = max(t["wrong"], t["wrong_alone"])
+    def listen_alone():
+        for _ in range(30):  # until every chosen piece is right on its own
+            todo_ = [(l, t) for row in sets for l, t in zip(row, pick(row)[0]) if "heard2" not in t]
+            if not todo_: break
+            with ThreadPoolExecutor(4) as ears: list(ears.map(lambda q: alone(*q), todo_))
+            rate()
+    listen_alone()
+    for n in range(1, 4):  # a phrase with an unclear word is said again: new seeds, a little slower, at most 15 takes
+        weak = [[l] for row in sets if pinned(row) is None for l, t in zip(row, pick(row)[0]) if flags(t) and sum(bool(x.get("clear")) for x in l.get("solo", [])) < 15] if most else []
+        if not weak: break
+        print(f"  clearer, round {n}:", "; ".join(f"{l['text']} [{', '.join(f['word'] + ' ' + f['why'] for f in flags(t))}]" for l, in weak for t in [pick(next(r for r in sets if l in r))[0][next(r for r in sets if l in r).index(l)]]), flush=True); batch(weak, f"clear{n}", True, True); listen_alone()
+    http(f"{VOICE}/free", b"", method="POST")
     for row in sets:
         which, cost = pick(row)
         for l, t in zip(row, which): l["best"] = t; l["pinned"] = pinned(row) is not None; l["file"] = os.path.join(job, f"line_{l['scene']}_{l['n']}.wav")
         q = np.mean([np.clip(speed(l["best"], l["kind"], PACE.get(look, 1.0)) / l["best"]["rate"], 0.95, 1.2) for l in row])
-        for l in row: l["faster"] = float(np.clip(q, 1.0, 1.1))  # one speed for the whole take, or its rhythm is lost; only slow ones are hurried
+        for l in row: l["faster"] = 1.0 if l["best"].get("clear") else float(np.clip(q, 1.0, 1.1)); l["unclear"] = flags(l["best"])  # a line said slower on purpose stays so; one speed for the whole take, or its rhythm is lost; only slow ones are hurried
         for l, m in zip(row[1:], row): l["flows"] = l["best"]["take"] == m["best"]["take"]
     save()
     for l in todo: f = l["best"]; print(f"  {l['kind']:8} take {f['take']:2} {f['hz']:5.0f} Hz, end {f.get('end', 0):+5.1f}, {f['rate']:.1f} syl/s, {f['db']:.0f} dB, unlike the voice {unlike(f, vp):.2f}, misheard {f['wrong']}, score {f['score']:5.1f}, small word {max(f.get('over_db', -9), f.get('over_st', -9)):+.1f}, hesitations {f['dips']}, {len(l['takes'])}+{len(l.get('solo', []))} takes: {l['text']}", flush=True)
@@ -405,9 +437,46 @@ def rhythm(job):
     return got, dead
 
 
-def make(script, job):
-    record(script, job); assemble(script, job)
+def listen_twice(job, video=None):
+    """The words that are not clear in a finished track: each scene is heard on its own and once more in the whole track. With `video` that file is heard
+    too, music and all, and only what is misheard there counts. Returns (words, {(scene, line): {word number: flag}}, the misheard ones under the music)."""
+    x, sr = read_wav(open(os.path.join(job, "voice.wav"), "rb").read()); v = json.load(open(os.path.join(job, "voice.json"), encoding="utf8")); d = os.path.join(job, "takes"); jobs = []
+    for i, s in enumerate(v["scenes"]):
+        p = os.path.join(d, f"scene_{i}.wav"); write_wav(p, x[int(max(0, s["lines"][0]["start"] - 0.12) * sr):int((s["lines"][-1]["end"] + 0.16) * sr)], sr); jobs.append((p, " ".join(l["text"] for l in s["lines"])))
+    everything = " ".join(t for _, t in jobs); jobs.append((os.path.join(job, "voice.wav"), everything))
+    if video: jobs.append((video, everything))
+    with ThreadPoolExecutor(4) as ears: got = [faults(w) for w in ears.map(lambda q: word_times(*q)[0], jobs)]
+    n, out, k = [len(tokens(t)) for _, t in jobs[:len(v["scenes"])]], {}, 0
+    for i, s in enumerate(v["scenes"]):
+        both = agree(got[i], {q - k: f for q, f in got[len(n)].items() if k <= q < k + n[i]}); k += n[i]; j = 0
+        for r, l in enumerate(s["lines"]):
+            c = len(tokens(l["text"])); mine = {q - j: f for q, f in both.items() if j <= q < j + c}; j += c
+            if mine: out[i, r] = mine
+    return sum(n), out, [f for f in got[-1].values() if f["why"] == "misheard"] if video else []
+
+
+def make(script, job, rounds=3):
+    """The voice track. The finished track is heard again: a line that is only unclear there gets another take, and the clearest track is kept."""
+    best, keep = None, ("voice.wav", "voice.json"); d = os.path.join(job, "takes"); rep = os.path.join(d, "report.json")
+    for n in range(rounds):
+        record(script, job); assemble(script, job); words, bad, _ = listen_twice(job); count = sum(len(f) for f in bad.values())
+        print(f"  track {n + 1}: {count} of {words} words not clear" + "".join(f"; {f['word']} {f['why']}" + (f" (heard {f['heard']})" if f.get("heard") else "") for q in bad.values() for f in q.values()), flush=True)
+        if best is None or count < best:
+            best = count
+            for f in keep: shutil.copy(os.path.join(job, f), os.path.join(d, "best_" + f))
+        if not count or n == rounds - 1: break
+        rows = json.load(open(rep, encoding="utf8")); seen = {}
+        for l in rows:
+            r = seen[l["scene"]] = seen.get(l["scene"], -1) + 1
+            if (l["scene"], r) in bad and not l["pinned"]:
+                for t in l["takes"] + l.get("solo", []):
+                    if t["take"] == l["best"]["take"]: t["in_track"] = bad[l["scene"], r]
+        json.dump(rows, open(rep, "w", encoding="utf8"), indent=1, ensure_ascii=False)
+    for f in keep: shutil.copy(os.path.join(d, "best_" + f), os.path.join(job, f))
 
 
 if __name__ == "__main__" and sys.argv[1:2] == ["--rhythm"]:
     for j in sys.argv[2:]: rhythm(j)
+if __name__ == "__main__" and sys.argv[1:2] == ["--words"]:
+    for j in sys.argv[2:]:
+        f = os.path.join(j, "video.mp4"); n, bad, mix = listen_twice(j, f if os.path.exists(f) else None); print(f"{os.path.basename(os.path.normpath(j))}: {sum(len(b) for b in bad.values())} of {n} words not clear", [f for b in bad.values() for f in b.values()], "| misheard under the music:", mix, flush=True)

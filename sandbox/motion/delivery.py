@@ -12,7 +12,8 @@ VOICES = {"koda": "a warm, slightly nasal young man, relaxed and playful, with a
 MOOD = {"playful": "playful and teasing, a smile in the voice, brisk", "serious": "serious and grounded, every word weighted, brisk",
         "calm": "calm and gentle, close to the microphone, unhurried but flowing", "warm": "warm and kind, smiling", "hyped": "hyped and quick", "excited": "excited and quick, grinning",
         "curious": "curious and a little sly", "tense": "tense and quiet, brisk"}
-MOODS = {"rex": {"playful": "playful and teasing, a smile in the voice, natural", "serious": "serious and grounded, natural", "excited": "excited, grinning"}}  # no "every word weighted" for him
+CALM = {"playful": "playful and teasing, a smile in the voice, natural", "serious": "serious and grounded, natural", "excited": "excited, grinning"}  # no "brisk", no "every word weighted"
+MOODS = {"rex": CALM, "koda": CALM}  # Koda got Rex's in round 11 (joe: "I like the Rex pronunciation now better")
 PACE = {"rex": 1.0}  # how fast he should speak against the speeds below. Round 9 had 0.88: he spoke 17% slower than Koda, with twice as many hesitations
 MIDDLE = {"rex": 10.5}  # the pitch his lines keep to; Koda's comes from his voice print
 SAME = {"punchline": "punch", "statement": "plain"}  # other names a script may use
@@ -94,7 +95,8 @@ def together(row, script, emotion):
 
 # The silence the ear hears between two sentences, in seconds: a normal one, and a deliberate beat (a punchline, a worried line, a new scene).
 PHRASE, BEAT = (0.14, 0.24), (0.36, 0.48)
-GAPS = {"rex": 0.92}  # he is the quicker one, so his are a little shorter
+# Scaled to each one's pace. In round 10 Koda spoke 4.6 syllables a second against Rex's 4.0 but had the longer pauses, so each of his sounded longer still.
+GAPS = {"rex": 0.92, "koda": 0.84}
 
 
 def pause(line, new_scene, natural=None, look=""):
