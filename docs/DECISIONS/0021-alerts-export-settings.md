@@ -1,6 +1,6 @@
 # 0021 Alerts, data export and a settings page
 
-Date: 23 Dec 2026. Status: in review.
+Date: 23 Dec 2026. Status: merged 23 Dec 2026 (PR 37).
 
 ## Context
 
