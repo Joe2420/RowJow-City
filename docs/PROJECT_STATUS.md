@@ -20,7 +20,7 @@ Last updated: 23 Dec 2026.
 
 joe describes a department in a sentence and the free local model fills in the form, with goals, rules and risks. Nothing is made until he adds it. No migration. See [DECISIONS/0022](DECISIONS/0022-departments-from-a-sentence.md).
 
-## Alerts, data export and settings (in review)
+## Alerts, data export and settings (merged 23 Dec 2026, PR 37)
 
 A bell with what needs joe or went wrong, a Settings page, backups on demand, and the Town's work as one ZIP. No migration. See [DECISIONS/0021](DECISIONS/0021-alerts-export-settings.md).
 
