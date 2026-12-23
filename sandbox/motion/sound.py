@@ -119,7 +119,7 @@ def mix(job, voice, sounds, quiet=None, target=-14.0, stop=None):
     e = np.zeros(n)
     for name, f, d in sounds:
         x = fx(name, d); s = int(f / 30 * SR) - (int(0.16 * SR) if name in ("whoosh", "sweep") else 0); x = x[max(0, -s):]; s = max(0, s); x = x[:max(0, n - s)]; e[s:s + len(x)] += x
-    out += (e * 0.24)[:, None]
+    out += (e * 0.17)[:, None]  # 0.24 until round 9: the hits partly covered the idea words
     fade = int(0.35 * SR); out[-fade:] *= np.linspace(1, 0, fade)[:, None]
     for _ in range(2):
         out *= 10 ** ((target - loudness(out)) / 20); peak = 0.89
