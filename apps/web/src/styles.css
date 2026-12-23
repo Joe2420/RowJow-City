@@ -33,6 +33,15 @@ input, select, textarea { background: #0f1324; border: 2px solid var(--line); pa
 .top { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: var(--panel); border-bottom: 3px solid var(--line); flex-wrap: wrap; }
 .top h1 { font-size: 16px; margin: 0 12px 0 0; color: var(--warn); letter-spacing: 2px; }
 .top nav { display: flex; gap: 6px; margin-right: auto; }
+.search { position: relative; }
+.search input { width: min(260px, 60vw); }
+.search-results { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; width: min(520px, 92vw); max-height: 70vh; overflow: auto; background: var(--panel); border: 3px solid var(--line); box-shadow: 4px 4px 0 #000; padding: 10px 12px; }
+.search-results h3 { margin: 8px 0 4px; font-size: 12px; color: var(--warn); }
+.search-results ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.search-results li button { width: 100%; text-align: left; box-shadow: none; border-color: var(--line); }
+@media (max-width: 640px) { .search-results { position: fixed; left: 8px; right: 8px; top: 96px; width: auto; } }
+.console .projects { grid-column: 1 / -1; }
+.search-snippet { display: block; color: var(--muted); margin-top: 2px; }
 .badge { background: var(--warn); color: #000; margin-left: 6px; padding: 0 5px; }
 .stop-btn { background: #b3132f; border-color: #ff5470; font-weight: 700; letter-spacing: 2px; padding: 6px 18px; }
 .stop-btn:hover { background: #d0163a; }

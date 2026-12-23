@@ -1,7 +1,7 @@
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { checkCitations, type CitationCheck } from "@rowjow/policy";
-import { PICK_SCHEMA, PICK_SYSTEM, PLAN_SCHEMA, PLAN_SYSTEM, WRITE_SYSTEM, briefText as brief, citedSources, sourceBlock, writeUserParts } from "./prompts.js";
-import { TownError, type SearchHit, type TaskInfo, type Town } from "./town.js";
+import { PICK_SCHEMA, PICK_SYSTEM, PLAN_SCHEMA, PLAN_SYSTEM, WRITE_SYSTEM, briefText as brief, citedSources, earlierText, sourceBlock, writeUserParts } from "./prompts.js";
+import { TownError, type EarlierReport, type SearchHit, type TaskInfo, type Town } from "./town.js";
 
 /**
  * The Research & Strategy workflow (Phase 5), as a LangGraph state machine:
@@ -32,6 +32,7 @@ const State = Annotation.Root({
   task: Annotation<TaskInfo | null>({ reducer: (_a, b) => b, default: () => null }),
   questions: Annotation<string[]>({ reducer: (_a, b) => b, default: () => [] }),
   queries: Annotation<string[]>({ reducer: (_a, b) => b, default: () => [] }),
+  earlier: Annotation<EarlierReport[]>({ reducer: (_a, b) => b, default: () => [] }),
   hits: Annotation<SearchHit[]>({ reducer: (_a, b) => b, default: () => [] }),
   picked: Annotation<SearchHit[]>({ reducer: (_a, b) => b, default: () => [] }),
   sources: Annotation<Array<{ n: number; url: string; title: string; text: string }>>({ reducer: (_a, b) => b, default: () => [] }),
@@ -82,13 +83,23 @@ export function researchGraph(town: Town) {
       return { task, sources, draft: last.body_md, log: [`Revising report v${last.version} from ${sources.length} pages already read (round ${last.version + 1} of ${MAX_REVIEW_ROUNDS}).`] };
     })
     .addNode("plan", async (s: S) => {
-      const r = await town.model({ taskId: s.taskId, purpose: "plan", system: PLAN_SYSTEM, user: brief(s.task!), maxTokens: 2000, effort: "low", jsonSchema: PLAN_SCHEMA as unknown as Record<string, unknown> });
+      // Only a help: without it the research goes on as usual.
+      const earlier = await town.earlier(s.taskId).catch(() => []);
+      const r = await town.model({ taskId: s.taskId, purpose: "plan", system: PLAN_SYSTEM, user: brief(s.task!) + earlierText(earlier), maxTokens: 2000, effort: "low", jsonSchema: PLAN_SCHEMA as unknown as Record<string, unknown> });
       const p = parse<{ questions: string[]; queries: string[] }>(r.text);
-      return { questions: p.questions.slice(0, 5), queries: p.queries.slice(0, 5), costUsd: r.costUsd, log: [`Planned ${p.queries.length} searches.`] };
+      return { questions: p.questions.slice(0, 5), queries: p.queries.slice(0, 5), earlier, costUsd: r.costUsd, log: [`Planned ${p.queries.length} searches${earlier.length ? `, starting from ${earlier.length} earlier report${earlier.length === 1 ? "" : "s"}` : ""}.`] };
     })
     .addNode("search", async (s: S) => {
       const seen = new Set<string>();
       const hits: SearchHit[] = [];
+      for (const e of s.earlier) {
+        for (const x of e.sources) {
+          if (seen.has(x.url)) continue;
+          seen.add(x.url);
+          hits.push({ title: x.title, url: x.url, snippet: `Cited in the Town's earlier report ${JSON.stringify(e.title)} (${e.date}).` });
+        }
+      }
+      const known = hits.length;
       for (const q of s.queries) {
         for (const h of await town.search(s.taskId, q, 6)) {
           if (seen.has(h.url)) continue;
@@ -96,7 +107,7 @@ export function researchGraph(town: Town) {
           hits.push(h);
         }
       }
-      if (!hits.length) throw new Error("No search results: is SearXNG running?");
+      if (hits.length === known) throw new Error("No search results: is SearXNG running?");
       return { hits: hits.slice(0, 30), log: [`Found ${hits.length} results.`] };
     })
     .addNode("pick", async (s: S) => {

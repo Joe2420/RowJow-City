@@ -42,7 +42,7 @@ export const IdeaInput = z.object({
 export type IdeaInput = z.infer<typeof IdeaInput>;
 
 const STOP_WORDS = new Set(["a", "an", "and", "for", "from", "in", "of", "on", "or", "our", "the", "to", "with", "that", "about"]);
-const words = (s: string) => new Set(s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1 && !STOP_WORDS.has(w)).map((w) => w.replace(/s$/, "")));
+export const words = (s: string) => new Set(s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1 && !STOP_WORDS.has(w)).map((w) => w.replace(/s$/, "")));
 
 /** The same idea in other words: at least half of all the title words are shared. */
 export function sameIdea(a: string, b: string): boolean {

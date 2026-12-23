@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 22 Dec 2026.
+Last updated: 23 Dec 2026.
 
 | Phase | State | Evidence / gate |
 | --- | --- | --- |
@@ -16,7 +16,11 @@ Last updated: 22 Dec 2026.
 | 9. Hardening and scale | In progress | Security review, load test, restore test, failure drills. |
 | Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8, PR 9: bots' demo trades as paper results and evidence) | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
 
-## Phase 9, second part: load, restore and failure drills (in review)
+## Search and earlier work (in review)
+
+A search box over tasks, reports, pages read, projects, ideas, Townhall decisions and lessons. Research starts from the Town's own earlier reports, and the Townhall turns down a repeat of a recent task. Migration `0046_search.sql`. See [DECISIONS/0019](DECISIONS/0019-search-and-earlier-work.md).
+
+## Phase 9, second part: load, restore and failure drills (merged 23 Dec 2026, PR 34)
 
 Tried in the cloud with a made-up year of work (5,000 tasks, 200,000 log entries, 50,000 costs, 322 MB):
 

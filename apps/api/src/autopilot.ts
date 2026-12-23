@@ -6,6 +6,7 @@ import type { Db } from "./db.js";
 import { withTransaction } from "./db.js";
 import { transitionTask } from "./routes/tasks.js";
 import { AUTOPILOT, UNDISCUSSED_SQL, callMeeting, closeMeeting, decideProposal, startTask } from "./routes/townhall.js";
+import { sameWork } from "./search.js";
 import { nextIdea, startIdeaResearch } from "./ideas.js";
 import { nextStepBrief, PROJECT_COLS, type ProjectRow } from "./projects.js";
 import { improveFocus } from "./scorecard.js";
@@ -35,6 +36,8 @@ import { readStop } from "./stop.js";
  *      b. if Research has nothing to do, the best idea the Auditor agreed with gets tested (ideas.ts);
  *      c. a department with an agent and nothing to do gets one improvement
  *         task aimed at its weakest number (see scorecard.ts).
+ *
+ * A follow-up that repeats a task of the last two weeks is turned down (search.ts).
  *
  * The Townhall itself may approve only: an "implement" proposal, with no
  * approval gate, that the Auditor agreed with, in a department with no kill
@@ -247,6 +250,11 @@ export async function autopilotTick(db: Db, stopFile: string, usdPerEur: number,
     for (const p of pending) {
       if (p.project_status === "killed") {
         await decideProposal(tx, stopFile, p.meeting_id, p.id, "rejected", "Its project was stopped for good.", { kind: "townhall" });
+        continue;
+      }
+      const twin = p.kind === "implement" ? await sameWork(tx, p.department_id, p.title) : null;
+      if (twin) {
+        await decideProposal(tx, stopFile, p.meeting_id, p.id, "rejected", twin, { kind: "townhall" });
         continue;
       }
       const gates = await ownerGatesAtStart(tx, p.department_id, p.required_gates);

@@ -1,3 +1,4 @@
+import { earlierReports } from "../search.js";
 import { checkCitations, checkPolicy, actionPayloadHash, type BudgetFacts, type ScopeType } from "@rowjow/policy";
 import { createHash } from "node:crypto";
 import type { FastifyPluginAsync, FastifyReply } from "fastify";
@@ -352,6 +353,14 @@ export function gatewayRoutes({ config, db, model, search, fetchPage, tracer }: 
       // The built-in departments' agents know their job; a department the owner made has to be explained.
       const d = (await db.query<{ name: string; purpose: string }>("SELECT name, purpose FROM departments WHERE id = $1", [task.department_id])).rows[0]!;
       return { ...(BUILT_IN.has(d.name) ? {} : { department: { name: d.name, purpose: d.purpose } }), id: task.id, title: task.title, purpose: task.purpose, acceptanceCriteria: task.acceptance_criteria, status: task.status, reviewing: on.reviewing, reviewerOutcome: fb.rows[0]?.reviewer_outcome ?? null };
+    });
+
+    // What the Town already found out on this subject, so the agent looks for what is still missing.
+    app.get("/tasks/:id/earlier", async (req, reply) => {
+      const { id } = Uuid.parse(req.params);
+      const on = await taskFor(db, me(req), id);
+      if (!on) return refuse(reply, "task_not_found_or_not_yours");
+      return earlierReports(db, id, on.task.title);
     });
 
     app.get("/tasks/:id/sources", async (req, reply) => {

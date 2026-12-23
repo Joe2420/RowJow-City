@@ -174,7 +174,14 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return data as T;
 }
 
+export interface SearchHit {
+  kind: "task" | "report" | "source" | "project" | "idea" | "decision" | "lesson";
+  id: string; title: string; snippet: string; status: string; at: string;
+  open: { kind: "task" | "agent"; id: string } | { kind: "hall" } | { kind: "projects" };
+}
+
 export const api = {
+  search: (q: string) => call<SearchHit[]>("GET", `/api/search?q=${encodeURIComponent(q)}`),
   login: (username: string, password: string) => call<{ ok: true }>("POST", "/auth/login", { username, password }),
   logout: () => call<{ ok: true }>("POST", "/auth/logout", {}),
   session: () => call<{ owner: { id: string; username: string } | null }>("GET", "/auth/session"),

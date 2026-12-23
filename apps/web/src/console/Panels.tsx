@@ -191,7 +191,8 @@ export function TaskDetailView({ id, inDrawer = false }: { id: string; inDrawer?
   const c = d.report?.checks;
   return (
     <>
-      {inDrawer ? null : <h2>{t.title}</h2>}
+      {/* The drawer names only tasks in the console's list; an older one names itself. */}
+      {inDrawer && stamp ? null : <h2>{t.title}</h2>}
       <dl className="facts">
         <div><dt>Status</dt><dd>{t.status.replace(/_/g, " ")}</dd></div>
         <div><dt>Who</dt><dd>{t.assignees.length ? t.assignees.map(name).join(", ") : "nobody yet"}</dd></div>
