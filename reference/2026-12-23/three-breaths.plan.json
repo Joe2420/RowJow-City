@@ -420,7 +420,88 @@
      "pop": "#ffd25e"
     }
    ],
-   "poses": {}
+   "poses": {
+    "b1": {
+     "nudge": [
+      {
+       "x": 0.5,
+       "y": 0.7,
+       "r": 0.17,
+       "dy": -0.01,
+       "turn": 3
+      }
+     ]
+    },
+    "b3": {
+     "nudge": [
+      {
+       "x": 0.5,
+       "y": 0.7,
+       "r": 0.22,
+       "dy": 0.028
+      }
+     ]
+    },
+    "b4": {
+     "seed": 11,
+     "pose": "He breathes in deeply and peacefully. His green eyelids are completely shut, each eye is only one dark curved line, no yellow visible, closed mouth, small peaceful smile, chin a little up, both hands resting flat on his chest.",
+     "gesture": "He breathes in slowly: his chest and the hands on it rise a little. The eyes stay closed."
+    },
+    "b5": {
+     "nudge": [
+      {
+       "x": 0.5,
+       "y": 0.72,
+       "r": 0.2,
+       "dy": -0.015
+      }
+     ]
+    },
+    "b6": {
+     "nudge": [
+      {
+       "x": 0.6,
+       "y": 0.62,
+       "r": 0.11,
+       "dy": -0.012,
+       "turn": 3
+      }
+     ]
+    },
+    "b7": {
+     "nudge": [
+      {
+       "x": 0.37,
+       "y": 0.67,
+       "r": 0.1,
+       "dx": 0.008,
+       "dy": -0.012,
+       "turn": 5
+      }
+     ]
+    },
+    "b8": {
+     "nudge": [
+      {
+       "x": 0.47,
+       "y": 0.72,
+       "r": 0.2,
+       "dy": -0.012
+      }
+     ]
+    },
+    "b9": {
+     "nudge": [
+      {
+       "x": 0.26,
+       "y": 0.68,
+       "r": 0.14,
+       "dy": -0.035,
+       "turn": 6
+      }
+     ]
+    }
+   }
   },
   "koda": {
    "character": {

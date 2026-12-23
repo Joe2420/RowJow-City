@@ -98,11 +98,17 @@
       "delivery": [
         {
           "kind": "fact",
-          "say": "calm and certain, falling, stress on first"
+          "say": "calm and certain, falling, stress on first",
+          "speak": {
+            "koda": "Anger always answers... first!"
+          }
         },
         {
           "kind": "fact",
-          "say": "warm, falling, stress on proud"
+          "say": "warm, falling, stress on proud",
+          "speak": {
+            "koda": "It's rarely the answer you're PROUD of."
+          }
         }
       ],
       "keys": [

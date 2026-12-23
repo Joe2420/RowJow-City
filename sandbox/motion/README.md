@@ -33,6 +33,7 @@ joe on round 9: "Rex having some pauses between phrases feels a bit off". Measur
 
 - Up to three neighbouring sentences (16 words) are read in one take, so the voice makes its own rhythm. The voice server cuts text at a full stop followed by a space and puts pure silence there; `whole` in `voice.py` hides the full stop behind an invisible character, so the server needs no change.
 - Each take is cut into its sentences in the silence between them and every sentence is scored as before. One take wins for the whole group; a sentence that is bad in it may come from another take.
+- A sentence that is still weak after that gets up to ten takes of its own (`solo_*`, numbers from 100); one wins only when it is clearly better. Every chosen piece is listened to alone, so no word of its neighbour is left in it.
 - Between sentences the voice's own silence is kept inside limits: 0.14 to 0.24 s, and 0.36 to 0.48 s for a beat (punchline, worried line, new scene). Rex's are 8% shorter. `"gap"` in a `delivery` entry still sets one by hand. Hesitations inside a line are cut to 0.13 s (0.2 s with a comma).
 - No cut is hard: lines keep some of their own air, faded into soft room tone under the whole track. The music no longer jumps up in every short pause.
 - `python voice.py --rhythm <job folder> ...` prints the gaps the ear hears (24 dB under the voice) and any digital silence. Run it on an old and a new job to compare.
@@ -52,7 +53,7 @@ joe chose the sound of round 5 (22 Dec 2026: "the sound of the old voice is bett
 - `{"kind": "plain", "gap": 0.6}` sets the silence before one line. `music_stop_scene` in the plan stops the music in the silence before that scene.
 - worry: hushed and sinking at the end, just under half a second of silence before it. Keep the pause between sentences 1 and 2 longer than any pause inside sentence 1, or they sound like one.
 - Takes are made in rounds of five: a line stops when its best take scores 3.5 or lower, or after 15 takes (20 for fact, tease and worry). Takes are kept, so a second run only makes what changed.
-- A line that stays weak can get `"speak"` in its `delivery` entry: other punctuation of the same words ("Watch the pile... shrink."), used for every second take. The captions keep the narration.
+- A line that stays weak can get `"speak"` in its `delivery` entry: other punctuation of the same words ("Watch the pile... shrink."), used for every second take. `{"koda": "..."}` does it for one character only. The captions keep the narration.
 - A line slower than its kind should be is hurried by at most 10%.
 
 ## Making the ideas pop

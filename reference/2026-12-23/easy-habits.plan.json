@@ -430,7 +430,78 @@
      "pop": "#ffd25e"
     }
    ],
-   "poses": {}
+   "poses": {
+    "h1": {
+     "gesture": "He nods very slightly, his eyes blink slowly, one eyebrow lifts."
+    },
+    "h2": {
+     "nudge": [
+      {
+       "x": 0.23,
+       "y": 0.6,
+       "r": 0.14,
+       "dx": 0.015,
+       "turn": 9
+      }
+     ]
+    },
+    "h3": {
+     "nudge": [
+      {
+       "x": 0.2,
+       "y": 0.61,
+       "r": 0.15,
+       "dx": -0.022
+      }
+     ]
+    },
+    "h4": {
+     "nudge": [
+      {
+       "x": 0.5,
+       "y": 0.73,
+       "r": 0.24,
+       "dy": -0.02,
+       "turn": 2
+      }
+     ]
+    },
+    "h5": {
+     "nudge": [
+      {
+       "x": 0.2,
+       "y": 0.63,
+       "r": 0.14,
+       "dy": -0.022,
+       "turn": -4
+      }
+     ]
+    },
+    "h6": {
+     "gesture": "He rubs his chin slowly with his fingers and raises one eyebrow."
+    },
+    "h7": {
+     "nudge": [
+      {
+       "x": 0.18,
+       "y": 0.42,
+       "r": 0.17,
+       "turn": 15
+      }
+     ]
+    },
+    "h8": {
+     "nudge": [
+      {
+       "x": 0.27,
+       "y": 0.67,
+       "r": 0.14,
+       "dy": -0.035,
+       "turn": 6
+      }
+     ]
+    }
+   }
   },
   "koda": {
    "character": {
@@ -505,7 +576,82 @@
      "pop": "#ffd25e"
     }
    ],
-   "poses": {}
+   "poses": {
+    "h1": {
+     "gesture": "He nods very slightly, his eyes blink slowly."
+    },
+    "h2": {
+     "seed": 9,
+     "pose": "He says no: one open furry paw is held up flat towards the camera at chest height like a stop sign, head tilted a little, eyebrows up, a doubtful crooked closed mouth, both eyes open, looking at the camera.",
+     "nudge": [
+      {
+       "x": 0.25,
+       "y": 0.68,
+       "r": 0.15,
+       "dx": 0.012,
+       "turn": 8
+      }
+     ]
+    },
+    "h3": {
+     "seed": 9,
+     "pose": "He points far to the side with one straight stretched-out arm, at chest height, towards the edge of the picture. Completely unimpressed deadpan face: both eyes half closed in the same way, flat straight mouth, looking at the camera.",
+     "nudge": [
+      {
+       "x": 0.2,
+       "y": 0.66,
+       "r": 0.15,
+       "dx": -0.02
+      }
+     ]
+    },
+    "h4": {
+     "nudge": [
+      {
+       "x": 0.5,
+       "y": 0.73,
+       "r": 0.24,
+       "dy": -0.02,
+       "turn": 2
+      }
+     ]
+    },
+    "h5": {
+     "nudge": [
+      {
+       "x": 0.33,
+       "y": 0.75,
+       "r": 0.14,
+       "dy": -0.02,
+       "turn": -3
+      }
+     ]
+    },
+    "h6": {
+     "gesture": "He rubs his chin slowly with his paw and raises one eyebrow."
+    },
+    "h7": {
+     "nudge": [
+      {
+       "x": 0.15,
+       "y": 0.53,
+       "r": 0.16,
+       "turn": 14
+      }
+     ]
+    },
+    "h8": {
+     "nudge": [
+      {
+       "x": 0.27,
+       "y": 0.71,
+       "r": 0.14,
+       "dy": -0.035,
+       "turn": 6
+      }
+     ]
+    }
+   }
   }
  }
 }

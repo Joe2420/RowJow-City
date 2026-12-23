@@ -48,7 +48,9 @@ def measure(x, sr, text, key=None, words=None):
     rms = np.array([np.sqrt((x[i:i + hop] ** 2).mean()) for i in range(0, len(f0) * hop, hop)]); loud = rms > rms.max() * 0.04
     last = np.where(loud)[0][-1]
     # The end: from the voiced sound about 300 ms before the last voiced moment to that last moment.
-    v = np.where(ok & (np.arange(len(st)) <= last))[0]; e = v[-1]; tail = v[v > e - 30]
+    v = np.where(ok & (np.arange(len(st)) <= last))[0]
+    if len(v) < 6: return None  # hardly any voice in it
+    e = v[-1]; tail = v[v > e - 30]
     third = max(3, len(tail) // 3); rise = float(np.median(st[tail[-third:]]) - np.median(st[tail[:third]]))
     more = {"end": round(ending(st, ok & (rms > rms.max() * 0.15)), 2)}  # a nearly silent tail is not heard as the ending
     # Speed without the pauses: silences over 120 ms do not count as speaking.

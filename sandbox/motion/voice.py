@@ -74,6 +74,7 @@ def norm(w):
     return re.sub(r"[^a-z0-9]", "", w.lower())
 
 
+SAME = {"wanna": "want to", "gonna": "going to"}  # the listener's spelling of the same words
 NUMBERS = {"40": "forty", "1": "one", "2": "two", "3": "three", "10": "ten", "100": "hundred"}
 
 
@@ -89,6 +90,7 @@ def misheard(a, b):
 def word_times(path, text):
     body, head = multipart([("model", os.environ.get("WHISPER_MODEL", "Systran/faster-whisper-small")), ("response_format", "verbose_json"), ("timestamp_granularities[]", "word"), ("language", "en")], "file", "a.wav", open(path, "rb").read())
     heard = json.loads(http(f"{WHISPER}/v1/audio/transcriptions", body, head))["words"]
+    heard = [{"word": p, "start": h["start"] + (h["end"] - h["start"]) * k / len(ps), "end": h["start"] + (h["end"] - h["start"]) * (k + 1) / len(ps)} for h in heard for ps in [SAME.get(norm(h["word"]), h["word"]).split() or [h["word"]]] for k, p in enumerate(ps)]
     words = text.replace("...", "... ").split()
     a, b = [norm(w) for w in words], [norm(h["word"]) for h in heard]
     at = [None] * len(words)
@@ -196,7 +198,8 @@ def split(x, sr, words, counts):
         if near: r = max(near, key=lambda r: r[1] - r[0]); cuts.append((r[0] + (r[1] - r[0]) * 0.6, r[1] - r[0]))
         else:
             n = sr // 100; p, q = int(lo * 100), max(int(lo * 100) + 1, int(hi * 100)); cuts.append(((p + int(np.argmin([(x[k * n:(k + 1) * n] ** 2).mean() for k in range(p, q)]))) / 100, 0.0))
-    at = [0.0] + [c for c, _ in cuts] + [len(x) / sr]
+    at = [0.0] + [float(c) for c, _ in cuts] + [len(x) / sr]
+    for k in range(1, len(at) - 1): at[k] = min(max(at[k], at[k - 1]), at[-1])  # a sentence the voice skipped is an empty piece
     return [{"from": a, "to": b, "gap": None if k == 0 else round(float(cuts[k - 1][1]), 3)} for k, (a, b) in enumerate(zip(at, at[1:]))]
 
 
@@ -247,16 +250,17 @@ def record(script, job, seed=11, takes=5, most=15):
     d = os.path.join(job, "takes"); os.makedirs(d, exist_ok=True); look = script["look"]; vp = voice_print(look); todo, sets = [], []
     for i, sc in enumerate(lines(script)):
         for a, b in groups(sc):
-            row = [{**l, "scene": i, "n": a + k, "first": a, "with": " ".join(x["text"] for x in sc[a:b]), "say": together(sc[a:b], script, script["scenes"][i]["emotion"])} for k, l in enumerate(sc[a:b])]; todo += row; sets.append(row)
+            row = [{**l, "scene": i, "n": a + k, "first": a, "with": " ".join(x["text"] for x in sc[a:b]), "own": l["say"], "say": together(sc[a:b], script, script["scenes"][i]["emotion"])} for k, l in enumerate(sc[a:b])]; todo += row; sets.append(row)
     old = os.path.join(d, "report.json"); same = lambda l: (l["scene"], l["n"], l["text"], l["kind"], l["say"], l.get("with"), l.get("speak"))
     was = json.load(open(old, encoding="utf8")) if os.path.exists(old) else []; kept = {json.dumps(same(l)): l for l in was}; level = [None]
     raw = lambda row, t: os.path.join(d, f"take_{row[0]['scene']}_{row[0]['n']}_{t}.wav")
+    solo = lambda l, t: os.path.join(d, f"solo_{l['scene']}_{l['n']}_{t}.wav")
     for row in sets:
         before = [kept.get(json.dumps(same(l))) for l in row]
         if was and not all(before):  # takes made for other words or directions are no longer candidates
-            for f in glob.glob(raw(row, "*")): os.remove(f)
+            for f in glob.glob(raw(row, "*")) + [f for l in row for f in glob.glob(solo(l, "*"))]: os.remove(f)
         elif all(before) and all(w["key"] == l["key"] for w, l in zip(before, row)) and len({len(w.get("takes", [])) for w in before}) == 1:
-            for w, l in zip(before, row): l["takes"] = [t for t in w.get("takes", []) if os.path.exists(raw(row, t["take"]))]
+            for w, l in zip(before, row): l["takes"] = [t for t in w.get("takes", []) if os.path.exists(raw(row, t["take"]))]; l["solo"] = [t for t in w.get("solo", []) if os.path.exists(solo(l, t["take"]))]
     def save():
         with open(old + ".new", "w", encoding="utf8") as o: json.dump(todo, o, indent=1, ensure_ascii=False)
         os.replace(old + ".new", old)
@@ -268,34 +272,42 @@ def record(script, job, seed=11, takes=5, most=15):
         x, sr = read_wav(open(f, "rb").read()); words, _, off = word_times(f, " ".join(starred(l["text"]) for l in row)); snap(words, x, sr)
         counts = [len(tokens(l["text"])) for l in row]; out, i = [], 0
         for l, c, cut in zip(row, counts, split(x, sr, words, counts)):
+            skipped = cut["to"] - cut["from"] < 0.15
+            if skipped: cut["from"] = min(cut["from"], len(x) / sr - 0.2); cut["to"] = cut["from"] + 0.2  # such a take never wins
             a, b = int(cut["from"] * sr), int(cut["to"] * sr); y = x[a:b]; s, e = audible(y, sr); a += int(max(0, s - 0.16) * sr); y = x[a:min(b, a + int((e - max(0, s - 0.16) + 0.2) * sr))]
             s, e = audible(y, sr); p = os.path.join(d, f"{l['scene']}_{l['n']}_{t}.wav"); write_wav(p, y, sr); z = a / sr
             ws = settle([{**w, "start": w["start"] - z, "end": w["end"] - z} for w in words[i:i + c]], s, e)
             if "peak" in KINDS[l["kind"]] and l["key"]["at"] + l["key"]["n"] < len(ws): border(y, sr, ws, l["key"]["at"] + l["key"]["n"])
             dips = sum(1 for p0, p1 in quiet_runs(y, sr) if p0 > s and p1 < e and p1 - p0 > 0.12)
-            out.append({"file": p, "wrong": sum(off[i:i + c]), "key_gap": key_gap(ws), "key": key_span(ws, l["key"], e), "spans": [[w["start"], w["end"]] for w in ws], "gap": cut["gap"], "dips": dips, "runs_on": bool(cut["gap"] is not None and cut["gap"] < 0.05)}); i += c
+            out.append({"file": p, "wrong": sum(off[i:i + c]) + 5 * skipped, "key_gap": key_gap(ws), "key": key_span(ws, l["key"], e), "spans": [[w["start"], w["end"]] for w in ws], "gap": cut["gap"], "dips": dips, "runs_on": bool(cut["gap"] is not None and cut["gap"] < 0.05)}); i += c
         return out
-    def batch(rows, name):
+    def batch(rows, name, alone_=False):
         """Takes on the card one by one; the listener (on the processor) checks each while the next is made."""
         made = []
         with ThreadPoolExecutor(4) as ears:
             for row in rows:
-                have = len(row[0].get("takes", [])); there = len(glob.glob(raw(row, "*"))) if not have else 0; pin = pinned(row)
+                have = 100 + len(row[0].get("solo", [])) if alone_ else len(row[0].get("takes", [])); there = len(glob.glob(raw(row, "*"))) if not have else 0; pin = None if alone_ else pinned(row)
                 for t in [pin] if pin is not None else range(have, max(there, have + takes)):
-                    f = raw(row, t)
+                    f = solo(row[0], t) if alone_ else raw(row, t)
                     if not os.path.exists(f):
-                        data = say(row, row[0]["say"], t, look, seed + row[0]["scene"] * 100 + row[0]["n"] * 10)
+                        data = say(row, row[0]["own" if alone_ else "say"], t, look, seed + row[0]["scene"] * 100 + row[0]["n"] * 10)
                         with open(f, "wb") as o: o.write(data)
                     made.append((row, t, ears.submit(check, f, row, t)))
         cut = [(l, t, h) for row, t, c in made for l, h in zip(row, c.result())]
         found = tool(LISTEN, "prosody.py", job, name, [{"file": h["file"], "text": l["text"].replace("*", ""), "key": h["key"], "words": h["spans"]} for l, _, h in cut], os.path.join(d, name + "-out.json"))
         if level[0] is None: level[0] = float(np.median([m["db"] for (l, *_), m in zip(cut, found) if m and l["kind"] == "plain"] or [-20]))
-        for (l, t, h), m in zip(cut, found): l.setdefault("takes", []).append({"take": t, **h, **({**m, "small": small_words(l["text"], l["key"])} if m else {"silent": True})})
+        for (l, t, h), m in zip(cut, found): l.setdefault("solo" if alone_ else "takes", []).append({"take": t, **h, **({**m, "small": small_words(l["text"], l["key"])} if m else {"silent": True})})
         rate(); save()
     def rate():
         for l in todo:
-            for t in l.get("takes", []): t.update(leans_on(l["text"], l["key"], t)); t["score"] = score(None if t.get("silent") else t, l["kind"], vp, t["wrong"], t["key_gap"], level[0], PACE.get(look, 1.0), MIDDLE.get(look))
-    pick = lambda row: choose([list(z) for z in zip(*[[t["score"] for t in l["takes"]] for l in row])])
+            for t in l.get("takes", []) + l.get("solo", []): t.update(leans_on(l["text"], l["key"], t)); t["score"] = score(None if t.get("silent") else t, l["kind"], vp, t["wrong"], t["key_gap"], level[0], PACE.get(look, 1.0), MIDDLE.get(look))
+    def pick(row):
+        """The takes of one group, and its cost. A sentence read by itself only wins when it is clearly better: it does not share the rhythm."""
+        which, cost = choose([list(z) for z in zip(*[[t["score"] for t in l["takes"]] for l in row])]); out = [l["takes"][k] for l, k in zip(row, which)]
+        for i, l in enumerate(row):
+            best = min(l.get("solo") or [out[i]], key=lambda t: t["score"])
+            if best["score"] + 3.0 < out[i]["score"] and pinned(row) is None: out[i] = best
+        return out, cost
     known = [t["db"] for l in todo if l["kind"] == "plain" for t in l.get("takes", []) if "db" in t]
     if known: level[0] = float(np.median(known))
     for row in sets:
@@ -308,15 +320,26 @@ def record(script, job, seed=11, takes=5, most=15):
         weak = [row for row in sets if pinned(row) is None and pick(row)[1] > (3.5 if len(row) == 1 else 5.0) and len(row[0]["takes"]) < most]
         if not weak: break
         print(f"  round {n}, {len(weak)} takes:", "; ".join(row[0]["with"] for row in weak), flush=True); batch(weak, f"round{n}")
+    for n in (1, 2):  # sentences that are still weak get takes of their own
+        weak = [[l] for row in sets if pinned(row) is None and len(row) > 1 for l, t in zip(row, pick(row)[0]) if t["score"] > 6 and len(l.get("solo", [])) < 5 * n] if most else []
+        if weak: print(f"  on their own, {len(weak)} lines:", "; ".join(l["text"] for l, in weak), flush=True); batch(weak, f"solo{n}", True)
     http(f"{VOICE}/free", b"", method="POST")
+    def alone(l, t):
+        """Listens to one cut-out sentence by itself: a word of its neighbour left in it would be heard twice next to another take."""
+        t["wrong_alone"] = sum(word_times(t["file"], starred(l["text"]))[2]); t["wrong"] = max(t["wrong"], t["wrong_alone"])
+    for _ in range(12):  # until every chosen piece is right on its own
+        todo_ = [(l, t) for row in sets for l, t in zip(row, pick(row)[0]) if "wrong_alone" not in t]
+        if not todo_: break
+        with ThreadPoolExecutor(4) as ears: list(ears.map(lambda q: alone(*q), todo_))
+        rate()
     for row in sets:
         which, cost = pick(row)
-        for l, k in zip(row, which): l["best"] = l["takes"][k]; l["pinned"] = pinned(row) is not None; l["file"] = os.path.join(job, f"line_{l['scene']}_{l['n']}.wav")
+        for l, t in zip(row, which): l["best"] = t; l["pinned"] = pinned(row) is not None; l["file"] = os.path.join(job, f"line_{l['scene']}_{l['n']}.wav")
         q = np.mean([np.clip(speed(l["best"], l["kind"], PACE.get(look, 1.0)) / l["best"]["rate"], 0.95, 1.2) for l in row])
         for l in row: l["faster"] = float(np.clip(q, 1.0, 1.1))  # one speed for the whole take, or its rhythm is lost; only slow ones are hurried
         for l, m in zip(row[1:], row): l["flows"] = l["best"]["take"] == m["best"]["take"]
     save()
-    for l in todo: f = l["best"]; print(f"  {l['kind']:8} take {f['take']:2} {f['hz']:5.0f} Hz, end {f.get('end', 0):+5.1f}, {f['rate']:.1f} syl/s, {f['db']:.0f} dB, unlike the voice {unlike(f, vp):.2f}, misheard {f['wrong']}, score {f['score']:5.1f}, small word {max(f.get('over_db', -9), f.get('over_st', -9)):+.1f}, hesitations {f['dips']}, {len(l['takes'])} takes: {l['text']}", flush=True)
+    for l in todo: f = l["best"]; print(f"  {l['kind']:8} take {f['take']:2} {f['hz']:5.0f} Hz, end {f.get('end', 0):+5.1f}, {f['rate']:.1f} syl/s, {f['db']:.0f} dB, unlike the voice {unlike(f, vp):.2f}, misheard {f['wrong']}, score {f['score']:5.1f}, small word {max(f.get('over_db', -9), f.get('over_st', -9)):+.1f}, hesitations {f['dips']}, {len(l['takes'])}+{len(l.get('solo', []))} takes: {l['text']}", flush=True)
 
 
 def emphasis(rows, scenes, job):

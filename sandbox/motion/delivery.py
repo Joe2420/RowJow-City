@@ -69,7 +69,8 @@ def lines(script):
             mood = KINDS[k].get("mood") or {**MOOD, **MOODS.get(script["look"], {})}.get(sc["emotion"], sc["emotion"]); own = o if isinstance(o, dict) else {}; hints = ["", own["say"], own["say"]] if own.get("say") else KINDS[k]["hint"]
             part.append({"text": t, "kind": k, "key": w, "say": [f"{who}. Delivery: {mood}{', ' + h if h else ''}." for h in hints]})
             for q in ("gap", "speak"):
-                if q in own: part[-1][q] = own[q]
+                v = own[q].get(script["look"]) if isinstance(own.get(q), dict) else own.get(q)  # {"koda": ...}: for one character only
+                if v is not None: part[-1][q] = v
         out.append(part)
     return out
 
@@ -221,8 +222,8 @@ def score(m, kind, vp, wrong, key_gap=None, level=None, pace=1.0, middle=None):
     if kind != "question" and end > 0.5: p += 25.0 + 2.0 * end  # a statement that ends going up sounds like a question: only a misheard word is worse
     if "end" in k and end > k["end"]: p += 6.0 + 2.0 * (end - k["end"])
     if k.get("peak"): p += 4.0 * (m.get("key_st", 0) < 0.5) + 4.0 * (m.get("key_db", 0) < 0.5) + 2.0 * max(0, m.get("key_turn", 0) + 2.0)
-    for name, w in (("over_db", 1.5), ("over_st", 0.7)):  # a small word is never the peak of a line
-        if m.get(name, -9) > 0: p += 3.0 + w * m[name]
+    for name, w in (("over_db", 1.5), ("over_st", 0.7)):  # a small word is never the peak of a line (a question's last word goes up, small or not)
+        if m.get(name, -9) > 0 and not (kind == "question" and name == "over_st"): p += 3.0 + w * m[name]
     if "hush" in k and level is not None: p += 0.7 * max(0, m["db"] - (level - k["hush"]))
     if "key_st" in m and not stands_out(m): p += 1.5
     p += 0.8 * m.get("dips", 0) + 3.0 * bool(m.get("runs_on"))  # hesitations inside the line; no silence at all before it

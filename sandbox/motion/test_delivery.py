@@ -2,7 +2,7 @@
 import os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from delivery import KINDS, choose, groups, keys, kinds, leans_on, pause, score
+from delivery import KINDS, choose, groups, keys, kinds, leans_on, lines, pause, score
 from prosody import ending
 from voice import audible, lay, misheard, quiet_runs, settle, shorten_pauses, split, whole
 
@@ -83,6 +83,11 @@ def test_a_take_is_cut_in_the_silence_between_its_sentences():
     assert 0.5 < a["to"] < 0.8 and a["to"] == b["from"] and abs(b["gap"] - 0.3) < 0.04 and a["gap"] is None
 
 
+def test_a_skipped_sentence_gives_an_empty_piece_not_a_crash():
+    x = np.concatenate([tone(0.5), air(0.3), tone(0.6)]); words = [{"start": 0.0, "end": 0.6}, {"start": 1.38, "end": 1.4}, {"start": 0.7, "end": 0.8}]; got = split(x, SR, words, [1, 1, 1])
+    assert len(got) == 3 and all(0 <= g["from"] <= g["to"] <= 1.41 for g in got)
+
+
 def test_the_track_has_the_wanted_silence_and_no_dead_air():
     p = lambda: np.concatenate([air(0.1), tone(0.5), air(0.1)]); x, at = lay([p(), p(), p()], [0, 0.2, 0.42], SR); q = [b - a for a, b in quiet_runs(x, SR) if a > 0.2 and b < at[-1][1]]
     assert len(q) == 2 and abs(q[0] - 0.2) < 0.03 and abs(q[1] - 0.42) < 0.03, q
@@ -101,6 +106,12 @@ def test_a_misheard_word_belongs_to_its_sentence():
 def test_a_word_heard_in_the_silence_goes_back_into_its_sentence():
     ws = settle([{"word": "Here's", "start": 0.1, "end": 0.4}, {"word": "the", "start": 0.4, "end": 0.95}, {"word": "fix.", "start": 1.3, "end": 1.6}], 0.1, 1.0)
     assert ws[-1]["end"] == 1.0 and all(b["end"] - b["start"] >= 0.08 for b in ws) and all(a["end"] <= b["start"] + 1e-6 for a, b in zip(ws, ws[1:])), ws
+
+
+def test_a_line_can_be_written_for_one_character():
+    s = {"look": "koda", "scenes": [{"narration": "One. Two.", "emotion": "calm", "delivery": [{"kind": "fact", "speak": {"koda": "One!"}}, {"kind": "fact", "speak": "Two!"}]}]}
+    assert [l.get("speak") for l in lines(s)[0]] == ["One!", "Two!"]
+    assert [l.get("speak") for l in lines({**s, "look": "rex"})[0]] == [None, "Two!"]
 
 
 if __name__ == "__main__":
