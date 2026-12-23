@@ -1,6 +1,6 @@
 # 0019 Search, and work the Town already did
 
-Date: 23 Dec 2026. Status: in review.
+Date: 23 Dec 2026. Status: merged 23 Dec 2026 (PR 35).
 
 ## Context
 

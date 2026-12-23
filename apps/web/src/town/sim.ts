@@ -117,6 +117,8 @@ export function describe(e: TownEvent, names: ReadonlyMap<string, string>): stri
     case "system.stop.set": return `${who} pressed the emergency stop${refused}`;
     case "system.stop.clear": return `${who} cleared the emergency stop${refused}`;
     case "task.create": return `${who} proposed a task: ${String(args.title ?? "")}${refused}`;
+    case "task.comment.add": return `${who} commented on a task`;
+    case "task.file.add": return `${who} added a file to a task: ${String(args.name ?? "")}`;
     case "task.transition": return `${who} moved a task to ${String(args.to ?? "?").replace("_", " ")}${refused}`;
     case "approval.approve": return `${who} approved a request${refused}`;
     case "approval.reject": return `${who} rejected a request${refused}`;

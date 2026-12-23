@@ -32,7 +32,7 @@ describe("report view", () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
       if (init?.method === "POST") { posted.push(`${url} ${String(init.body)}`); return new Response("{}", { status: 200 }); }
       if (url === "/api/tasks/t1") return new Response(JSON.stringify({ task, report: { id: "r", version: 2, author_id: "a1", body_md: "Text [1].", checks: { ok: true, cited: [1], problems: [], citedParagraphShare: 1 }, created_at: "x" }, sources: [{ id: "s", url: "https://a.example/", final_url: "javascript:alert(1)", title: "Bad link", chars: 10, fetched_at: "x" }], cost: { usd: 0.084, modelCalls: 8 } }));
-      return new Response("[]", { status: 200 });
+      return new Response(url.endsWith("/notes") ? `{"comments":[],"files":[]}` : "[]");
     }));
     render(<TaskDetailView id="t1" />);
     await screen.findByText("Report v2");
@@ -52,7 +52,7 @@ describe("report view", () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
       if (init?.method === "POST") { posted.push(`${url} ${String(init.body)}`); return new Response("{}", { status: 200 }); }
       if (url === "/api/tasks/t2") return new Response(JSON.stringify({ task, report: null, sources: [], cost: { usd: 0, modelCalls: 0 } }));
-      return new Response("[]", { status: 200 });
+      return new Response(url.endsWith("/notes") ? `{"comments":[],"files":[]}` : "[]");
     }));
     render(<TaskDetailView id="t2" />);
     fireEvent.change(await screen.findByLabelText("What should change"), { target: { value: "Compare prices too" } });
@@ -72,7 +72,7 @@ describe("console task view", () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {
       if (url === "/api/tasks/t9") return new Response(JSON.stringify({ task, report: { id: "r", version: 1, author_id: "a", body_md: "# Findings\n\nText [1].", checks: { ok: true, cited: [1], problems: [], citedParagraphShare: 1 }, created_at: "x" }, sources: [], cost: { usd: 0.36, modelCalls: 4 } }));
       if (url === "/api/costs") return new Response(JSON.stringify({ budgets: [], topTasks: [] }));
-      return new Response("[]");
+      return new Response(url.endsWith("/notes") ? `{"comments":[],"files":[]}` : "[]");
     }));
     render(<><Console /><SidePanel /></>);
     fireEvent.click(screen.getByText("Backtesting tools"));
@@ -90,7 +90,7 @@ describe("credit top-up", () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
       if (init?.method === "POST") { posted.push(url); return new Response(JSON.stringify({ ok: true, spentBefore: 14.2, limit: 15 })); }
       if (url === "/api/costs") return new Response(JSON.stringify({ budgets: [posted.length ? cap("0", new Date().toISOString()) : cap("14.2", null)], topTasks: [], modelUsdThisMonth: 14.2 }));
-      return new Response("[]");
+      return new Response(url.endsWith("/notes") ? `{"comments":[],"files":[]}` : "[]");
     }));
     render(<CostsPanel />);
     fireEvent.click(await screen.findByText("I topped up my credits"));
@@ -116,7 +116,7 @@ describe("code changes", () => {
       if (init?.method === "POST") { posted.push(url); pushed = true; return new Response(JSON.stringify({ branch: "agent/greet", sha: "a", url: "https://github.com/o/r/compare/agent/greet?expand=1" })); }
       if (url === "/api/tasks/c1") return new Response(JSON.stringify({ task, report: { id: "r", version: 1, author_id: "a1", body_md: body, checks: { kind: "code", ok: true, problems: [], files: ["packages/policy/src/check.ts"], protected: ["packages/policy/src/check.ts"] }, created_at: "x" }, sources: [], cost: { usd: 0.2, modelCalls: 4 } }));
       if (url === "/api/tasks/c1/code") return new Response(JSON.stringify({ workspace: { branch: "agent/greet", base_sha: "b", pushed_sha: pushed ? "a" : null, push_url: pushed ? "https://github.com/o/r/compare/agent/greet?expand=1" : null, pushed_at: null } }));
-      return new Response("[]");
+      return new Response(url.endsWith("/notes") ? `{"comments":[],"files":[]}` : "[]");
     }));
     const { container } = render(<TaskDetailView id="c1" />);
     await screen.findByText("Report v1");
@@ -137,7 +137,7 @@ describe("videos", () => {
     let ok = true;
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {
       if (url === "/api/tasks/m1") return new Response(JSON.stringify({ task, report: { id: "r", version: 1, author_id: "a1", body_md: "# Video\n\n## Script", checks: { kind: "media", ok, problems: ok ? [] : ["Render v2 failed: no image"], renderVersion: 2, format: "vertical" }, created_at: "x" }, sources: [], cost: { usd: 0.1, modelCalls: 2 } }));
-      return new Response("[]");
+      return new Response(url.endsWith("/notes") ? `{"comments":[],"files":[]}` : "[]");
     }));
     const { container, unmount } = render(<TaskDetailView id="m1" />);
     await screen.findByText("Report v1");
@@ -161,7 +161,7 @@ describe("video style guide", () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
       if (init?.method === "POST") { posted.push([url, String(init.body)]); return new Response(JSON.stringify({ ok: true })); }
       if (url === "/api/tasks/s1") return new Response(JSON.stringify({ task, report: { id: "r", version: 1, author_id: "a1", body_md: "# Hooks\n\nStart with a number [1].", checks: { ok: true, problems: [], citedParagraphShare: 1 }, created_at: "x" }, sources: [], cost: { usd: 0.3, modelCalls: 3 } }));
-      return new Response("[]");
+      return new Response(url.endsWith("/notes") ? `{"comments":[],"files":[]}` : "[]");
     }));
     render(<TaskDetailView id="s1" />);
     const btn = await screen.findByText("Use as video style guide");
@@ -186,7 +186,7 @@ describe("paper desk", () => {
       if (init?.method === "POST") { posted.push(url); return new Response(JSON.stringify({ taskId: "t9", assigned: true })); }
       if (url === "/api/paper/desk") return new Response(JSON.stringify(desk));
       if (url === "/api/paper/positions/p1/candles") return new Response(JSON.stringify({ symbol: "BTCUSDT", candles: [[Date.parse("2026-12-14T19:55:00Z"), 99, 101, 98.5, 100], [Date.parse("2026-12-14T20:00:00Z"), 100, 101.5, 99.5, 101]] }));
-      return new Response("[]");
+      return new Response(url.endsWith("/notes") ? `{"comments":[],"files":[]}` : "[]");
     }));
     const { container } = render(<PaperDesk />);
     await screen.findByText("Paper trading desk");
@@ -209,7 +209,7 @@ describe("finance report", () => {
     useTown.setState({ tasks: [task], agents: [] });
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {
       if (url === "/api/tasks/f1") return new Response(JSON.stringify({ task, report: { id: "r", version: 1, author_id: "a1", body_md: "# Finance\n\n## Figures from the Town's records (2026-12)\n- Town, actual: net EUR 0.00.", checks: { kind: "finance", ok: true, problems: [] }, created_at: "x" }, sources: [], cost: { usd: 0.1, modelCalls: 2 } }));
-      return new Response("[]");
+      return new Response(url.endsWith("/notes") ? `{"comments":[],"files":[]}` : "[]");
     }));
     const { container } = render(<TaskDetailView id="f1" />);
     await screen.findByText("Report v1");

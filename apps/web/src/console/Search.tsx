@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, type SearchHit } from "../api";
 import { useTown } from "../store";
 
-const KIND: Record<SearchHit["kind"], string> = { task: "Tasks", report: "Reports", source: "Pages read", project: "Projects", idea: "Ideas", decision: "Townhall decisions", lesson: "Lessons" };
+const KIND: Record<SearchHit["kind"], string> = { task: "Tasks", report: "Reports", source: "Pages read", project: "Projects", idea: "Ideas", decision: "Townhall decisions", lesson: "Lessons", comment: "Your comments", file: "Your files" };
 const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
 
 /** One box over everything the Town wrote down. Results appear as you type; a click opens the thing itself. */
