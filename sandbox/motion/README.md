@@ -62,6 +62,7 @@ joe on round 10: "getting way better, some small pronouncing errors". `pronounce
 
 - Every chosen line is heard twice, in its take and alone; the finished track is heard per scene and as a whole. A misheard word counts in either hearing, an unsure or swallowed one only when both find fault with that word.
 - A flagged phrase is said again by itself: new seeds, "a little slower, every word clear", never hurried afterwards, at most 15 takes. The take with the fewest flagged words wins if it still passes the stress, ending, pause and voice checks (`fails`).
+- The listener guesses badly said words from their sentence, so a strict one hears every chosen line twice more under soft noise. A word it misses both times is `weak`; such a line gets up to 10 clearer takes. It found all the weak spots of round 10 that were known by ear. Some short words stay weak in every take.
 - A line that is only unclear in the finished track is replaced too; of at most three tracks the clearest is kept.
 - `voices/lexicon.json` respells words for the voice only (`all`, `rex`, `koda`; the captions keep the script's spelling). Years need no entry: 2014 is read as "twenty fourteen". Add a word when it keeps coming back in the log.
 - `reference/pronunciation-log.jsonl` has one line per video: how many words, how many flagged and which, and what is misheard under the music. The nightly practice (`apps/api`, `pnpm studio:practice`) counts the unclear words too and takes their share times 5 off its score.

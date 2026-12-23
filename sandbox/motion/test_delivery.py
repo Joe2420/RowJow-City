@@ -131,14 +131,14 @@ def test_an_unclear_word_is_flagged():
 
 def test_a_clearer_take_must_pass_the_other_checks():
     good = {"end": -3.0, "rise": -2.0, "over_db": -3.0}
-    assert not fails(good, "fact", 0.8) and fails({**good, "end": 2.0}, "fact", 0.8) and fails({**good, "over_db": 1.0}, "fact", 0.8) and fails({**good, "runs_on": True}, "fact", 0.8) and fails(good, "fact", 1.6)
+    assert not fails(good, "fact", 0.8) and fails({**good, "end": 2.0}, "fact", 0.8) and fails({**good, "over_db": 1.0}, "fact", 0.8) and fails({**good, "key_st": -10.8, "key_db": 0.0}, "fact", 0.8) and fails({**good, "runs_on": True}, "fact", 0.8) and fails(good, "fact", 1.6)
     assert fails(good, "question", 0.8) and not fails({**good, "rise": 4.0, "end": 5.0}, "question", 0.8)
 
 
 def test_the_log_keeps_one_line_per_video():
     import tempfile
     with tempfile.TemporaryDirectory() as d:
-        f = os.path.join(d, "log.jsonl"); log("a", "rex", 10, [{"word": "bad", "why": "misheard", "heard": "bat"}], [], f); log("b", "koda", 10, [], [], f); log("a", "rex", 10, [], [], f)
+        f = os.path.join(d, "log.jsonl"); log("a", "rex", 10, [{"word": "bad", "why": "misheard", "heard": "bat"}], [], path=f); log("b", "koda", 10, [], [], path=f); log("a", "rex", 10, [], [], path=f)
         assert [l.count('"flagged": 0') for l in open(f, encoding="utf8")] == [1, 1]
 
 

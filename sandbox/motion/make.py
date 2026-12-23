@@ -165,8 +165,8 @@ def one(job, redo, stop, name=""):
     T.run("sound", finish)
     def words():
         import pronounce
-        n, bad, mix = speech.listen_twice(job, p("video.mp4")); r = pronounce.log(name or os.path.basename(job), script["look"], n, [f for b in bad.values() for f in b.values()], mix)
-        print(f"  {r['flagged']} of {n} words not clear: {r['which']}; misheard under the music: {r['under_music']}", flush=True)
+        n, bad, mix, weak = speech.listen_twice(job, p("video.mp4")); r = pronounce.log(name or os.path.basename(job), script["look"], n, [f for b in bad.values() for f in b.values()], mix, weak)
+        print(f"  {r['flagged']} of {n} words not clear: {r['which']}; misheard under the music: {r['under_music']}; weak: {r['weak']}", flush=True)
     T.run("listening to the video", words)
     print("total", round(sum(T.rows.values()) / 60, 1), "min;", p("video.mp4"))
 

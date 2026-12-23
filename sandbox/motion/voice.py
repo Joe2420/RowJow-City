@@ -174,6 +174,17 @@ def faults(ws):
     return {i: w["flag"] for i, w in enumerate(ws) if "flag" in w}
 
 
+def weak_words(path, text, tag=""):
+    """The strict listener: the same sound twice under soft noise, like a phone in a busy room. A word that both times is not heard well is weak. In clean
+    sound the listener guesses it from the sentence: it did not notice round 10's "And the bad thing?" and "Three slow breaths" every time."""
+    from scipy.signal import butter, sosfilt
+    x, sr = read_wav(open(path, "rb").read()); x = np.pad(x, int(sr * 0.3)); r = np.sqrt((x[np.abs(x) > 0.01] ** 2).mean()) if (np.abs(x) > 0.01).any() else 0.05; got = []
+    for seed in (1, 2):
+        z = sosfilt(butter(1, [150, 3500], "band", fs=sr, output="sos"), np.random.default_rng(seed).standard_normal(len(x))); p = f"{path[:-4]}{tag}_noise{seed}.wav"
+        write_wav(p, (x + z / z.std() * r * 0.5) * 0.6, sr); got.append(faults(word_times(p, text)[0])); os.remove(p)
+    return {i: f for i, f in got[0].items() if i in got[1]}
+
+
 def say(row, look_say, take, look, seed):
     """One take of one to three sentences. Qwen follows the spoken direction. If its server is down the run stops: another voice in the middle of a video is worse than no video.
     With VOICE_STANDIN=1 Chatterbox reads the lines instead, with its emotion settings."""
@@ -318,15 +329,16 @@ def record(script, job, seed=11, takes=5, most=15):
     def flags(t):
         """The words of a take that are not clear, in two hearings (in its take and alone), and in the finished track if it was tried there."""
         a, b = ({int(i): f for i, f in t.get(k, {}).items()} for k in ("heard1", "heard2")); return list({**(agree(a, b) if "heard2" in t else a), **{int(i): f for i, f in t.get("in_track", {}).items()}}.values())
+    unclear = lambda t, unknown=99: (len(flags(t)), len(t["weak"]) if "weak" in t else unknown)
     def pick(row):
         """The takes of one group, and its cost. A sentence read by itself only wins when it is clearly better: it does not share the rhythm."""
         which, cost = choose([list(z) for z in zip(*[[t["score"] for t in l["takes"]] for l in row])]); out = [l["takes"][k] for l, k in zip(row, which)]
         for i, l in enumerate(row):
             best = min(l.get("solo") or [out[i]], key=lambda t: t["score"])
             if best["score"] + 3.0 < out[i]["score"] and pinned(row) is None: out[i] = best
-            if flags(out[i]) and pinned(row) is None:  # a clearer take, if it still passes the stress, ending, pause and voice checks
-                ok = [t for t in l["takes"] + l.get("solo", []) if len(flags(t)) < len(flags(out[i])) and not fails(t, l["kind"], unlike(t, vp))]
-                if ok: out[i] = min(ok, key=lambda t: (len(flags(t)), t["score"]))
+            if unclear(out[i], 0) > (0, 0) and pinned(row) is None:  # a clearer take, if it still passes the stress, ending, pause and voice checks
+                ok = [t for t in l["takes"] + l.get("solo", []) if unclear(t) < unclear(out[i], 0) and (flags(out[i]) or t["score"] < out[i]["score"] + 10) and not fails(t, l["kind"], unlike(t, vp))]
+                if ok: out[i] = min(ok, key=lambda t: (*unclear(t), t["score"]))
         return out, cost
     old_ones = [(row, l, t, raw(row, t["take"]) if k == "takes" else solo(l, t["take"])) for row in sets for l in row for k in ("takes", "solo") for t in l.get(k, []) if "heard1" not in t]
     if old_ones:  # takes from before the word check: listen to them once more
@@ -351,18 +363,23 @@ def record(script, job, seed=11, takes=5, most=15):
         if weak: print(f"  on their own, {len(weak)} lines:", "; ".join(l["text"] for l, in weak), flush=True); batch(weak, f"solo{n}", True)
     def alone(l, t):
         """Listens to one cut-out sentence by itself: a word of its neighbour left in it would be heard twice next to another take."""
-        ws, _, off = word_times(t["file"], starred(l["text"])); t["wrong_alone"] = sum(off); t["heard2"] = faults(ws); t["wrong"] = max(t["wrong"], t["wrong_alone"])
+        ws, _, off = word_times(t["file"], starred(l["text"])); t["wrong_alone"] = sum(off); t["heard2"] = faults(ws); t["weak"] = weak_words(t["file"], starred(l["text"])); t["wrong"] = max(t["wrong"], t["wrong_alone"])
     def listen_alone():
         for _ in range(30):  # until every chosen piece is right on its own
-            todo_ = [(l, t) for row in sets for l, t in zip(row, pick(row)[0]) if "heard2" not in t]
+            todo_ = [(l, t) for row in sets for l, t in zip(row, pick(row)[0]) if "weak" not in t]
             if not todo_: break
             with ThreadPoolExecutor(4) as ears: list(ears.map(lambda q: alone(*q), todo_))
             rate()
     listen_alone()
-    for n in range(1, 4):  # a phrase with an unclear word is said again: new seeds, a little slower, at most 15 takes
-        weak = [[l] for row in sets if pinned(row) is None for l, t in zip(row, pick(row)[0]) if flags(t) and sum(bool(x.get("clear")) for x in l.get("solo", [])) < 15] if most else []
+    def hear_more(ts):
+        with ThreadPoolExecutor(4) as ears: list(ears.map(lambda q: alone(*q), [(l, t) for l, t in ts if "weak" not in t and not fails(t, l["kind"], unlike(t, vp))]))
+        rate(); listen_alone()
+    for n in range(1, 4):  # a phrase with an unclear word is said again: new seeds, a little slower, at most 15 takes (10 when only the strict listener minds)
+        now = [(l, t) for row in sets if pinned(row) is None for l, t in zip(row, pick(row)[0]) if unclear(t) > (0, 0)]
+        if n == 1: hear_more([(l, t) for l, was_ in now for t in sorted((t for t in l["takes"] + l.get("solo", []) if t["score"] < was_["score"] + 6), key=lambda t: t["score"])[:5]])  # first the good takes there are
+        weak = [[l] for row in sets if pinned(row) is None for l, t in zip(row, pick(row)[0]) if unclear(t) > (0, 0) and sum(bool(x.get("clear")) for x in l.get("solo", [])) < (15 if flags(t) else 10)] if most else []
         if not weak: break
-        print(f"  clearer, round {n}:", "; ".join(f"{l['text']} [{', '.join(f['word'] + ' ' + f['why'] for f in flags(t))}]" for l, in weak for t in [pick(next(r for r in sets if l in r))[0][next(r for r in sets if l in r).index(l)]]), flush=True); batch(weak, f"clear{n}", True, True); listen_alone()
+        print(f"  clearer, round {n}:", "; ".join(l["text"] for l, in weak), flush=True); batch(weak, f"clear{n}", True, True); hear_more([(l, t) for l, in weak for t in l["solo"] if t.get("clear")])
     http(f"{VOICE}/free", b"", method="POST")
     for row in sets:
         which, cost = pick(row)
@@ -439,7 +456,8 @@ def rhythm(job):
 
 def listen_twice(job, video=None):
     """The words that are not clear in a finished track: each scene is heard on its own and once more in the whole track. With `video` that file is heard
-    too, music and all, and only what is misheard there counts. Returns (words, {(scene, line): {word number: flag}}, the misheard ones under the music)."""
+    too, music and all, and only what is misheard there counts. Returns (words, {(scene, line): {word number: flag}}, the misheard ones under the music,
+    the ones the strict listener minds)."""
     x, sr = read_wav(open(os.path.join(job, "voice.wav"), "rb").read()); v = json.load(open(os.path.join(job, "voice.json"), encoding="utf8")); d = os.path.join(job, "takes"); jobs = []
     for i, s in enumerate(v["scenes"]):
         p = os.path.join(d, f"scene_{i}.wav"); write_wav(p, x[int(max(0, s["lines"][0]["start"] - 0.12) * sr):int((s["lines"][-1]["end"] + 0.16) * sr)], sr); jobs.append((p, " ".join(l["text"] for l in s["lines"])))
@@ -452,19 +470,19 @@ def listen_twice(job, video=None):
         for r, l in enumerate(s["lines"]):
             c = len(tokens(l["text"])); mine = {q - j: f for q, f in both.items() if j <= q < j + c}; j += c
             if mine: out[i, r] = mine
-    return sum(n), out, [f for f in got[-1].values() if f["why"] == "misheard"] if video else []
+    return sum(n), out, [f for f in got[-1].values() if f["why"] == "misheard"] if video else [], list(weak_words(os.path.join(job, "voice.wav"), everything).values())
 
 
 def make(script, job, rounds=3):
     """The voice track. The finished track is heard again: a line that is only unclear there gets another take, and the clearest track is kept."""
     best, keep = None, ("voice.wav", "voice.json"); d = os.path.join(job, "takes"); rep = os.path.join(d, "report.json")
     for n in range(rounds):
-        record(script, job); assemble(script, job); words, bad, _ = listen_twice(job); count = sum(len(f) for f in bad.values())
-        print(f"  track {n + 1}: {count} of {words} words not clear" + "".join(f"; {f['word']} {f['why']}" + (f" (heard {f['heard']})" if f.get("heard") else "") for q in bad.values() for f in q.values()), flush=True)
+        record(script, job); assemble(script, job); words, bad, _, weak = listen_twice(job); count = (sum(len(f) for f in bad.values()), len(weak))
+        print(f"  track {n + 1}: {count[0]} of {words} words not clear, {count[1]} weak ({', '.join(f['word'] for f in weak)})" + "".join(f"; {f['word']} {f['why']}" + (f" (heard {f['heard']})" if f.get("heard") else "") for q in bad.values() for f in q.values()), flush=True)
         if best is None or count < best:
             best = count
             for f in keep: shutil.copy(os.path.join(job, f), os.path.join(d, "best_" + f))
-        if not count or n == rounds - 1: break
+        if not count[0] or n == rounds - 1: break
         rows = json.load(open(rep, encoding="utf8")); seen = {}
         for l in rows:
             r = seen[l["scene"]] = seen.get(l["scene"], -1) + 1
@@ -479,4 +497,4 @@ if __name__ == "__main__" and sys.argv[1:2] == ["--rhythm"]:
     for j in sys.argv[2:]: rhythm(j)
 if __name__ == "__main__" and sys.argv[1:2] == ["--words"]:
     for j in sys.argv[2:]:
-        f = os.path.join(j, "video.mp4"); n, bad, mix = listen_twice(j, f if os.path.exists(f) else None); print(f"{os.path.basename(os.path.normpath(j))}: {sum(len(b) for b in bad.values())} of {n} words not clear", [f for b in bad.values() for f in b.values()], "| misheard under the music:", mix, flush=True)
+        f = os.path.join(j, "video.mp4"); n, bad, mix, weak = listen_twice(j, f if os.path.exists(f) else None); print(f"{os.path.basename(os.path.normpath(j))}: {sum(len(b) for b in bad.values())} of {n} words not clear", [f for b in bad.values() for f in b.values()], "| misheard under the music:", mix, f"| {len(weak)} weak:", [w["word"] for w in weak], flush=True)
