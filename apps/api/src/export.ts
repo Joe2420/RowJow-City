@@ -28,7 +28,7 @@ const LISTS: Array<[file: string, sql: string]> = [
   ["tasks.csv", "SELECT t.id, t.title, d.name AS department, p.name AS project, t.status, t.purpose, t.acceptance_criteria, t.requested_by, t.reviewer_outcome, t.status_note, t.created_at, t.updated_at FROM tasks t JOIN departments d ON d.id = t.department_id LEFT JOIN projects p ON p.id = t.project_id ORDER BY t.created_at"],
   ["comments.csv", "SELECT c.task_id, t.title AS task, c.body, c.created_at FROM task_comments c JOIN tasks t ON t.id = c.task_id ORDER BY c.created_at"],
   ["pages-read.csv", "SELECT s.task_id, t.title AS task, s.title, s.final_url, s.fetched_at FROM task_sources s JOIN tasks t ON t.id = s.task_id ORDER BY s.fetched_at"],
-  ["departments.csv", "SELECT id, name, purpose, status, created_at FROM departments ORDER BY name"],
+  ["departments.csv", "SELECT id, name, purpose, success_metrics::text AS success_metrics, operating_rules, risk_notes, status, created_at FROM departments ORDER BY name"],
   ["agents.csv", "SELECT a.id, a.display_name, a.role, d.name AS department, a.mission, a.status, a.created_at FROM agents a LEFT JOIN departments d ON d.id = a.department_id ORDER BY a.display_name"],
   ["projects.csv", "SELECT p.id, p.name, d.name AS department, p.status, p.target_problem, p.validation_milestone, p.success_metrics, p.risk_register, p.kill_criteria, p.kill_by, p.max_spend_eur, p.monthly_budget_eur, p.validated_at, p.status_note, p.created_at FROM projects p JOIN departments d ON d.id = p.department_id ORDER BY p.created_at"],
   ["ideas.csv", "SELECT id, title, problem, customer, idea, confidence, status, decision_note, created_at FROM opportunities ORDER BY created_at"],

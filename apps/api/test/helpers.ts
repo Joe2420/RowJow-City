@@ -1,3 +1,4 @@
+import { noDrafter } from "../src/department-draft.js";
 import { noMusicMaker } from "../src/media/music.js";
 import { noWriter } from "../src/media/writer.js";
 import { noStudio } from "../src/media/studio.js";
@@ -27,7 +28,7 @@ export interface TestCtx {
 }
 
 /** Fresh schema, all migrations, one owner, and an app connected as the least-privilege role. */
-export async function setup(stopFile = `/tmp/rowjow-test-stop-${process.pid}`, opts: { runtime?: AgentRuntime } & Partial<Pick<AppDeps, "model" | "search" | "fetchPage" | "sandbox" | "semgrep" | "osv" | "workspaces" | "voice" | "renderer" | "mediaDir" | "footage" | "music" | "writer" | "studio" | "prices" | "backups">> = {}): Promise<TestCtx> {
+export async function setup(stopFile = `/tmp/rowjow-test-stop-${process.pid}`, opts: { runtime?: AgentRuntime } & Partial<Pick<AppDeps, "model" | "search" | "fetchPage" | "sandbox" | "semgrep" | "osv" | "workspaces" | "voice" | "renderer" | "mediaDir" | "footage" | "music" | "writer" | "studio" | "prices" | "backups" | "drafter">> = {}): Promise<TestCtx> {
   const ownerDb = new pg.Client({ connectionString: OWNER_URL });
   await ownerDb.connect();
   await ownerDb.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
@@ -41,7 +42,7 @@ export async function setup(stopFile = `/tmp/rowjow-test-stop-${process.pid}`, o
     STOP_FILE: stopFile,
   });
   const db = createPool(APP_URL);
-  const app = await buildApp({ config, db, prices: disabledPrices, semgrep: noSemgrep, osv: noOsv, music: noMusicMaker, writer: noWriter, studio: noStudio, ...opts });
+  const app = await buildApp({ config, db, prices: disabledPrices, semgrep: noSemgrep, osv: noOsv, music: noMusicMaker, writer: noWriter, studio: noStudio, drafter: noDrafter, ...opts });
   return {
     app,
     db,

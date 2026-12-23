@@ -90,7 +90,7 @@ describe("details window", () => {
     await waitFor(() => expect(calls).toContain('POST /api/departments/d5/hire {"name":"Scout"}'));
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Support" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(calls).toContain('PATCH /api/departments/d5 {"name":"Support","purpose":"Answers customers."}'));
+    await waitFor(() => expect(calls).toContain('PATCH /api/departments/d5 {"name":"Support","purpose":"Answers customers.","successMetrics":[],"operatingRules":"","riskNotes":""}'));
     fireEvent.click(screen.getByRole("button", { name: "Close department" }));
     await waitFor(() => expect(calls).toContain('POST /api/departments/d5/close {"reason":"Not needed"}'));
     useTown.getState().select({ kind: "department", id: "d1" });

@@ -16,6 +16,10 @@ Last updated: 23 Dec 2026.
 | 9. Hardening and scale | In progress | Security review, load test, restore test, failure drills. |
 | Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8, PR 9: bots' demo trades as paper results and evidence) | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
 
+## A department from a plain sentence (in review)
+
+joe describes a department in a sentence and the free local model fills in the form, with goals, rules and risks. Nothing is made until he adds it. No migration. See [DECISIONS/0022](DECISIONS/0022-departments-from-a-sentence.md).
+
 ## Alerts, data export and settings (in review)
 
 A bell with what needs joe or went wrong, a Settings page, backups on demand, and the Town's work as one ZIP. No migration. See [DECISIONS/0021](DECISIONS/0021-alerts-export-settings.md).
