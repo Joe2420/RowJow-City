@@ -25,3 +25,8 @@ ignoredOptionalDependencies:
   - "@rolldown/binding-linux-arm64-musl"
   - "lightningcss-linux-x64-musl"
   - "lightningcss-linux-arm64-musl"
+# linkedom (page reading) pulls in htmlparser2 10, whose domutils 3 has six
+# published denial-of-service advisories (23 Dec 2026). Remove this once
+# linkedom uses htmlparser2 12.
+overrides:
+  "htmlparser2>domutils": 4.1.2
