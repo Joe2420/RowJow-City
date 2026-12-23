@@ -157,14 +157,25 @@ async function transition(
 }
 
 /** Owner task routes: create, assign, move. */
+const FINISHED = ["completed", "rejected", "cancelled", "archived"];
+/** How many finished tasks the console's list holds; older ones stay in the database (?all=true). */
+const FINISHED_SHOWN = 500;
+
 export function taskRoutes({ config, db }: AppDeps): FastifyPluginAsync {
   return async (app) => {
     app.addHook("preHandler", requireOwner(db));
     const owner = (req: { principal: { id: string } | null }) => req.principal!.id;
 
     app.get("/tasks", async (req) => {
-      const q = z.object({ status: z.enum(TASK_STATES).optional() }).parse(req.query);
-      return (await db.query(`SELECT * FROM tasks ${q.status ? "WHERE status = $1" : ""} ORDER BY priority, created_at`, q.status ? [q.status] : [])).rows;
+      const q = z.object({ status: z.enum(TASK_STATES).optional(), all: z.enum(["true", "false"]).optional() }).parse(req.query);
+      if (q.status) return (await db.query("SELECT * FROM tasks WHERE status = $1 ORDER BY priority, created_at", [q.status])).rows;
+      if (q.all === "true") return (await db.query("SELECT * FROM tasks ORDER BY priority, created_at")).rows;
+      // The console asks for this on every change, so it gets all open work but only the latest finished tasks.
+      return (await db.query(
+        `SELECT * FROM tasks WHERE NOT (status = ANY($1))
+         UNION ALL (SELECT * FROM tasks WHERE status = ANY($1) ORDER BY updated_at DESC, id LIMIT $2)
+         ORDER BY priority, created_at`, [FINISHED, FINISHED_SHOWN],
+      )).rows;
     });
 
     // One task with everything the owner needs to judge it: latest report, its checks, sources and cost.

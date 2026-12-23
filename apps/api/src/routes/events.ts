@@ -19,14 +19,24 @@ export interface TownEvent {
 
 const EVENT_COLUMNS = "seq_no, occurred_at, actor_type, actor_id, action, target_type, target_id, outcome, args_summary";
 
+const RETRY_MS = { first: 250, most: 10_000 };
+
 /**
  * Fans out every new audit event to live subscribers. The 3D Town animates
  * only from these, so every movement maps to a real, logged change.
- * One LISTEN connection, opened when the first subscriber arrives.
+ * One LISTEN connection, opened when the first subscriber arrives. A notification only says "there is
+ * more": events are then read in order from the last one sent, so none is missed or swapped, also
+ * after the database was away for a while.
  */
 export class EventHub {
   private listener: pg.Client | null = null;
   private starting: Promise<void> | null = null;
+  private retry: NodeJS.Timeout | null = null;
+  private retryMs = RETRY_MS.first;
+  private closed = false;
+  private sent: string | null = null;
+  private pumping = false;
+  private more = false;
   private readonly subs = new Set<(e: TownEvent) => void>();
 
   constructor(private readonly url: string, private readonly db: Db) {}
@@ -39,27 +49,64 @@ export class EventHub {
     };
   }
 
+  private async pump(): Promise<void> {
+    if (this.pumping) {
+      this.more = true;
+      return;
+    }
+    this.pumping = true;
+    try {
+      do {
+        this.more = false;
+        const r = await this.db.query<TownEvent>(`SELECT ${EVENT_COLUMNS} FROM audit_events WHERE seq_no > $1 ORDER BY seq_no LIMIT 500`, [this.sent ?? "0"]);
+        for (const e of r.rows) {
+          this.sent = e.seq_no;
+          for (const s of this.subs) s(e);
+        }
+        if (r.rows.length === 500) this.more = true;
+      } while (this.more);
+    } catch {
+      // The database is away: the next notification or reconnect reads on from the same place.
+    } finally {
+      this.pumping = false;
+    }
+  }
+
+  private lost(client: pg.Client): void {
+    if (this.listener === client) this.listener = null;
+    this.retryLater();
+  }
+
+  private retryLater(): void {
+    if (this.closed || this.retry) return;
+    this.retry = setTimeout(() => {
+      this.retry = null;
+      // Nobody is watching: the next subscriber opens the connection again.
+      if (this.subs.size) void this.ensureListening();
+    }, this.retryMs);
+    this.retry.unref();
+    this.retryMs = Math.min(this.retryMs * 2, RETRY_MS.most);
+  }
+
+  /** Never fails: while the database is away it keeps trying in the background. */
   private ensureListening(): Promise<void> {
-    if (this.listener) return Promise.resolve();
+    if (this.listener || this.closed) return Promise.resolve();
     this.starting ??= (async () => {
       const client = new pg.Client({ connectionString: this.url });
-      await client.connect();
-      client.on("notification", (msg) => {
-        if (msg.channel !== "rowjow_audit" || !msg.payload) return;
-        void this.db
-          .query<TownEvent>(`SELECT ${EVENT_COLUMNS} FROM audit_events WHERE seq_no = $1`, [msg.payload])
-          .then((r) => {
-            const e = r.rows[0];
-            if (e) for (const s of this.subs) s(e);
-          })
-          .catch(() => {});
-      });
-      client.on("error", () => {
-        this.listener = null;
-        this.starting = null;
-      });
-      await client.query("LISTEN rowjow_audit");
-      this.listener = client;
+      client.on("error", () => this.lost(client));
+      client.on("end", () => this.lost(client));
+      try {
+        await client.connect();
+        client.on("notification", (msg) => { if (msg.channel === "rowjow_audit") void this.pump(); });
+        await client.query("LISTEN rowjow_audit");
+        this.sent ??= (await client.query<{ n: string }>("SELECT COALESCE(max(seq_no), 0) AS n FROM audit_events")).rows[0]!.n;
+        this.listener = client;
+        this.retryMs = RETRY_MS.first;
+        void this.pump();
+      } catch {
+        await client.end().catch(() => {});
+        this.retryLater();
+      }
     })().finally(() => {
       this.starting = null;
     });
@@ -67,6 +114,8 @@ export class EventHub {
   }
 
   async close(): Promise<void> {
+    this.closed = true;
+    if (this.retry) clearTimeout(this.retry);
     this.subs.clear();
     const l = this.listener;
     this.listener = null;
@@ -102,7 +151,13 @@ export function eventRoutes({ db, events }: AppDeps): FastifyPluginAsync {
       const backlog = await db.query<TownEvent>(
         `SELECT ${EVENT_COLUMNS} FROM audit_events WHERE seq_no > $1 ORDER BY seq_no LIMIT 500`,
         [afterSeq],
-      );
+      ).catch(() => null);
+      if (!backlog) {
+        // The database is away: end the stream, and the browser asks again by itself.
+        unsubscribe();
+        raw.end();
+        return;
+      }
       for (const e of backlog.rows) send(e);
       replaying = false;
       for (const e of queued) send(e);

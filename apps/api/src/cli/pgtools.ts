@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { createReadStream, createWriteStream } from "node:fs";
 import path from "node:path";
+import { pipeline } from "node:stream/promises";
 
 /**
  * Runs a Postgres client tool. By default it runs inside the Docker "db"
@@ -25,9 +26,13 @@ export function pgTool(
       stdio: [io.stdinFile ? "pipe" : "ignore", io.stdoutFile ? "pipe" : "inherit", "inherit"],
     });
     if (io.stdinFile) createReadStream(io.stdinFile).pipe(child.stdin!);
-    if (io.stdoutFile) child.stdout!.pipe(createWriteStream(io.stdoutFile));
+    // Done only when the file is closed too, so it can be checked and renamed right away (also on Windows).
+    const written = io.stdoutFile ? pipeline(child.stdout!, createWriteStream(io.stdoutFile)) : Promise.resolve();
+    written.catch(() => child.kill());
     child.on("error", reject);
-    child.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`${tool} exited with code ${code}`))));
+    child.on("close", (code) => {
+      written.then(() => (code === 0 ? resolve() : reject(new Error(`${tool} exited with code ${code}`))), reject);
+    });
   });
 }
 

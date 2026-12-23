@@ -17,6 +17,7 @@
 | --- | --- |
 | All checks | `pnpm check` (Postgres must be running; tests use `TEST_DATABASE_URL`) |
 | Backup | `pnpm db:backup` → `backups/rowjow-<time>.dump` |
+| Automatic backups | Once a day while the Town runs → `backups/rowjow-auto-<time>.dump`, the newest 14 are kept (`BACKUP_EVERY_HOURS`, 0 = off). They are on the same disk: copy one to another disk or the cloud now and then. |
 | Test a restore | `pnpm db:restore backups/<file>.dump` → restores into `rowjow_restore_check` and verifies the audit chain. Never overwrites the live database. |
 | Emergency stop without the app | `pnpm stop on "reason"`, `pnpm stop status`, `pnpm stop off` |
 | Emergency stop in the app | `POST /api/system/stop {"reason": "..."}`; clear with `POST /api/system/stop/clear {"reason": "..."}` |

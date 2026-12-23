@@ -1,3 +1,7 @@
+import path from "node:path";
+import { recordAudit } from "./audit.js";
+import { autoBackup } from "./auto-backup.js";
+import { pgTool } from "./cli/pgtools.js";
 import { loadDotEnv } from "./env.js";
 import { buildApp } from "./app.js";
 import { loadConfig } from "./config.js";
@@ -100,12 +104,38 @@ if (ytKey) {
   studyTimer = setInterval(tick, 6 * 3_600_000);
 }
 
+// A database backup once a day while the Town runs (no model calls). A failure is logged and tried again in an hour.
+let backupTimer: NodeJS.Timeout | null = null;
+if (config.BACKUP_EVERY_HOURS > 0) {
+  const dir = path.resolve(config.BACKUP_DIR ?? "../../backups");
+  let busy = false;
+  const backup = () => {
+    if (busy) return;
+    busy = true;
+    const dump = (file: string) => pgTool("pg_dump", ["-Fc", "--no-owner", new URL(config.DATABASE_URL).pathname.slice(1)], config.DATABASE_URL, { stdoutFile: file });
+    autoBackup({ dir, dump, everyHours: config.BACKUP_EVERY_HOURS })
+      .then(async (r) => {
+        if (!r.file) return;
+        app.log.info(`backup written: ${r.file} (${r.bytes} bytes)`);
+        await recordAudit(db, { actorType: "system", action: "backup.run", args: { file: path.basename(r.file), bytes: r.bytes }, outcome: "succeeded" });
+      })
+      .catch(async (e) => {
+        app.log.warn(`backup failed: ${(e as Error).message}`);
+        await recordAudit(db, { actorType: "system", action: "backup.run", args: { error: (e as Error).message.slice(0, 300) }, outcome: "failed" }).catch(() => {});
+      })
+      .finally(() => { busy = false; });
+  };
+  setTimeout(backup, 120_000).unref();
+  backupTimer = setInterval(backup, 3_600_000);
+}
+
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, async () => {
     clearInterval(autopilot);
     if (labTimer) clearInterval(labTimer);
     if (studyTimer) clearInterval(studyTimer);
     if (settleTimer) clearInterval(settleTimer);
+    if (backupTimer) clearInterval(backupTimer);
     await app.close();
     await db.end();
     process.exit(0);
