@@ -1,0 +1,501 @@
+{
+ "poses": [
+  {
+   "id": "b1",
+   "pose": "He holds a plain black smartphone in one hand at chest height and stares down at its screen, angry, eyebrows pulled together, jaw clenched tight, teeth pressed together.",
+   "light": "dim evening light with an angry red glow from below and a red rim light",
+   "backdrop": "dark red",
+   "seed": 7,
+   "extra": "The back of the phone is completely plain and black, without any logo or mark. "
+  },
+  {
+   "id": "b2",
+   "pose": "He holds a plain black smartphone with both hands in front of his chest and types on it with both thumbs, angry and fast, eyebrows pulled together, looking down at the phone.",
+   "light": "dim evening light with an angry red glow from below and a red rim light",
+   "backdrop": "dark red",
+   "seed": 7,
+   "extra": "The back of the phone is completely plain and black, without any logo or mark. ",
+   "gesture": "Both thumbs type very fast on the phone."
+  },
+  {
+   "id": "b3",
+   "pose": "He holds a plain black smartphone flat and low in front of his belly with one hand, screen facing down, about to put it down, and looks at the camera, calm and serious, closed mouth.",
+   "light": "cool calm blue light and a soft cyan rim light",
+   "backdrop": "deep blue",
+   "seed": 7,
+   "extra": "The back of the phone is completely plain and black, without any logo or mark. "
+  },
+  {
+   "id": "b4",
+   "pose": "He breathes in deeply: eyes gently closed, closed mouth, chin a little up, both hands resting on his chest, calm face.",
+   "light": "cool calm blue light and a soft cyan rim light",
+   "backdrop": "deep blue",
+   "seed": 7,
+   "gesture": "He breathes in slowly: his chest and the hands on it rise a little. The eyes stay closed."
+  },
+  {
+   "id": "b5",
+   "pose": "He is relieved: shoulders low and relaxed, soft tired smile, both hands hold one plain white cup of tea in front of his chest, looking at the camera.",
+   "light": "soft warm light and a gentle amber rim light",
+   "backdrop": "warm brown",
+   "seed": 7
+  },
+  {
+   "id": "b6",
+   "pose": "He has a small wise smile, one hand on his chin, head up, looking at the camera, calm and kind.",
+   "light": "soft warm light and a gentle amber rim light",
+   "backdrop": "warm brown",
+   "seed": 7
+  },
+  {
+   "id": "b7",
+   "pose": "He holds a plain black smartphone in one hand at chest height and taps on it calmly with the index finger of the other hand, relaxed gentle smile, looking down at the phone.",
+   "light": "soft warm light and a gentle amber rim light",
+   "backdrop": "warm brown",
+   "seed": 7,
+   "extra": "The back of the phone is completely plain and black, without any logo or mark. "
+  },
+  {
+   "id": "b8",
+   "pose": "He is satisfied: both arms crossed in front of his chest, proud warm closed-mouth smile, looking at the camera.",
+   "light": "soft warm light and a gentle amber rim light",
+   "backdrop": "warm brown",
+   "seed": 7
+  },
+  {
+   "id": "b9",
+   "pose": "He gives a big clear thumbs up towards the camera with one hand at chest height, calm warm smile, both eyes open.",
+   "light": "warm golden morning sunlight and a soft peach rim light",
+   "backdrop": "warm peach",
+   "seed": 7
+  }
+ ],
+ "moves": [
+  {
+   "x": 0.05,
+   "push": 0.12
+  },
+  {
+   "y": 0.015,
+   "push": 0.05
+  },
+  {
+   "x": 0.03,
+   "push": 0.1
+  },
+  {
+   "x": -0.05,
+   "push": 0.08
+  },
+  {
+   "y": 0.02,
+   "push": 0.12
+  }
+ ],
+ "shots": [
+  {
+   "pose": "b1",
+   "scene": 0,
+   "at": 0,
+   "props": [
+    {
+     "prop": "bubble",
+     "at": 0,
+     "until": 99,
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "text": "#@!!",
+     "lead": 0.1,
+     "sfx": [
+      [
+       "buzz",
+       0.1
+      ],
+      [
+       "buzz",
+       2.6
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305,
+   "tense": 0.3
+  },
+  {
+   "pose": "b2",
+   "scene": 0,
+   "at": 6,
+   "props": [
+    {
+     "prop": "letters",
+     "at": 6,
+     "until": 99,
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "color": "#ff4d5e",
+     "sfx": [
+      [
+       "typing",
+       6.2
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305,
+   "tense": 0.3
+  },
+  {
+   "pose": "b3",
+   "scene": 1,
+   "at": 0,
+   "props": [
+    {
+     "prop": "icon",
+     "at": 0,
+     "until": 99,
+     "size": [
+      600,
+      560
+     ],
+     "height": 5.6,
+     "x": 540,
+     "y": 330,
+     "icon": "pause",
+     "color": "#9fd8ff",
+     "color2": "#2a5cff",
+     "sfx": [
+      [
+       "thud",
+       3.4
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "b4",
+   "scene": 1,
+   "at": 4,
+   "props": [
+    {
+     "prop": "three",
+     "at": 4,
+     "until": 99,
+     "size": [
+      760,
+      640
+     ],
+     "height": 6.4,
+     "x": 540,
+     "y": 335
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "b5",
+   "scene": 2,
+   "at": 0,
+   "props": [
+    {
+     "prop": "ember",
+     "at": 0,
+     "until": 99,
+     "size": [
+      700,
+      640
+     ],
+     "height": 6.6,
+     "x": 540,
+     "y": 330,
+     "when": {
+      "at": 0.8,
+      "end": 3.9
+     },
+     "lead": 0.1
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "b6",
+   "scene": 2,
+   "at": 4,
+   "props": [
+    {
+     "prop": "word",
+     "at": 9,
+     "until": 99,
+     "size": [
+      1060,
+      520
+     ],
+     "height": 4.6,
+     "x": 540,
+     "y": 350,
+     "text": "PROUD",
+     "fit": 8.0,
+     "tall": 4.2,
+     "color": "#ffffff",
+     "color2": "#ff8a3c"
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "b7",
+   "scene": 3,
+   "at": 0,
+   "props": [
+    {
+     "prop": "bubble",
+     "at": 0,
+     "until": 99,
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "text": "#@!!",
+     "then": "OK :)",
+     "when": {
+      "calm": 1
+     },
+     "lead": 0.1,
+     "sfx": [
+      [
+       "sparkle",
+       1.3
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "b8",
+   "scene": 3,
+   "at": 5,
+   "props": [
+    {
+     "prop": "checks",
+     "at": 7.9,
+     "until": 99,
+     "size": [
+      600,
+      560
+     ],
+     "height": 4.2,
+     "x": 540,
+     "y": 330,
+     "stops": [
+      8
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "b9",
+   "scene": 4,
+   "at": 0,
+   "props": [
+    {
+     "prop": "word",
+     "at": 1,
+     "until": 99,
+     "size": [
+      1060,
+      520
+     ],
+     "height": 4.6,
+     "x": 540,
+     "y": 350,
+     "text": "BREATHE",
+     "fit": 8.2,
+     "tall": 4.2,
+     "color": "#ffffff",
+     "color2": "#ff5a36"
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  }
+ ],
+ "music_quiet_scene": 1,
+ "music_stop_scene": 1,
+ "versions": {
+  "rex": {
+   "character": {
+    "name": "Rex",
+    "look": "Rex, a neon-green cartoon raptor dinosaur with a big rounded head, huge yellow eyes and small white teeth, wearing a plain open black bomber jacket and a thick gold chain",
+    "parts": "both arms and both hands"
+   },
+   "face": {
+    "pose": "b5",
+    "box": [
+     0.3,
+     0.25,
+     0.74,
+     0.54
+    ]
+   },
+   "sets": [
+    {
+     "id": "s1",
+     "set_prompt": "A cosy kitchen inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns, a round window: at dusk, dark and tense, a wooden counter, an angry red glow from the counter, deep shadows, red and purple light.",
+     "seed": 5
+    },
+    {
+     "id": "s2",
+     "set_prompt": "A cosy kitchen inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns, a round window: at night, completely still, a wooden counter, everything in cool calm blue light, moonlight through the window.",
+     "seed": 5
+    },
+    {
+     "id": "s3",
+     "set_prompt": "A cosy kitchen inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns, a round window: in the evening, tidy, a wooden counter with one steaming cup of tea, a small lamp switched on, soft warm amber light.",
+     "seed": 5
+    },
+    {
+     "id": "s4",
+     "set_prompt": "A cosy kitchen inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns, a round window: in the evening, tidy and friendly, a wooden counter with a bowl of fruit, pendant lamps switched on, warm golden light.",
+     "seed": 5
+    },
+    {
+     "id": "s5",
+     "set_prompt": "A cosy kitchen inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns, a round window: in the morning, bright and fresh, a wooden counter with flowers, golden sunlight streaming through the window, floating dust in the sunbeams, peach and gold light.",
+     "seed": 5
+    }
+   ],
+   "palettes": [
+    {
+     "accent": "#ff5a4d",
+     "accent2": "#8b2cff",
+     "dark": "#260812",
+     "pop": "#ff7a5c"
+    },
+    {
+     "accent": "#7fb6ff",
+     "accent2": "#2ed3c6",
+     "dark": "#071a38",
+     "pop": "#8fe8ff"
+    },
+    {
+     "accent": "#ffbf4d",
+     "accent2": "#ff7a3c",
+     "dark": "#3a1e0a",
+     "pop": "#ffe04a"
+    },
+    {
+     "accent": "#58e08a",
+     "accent2": "#ffbf4d",
+     "dark": "#2b200a",
+     "pop": "#7df2a5"
+    },
+    {
+     "accent": "#ffd25e",
+     "accent2": "#ff5a36",
+     "dark": "#55290c",
+     "pop": "#ffd25e"
+    }
+   ],
+   "poses": {}
+  },
+  "koda": {
+   "character": {
+    "name": "Koda",
+    "look": "Koda, a chunky cartoon red panda with thin round glasses with clear lenses and big dark brown eyes, a plain backwards orange cap, a plain purple hoodie and orange-red fur with cream cheeks"
+   },
+   "face": {
+    "pose": "b5",
+    "box": [
+     0.32,
+     0.4,
+     0.76,
+     0.585
+    ]
+   },
+   "sets": [
+    {
+     "id": "s1",
+     "set_prompt": "A cosy small modern kitchen, plants, a big window: at dusk, dark and tense, a wooden counter, an angry red glow from the counter, deep shadows, red and purple light.",
+     "seed": 5
+    },
+    {
+     "id": "s2",
+     "set_prompt": "A cosy small modern kitchen, plants, a big window: at night, completely still, a wooden counter, everything in cool calm blue light, moonlight through the window.",
+     "seed": 5
+    },
+    {
+     "id": "s3",
+     "set_prompt": "A cosy small modern kitchen, plants, a big window: in the evening, tidy, a wooden counter with one steaming cup of tea, a small lamp switched on, soft warm amber light.",
+     "seed": 5
+    },
+    {
+     "id": "s4",
+     "set_prompt": "A cosy small modern kitchen, plants, a big window: in the evening, tidy and friendly, a wooden counter with a bowl of fruit, pendant lamps switched on, warm golden light.",
+     "seed": 5
+    },
+    {
+     "id": "s5",
+     "set_prompt": "A cosy small modern kitchen, plants, a big window: in the morning, bright and fresh, a wooden counter with flowers, golden sunlight streaming through the window, floating dust in the sunbeams, peach and gold light.",
+     "seed": 5
+    }
+   ],
+   "palettes": [
+    {
+     "accent": "#ff5a6e",
+     "accent2": "#7a3cff",
+     "dark": "#22081a",
+     "pop": "#ff7a86"
+    },
+    {
+     "accent": "#8fc4ff",
+     "accent2": "#4a6cff",
+     "dark": "#060f26",
+     "pop": "#9fd8ff"
+    },
+    {
+     "accent": "#ffc46b",
+     "accent2": "#ff8a4c",
+     "dark": "#2c1408",
+     "pop": "#ffd25e"
+    },
+    {
+     "accent": "#6fe0a0",
+     "accent2": "#ffc46b",
+     "dark": "#241808",
+     "pop": "#8df0b4"
+    },
+    {
+     "accent": "#ffd25e",
+     "accent2": "#ff7a59",
+     "dark": "#2a1210",
+     "pop": "#ffd25e"
+    }
+   ],
+   "poses": {}
+  }
+ }
+}

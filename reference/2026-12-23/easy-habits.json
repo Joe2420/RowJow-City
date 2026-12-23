@@ -1,0 +1,167 @@
+{
+  "title": "Make Good Habits Lazy",
+  "versions": [
+    "rex",
+    "koda"
+  ],
+  "music": {
+    "rex": "bouncy funk-pop at 108 bpm, slap bass, claps; drops to bass only under scene 3",
+    "koda": "lo-fi chillhop at 80 bpm, warm Rhodes, soft vinyl; drums drop out for scene 3"
+  },
+  "target_seconds": 22,
+  "scenes": [
+    {
+      "heading": "Willpower isn't the problem",
+      "emotion": "curious",
+      "narration": "Want to work out more, but never do?",
+      "set": "living room in the morning, gym shoes hidden deep in a messy closet",
+      "shots": [
+        {
+          "camera": "medium close-up",
+          "gesture": "looks at the camera with a knowing half-smile",
+          "prop": "3D dumbbell with a cobweb on it"
+        }
+      ],
+      "delivery": [
+        {
+          "kind": "question",
+          "say": "curious, light, rising at the end, stress on never"
+        }
+      ],
+      "keys": [
+        "never"
+      ]
+    },
+    {
+      "heading": "It's too far away",
+      "emotion": "playful",
+      "narration": "It's not willpower. Your shoes are just too far away.",
+      "set": "same room, the closet door bulging with stuff",
+      "shots": [
+        {
+          "camera": "medium",
+          "gesture": "shakes head slowly",
+          "prop": "3D word WILLPOWER crossed out"
+        },
+        {
+          "camera": "close-up",
+          "gesture": "points at the overstuffed closet, deadpan",
+          "prop": "3D shoes buried under a pile of boxes"
+        }
+      ],
+      "delivery": [
+        {
+          "kind": "fact",
+          "say": "certain, falling, stress on willpower"
+        },
+        {
+          "kind": "punchline",
+          "say": "dry and amused, falling, stress on far"
+        }
+      ],
+      "keys": [
+        "willpower",
+        "far away!"
+      ]
+    },
+    {
+      "heading": "Make it easy",
+      "emotion": "calm",
+      "narration": "So put them by the door. Tonight. Make the good thing easy.",
+      "set": "hallway in warm lamp light, shoes neatly by the front door",
+      "shots": [
+        {
+          "camera": "medium",
+          "gesture": "places the shoes by the door and nods",
+          "prop": "3D shoes landing with a soft thud and sparkle"
+        },
+        {
+          "camera": "close-up",
+          "gesture": "gives a calm, encouraging look",
+          "prop": "3D word EASY with a soft glow"
+        }
+      ],
+      "delivery": [
+        {
+          "kind": "advice",
+          "say": "warm and steady, falling"
+        },
+        {
+          "kind": "advice",
+          "say": "short and firm"
+        },
+        {
+          "kind": "advice",
+          "say": "warm, stress on easy"
+        }
+      ],
+      "keys": [
+        "door",
+        "easy"
+      ]
+    },
+    {
+      "heading": "Make it annoying",
+      "emotion": "playful",
+      "narration": "And the bad thing? Make it annoying. Phone in another room.",
+      "set": "bedroom, a phone charging on a shelf in the hallway seen through the door",
+      "shots": [
+        {
+          "camera": "medium",
+          "gesture": "raises one eyebrow, playful",
+          "prop": "3D phone walking away on little legs"
+        },
+        {
+          "camera": "close-up",
+          "gesture": "waves goodbye to the phone",
+          "prop": "3D door closing with a soft click"
+        }
+      ],
+      "delivery": [
+        {
+          "kind": "question",
+          "say": "playful, rising"
+        },
+        {
+          "kind": "fact",
+          "say": "certain, falling, stress on annoying"
+        },
+        {
+          "kind": "advice",
+          "say": "light and quick, falling"
+        }
+      ],
+      "keys": [
+        "annoying",
+        "another room"
+      ]
+    },
+    {
+      "heading": "Comment LAZY",
+      "emotion": "warm",
+      "narration": "Lazy can work for you. Comment LAZY if you'll try it.",
+      "set": "the hallway in golden morning light",
+      "shots": [
+        {
+          "camera": "close-up",
+          "gesture": "thumbs up with a wink",
+          "prop": "3D word LAZY with a bevel and glow"
+        }
+      ],
+      "delivery": [
+        {
+          "kind": "fact",
+          "say": "warm, falling, stress on for you"
+        },
+        {
+          "kind": "cta",
+          "say": "friendly, falling, stress on LAZY"
+        }
+      ],
+      "keys": [
+        "for you",
+        "lazy!"
+      ]
+    }
+  ]
+}

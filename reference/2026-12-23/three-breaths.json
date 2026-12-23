@@ -1,0 +1,172 @@
+{
+  "title": "Three Breaths Before You Reply",
+  "versions": [
+    "rex",
+    "koda"
+  ],
+  "music": {
+    "rex": "tense funk groove at 100 bpm that relaxes into a bright chorus on scene 3",
+    "koda": "lo-fi at 76 bpm, tense plucks that resolve into warm pads on scene 3"
+  },
+  "target_seconds": 22,
+  "scenes": [
+    {
+      "heading": "That message",
+      "emotion": "tense",
+      "narration": "Someone just sent you that message. Your thumbs are already typing.",
+      "set": "kitchen at evening, a phone buzzing on the counter with an angry red glow",
+      "shots": [
+        {
+          "camera": "medium close-up",
+          "gesture": "stares at the phone, jaw tight",
+          "prop": "3D chat bubble with a red angry spark"
+        },
+        {
+          "camera": "close-up",
+          "gesture": "fingers hovering fast over the phone",
+          "prop": "3D keyboard letters flying out"
+        }
+      ],
+      "delivery": [
+        {
+          "kind": "fact",
+          "say": "tense, low, falling, stress on that message"
+        },
+        {
+          "kind": "fact",
+          "say": "quick and tense, falling, stress on already"
+        }
+      ],
+      "keys": [
+        "that message",
+        "already!"
+      ]
+    },
+    {
+      "heading": "Stop",
+      "emotion": "serious",
+      "narration": "Stop. Put it down. Three slow breaths.",
+      "set": "same kitchen, everything freezes, colors cool to blue",
+      "shots": [
+        {
+          "camera": "medium",
+          "gesture": "slowly places the phone face down",
+          "prop": "3D pause symbol appearing"
+        },
+        {
+          "camera": "close-up",
+          "gesture": "closes eyes and breathes in",
+          "prop": "3D number 3 with soft breathing rings"
+        }
+      ],
+      "delivery": [
+        {
+          "kind": "advice",
+          "say": "firm, short, falling"
+        },
+        {
+          "kind": "advice",
+          "say": "calm, falling"
+        },
+        {
+          "kind": "advice",
+          "say": "slow and calm, stress on three"
+        }
+      ],
+      "keys": [
+        "stop",
+        "three"
+      ]
+    },
+    {
+      "heading": "Anger shouts first",
+      "emotion": "calm",
+      "narration": "Anger always answers first. It's rarely the answer you're proud of.",
+      "set": "kitchen in soft warm light, a cup of tea steaming",
+      "shots": [
+        {
+          "camera": "medium",
+          "gesture": "breathes out, shoulders drop",
+          "prop": "3D red spark shrinking into a small ember"
+        },
+        {
+          "camera": "close-up",
+          "gesture": "small wise smile",
+          "prop": "3D word PROUD with a gentle glow"
+        }
+      ],
+      "delivery": [
+        {
+          "kind": "fact",
+          "say": "calm and certain, falling, stress on first"
+        },
+        {
+          "kind": "fact",
+          "say": "warm, falling, stress on proud"
+        }
+      ],
+      "keys": [
+        "first",
+        "proud!"
+      ]
+    },
+    {
+      "heading": "Then reply",
+      "emotion": "warm",
+      "narration": "Then reply. Same words, maybe. But now they're yours.",
+      "set": "the kitchen in warm light, phone picked up calmly",
+      "shots": [
+        {
+          "camera": "medium",
+          "gesture": "picks the phone up calmly and types slowly",
+          "prop": "3D chat bubble turning from red to green"
+        },
+        {
+          "camera": "close-up",
+          "gesture": "nods, satisfied",
+          "prop": "3D check mark popping in"
+        }
+      ],
+      "delivery": [
+        {
+          "kind": "advice",
+          "say": "warm, falling"
+        },
+        {
+          "kind": "fact",
+          "say": "light, thoughtful, falling"
+        },
+        {
+          "kind": "punchline",
+          "say": "short beat before it, warm and certain, stress on yours"
+        }
+      ],
+      "keys": [
+        "reply",
+        "yours"
+      ]
+    },
+    {
+      "heading": "Comment BREATHE",
+      "emotion": "warm",
+      "narration": "Comment BREATHE if you needed this today.",
+      "set": "the kitchen in golden light",
+      "shots": [
+        {
+          "camera": "close-up",
+          "gesture": "thumbs up and a calm smile",
+          "prop": "3D word BREATHE with a bevel and glow"
+        }
+      ],
+      "delivery": [
+        {
+          "kind": "cta",
+          "say": "friendly, falling, stress on BREATHE"
+        }
+      ],
+      "keys": [
+        "breathe!"
+      ]
+    }
+  ]
+}

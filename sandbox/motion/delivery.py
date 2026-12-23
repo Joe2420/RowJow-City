@@ -11,9 +11,9 @@ VOICES = {"koda": "a warm, slightly nasal young man, relaxed and playful, with a
           "rex": "a confident young man with a bright, slightly raspy voice, relaxed and playful, with a cheeky swagger"}
 MOOD = {"playful": "playful and teasing, a smile in the voice, brisk", "serious": "serious and grounded, every word weighted, brisk",
         "calm": "calm and gentle, close to the microphone, unhurried but flowing", "warm": "warm and kind, smiling", "hyped": "hyped and quick", "excited": "excited and quick, grinning",
-        "curious": "curious and a little sly"}
+        "curious": "curious and a little sly", "tense": "tense and quiet, brisk"}
 MOODS = {"rex": {"playful": "playful and teasing, a smile in the voice, natural", "serious": "serious and grounded, natural", "excited": "excited, grinning"}}  # no "every word weighted" for him
-PACE = {"rex": 0.88}  # how fast he should speak against the speeds below
+PACE = {"rex": 1.0}  # how fast he should speak against the speeds below. Round 9 had 0.88: he spoke 17% slower than Koda, with twice as many hesitations
 MIDDLE = {"rex": 10.5}  # the pitch his lines keep to; Koda's comes from his voice print
 SAME = {"punchline": "punch", "statement": "plain"}  # other names a script may use
 # st: pitch against the voice's own middle, in semitones. rate: syllables a second. rise: how far the last 300 ms must go up; sink: how far down.
@@ -72,6 +72,46 @@ def lines(script):
                 if q in own: part[-1][q] = own[q]
         out.append(part)
     return out
+
+
+def groups(row, most=3, words=16):
+    """Neighbouring sentences that are read in one take, so the voice itself makes the rhythm between them: at most three, and not too long.
+    A line with its own "gap" starts a new take. Returns [first, after the last] pairs."""
+    out = []
+    for i, l in enumerate(row):
+        if out and i - out[-1][0] < most and "gap" not in l and sum(len(tokens(x["text"])) for x in row[out[-1][0]:i + 1]) <= words: out[-1][1] = i + 1
+        else: out.append([i, i + 1])
+    return out
+
+
+def together(row, script, emotion):
+    """The spoken directions for a take of several sentences: the mood, and in turn a few words about the flow or its last line."""
+    if len(row) == 1: return row[0]["say"]
+    who = VOICES.get(script["look"], "a warm young narrator"); mood = {**MOOD, **MOODS.get(script["look"], {})}.get(emotion, emotion)
+    return [f"{who}. Delivery: {mood}{h}." for h in ("", ", one flowing thought", ", easy and conversational")]
+
+
+# The silence the ear hears between two sentences, in seconds: a normal one, and a deliberate beat (a punchline, a worried line, a new scene).
+PHRASE, BEAT = (0.14, 0.24), (0.36, 0.48)
+GAPS = {"rex": 0.92}  # he is the quicker one, so his are a little shorter
+
+
+def pause(line, new_scene, natural=None, look=""):
+    """How long the silence before a line is: what the voice itself did, kept inside the limits; the middle when it is not known. A script's own "gap" wins."""
+    if "gap" in line: return line["gap"]
+    lo, hi = BEAT if new_scene or KINDS[line["kind"]]["gap"] >= 0.39 else PHRASE; k = GAPS.get(look, 1.0)
+    return round(max(0.12, min(hi, max(lo, (lo + hi) / 2 if natural is None else natural)) * k), 3)
+
+
+def choose(scores, switch=5.0):
+    """One take for a group of sentences: the one that is best as a whole. A sentence that is much better in another take may come from there (`switch`:
+    what that costs, because it breaks the flow). scores: per take, one per sentence. Returns (the take of every sentence, the cost)."""
+    n = len(scores[0]); alt = [min(range(len(scores)), key=lambda t: scores[t][i]) for i in range(n)]; best = None
+    for t, row in enumerate(scores):
+        pick = [t if row[i] <= scores[alt[i]][i] + switch else alt[i] for i in range(n)]
+        cost = sum(scores[p][i] + (0 if p == t else switch) for i, p in enumerate(pick)) / n
+        if best is None or cost < best[1]: best = (pick, cost)
+    return best
 
 
 def tokens(text):
@@ -185,5 +225,6 @@ def score(m, kind, vp, wrong, key_gap=None, level=None, pace=1.0, middle=None):
         if m.get(name, -9) > 0: p += 3.0 + w * m[name]
     if "hush" in k and level is not None: p += 0.7 * max(0, m["db"] - (level - k["hush"]))
     if "key_st" in m and not stands_out(m): p += 1.5
+    p += 0.8 * m.get("dips", 0) + 3.0 * bool(m.get("runs_on"))  # hesitations inside the line; no silence at all before it
     if kind == "advice" and key_gap is not None and key_gap < 0.08: p += 1.5
     return round(p, 2)

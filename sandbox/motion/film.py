@@ -103,7 +103,7 @@ def build(plan, voice, job, chars, plates, faces={}):
             f0 = max(a, fr(p["at"]) - 3) if p["at"] > s["at"] else a
             f1 = b if p["until"] >= 99 else min(b, fr(p["until"]))
             n = min(f1 - f0, round(p.get("seconds", 99) * FPS))
-            o = {q: v for q, v in p.items() if q not in ("at", "until", "x", "y", "layer", "land", "plug", "flip", "stops", "hit", "gone", "opens", "pops", "shuts", "fly", "cringe")}
+            o = {q: v for q, v in p.items() if q not in ("at", "until", "x", "y", "layer", "land", "plug", "flip", "stops", "hit", "gone", "opens", "pops", "shuts", "fly", "cringe", "when", "sfx")}
             o.update(id=f"{i + 1}{k + 1}_{p['prop']}", seconds=n / FPS, rimA=plan["palettes"][sc]["accent2"], rimB=plan["palettes"][sc]["accent"])
             rel = lambda q: round((fr(q) - f0) / FPS, 3)
             if "land" in p: o["run"] = rel(p["land"]); sounds.append(("count", f0, o["run"])); sounds.append(("ding", fr(p["land"]) + 9, 0))  # after the word, not on it
@@ -116,6 +116,8 @@ def build(plan, voice, job, chars, plates, faces={}):
                 if q in p:
                     if len(p[q]) != len(p["tabs"]): raise ValueError(f"Shot {i + 1}: {len(p['tabs'])} tabs but {len(p[q])} {q}.")
                     o[q] = [rel(v) if v > s["at"] else -0.12 for v in p[q]]; sounds += [(name, max(a, fr(v)), 0) for v in p[q] if q != "pops" or v > s["at"]]
+            for q, v in p.get("when", {}).items(): o[q] = max(0, rel(v))  # any of the prop's own times, as a spoken word: {"at": 5}
+            for name, v in p.get("sfx", []): sounds.append((name, max(a, fr(v)), 0))
             if "cringe" in p: sounds.append(("cringe", fr(p["cringe"]) + 2, 0))
             if p["prop"] == "stopwatch": sounds.append(("ticks", f0, n / FPS))
             if p["prop"] == "checks": o["stops"] = [rel(q) for q in p["stops"]]; sounds += [("ding", fr(q) + 2, 0) for q in p["stops"]]
@@ -124,7 +126,7 @@ def build(plan, voice, job, chars, plates, faces={}):
                 ps = [{"zoom": 1.2}]; me = {"x": x, "y": top, "w": w, "h": h, "face": [x, round(top + h * 0.45)], "punches": ps}
                 z = zooms(me)[1]; L, T, R, B = safe_box(faces[s["pose"]], me, z); u = p["height"] / p["size"][1] / (1 + (z - 1) * 0.4)
                 o["clear"] = [round(v, 3) for v in (((L + R) / 2 - p.get("x", 540)) * u, (p.get("y", 960) - (T + B) / 2) * u, (R - L) / 2 * u, (B - T) / 2 * u)]
-            sounds.append(({"coins": "coins", "word": "pop", "icon": "pop", "shatter": "pop", "checks": None, "sparks": None, "tabs": None, "pile": "whoosh" if a else None}.get(p["prop"], "whoosh"), f0, 0))
+            sounds.append(({"coins": "coins", "word": "pop", "icon": "pop", "shatter": "pop", "checks": None, "sparks": None, "tabs": None, "shoes": None, "bubble": "pop", "letters": None, "three": None, "ember": None, "dumbbell": "pop", "walker": "pop", "pile": "whoosh" if a else None}.get(p["prop"], "whoosh"), f0, 0))
             orders.append(o)
             props.append({"id": o["id"], "n": n, "start": f0, "end": min(f1, f0 + n), "x": p.get("x", 540), "y": p.get("y", 960), "w": p["size"][0], "h": p["size"][1], "layer": p.get("layer", "front")})
         shot = {"start": a, "end": b, "scene": sc, "plate": plates[sc]["file"], "plateFrom": plates[sc]["from"], "char": chars[s["pose"]], "x": x, "y": top, "w": w, "h": h,
@@ -138,7 +140,7 @@ def build(plan, voice, job, chars, plates, faces={}):
         if i and sc != plan["shots"][i - 1]["scene"]: sounds.append(("sweep", a, 0))
         elif i: sounds.append(("whoosh", a, 0))
     sounds = [x for x in sounds if x[0]]
-    taken = [f for name, f, _ in sounds if name in ("coins", "clunk", "plug", "click", "hit", "crack")]
+    taken = [f for name, f, _ in sounds if name in ("coins", "clunk", "plug", "click", "hit", "crack", "thud", "latch", "strike")]
     for f, big in notable:  # a small hit under every idea word, unless its prop already makes one
         if not any(abs(f - q) < 5 for q in taken): sounds.append(("hit" if big == 2 else "tap", f, 0))
     edit = {"fps": FPS, "width": 1080, "height": 1920, "frames": total, "captionY": CAPTION_Y, "palettes": plan["palettes"], "shots": shots, "captions": captions(voice), "ideas": [{"at": f, "big": k == 2} for f, k in notable]}

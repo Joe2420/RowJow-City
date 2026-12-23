@@ -1,6 +1,7 @@
 """Step 5: the sound. Music from ACE-Step on this PC, held under the voice; every sound effect is made here from scratch."""
 import json, os, time, urllib.parse
 import numpy as np
+from scipy.ndimage import maximum_filter1d
 from scipy.signal import butter, lfilter, resample_poly, sosfilt
 from common import MUSIC, http
 from voice import read_wav
@@ -66,6 +67,23 @@ def fx(name, d):
     if name == "crack": t = T(0.45); return band(RNG.standard_normal(len(t)), 1200, 7000) * np.exp(-16 * t) * (0.5 + 0.5 * (np.sin(2 * np.pi * 31 * t) > 0)) * 0.9 + np.sin(2 * np.pi * 90 * t) * np.exp(-14 * t) * 0.7
     if name == "flutter":
         t = T(max(0.2, d)); return band(RNG.standard_normal(len(t)), 900, 5200) * (0.5 + 0.5 * np.sin(2 * np.pi * 24 * t)) ** 3 * np.minimum(1, (len(t) / SR - t) / 0.12) * 0.4
+    if name == "thud": t = T(0.32); return np.sin(2 * np.pi * (62 * t + 50 * (1 - np.exp(-30 * t)) / 30)) * np.exp(-13 * t) * 0.85 + low(RNG.standard_normal(len(t)), 700) * np.exp(-34 * t) * 0.7
+    if name == "sparkle":
+        x = np.zeros(int(SR * 0.8))
+        for k, f in enumerate((2093, 2637, 3136, 4186, 3520)): y = tone(f, 0.4, 11) * 0.09; s = int(SR * 0.055 * k); x[s:s + len(y)] += y
+        return x
+    if name == "latch": x = np.pad(fx("clunk", 0) * 0.9, (0, int(SR * 0.12))); c = fx("click", 0) * 0.5; s = int(SR * 0.07); x[s:s + len(c)] += c; return x
+    if name == "strike": return np.concatenate([whoosh(0.16, 900, 5200) * 0.6, fx("tap", 0)])
+    if name == "buzz":  # a phone on a wooden counter, twice
+        t = T(0.2); y = (np.sin(2 * np.pi * 165 * t) + 0.5 * np.sign(np.sin(2 * np.pi * 82 * t))) * np.sin(np.pi * t / 0.2) ** 0.5 * 0.22; return np.concatenate([y, np.zeros(int(SR * 0.08)), y])
+    if name == "typing":
+        x = np.zeros(int(SR * 1.35))
+        for k in range(15): y = fx("click", 0) * RNG.uniform(0.25, 0.5); s = int(SR * (0.08 * k + RNG.uniform(0, 0.03))); x[s:s + len(y)] += y
+        return x
+    if name == "steps":
+        x = np.zeros(int(SR * 1.2))
+        for k in range(5): y = fx("tap", 0) * (0.8 - 0.12 * k); s = int(SR * 0.21 * k); x[s:s + len(y)] += y
+        return x
     if name == "coins":
         x = np.zeros(int(SR * 1.7))
         for k in range(26):
@@ -95,7 +113,8 @@ def mix(job, voice, sounds, quiet=None, target=-14.0, stop=None):
         t = np.arange(n) / SR; k = np.clip(np.minimum((t - quiet[0]) / 0.25, (quiet[1] - t) / 0.06), 0, 1)[:, None]
         m = m * (1 - k) + low(m, 420) * 1.15 * k
     if stop: t = np.arange(n) / SR; m = m * (1 - np.clip(np.minimum((t - stop[0]) / 0.03, (stop[1] - t) / 0.02), 0, 1))[:, None]  # the band stops dead and comes back
-    env = np.sqrt(np.convolve(v ** 2, np.ones(2400) / 2400, "same")); talk = lfilter([0.0002], [1, -0.9998], np.clip(env / 0.05, 0, 1))
+    env = np.sqrt(np.convolve(v ** 2, np.ones(2400) / 2400, "same")); env = maximum_filter1d(env, int(0.36 * SR))  # the music stays down in the short pauses between sentences instead of jumping up in each
+    talk = lfilter([0.0002], [1, -0.9998], np.clip(env / 0.05, 0, 1))
     out = v[:, None] + m * (0.42 - 0.24 * talk)[:, None]
     e = np.zeros(n)
     for name, f, d in sounds:
