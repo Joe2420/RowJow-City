@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { useTown } from "../src/store";
 import { VideoLab } from "../src/console/VideoLab";
-import { DepartmentsPanel } from "../src/console/Departments";
+import { DepartmentSettings, DepartmentsPanel } from "../src/console/Departments";
 import { MoneyPanel } from "../src/console/Money";
 import { Alerts } from "../src/console/Alerts";
 import { Settings } from "../src/console/Settings";
@@ -408,9 +408,47 @@ describe("townhall", () => {
     fireEvent.change(screen.getByLabelText("What it is for"), { target: { value: "Answers customers." } });
     expect(screen.queryByRole("option", { name: /Refunds/ })).toBeNull(); // a house can't have houses
     fireEvent.click(screen.getByRole("button", { name: "Add department" }));
-    await waitFor(() => expect(sent).toEqual([{ name: "Customer Care", purpose: "Answers customers.", parentId: null }]));
+    await waitFor(() => expect(sent).toEqual([{ name: "Customer Care", purpose: "Answers customers.", parentId: null, successMetrics: [], operatingRules: "", riskNotes: "" }]));
     fireEvent.click(screen.getByRole("button", { name: "Reopen" }));
     await waitFor(() => expect(sent.at(-1)).toBe("reopen"));
+  });
+  it("drafts a department from a sentence into the form; Add saves it with its goals and hires its agent", async () => {
+    const sent: unknown[] = [];
+    useTown.setState({ departments: [{ id: "d2", name: "Video and Media", parent_id: null }] as never });
+    routes = {
+      "POST /api/departments/draft": (_m, b) => { sent.push(b); return [200, { by: "plain", note: "The local model did not answer.", overlaps: { id: "d2", name: "Video and Media" }, draft: { name: "Newsletter", purpose: "Writes a letter.", agentName: "Letter writer", parentId: "d2", successMetrics: ["One a week", "No complaints"], operatingRules: "Cite numbers", riskNotes: "Advice" } }]; },
+      "POST /api/departments/d4/hire": (_m, b) => { sent.push(b); return [201, { id: "a9", name: "Letter writer" }]; },
+      "/api/departments": (m, b) => { if (m === "POST") { sent.push(b); return [201, { id: "d4" }]; } return [200, []]; },
+    };
+    render(<DepartmentsPanel />);
+    fireEvent.change(await screen.findByLabelText("Describe a department"), { target: { value: "Someone who writes a weekly letter" } });
+    fireEvent.click(screen.getByRole("button", { name: "Draft it" }));
+    expect(await screen.findByDisplayValue("Newsletter")).toBeTruthy();
+    expect(screen.getByText(/The local model did not answer/)).toBeTruthy();
+    expect(screen.getByText(/may overlap with Video and Media/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Rules it follows"), { target: { value: "Cite every number" } });
+    expect(sent).toHaveLength(1); // nothing is made until joe says so
+    fireEvent.click(screen.getByLabelText(/Hire its agent now/));
+    fireEvent.click(screen.getByRole("button", { name: "Add department" }));
+    await waitFor(() => expect(sent).toEqual([
+      { wish: "Someone who writes a weekly letter" },
+      { name: "Newsletter", purpose: "Writes a letter.", parentId: "d2", successMetrics: ["One a week", "No complaints"], operatingRules: "Cite every number", riskNotes: "Advice" },
+      { name: "Letter writer" },
+    ]));
+  });
+  it("changes a department's goals and rules, but a built-in one has none to fill in", async () => {
+    let sent: unknown = null;
+    useTown.setState({ agents: [] as never });
+    routes = { "PATCH /api/departments/d4": (_m, b) => { sent = b; return [200, { ok: true }]; }, "/api/departments": () => [200, []] };
+    const d = { id: "d4", name: "Letters", purpose: "Writes.", success_metrics: ["One a week"], operating_rules: "Cite", risk_notes: "" };
+    const { unmount } = render(<DepartmentSettings d={d} />);
+    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText(/^Goals/), { target: { value: "One a week\n\n Two readers " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent).toEqual({ name: "Letters", purpose: "Writes.", successMetrics: ["One a week", "Two readers"], operatingRules: "Cite", riskNotes: "" }));
+    unmount();
+    render(<DepartmentSettings d={{ ...d, built_in: true }} />);
+    expect(screen.queryByLabelText(/^Goals/)).toBeNull();
   });
   it("books money to a project", async () => {
     let booked: Record<string, unknown> | null = null;

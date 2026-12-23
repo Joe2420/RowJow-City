@@ -1,6 +1,8 @@
 /** Typed client for the Town API. Same-origin only; the session is an httpOnly cookie. */
 
-export interface Department { id: string; name: string; purpose?: string; status?: string; parent_id?: string | null; /** Has work of its own in the Town's code: fixed name, own agents, never closed. */ built_in?: boolean }
+export interface Department { id: string; name: string; purpose?: string; status?: string; parent_id?: string | null; /** Has work of its own in the Town's code: fixed name, own agents, never closed. */ built_in?: boolean; success_metrics?: string[]; operating_rules?: string; risk_notes?: string }
+export interface DepartmentPlan { successMetrics: string[]; operatingRules: string; riskNotes: string }
+export interface DraftedDepartment { by: "model" | "plain"; note: string | null; overlaps: { id: string; name: string } | null; draft: DepartmentPlan & { name: string; purpose: string; agentName: string; parentId: string | null } }
 export interface Agent {
   id: string; display_name: string; role: string; department_id: string | null; status: string;
   mission: string; parent_agent_id: string | null; runtime_agent_id: string | null;
@@ -215,8 +217,9 @@ export const api = {
   recentEvents: (n: number) => call<TownEvent[]>("GET", `/api/audit?tail=${n}`),
   killSwitches: () => call<KillSwitch[]>("GET", "/api/kill-switches"),
   setAgentStatus: (id: string, status: "active" | "paused" | "retired") => call("POST", `/api/agents/${id}/status`, { status }),
-  addDepartment: (d: { name: string; purpose: string; parentId: string | null }) => call<Department>("POST", "/api/departments", d),
-  editDepartment: (id: string, d: { name?: string; purpose?: string }) => call<{ ok: true }>("PATCH", `/api/departments/${id}`, d),
+  draftDepartment: (wish: string) => call<DraftedDepartment>("POST", "/api/departments/draft", { wish }),
+  addDepartment: (d: { name: string; purpose: string; parentId: string | null } & DepartmentPlan) => call<Department>("POST", "/api/departments", d),
+  editDepartment: (id: string, d: { name?: string; purpose?: string } & Partial<DepartmentPlan>) => call<{ ok: true }>("PATCH", `/api/departments/${id}`, d),
   hireFor: (id: string, b: { name?: string }) => call<{ id: string; name: string }>("POST", `/api/departments/${id}/hire`, b),
   closeDepartment: (id: string, reason: string) => call<{ ok: true }>("POST", `/api/departments/${id}/close`, { reason }),
   closedDepartments: () => call<Department[]>("GET", "/api/departments?closed=true"),

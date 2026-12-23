@@ -301,3 +301,10 @@ form.fields textarea { min-height: 72px; resize: vertical; color: inherit; font:
 form.fields input:disabled { opacity: 0.6; }
 .departments form.row { margin-top: 12px; }
 .departments form.row > * { max-width: 100%; }
+form.fields label.check { display: flex; align-items: center; gap: 8px; }
+form.fields label.check input { width: auto; flex: none; }
+.departments input.wide { flex: 1 1 320px; min-width: 0; }
+.departments form { margin-top: 10px; }
+.departments form.fields { grid-template-columns: minmax(0, 1fr); }
+.departments .row { min-width: 0; max-width: 100%; }
+.departments select { min-width: 0; max-width: 100%; }
