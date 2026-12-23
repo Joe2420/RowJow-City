@@ -12,6 +12,8 @@ export class TownError extends Error {
 export interface SearchHit { title: string; url: string; snippet: string }
 export interface FetchedSource { sourceId: string; url: string; finalUrl: string; title: string; truncated: boolean; untrustedText: string }
 export interface TaskInfo { id: string; title: string; purpose: string; acceptanceCriteria: string; /** Only for departments the owner made: what they are for. */ department?: { name: string; purpose: string }; status: string; reviewing: boolean; reviewerOutcome: { verdict: string; notes: string } | null }
+/** An accepted report on the same subject from earlier: background for planning, never a source to cite. */
+export interface EarlierReport { title: string; date: string; untrustedText: string; sources: Array<{ title: string; url: string }> }
 export interface StoredSource { id: string; url: string; final_url: string; title: string; untrusted_text: string }
 export interface StoredReport { id: string; version: number; body_md: string; checks: { ok: boolean; problems: string[]; positions?: string[]; kind?: "code" | "media" | "paper" | "finance"; protected?: string[]; files?: string[]; renderVersion?: number; format?: string } }
 export interface MediaChart { kind: "bar" | "line"; unit: string; labels: string[]; values: number[] }
@@ -112,6 +114,7 @@ export interface Town {
   search(taskId: string, query: string, max?: number): Promise<SearchHit[]>;
   fetch(taskId: string, url: string): Promise<FetchedSource>;
   sources(taskId: string): Promise<StoredSource[]>;
+  earlier(taskId: string): Promise<EarlierReport[]>;
   submitReport(taskId: string, bodyMd: string): Promise<StoredReport>;
   report(taskId: string): Promise<StoredReport>;
 }
@@ -169,6 +172,7 @@ export function townClient(baseUrl: string, token: string, f: typeof fetch = fet
     }),
     search: async (taskId, query, max = 6) => (await call<{ results: SearchHit[] }>("POST", "/agent/web/search", { taskId, query, max })).results,
     fetch: (taskId, url) => call("POST", "/agent/web/fetch", { taskId, url }),
+    earlier: (taskId) => call("GET", `/agent/tasks/${taskId}/earlier`),
     sources: (taskId) => call("GET", `/agent/tasks/${taskId}/sources`),
     submitReport: (taskId, bodyMd) => call("POST", `/agent/tasks/${taskId}/report`, { bodyMd }),
     report: (taskId) => call("GET", `/agent/tasks/${taskId}/report`),

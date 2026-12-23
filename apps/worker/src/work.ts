@@ -42,9 +42,10 @@ function isTransient(e: unknown): boolean {
   return e instanceof TownError && (e.code === "model_failed" || e.status >= 500 || e.status === 429);
 }
 
+export const BUDGET_USED_UP = "Stopped: the monthly model budget (USD 15) would be exceeded.";
 export function explain(e: unknown): string {
   if (e instanceof TownError) {
-    if (e.code === "budget_exhausted") return "Stopped: the monthly model budget (USD 15) would be exceeded.";
+    if (e.code === "budget_exhausted") return BUDGET_USED_UP;
     if (e.code === "emergency_stop") return "Stopped: the emergency stop or a kill switch is on.";
     if (e.code === "model_failed") return `The model call failed: ${e.message}`;
     if (e.code === "task_limit_reached") return "Stopped: this task used up its own allowance of model calls or spend (TASK_MAX_CALLS / TASK_MAX_USD), so it waits for you instead of using more of the monthly budget. Its work so far is on the task; send it back to \"ready\" to give it a fresh allowance.";

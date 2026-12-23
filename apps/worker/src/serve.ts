@@ -1,6 +1,6 @@
 import { loadAgents, loadDepartmentAgents, type AgentsConfig } from "./agents-config.js";
 import { TownError, townClient, type Town } from "./town.js";
-import { explain, workPass, type PassResult } from "./work.js";
+import { BUDGET_USED_UP, explain, workPass, type PassResult } from "./work.js";
 
 /**
  * pnpm agents:serve (started by `pnpm dev`): the agents pick up work on
@@ -13,9 +13,15 @@ import { explain, workPass, type PassResult } from "./work.js";
  * Set AGENTS_AUTO=off in .env to turn this off and use `pnpm agents:run` by hand.
  */
 const POLL_MS = Math.max(3, Number(process.env.AGENT_POLL_SECONDS ?? 5)) * 1000;
-const HALT_MS = 60_000; // after a stop or the budget cap: check again once a minute
+const HALT_MS = 60_000; // after a stop: check again once a minute
+const BUDGET_MAX_MS = 15 * 60_000; // the budget can stay used up for weeks, and every refusal is written to the audit log
 const RETRY_MS = 10 * 60_000; // a review or model hiccup: try that task again after 10 minutes
 const WAIT_MS = 30_000; // waiting for the owner's approval: look again every 30 seconds
+
+/** How long to wait after the nth halt in a row. A used-up budget is asked about less and less often. */
+export function haltWait(reason: string, times: number): number {
+  return reason === BUDGET_USED_UP ? Math.min(BUDGET_MAX_MS, HALT_MS * 2 ** (times - 1)) : HALT_MS;
+}
 
 const stamp = () => new Date().toLocaleTimeString("en-GB", { hour12: false });
 const log = (line: string) => console.log(`[agents ${stamp()}] ${line}`);
@@ -87,6 +93,7 @@ const hiredOf = (cfg: AgentsConfig): Hired[] => {
 
 async function runLane(lane: Lane | "departments", retryAt: Map<string, number>, retries: Map<string, number>): Promise<never> {
   let lastNote = "";
+  let halts = 0;
   const note = (s: string) => {
     if (s !== lastNote) log(`(${lane}) ${s}`);
     lastNote = s;
@@ -117,9 +124,9 @@ async function runLane(lane: Lane | "departments", retryAt: Map<string, number>,
         lastNote = "";
       }
       if (r.halted) {
-        note(`${r.halted} Checking again every minute.`);
-        wait = HALT_MS;
-      }
+        wait = haltWait(r.halted, ++halts);
+        note(`${r.halted} Checking again ${r.halted === BUDGET_USED_UP ? "now and then, at least every 15 minutes" : "every minute"}.`);
+      } else halts = 0;
     } catch (e) {
       const offline = e instanceof TypeError && /fetch failed/i.test(e.message);
       note(offline ? "Waiting for the Town API..." : explain(e));

@@ -42,6 +42,34 @@ const loggedIn: Record<string, Handler> = {
   "/api/townhall": () => [200, []],
 };
 
+describe("search", () => {
+  const hit = (kind: string, title: string, open: object, snippet = "") => ({ kind, id: `${kind}-${title}`, title, snippet, status: "", at: "2026-12-20T10:00:00Z", open });
+  const type = async (text: string) => fireEvent.change(await screen.findByLabelText("Search the Town"), { target: { value: text } });
+
+  it("finds a report as you type and opens it", async () => {
+    routes = {
+      ...loggedIn,
+      "/api/search": () => [200, [hit("report", "Walrus feeders", { kind: "task", id: "t9" }, "The cheapest one"), hit("project", "Walrus shop", { kind: "projects" })]],
+      "/api/tasks/t9": () => [200, { task: { id: "t9", title: "Walrus feeders", status: "completed", assignees: [] }, report: null, sources: [], cost: { usd: 0, modelCalls: 0 } }],
+    };
+    render(<App />);
+    await type("walrus");
+    fireEvent.click(await screen.findByRole("button", { name: /Walrus feeders/ }));
+    // An old task isn't in the console's own list, so its window names it itself.
+    expect(await screen.findByRole("heading", { name: "Walrus feeders" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Walrus shop/ })).toBeNull();
+  });
+
+  it("says so when nothing is found, and closes with Escape", async () => {
+    routes = { ...loggedIn, "/api/search": () => [200, []] };
+    render(<App />);
+    await type("giraffe");
+    expect(await screen.findByText(/Nothing found/)).toBeTruthy();
+    fireEvent.keyDown(screen.getByLabelText("Search the Town"), { key: "Escape" });
+    expect(screen.queryByText(/Nothing found/)).toBeNull();
+  });
+});
+
 describe("owner console", () => {
   it("shows the login form when not logged in, and a clear message on a wrong password", async () => {
     routes = { "/auth/session": () => [200, { owner: null }], "POST /auth/login": () => [401, { error: "invalid_credentials" }] };

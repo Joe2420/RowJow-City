@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Login } from "./console/Login";
 import { Console, Ticker } from "./console/Panels";
 import { SidePanel } from "./console/Drawer";
+import { Search } from "./console/Search";
 import { StopButton } from "./console/StopButton";
 import { useTown } from "./store";
 
@@ -15,6 +16,13 @@ function hasWebGL(): boolean {
   } catch {
     return false;
   }
+}
+
+/** Brings the projects and ideas into view; the panel may still be loading. */
+function showProjects(tries = 20) {
+  const el = document.querySelector(".console .projects");
+  if (el) el.scrollIntoView({ block: "start" });
+  else if (tries) setTimeout(() => showProjects(tries - 1), 100);
 }
 
 export function App() {
@@ -32,6 +40,7 @@ export function App() {
           <button aria-pressed={view === "town"} onClick={() => setView("town")}>Town</button>
           <button aria-pressed={view === "console"} onClick={() => setView("console")}>Console{approvals.length ? <b className="badge">{approvals.length}</b> : null}</button>
         </nav>
+        <Search onProjects={() => { setView("console"); showProjects(); }} />
         <StopButton />
         <button className="small" onClick={() => void logout()}>Log out</button>
       </header>
