@@ -7,7 +7,8 @@ import { ModelUnavailable, providerProblem, withCacheBreak, type ModelClient, ty
 import { GatewayError, htmlToText, isPrivateAddress, readableText, safeFetch, type SearchClient } from "../src/gateway/web.js";
 import { doclingReader } from "../src/gateway/pdf.js";
 import { costUsd } from "../src/pricing.js";
-import { modelFor } from "../src/routes/gateway.js";
+import { modelFor, routeFor } from "../src/routes/gateway.js";
+import { LocalDown, LocalFailed, contextFor, ollamaModel, type LocalModel } from "../src/gateway/local.js";
 import { makePdf } from "./pdf-fixture.js";
 import { lastAudit, login, setup, type TestCtx } from "./helpers.js";
 
@@ -30,6 +31,20 @@ const model: ModelClient = {
 const search: SearchClient = { enabled: true, search: async (q) => [{ title: `About ${q}`, url: "https://example.org/a", snippet: "…" }] };
 const fetchPage: typeof safeFetch = async (url) => ({ url, finalUrl: url, title: "Example", text: "Example page text about the EU AI Act.", truncated: false });
 
+/** A stand-in for Ollama on the owner's PC: off unless a test turns it on. */
+const localSeen: ModelRequest[] = [];
+const localState: { on: boolean; busy: boolean; fail: Error | null } = { on: false, busy: false, fail: null };
+const local: LocalModel = {
+  get enabled() { return localState.on; },
+  model: "ollama/qwen3:8b",
+  busy: async () => localState.busy,
+  complete: async (r) => {
+    localSeen.push(r);
+    if (localState.fail) throw localState.fail;
+    return { id: "local-1", model: "ollama/qwen3:8b", text: "local answer", stopReason: "stop", usage: { input_tokens: 3_000, output_tokens: 800 } };
+  },
+};
+
 // A stand-in for Langfuse: what the gateway would send.
 const traced: ModelSpan[] = [];
 const tracer: Tracer = { enabled: true, record: (x) => { traced.push(x); }, flush: async () => {} };
@@ -40,7 +55,7 @@ let dept: string;
 const owner = (method: "GET" | "POST", url: string, payload?: Record<string, unknown>) => ctx.app.inject({ method, url, headers: { cookie }, ...(payload ? { payload } : {}) });
 
 beforeAll(async () => {
-  ctx = await setup(`/tmp/rowjow-test-stop-gw-${process.pid}`, { model, search, fetchPage, tracer });
+  ctx = await setup(`/tmp/rowjow-test-stop-gw-${process.pid}`, { model, local, search, fetchPage, tracer });
   cookie = await login(ctx.app);
   dept = (await owner("GET", "/api/departments")).json().find((d: { name: string }) => d.name === "Research and Strategy").id;
 });
@@ -452,5 +467,103 @@ describe("PDF reading", () => {
     const fallback = await safeFetch("https://example.org/guide.pdf", { resolve: publicDns, fetchImpl: serve(pdf, "application/pdf"), readPdf: down });
     expect(fallback.reader).toBe("pdf.js");
     expect(fallback.text).toContain("Fines reach 7 percent");
+  });
+});
+
+describe("tool gateway: the free local model for basic work", () => {
+  const cfg = { AGENT_MODEL_LIGHT: "claude-haiku-5-5", AGENT_MODEL_REVIEW: "claude-sonnet-5-5", AGENT_MODEL_STRONG: "claude-fable-5-2", localEnabled: true };
+  it("routes first tries of basic work locally, redos and reviews to Claude, and code redos to the stronger model", () => {
+    expect(routeFor("write report", 0, cfg)).toMatchObject({ local: true });
+    expect(routeFor("plan", 0, cfg)).toMatchObject({ local: true, claude: "claude-haiku-5-5" });
+    expect(routeFor("write finance report", 0, cfg)).toMatchObject({ local: true, claude: undefined });
+    expect(routeFor("revise report", 1, cfg)).toMatchObject({ local: false, claude: undefined });
+    expect(routeFor("write report", 0, { ...cfg, localEnabled: false })).toMatchObject({ local: false });
+    expect(routeFor("audit review", 0, cfg)).toMatchObject({ local: false, claude: "claude-sonnet-5-5" });
+    expect(routeFor("townhall proposals", 0, cfg)).toMatchObject({ local: false, claude: undefined });
+    expect(routeFor("write code change", 0, cfg)).toMatchObject({ local: false, claude: undefined });
+    expect(routeFor("write code change", 1, cfg)).toMatchObject({ local: false, claude: "claude-fable-5-2" });
+    expect(routeFor("fix code change", 2, { ...cfg, AGENT_MODEL_STRONG: "" })).toMatchObject({ claude: undefined });
+    expect(contextFor(30_000, 8000)).toBe(19_456);
+    expect(contextFor(300_000, 8000)).toBe(32_768);
+  });
+
+  it("writes a first draft for free on the local model, even with the Claude budget used up", async () => {
+    localState.on = true;
+    try {
+      const r = await agent("specialist", researcherGrants());
+      const taskId = await taskFor(r.id);
+      await ctx.ownerDb.query("UPDATE budgets SET spent_actual = limit_amount WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
+      const before = seen.length;
+      const res = await call(r.token, "/agent/model", { taskId, purpose: "write report", system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 1000 });
+      expect(res.statusCode, res.body).toBe(200);
+      expect(res.json()).toMatchObject({ text: "local answer", model: "ollama/qwen3:8b", costUsd: 0 });
+      expect(seen.length).toBe(before);
+      const c = await ctx.ownerDb.query("SELECT provider, model, amount FROM cost_entries WHERE task_id = $1", [taskId]);
+      expect(c.rows).toEqual([{ provider: "ollama", model: "ollama/qwen3:8b", amount: "0.000000" }]);
+      expect((await lastAudit(ctx.ownerDb)).args_summary).toMatchObject({ purpose: "write report", local: true, costUsd: 0 });
+      // Code is not basic work: it still needs Claude, and the budget says no.
+      expect((await call(r.token, "/agent/model", { taskId, purpose: "write code change", system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 1000 })).statusCode).toBe(409);
+    } finally {
+      localState.on = false;
+      await ctx.ownerDb.query("UPDATE budgets SET spent_actual = 0, committed = 0");
+    }
+  });
+
+  it("waits while a video renders, falls back to Claude when the local model is down or answers badly, and redoes sent-back work on Claude", async () => {
+    localState.on = true;
+    try {
+      const r = await agent("specialist", researcherGrants());
+      const taskId = await taskFor(r.id);
+      const body = { taskId, purpose: "plan", system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 1000 };
+      localState.busy = true;
+      const wait = await call(r.token, "/agent/model", body);
+      expect([wait.statusCode, wait.json().error]).toEqual([503, "model_unavailable"]);
+      localState.busy = false;
+
+      for (const fail of [new LocalDown("not reachable"), new LocalFailed("not valid JSON")]) {
+        localState.fail = fail;
+        const res = await call(r.token, "/agent/model", body);
+        expect(res.statusCode, res.body).toBe(200);
+        expect(res.json()).toMatchObject({ model: "claude-haiku-5-5" });
+      }
+      localState.fail = null;
+      const failed = await ctx.ownerDb.query("SELECT args_summary FROM audit_events WHERE target_id = $1 AND action = 'gateway.model.invoke' AND outcome = 'failed'", [taskId]);
+      expect(failed.rows.map((x) => x.args_summary.fallback)).toEqual(["claude-haiku-5-5", "claude-haiku-5-5"]);
+
+      // Once a hand-in exists (the Auditor sent it back), the redo is written on Claude.
+      await ctx.ownerDb.query("INSERT INTO task_reports (task_id, version, author_id, body_md) VALUES ($1, 1, $2, 'old draft')", [taskId, r.id]);
+      const n = localSeen.length;
+      const redo = await call(r.token, "/agent/model", { ...body, purpose: "revise report" });
+      expect(redo.json()).toMatchObject({ model: "claude-opus-5-5" });
+      expect(localSeen.length).toBe(n);
+    } finally {
+      localState.on = false;
+      localState.busy = false;
+      localState.fail = null;
+    }
+  });
+
+  it("talks to Ollama: schema answers, a missing model, an unreachable server, and a busy graphics card", async () => {
+    const calls: Array<{ url: string; body: Record<string, unknown> | null }> = [];
+    const answer = (status: number, json: unknown) => new Response(JSON.stringify(json), { status, headers: { "content-type": "application/json" } });
+    const fake = (fn: (url: string) => Response) => (async (u: string | URL, init?: RequestInit) => {
+      calls.push({ url: String(u), body: init?.body ? JSON.parse(String(init.body)) : null });
+      return fn(String(u));
+    }) as typeof fetch;
+    const ok = ollamaModel("http://ollama", "qwen3:8b", { comfyUrl: "http://comfy", fetchImpl: fake((u) => (u.includes("/queue") ? answer(200, { queue_running: [["x"]], queue_pending: [] }) : answer(200, { message: { content: "{\"a\":1}" }, prompt_eval_count: 50, eval_count: 7, done_reason: "stop" }))) });
+    expect(await ok.busy()).toBe(true);
+    const r = await ok.complete({ system: "sys", messages: [{ role: "user", content: "hi" }], maxTokens: 500, effort: "low", jsonSchema: { type: "object" } });
+    expect(r).toMatchObject({ model: "ollama/qwen3:8b", text: "{\"a\":1}", usage: { input_tokens: 50, output_tokens: 7 } });
+    const sent = calls.at(-1)!.body!;
+    expect(sent).toMatchObject({ model: "qwen3:8b", stream: false, think: false, format: { type: "object" }, options: { num_predict: 500 } });
+    expect(sent.messages).toEqual([{ role: "system", content: "sys" }, { role: "user", content: "hi" }]);
+
+    const broken = ollamaModel("http://ollama", "qwen3:8b", { fetchImpl: fake(() => answer(200, { message: { content: "not json" } })) });
+    await expect(broken.complete({ system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 500, effort: "low", jsonSchema: { type: "object" } })).rejects.toBeInstanceOf(LocalFailed);
+    const missing = ollamaModel("http://ollama", "qwen3:8b", { fetchImpl: fake(() => answer(404, { error: "model not found" })) });
+    await expect(missing.complete({ system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 500, effort: "low" })).rejects.toBeInstanceOf(LocalDown);
+    const down = ollamaModel("http://127.0.0.1:1", "qwen3:8b");
+    await expect(down.complete({ system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 500, effort: "low" })).rejects.toBeInstanceOf(LocalDown);
+    expect(await down.busy()).toBe(false);
   });
 });
