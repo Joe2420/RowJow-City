@@ -437,7 +437,10 @@ export function testStrategy(bars: readonly Bar[], strategy: Strategy, intervalM
     reason = `Kept making money on data it never saw: ${out.netR >= 0 ? "+" : ""}${out.netR}R over ${out.trades} trades.`;
   } else if (ins.netR > 0) {
     verdict = "overfit";
-    reason = `Looked good on the learning part (${ins.netR >= 0 ? "+" : ""}${ins.netR}R) but lost on the unseen part (${out.netR}R).`;
+    const unseen = out.netR > 0
+      ? `barely made money on the unseen part (+${out.netR}R, profit factor ${out.profitFactor}, under 1.1)`
+      : `lost on the unseen part (${out.netR}R)`;
+    reason = `Looked good on the learning part (+${ins.netR}R) but ${unseen}.`;
   } else {
     verdict = "losing";
     reason = `Lost money on both parts (${ins.netR}R, then ${out.netR}R).`;
