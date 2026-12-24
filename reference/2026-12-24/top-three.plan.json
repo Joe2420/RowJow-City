@@ -1,0 +1,687 @@
+{
+ "poses": [
+  {
+   "id": "t1",
+   "pose": "He has just woken up: he rubs one eye with one fist, the other eye is open and tired and looks at the camera, sleepy crooked mouth, the other arm hangs down.",
+   "light": "soft sunrise light and a pink rim light",
+   "backdrop": "soft peach",
+   "seed": 7
+  },
+  {
+   "id": "t2",
+   "pose": "He holds up one small plain closed orange notepad in front of his chest with one hand and looks at the camera with a confident closed-mouth smile.",
+   "light": "warm bedside lamp light and a blue rim light",
+   "backdrop": "dark blue",
+   "seed": 7,
+   "extra": "The notepad cover is completely plain and blank. "
+  },
+  {
+   "id": "t3",
+   "pose": "He writes with a pencil in a small open notepad that he holds in front of his chest, and looks up at the camera with a calm warm smile.",
+   "light": "warm bedside lamp light and a blue rim light",
+   "backdrop": "dark blue",
+   "seed": 7,
+   "extra": "The pages are blank. "
+  },
+  {
+   "id": "t4",
+   "pose": "He says no: one hand is raised at chest height with the index finger pointing up, wagging it, eyebrows up, an amused closed-mouth smile, looking at the camera.",
+   "light": "bright warm light and a pink rim light",
+   "backdrop": "warm plum",
+   "seed": 7
+  },
+  {
+   "id": "t5",
+   "pose": "He holds both hands open at shoulder height, palms up, in a relaxed shrug, with a big cheeky grin, looking at the camera.",
+   "light": "bright warm light and a pink rim light",
+   "backdrop": "warm plum",
+   "seed": 7
+  },
+  {
+   "id": "t6",
+   "pose": "He holds one small plain orange notepad flat against his chest with one hand and pats it with the other hand, proud warm smile, looking at the camera.",
+   "light": "fresh golden morning sunlight and a soft peach rim light",
+   "backdrop": "warm peach",
+   "seed": 7,
+   "extra": "The notepad cover is completely plain and blank. "
+  },
+  {
+   "id": "t7",
+   "pose": "He gives a big clear thumbs up towards the camera with one hand at chest height and winks with one eye, warm grin.",
+   "light": "warm golden sunlight and a soft orange rim light",
+   "backdrop": "warm brown",
+   "seed": 7
+  }
+ ],
+ "moves": [
+  {
+   "x": 0.05,
+   "push": 0.1
+  },
+  {
+   "x": -0.05,
+   "push": 0.1
+  },
+  {
+   "x": 0.04,
+   "push": 0.12
+  },
+  {
+   "x": -0.04,
+   "push": 0.08
+  },
+  {
+   "y": 0.02,
+   "push": 0.12
+  }
+ ],
+ "shots": [
+  {
+   "pose": "t1",
+   "scene": 0,
+   "at": 0,
+   "props": [
+    {
+     "prop": "notify",
+     "at": 0,
+     "until": 99,
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "lead": 0.15,
+     "sfx": [
+      [
+       "buzz",
+       0.5
+      ],
+      [
+       "buzz",
+       3
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "t2",
+   "scene": 1,
+   "at": 0,
+   "props": [
+    {
+     "prop": "notepad",
+     "at": 0,
+     "until": 99,
+     "size": [
+      700,
+      640
+     ],
+     "height": 6.0,
+     "x": 540,
+     "y": 330,
+     "name": "TONIGHT",
+     "when": {
+      "at": 3
+     },
+     "sfx": [
+      [
+       "flip",
+       3
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "t3",
+   "scene": 1,
+   "at": 4,
+   "props": [
+    {
+     "prop": "numbers",
+     "at": 4,
+     "until": 99,
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "when": {
+      "a": 5,
+      "b": 6,
+      "c": 7
+     },
+     "sfx": [
+      [
+       "pop",
+       5
+      ],
+      [
+       "pop",
+       6
+      ],
+      [
+       "thud",
+       7
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "t4",
+   "scene": 2,
+   "at": 0,
+   "props": [
+    {
+     "prop": "scroll",
+     "at": 0,
+     "until": 99,
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "lead": 0.12,
+     "when": {
+      "run": 1.7
+     },
+     "sfx": [
+      [
+       "flutter",
+       0.3
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "t5",
+   "scene": 2,
+   "at": 2,
+   "props": [
+    {
+     "prop": "snip",
+     "at": 2,
+     "until": 99,
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "lead": 0.2,
+     "when": {
+      "at": 3.6
+     },
+     "sfx": [
+      [
+       "click",
+       3.5
+      ],
+      [
+       "swish",
+       3.8
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "t6",
+   "scene": 3,
+   "at": 0,
+   "props": [
+    {
+     "prop": "notepad",
+     "at": 0,
+     "until": 99,
+     "size": [
+      520,
+      600
+     ],
+     "height": 6.0,
+     "x": 320,
+     "y": 330,
+     "name": "PLAN",
+     "when": {
+      "at": 99
+     }
+    },
+    {
+     "prop": "checks",
+     "at": 6,
+     "until": 99,
+     "size": [
+      520,
+      520
+     ],
+     "height": 4.6,
+     "x": 770,
+     "y": 340,
+     "stops": [
+      6
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "t7",
+   "scene": 4,
+   "at": 0,
+   "props": [
+    {
+     "prop": "numbers",
+     "at": 0,
+     "until": 3.5,
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "when": {
+      "a": 0.2,
+      "b": 1,
+      "c": 2
+     },
+     "sfx": [
+      [
+       "pop",
+       0.3
+      ],
+      [
+       "pop",
+       1
+      ],
+      [
+       "pop",
+       2
+      ]
+     ]
+    },
+    {
+     "prop": "word",
+     "at": 3.9,
+     "until": 99,
+     "size": [
+      1060,
+      520
+     ],
+     "height": 4.6,
+     "x": 540,
+     "y": 350,
+     "text": "THREE",
+     "tall": 4.2,
+     "color": "#ffffff",
+     "fit": 7.6,
+     "color2": "#ff7a3c"
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  }
+ ],
+ "versions": {
+  "rex": {
+   "music_stop_scene": 2,
+   "character": {
+    "name": "Rex",
+    "look": "Rex, a neon-green cartoon raptor dinosaur with a big rounded head, huge yellow eyes and small white teeth, wearing a plain open black bomber jacket and a thick gold chain",
+    "parts": "both arms and both hands"
+   },
+   "face": {
+    "pose": "t1",
+    "box": [
+     0.32,
+     0.26,
+     0.73,
+     0.53
+    ]
+   },
+   "sets": [
+    {
+     "id": "s1",
+     "set_prompt": "A cosy bedroom inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns, at sunrise: a messy bed at the side, an old round alarm bell on a stone nightstand, a round window with a pink sunrise, peach and pink light.",
+     "seed": 5
+    },
+    {
+     "id": "s2",
+     "set_prompt": "A cosy bedroom inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns, at night: a bed at the side, a warm lamp on a stone nightstand, a round window with stars, deep blue and amber light.",
+     "seed": 5
+    },
+    {
+     "id": "s3",
+     "set_prompt": "A cosy bedroom inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns: a bed at the side, long rolls of blank paper lying across the floor and the bed, playful plum and pink light.",
+     "seed": 5
+    },
+    {
+     "id": "s4",
+     "set_prompt": "A cosy bedroom inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns, in bright morning light: a neatly made bed at the side, a wooden nightstand, a round window with fresh daylight, teal and gold light.",
+     "seed": 5
+    },
+    {
+     "id": "s5",
+     "set_prompt": "A cosy bedroom inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns, in golden light: a neatly made bed at the side, a round window with golden sunbeams, floating dust, gold and orange light.",
+     "seed": 5
+    }
+   ],
+   "palettes": [
+    {
+     "accent": "#ff7a9a",
+     "accent2": "#ffc46b",
+     "dark": "#3a1520",
+     "pop": "#ffd25e"
+    },
+    {
+     "accent": "#ffb52e",
+     "accent2": "#5b8cff",
+     "dark": "#0b1436",
+     "pop": "#ffd25e"
+    },
+    {
+     "accent": "#ff4d8d",
+     "accent2": "#ff9a2e",
+     "dark": "#33102c",
+     "pop": "#ffb52e"
+    },
+    {
+     "accent": "#2ed3c6",
+     "accent2": "#ffbf4d",
+     "dark": "#0a2c30",
+     "pop": "#5ff0df"
+    },
+    {
+     "accent": "#ffd25e",
+     "accent2": "#ff5a36",
+     "dark": "#4a230a",
+     "pop": "#ffd25e"
+    }
+   ],
+   "poses": {
+    "t1": {
+     "nudge": [
+      {
+       "x": 0.24,
+       "y": 0.42,
+       "r": 0.07,
+       "dx": -0.008,
+       "dy": 0.012,
+       "turn": 0
+      }
+     ]
+    },
+    "t2": {
+     "nudge": [
+      {
+       "x": 0.5,
+       "y": 0.76,
+       "r": 0.24,
+       "dx": 0,
+       "dy": -0.02,
+       "turn": 2
+      }
+     ]
+    },
+    "t3": {
+     "nudge": [
+      {
+       "x": 0.33,
+       "y": 0.71,
+       "r": 0.1,
+       "dx": 0.015,
+       "dy": 0.008,
+       "turn": 4
+      }
+     ]
+    },
+    "t4": {
+     "nudge": [
+      {
+       "x": 0.24,
+       "y": 0.62,
+       "r": 0.15,
+       "dx": 0.012,
+       "dy": 0,
+       "turn": 8
+      }
+     ]
+    },
+    "t5": {
+     "nudge": [
+      {
+       "x": 0.15,
+       "y": 0.62,
+       "r": 0.12,
+       "dx": 0,
+       "dy": -0.025,
+       "turn": 0
+      },
+      {
+       "x": 0.87,
+       "y": 0.62,
+       "r": 0.12,
+       "dx": 0,
+       "dy": -0.025,
+       "turn": 0
+      }
+     ]
+    },
+    "t6": {
+     "nudge": [
+      {
+       "x": 0.72,
+       "y": 0.73,
+       "r": 0.11,
+       "dx": 0,
+       "dy": 0.018,
+       "turn": -3
+      }
+     ]
+    },
+    "t7": {
+     "nudge": [
+      {
+       "x": 0.29,
+       "y": 0.66,
+       "r": 0.15,
+       "dx": 0,
+       "dy": -0.035,
+       "turn": 5
+      }
+     ]
+    }
+   }
+  },
+  "koda": {
+   "music_quiet_scene": 2,
+   "character": {
+    "name": "Koda",
+    "look": "Koda, a chunky cartoon red panda with thin round glasses with clear lenses and big dark brown eyes, a plain backwards orange cap, a plain purple hoodie and orange-red fur with cream cheeks"
+   },
+   "face": {
+    "pose": "t1",
+    "box": [
+     0.3,
+     0.42,
+     0.74,
+     0.6
+    ]
+   },
+   "sets": [
+    {
+     "id": "s1",
+     "set_prompt": "A cosy modern bedroom at sunrise: a messy bed at the side, an old round alarm bell on a wooden nightstand, plants, a big window with a pink sunrise, peach and pink light.",
+     "seed": 5
+    },
+    {
+     "id": "s2",
+     "set_prompt": "A cosy modern bedroom at night: a bed at the side, a warm lamp on a wooden nightstand, plants, a big window with stars, deep blue and amber light.",
+     "seed": 5
+    },
+    {
+     "id": "s3",
+     "set_prompt": "A cosy modern bedroom: a bed at the side, long rolls of blank paper lying across the floor and the bed, plants, playful plum and pink light.",
+     "seed": 5
+    },
+    {
+     "id": "s4",
+     "set_prompt": "A cosy modern bedroom in bright morning light: a neatly made bed at the side, a wooden nightstand, plants, a big window with fresh daylight, teal and gold light.",
+     "seed": 5
+    },
+    {
+     "id": "s5",
+     "set_prompt": "A cosy modern bedroom in golden light: a neatly made bed at the side, plants, a big window with golden sunbeams, floating dust, gold and orange light.",
+     "seed": 5
+    }
+   ],
+   "palettes": [
+    {
+     "accent": "#ff8fb0",
+     "accent2": "#ffc46b",
+     "dark": "#34141f",
+     "pop": "#ffd25e"
+    },
+    {
+     "accent": "#ffc46b",
+     "accent2": "#5b8cff",
+     "dark": "#0a1230",
+     "pop": "#ffd25e"
+    },
+    {
+     "accent": "#ff6fae",
+     "accent2": "#ff9a4d",
+     "dark": "#2e0f2a",
+     "pop": "#ffd23a"
+    },
+    {
+     "accent": "#38e1ff",
+     "accent2": "#ffc46b",
+     "dark": "#0a2230",
+     "pop": "#6fe9ff"
+    },
+    {
+     "accent": "#ffd25e",
+     "accent2": "#ff7a59",
+     "dark": "#2c1408",
+     "pop": "#ffd25e"
+    }
+   ],
+   "poses": {
+    "t1": {
+     "nudge": [
+      {
+       "x": 0.2,
+       "y": 0.61,
+       "r": 0.09,
+       "dx": -0.008,
+       "dy": 0.012,
+       "turn": 0
+      }
+     ]
+    },
+    "t2": {
+     "nudge": [
+      {
+       "x": 0.5,
+       "y": 0.76,
+       "r": 0.28,
+       "dx": 0,
+       "dy": -0.02,
+       "turn": 2
+      }
+     ]
+    },
+    "t3": {
+     "nudge": [
+      {
+       "x": 0.35,
+       "y": 0.72,
+       "r": 0.1,
+       "dx": 0.015,
+       "dy": 0.008,
+       "turn": 4
+      }
+     ]
+    },
+    "t4": {
+     "nudge": [
+      {
+       "x": 0.28,
+       "y": 0.68,
+       "r": 0.13,
+       "dx": 0.012,
+       "dy": 0,
+       "turn": 8
+      }
+     ]
+    },
+    "t5": {
+     "nudge": [
+      {
+       "x": 0.13,
+       "y": 0.66,
+       "r": 0.13,
+       "dx": 0,
+       "dy": -0.025,
+       "turn": 0
+      },
+      {
+       "x": 0.88,
+       "y": 0.66,
+       "r": 0.13,
+       "dx": 0,
+       "dy": -0.025,
+       "turn": 0
+      }
+     ]
+    },
+    "t6": {
+     "nudge": [
+      {
+       "x": 0.74,
+       "y": 0.76,
+       "r": 0.12,
+       "dx": 0,
+       "dy": 0.018,
+       "turn": -3
+      }
+     ]
+    },
+    "t7": {
+     "nudge": [
+      {
+       "x": 0.28,
+       "y": 0.72,
+       "r": 0.14,
+       "dx": 0,
+       "dy": -0.035,
+       "turn": 5
+      }
+     ]
+    }
+   }
+  }
+ }
+}

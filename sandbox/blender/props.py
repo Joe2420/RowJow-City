@@ -3,7 +3,7 @@ The studio's 3D props, built and animated in code and rendered by Blender's EEVE
   blender -b -P sandbox/blender/props.py -- spec.json out_dir [--save scene.blend]
 spec.json: [{"id": "coins1", "prop": "coins", "seconds": 1.5, "size": [1080, 1920], ...the prop's own settings}]
 Each prop becomes out_dir/<id>/0000.png and so on, 30 pictures a second.
-Props: phone, coins, clock, word, counter, tiles, reels, charge, switch, icon, note, pile, boulder, shatter, stopwatch, checks, sparks, tabs, notepad, dumbbell, shoes, walker, door, bubble, letters, three, ember, and test (phone, coins and clock together).
+Props: phone, coins, clock, word, counter, tiles, reels, charge, switch, icon, note, pile, boulder, shatter, stopwatch, checks, sparks, tabs, notepad, dumbbell, shoes, walker, door, bubble, letters, three, ember, speech, wall, footprints, notify, numbers, scroll, snip, and test (phone, coins and clock together).
 """
 import json, math, os, random, sys, time
 import bpy
@@ -513,12 +513,12 @@ def tab(parent, label, color):
     return g
 
 
-def pad(parent, n, opens, written=()):
+def pad(parent, n, opens, written=(), name="TABS"):
     """A spiral notepad. Its cover flips up and over at `opens` seconds; a line of writing appears at every moment in `written`."""
     g = empty("pad", parent); w, h = 3.7, 4.5; plate("back", [outline(w, h, 0.2)], 0.22, 0.06, mat("back", "#7a4a24", 0, 0.6), g).location.y = 0.16; plate("paper", [outline(w - 0.16, h - 0.16, 0.14)], 0.16, 0.03, mat("paper", "#fff8e6", 0, 0.6, 0.18), g)
     rule, ring, ink = mat("rule", "#a9c4ea", 0, 0.6), mat("ring", "#d9deea", 0.9, 0.25), mat("pen", "#2b2350", 0, 0.5)
     for k in range(6): plate("r", [outline(w - 0.6, 0.045, 0.02)], 0.03, 0.005, rule, g).location = (0, -0.1, 1.2 - 0.58 * k)
-    top = empty("hinge", g); top.location = (0, -0.12, h / 2 - 0.12); plate("cover", [outline(w, h, 0.2)], 0.12, 0.04, mat("cover", "#ff8a3c", 0, 0.45, 0.25, coat=1), top).location = (0, -0.05, -h / 2 + 0.12); t = text("TABS", 1.15, 0.06, 0.012, mat("name", "#fff8e6", 0, 0.5, 0.2), parent=top); t.location = (0, -0.16, -h / 2 + 0.4)
+    top = empty("hinge", g); top.location = (0, -0.12, h / 2 - 0.12); plate("cover", [outline(w, h, 0.2)], 0.12, 0.04, mat("cover", "#ff8a3c", 0, 0.45, 0.25, coat=1), top).location = (0, -0.05, -h / 2 + 0.12); fitted(name, w - 0.6, 1.7, 0.06, 0.012, mat("name", "#fff8e6", 0, 0.5, 0.2), top, (0, -0.16, -h / 2 + 0.3))
     for k in range(9): bpy.ops.mesh.primitive_torus_add(major_radius=0.2, minor_radius=0.045, major_segments=20, minor_segments=8); o = bpy.context.object; o.parent = g; o.data.materials.append(ring); o.location = (-w / 2 + 0.35 + k * (w - 0.7) / 8, 0, h / 2 - 0.02); o.rotation_euler = (0, math.radians(90), 0)
     for f in range(n + 1): u = min(1, max(0, (f / FPS - opens) / 0.3)); key(top, f, rot=(-178 * u * u * (3 - 2 * u), 0, 0)); 
     for k, s0 in enumerate(written):
@@ -529,7 +529,7 @@ def pad(parent, n, opens, written=()):
 
 def notepad(root, n, p):
     """A notepad that jumps in closed and flips open at `at` seconds."""
-    g = empty("np", root); pad(g, n, p.get("at", 0.5))
+    g = empty("np", root); pad(g, n, p.get("at", 0.5), p.get("written", ()), p.get("name", "TABS"))
     for f in range(n + 1):
         t = f / FPS; key(g, f, (0, 0, -0.45 + 0.06 * math.sin(t * 2.2)), (4 * math.sin(t * 1.7) - 6, 0, -16 + 8 * math.sin(t * 1.3)), max(0.001, spring(t * 2)))
 
@@ -562,23 +562,32 @@ def soft(pts, times=2):
 
 
 def dumbbell(root, n, p):
-    """A dumbbell nobody has touched for a long time: a cobweb with a little spider on it."""
-    g = empty("db", root); steel, disc, edge = mat("steel", "#cfd6e4", 0.9, 0.25), mat("disc", p.get("color", PINK), 0.1, 0.3, 0.35, coat=1), mat("edge", p.get("color2", PURPLE), 0.2, 0.3, 0.5, coat=1); web = mat("web", "#ffffff", 0, 0.6, 0.9)
+    """A dumbbell nobody has touched for a long time: a cobweb with a little spider on it. With `at` it first pumps up and down, shiny and new, and on that
+    second it drops dead: the web shoots over it and the spider falls in."""
+    g = empty("db", root); at = p.get("at"); net = empty("web", g); steel, disc, edge = mat("steel", "#cfd6e4", 0.9, 0.25), mat("disc", p.get("color", PINK), 0.1, 0.3, 0.35, coat=1), mat("edge", p.get("color2", PURPLE), 0.2, 0.3, 0.5, coat=1); web = mat("web", "#ffffff", 0, 0.6, 0.9)
     def roll(x, r, d, m):
         bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=r, depth=d, location=(x, 0, 0), rotation=(0, math.radians(90), 0)); o = bpy.context.object; o.parent = g; o.data.materials.append(m); b = o.modifiers.new("b", "BEVEL"); b.width, b.segments = 0.09, 4; o.data.polygons.foreach_set("use_smooth", [True] * len(o.data.polygons)); return o
     roll(0, 0.24, 4.6, steel)
     for s in (-1, 1): roll(s * 1.75, 1.5, 0.62, disc); roll(s * 2.4, 1.15, 0.55, edge); roll(s * 2.85, 0.32, 0.4, steel)
     c = (0.35, -0.55, 0.62); spokes = [(1.25 + 0.35 * (k % 2), math.radians(36 * k + 8)) for k in range(10)]; tip = lambda k, q: (c[0] + spokes[k % 10][0] * q * math.cos(spokes[k % 10][1]), c[1], c[2] + spokes[k % 10][0] * q * math.sin(spokes[k % 10][1]))
-    for k in range(10): wire("spoke", [c, tip(k, 1.08)], 0.022, web, g)
+    for k in range(10): wire("spoke", [c, tip(k, 1.08)], 0.022, web, net)
     for q in (0.3, 0.52, 0.76, 1.0):
         pts = []
         for k in range(10): a, b = tip(k, q), tip(k + 1, q); pts += [a, ((a[0] + b[0]) / 2 * 0.92 + c[0] * 0.08, c[1], (a[2] + b[2]) / 2 * 0.92 + c[2] * 0.08)]
-        wire("ring", pts, 0.018, web, g, True)
+        wire("ring", pts, 0.018, web, net, True)
     sp = empty("spider", g); ink = mat("ink", "#1a1430", 0, 0.4, coat=1); bpy.ops.mesh.primitive_uv_sphere_add(radius=0.24); o = bpy.context.object; o.parent = sp; o.data.materials.append(ink); white = mat("eye", "#ffffff", 0, 0.3, 0.6)
     for s in (-1, 1):
         bpy.ops.mesh.primitive_uv_sphere_add(radius=0.08, location=(s * 0.09, -0.2, 0.06)); e = bpy.context.object; e.parent = sp; e.data.materials.append(white)
         for j in range(3): wire("leg", [(s * 0.15, 0, 0.05), (s * 0.4, 0, 0.18 - 0.14 * j), (s * 0.5, 0, -0.1 - 0.14 * j)], 0.025, ink, sp)
     line = wire("thread", [(0, 0, 0), (0, 0, 3)], 0.014, web, sp)
+    if at is not None:
+        for f in range(n + 1):
+            t, u = f / FPS, f / FPS - at; grow = max(0.001, spring(t * 1.9 + p.get("lead", 0)))
+            up = 0.75 * abs(math.sin(math.pi * t / 0.42)) - 0.1; fall = min(1, max(0, (u + 0.1) / 0.1)); hit = math.exp(-9 * max(0, u)) * math.sin(u * 38) if u > 0 else 0
+            key(g, f, (0, 0, up * (1 - fall) - 0.45 * fall + 0.22 * hit), (4 * math.sin(t * 7) * (1 - fall), 0, (10 * math.sin(t * 7.5)) * (1 - fall) - 14 * fall + 5 * hit), grow)
+            key(net, f, (c[0] * (1 - max(0.001, spring(u * 2.4))), c[1] * (1 - max(0.001, spring(u * 2.4))), c[2] * (1 - max(0.001, spring(u * 2.4)))), (0, 0, 0), max(0.001, spring(u * 2.4)) if u > 0 else 0.001)
+            key(sp, f, (-0.75, -0.8, 3.5 - 4.55 * out(u / 0.45) + 0.07 * math.sin(t * 5)), (0, 10 * math.sin(t * 6), 0), 1.0 if u > 0 else 0.001)
+        return
     for f in range(n + 1):
         t = f / FPS; key(g, f, (0, 0, 0.08 * math.sin(t * 2)), (6 * math.sin(t * 1.6), 5 * math.sin(t * 1.1), -16 + 10 * math.sin(t * 1.3)), max(0.001, spring(t * 1.9 + p.get("lead", 0)))); key(sp, f, (-0.75, -0.8, -0.35 - 0.7 * out(t / 1.6) + 0.07 * math.sin(t * 5)), (0, 6 * math.sin(t * 3), 0))
 
@@ -699,6 +708,116 @@ def ember(root, n, p):
         for o, x, ph, sp in bits: q = (t * sp * 0.7 + ph) % 1; key(o, f, (x * big + 0.2 * math.sin(t * 3 + 9 * ph), -0.6, -0.9 * u + (0.4 + 3.0 * q) * (0.45 + 0.55 * big)), (90, 0, 0), max(0.001, (1 - q) * (0.5 + 0.6 * mad)))
 
 
+def balloon(parent, w, h, face, back):
+    """A speech bubble's body with its tail at the lower left, and a dark one behind it."""
+    body = outline(w, h, 0.75); cut = next(i for i, q in enumerate(body) if q[1] < -h / 2 + 0.01)
+    body = body[:cut + 1] + [(-w / 2 + 1.1, -h / 2), (-w / 2 + 0.35, -h / 2 - 0.95), (-w / 2 + 2.1, -h / 2)] + body[cut + 1:]
+    body = [q for i, q in enumerate(body) if i == 0 or math.dist(q, body[i - 1]) > 1e-4]
+    plate("b", [body], 0.55, 0.14, face, parent); plate("bb", [body], 0.45, 0.24, back, parent).location.y = 0.42
+
+
+def fitted(body, w, h, depth, edge, m, parent, at):
+    """A text as big as fits in w by h."""
+    t = text(body, 1, depth, edge, m, parent=parent); t.data.space_character = 1.06; bpy.context.view_layer.update(); k = min(w / t.dimensions.x, h / t.dimensions.y); t.scale = (k,) * 3; t.location = at
+    return t
+
+
+def speech(root, n, p):
+    """A speech bubble that says `text`. With `add`, that word slams onto its end at `at` seconds, sparks fly and the bubble turns from `color` to `color2`."""
+    g = empty("speech", root); w, h = p.get("wide", 7.4), 2.7; a, b = p.get("color", "#ff4d5e"), p.get("color2", "#2fd573"); m = mat("face", a, 0, 0.3, 0.35, coat=1); balloon(g, w, h, m, mat("back", "#2a1040", 0.1, 0.4, 0.2))
+    fitted(p["text"], w - 1.1, 1.6, 0.12, 0.02, mat("ink", "#ffffff", 0, 0.3, 0.5), g, (0, -0.38, 0)); hit = p.get("at", 99); add = p.get("add")
+    if add:
+        tag = empty("tag", g); gold = mat("gold", p.get("gold", "#ffd23a"), 0.05, 0.25, 0.75, coat=1); t = fitted(add, 3.9, 2.3, 0.2, 0.03, gold, tag, (0, 0, 0)); sh = t.copy(); sh.data = t.data.copy(); sh.data.materials.clear(); sh.data.materials.append(mat("shade", "#5a1a6e", 0.1, 0.3, 0.4)); sh.location.y = 0.75; link(sh, tag)
+        rnd = random.Random(6); hot = [mat(f"hot{i}", c, 0, 0.4, 2.0) for i, c in enumerate((GOLD, "#ffffff", "#ff8a2e"))]; bits = [(plate("s", [outline(rnd.uniform(0.3, 0.7), 0.12, 0.05)], 0.1, 0.02, hot[i % 3], g), rnd.uniform(0, 2 * math.pi), rnd.uniform(5, 11)) for i in range(26)]
+    for f in range(n + 1):
+        t = f / FPS; u = t - hit; jolt = math.exp(-8 * u) * math.sin(u * 34) if u > 0 else 0; color_key(m, f, a, b, min(1, max(0, u / 0.35)), 0.35)
+        key(g, f, (0, 0, 0.3 + 0.06 * math.sin(t * 2) - 0.22 * jolt), (3 * math.sin(t * 1.7), 3 * jolt, p.get("turn", -8) + 6 * math.sin(t * 1.4)), max(0.001, spring(t * 2.3 + p.get("lead", 0))))
+        if add:
+            q = min(1, max(0, (u + 0.14) / 0.14)); key(tag, f, (w / 2 - 1.2, -1.1 - 5 * (1 - q * q), -h / 2 - 0.15 + 2.6 * (1 - q)), (0, -9 + 30 * (1 - q), 0), max(0.001, (1 + 0.18 * jolt) if q else 0.001))
+            for o, r, v in bits: d = v * (1 - math.exp(-3.5 * max(0, u))) / 3.5; key(o, f, (w / 2 - 1.2 + 1.5 * d * math.cos(r), -0.9, -h / 2 + d * math.sin(r) - 1.5 * max(0, u) ** 2), (90, -math.degrees(r), 0), max(0.001, 1.2 - 1.7 * u) if u > 0 else 0.001)
+
+
+def wall(root, n, p):
+    """A brick wall. At `at` seconds its bricks tumble down and lie there as a glowing path that winds into the distance."""
+    g = empty("wall", root); cols, rows = 7, 5; hit = p.get("at", 1.2); a, b = p.get("color", "#b4523a"), p.get("color2", "#ffc83a"); m = mat("brick", a, 0, 0.7, 0.08); rnd = random.Random(4)
+    for i in range(cols * rows):
+        r, c = divmod(i, cols); e = empty("b", g); plate("b", [outline(1.2, 0.72, 0.09)], 0.6, 0.07, m, e); home = ((c - 3 + (0.32 if r % 2 else -0.32)) * 1.3, 0, (r - 2) * 0.82)
+        far, side = divmod(i, 5); s = 1 - 0.1 * far; there = (1.5 * math.sin(far * 0.85) * s + (side - 2) * 1.3 * s, 2.0 * far - 3, -1.95 + 0.62 * far - 0.03 * far * far); t0 = hit + 0.018 * far + rnd.uniform(0, 0.08); turn = rnd.uniform(-200, 200)
+        for f in range(n + 1):
+            t = f / FPS; u = min(1, max(0, (t - t0) / 0.42)); v = u * u * (3 - 2 * u); grow = spring(max(0, t + p.get("lead", 0) - 0.03 * r) * 2.2); wob = 0.05 * math.sin(t * 2.2 + far * 0.8) * u
+            key(e, f, tuple(x + (y - x) * v for x, y in zip(home, there)), (-58 * v, turn * math.sin(math.pi * u) * 0.35, 0), max(0.001, grow * (1 + (s * 1.02 - 1) * v))); e.location.z += 1.3 * math.sin(math.pi * u) + wob; e.keyframe_insert("location", frame=f)
+    for f in range(n + 1): t = f / FPS; u = min(1, max(0, (t - hit - 0.1) / 0.5)); color_key(m, f, a, b, u, 0.08 + 0.75 * u); key(g, f, (0, 0, 0), (0, 0, (-9 + 5 * math.sin(t * 1.3)) * (1 - u) + 2 * math.sin(t * 1.1) * u))
+
+
+def footprints(root, n, p):
+    """Glowing footprints that appear one after another along a path winding into the distance (`run`: seconds until the last one)."""
+    g = empty("feet", root); many = 9; run = p.get("run", 1.2); gold, road = mat("gold", p.get("color", "#ffd23a"), 0, 0.3, 1.0, coat=1), mat("road", p.get("color2", "#6a3fd0"), 0.05, 0.4, 0.35, coat=0.6)
+    mid = lambda q: (1.25 * math.sin(q * 4.6 - 0.9) * (1 - 0.35 * q), -2.5 + 5.0 * q); size = lambda q: 1.15 - 0.68 * q; left, right = [], []
+    for k in range(41):
+        q = k / 40; x, z = mid(q); d = 1.6 * size(q); left.append((x - d, z)); right.append((x + d, z))
+    plate("road", [left + right[::-1]], 0.4, 0.1, road, g).location.y = 0.6
+    sole = soft([(-0.3, -0.05), (-0.4, 0.55), (-0.22, 0.95), (0.2, 0.98), (0.4, 0.6), (0.28, -0.05)]); heel = soft([(-0.27, -0.6), (-0.27, -0.2), (0.27, -0.2), (0.27, -0.6)])
+    for i in range(many):
+        q = (i + 0.6) / (many + 0.7); x, z = mid(q); x2, z2 = mid(q + 0.02); s = size(q); e = empty("foot", g); lean = math.degrees(math.atan2(x2 - x, z2 - z)); flip = 1 if i % 2 else -1
+        for shape in (sole, heel): plate("f", [[(flip * u, v) for u, v in shape][::flip]], 0.2, 0.05, gold, e)
+        for f in range(n + 1): t = f / FPS - run * i / (many - 1); u = spring(t * 3, 0.5) if t > 0 else 0; key(e, f, (x + flip * 0.62 * s, 0.1 - 0.9 * max(0, 1 - u), z), (0, lean, 0), max(0.001, 0.62 * s * u))
+    for f in range(n + 1): t = f / FPS; key(g, f, (0, 0, 0.05 * math.sin(t * 2)), (-6, 0, 5 * math.sin(t * 1.2)), max(0.001, spring(t * 2 + p.get("lead", 0))))
+
+
+def notify(root, n, p):
+    """A buzzing phone; plain notification bubbles pour out of it and crowd the picture."""
+    g = empty("notify", root); ph = empty("ph", g); plate("body", [outline(2.0, 3.7, 0.36)], 0.36, 0.08, mat("shell", "#23242e", 0.8, 0.25, coat=1), ph); plate("screen", [outline(1.76, 3.42, 0.26)], 0.04, 0.01, mat("screen", p.get("color", "#5b8cff"), 0, 0.2, 0.9), ph).location.y = -0.22
+    white = mat("ink", "#ffffff", 0, 0.3, 0.6); ms = [mat(f"m{i}", c, 0, 0.3, 0.45, coat=1) for i, c in enumerate(("#ff4d5e", "#ffb52e", "#2fd573", "#8b5cff", "#38bdf8", "#ff5d8f"))]; rnd = random.Random(p.get("seed", 3)); marks = ("!", "9+", None, "5", "1", None, "?", "3", None, "!", "24", "12", None, "7")
+    for i, k in enumerate(marks):
+        e = empty("n", g); w = rnd.uniform(1.5, 1.9); plate("b", [outline(w, 1.15, 0.4)], 0.34, 0.1, ms[i % 6], e)
+        if k is None: plate("h", [heart_pts(0.4)], 0.16, 0.05, white, e).location.y = -0.25
+        else: fitted(k, w * 0.6, 0.62, 0.08, 0.015, white, e, (0, -0.25, 0))
+        r = 2 * math.pi * (i * 0.382) ; ring = 0.74 if i % 2 else 1.0; at = (3.75 * ring * math.cos(r), rnd.uniform(-1.6, -0.4), 2.15 * ring * math.sin(r)); t0 = 0.07 * i - p.get("lead", 0)
+        for f in range(n + 1): t = f / FPS; u = spring((t - t0) * 1.9, 0.4) if t > t0 else 0; key(e, f, (at[0] * u, at[1], at[2] * u + 0.08 * math.sin(t * 3 + i)), (0, 9 * math.sin(t * 2.3 + i * 1.3), 10 * math.sin(t * 1.7 + i)), max(0.001, min(1.1, u)))
+    for f in range(n + 1): t = f / FPS; on = 1 if t % 0.5 < 0.32 else 0; key(ph, f, (0.07 * on * math.sin(t * 95), 0, 0), (0, 3 * on * math.sin(t * 80), -10 + 5 * math.sin(t * 1.4)), max(0.001, spring(t * 2.4 + p.get("lead", 0) * 4)))
+
+
+def numbers(root, n, p):
+    """1, 2 and 3 on fat tiles that jump in at `a`, `b` and `c` seconds."""
+    g = empty("numbers", root); white, back = mat("ink", "#ffffff", 0, 0.25, 0.6, coat=1), mat("back", "#23123f", 0.1, 0.4, 0.2)
+    for i, (q, c) in enumerate(zip("abc", p.get("colors", ("#ff7a3c", "#8b5cff", "#2ebf91")))):
+        e = empty("n", g); plate("t", [outline(2.7, 3.2, 0.5)], 0.5, 0.14, mat(f"tile{i}", c, 0, 0.3, 0.35, coat=1), e); plate("tb", [outline(2.75, 3.25, 0.5)], 0.4, 0.2, back, e).location.y = 0.42; fitted(str(i + 1), 1.7, 2.1, 0.2, 0.03, white, e, (0, -0.4, 0)); s0 = p.get(q, 0.3 * i)
+        for f in range(n + 1): t = f / FPS; u = spring((t - s0) * 2.5, 0.5) if t >= s0 else 0; key(e, f, ((i - 1) * 3.15, 0, 0.08 * math.sin(t * 2.2 + i)), (0, (1 - u) * -60, -8 + 8 * math.sin(t * 1.6 + i)), max(0.001, u))
+
+
+def scroll(root, n, p):
+    """A paper roll labelled TO DO that rolls across the picture and leaves an endless list behind it (`run` seconds)."""
+    g = empty("scroll", root); run = p.get("run", 1.1); h, x0, x1 = 3.5, -5.0, 4.6; paper, ink, line = mat("paper", "#fff3d6", 0, 0.65, 0.2), mat("ink", p.get("color", "#ff5a36"), 0, 0.4, 0.3), mat("line", "#6b5a86", 0, 0.6)
+    strip = empty("strip", g); strip.location = (x0, 0, 0); plate("p", [outline(x1 - x0, h, 0.05)], 0.08, 0.01, paper, strip).location.x = (x1 - x0) / 2; marks = [(x0 + 1.55, fitted("TO DO", 2.5, 1.5, 0.12, 0.02, ink, g, (x0 + 1.55, -0.12, 0)))]
+    for c in range(3):
+        for r in range(5): x = x0 + 3.55 + c * 2.0; z = 1.2 - 0.6 * r; marks += [(x, plate("box", [outline(0.3, 0.3, 0.05), outline(0.18, 0.18, 0.03)], 0.05, 0.01, ink, g)), (x + 0.8, plate("l", [outline(0.75 + 0.2 * ((r + c) % 3), 0.15, 0.06)], 0.05, 0.01, line, g))]; marks[-2][1].location, marks[-1][1].location = (x, -0.09, z), (x + 0.85, -0.09, z)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.55, depth=h + 0.1); roll = bpy.context.object; axle = empty("axle", g); roll.parent = axle; roll.data.materials.append(paper); roll.data.polygons.foreach_set("use_smooth", [True] * len(roll.data.polygons))
+    for z in (-h / 2 - 0.25, h / 2 + 0.25): bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=0.24, depth=0.5, location=(0, 0, z)); o = bpy.context.object; o.parent = axle; o.data.materials.append(ink)
+    for k in range(6): a = math.pi * k / 3; o = plate("s", [outline(0.05, h, 0.02)], 0.03, 0.005, line, axle); o.location = (0.55 * math.cos(a), 0.55 * math.sin(a), 0); o.rotation_euler = (math.radians(90), 0, a + math.pi / 2)
+    for f in range(n + 1):
+        t = f / FPS; u = 1 - (1 - min(1, (t + p.get("lead", 0)) / run)) ** 2; x = x0 + (x1 - x0) * u; strip.scale = (max(0.001, u), 1, 1); strip.keyframe_insert("scale", frame=f); key(axle, f, (x, -0.45, 0), (0, 0, math.degrees(-(x - x0) / 0.55)), 1); key(g, f, (0, 0, 0.05 * math.sin(t * 2)), (3 * math.sin(t * 1.6) - 4, 4, 5 * math.sin(t * 1.2)))
+        for q, o in marks: o.hide_render = q + 0.5 > x and u < 1; o.keyframe_insert("hide_render", frame=f)
+
+
+def snip(root, n, p):
+    """A long to-do list; scissors come in from the right and close at `at` seconds: the lower part falls away and three lines are left."""
+    g = empty("snip", root); hit = p.get("at", 0.7); w = 4.2; paper, ink, line, steel, grip = mat("paper", "#fff3d6", 0, 0.65, 0.22), mat("ink", p.get("color", "#ff5a36"), 0, 0.4, 0.35), mat("line", "#5a4a78", 0, 0.6), mat("steel", "#dfe6f2", 0.85, 0.22), mat("grip", p.get("color2", "#2ebf91"), 0, 0.3, 0.4, coat=1)
+    keep, gone = empty("keep", g), empty("gone", g); top, cut, low = 2.75, -0.35, -2.9; plate("p", [outline(w, top - cut, 0.04)], 0.1, 0.02, paper, keep).location.z = (top + cut) / 2; plate("p2", [outline(w, cut - low, 0.04)], 0.1, 0.02, paper, gone)
+    for k in range(7):
+        z = 2.2 - 0.82 * k; own = keep if k < 3 else gone; dz = 0 if k < 3 else -(cut + low) / 2; z = z if k < 3 else cut - 0.42 - 0.62 * (k - 3)
+        for o, x in ((plate("box", [outline(0.46, 0.46, 0.08), outline(0.28, 0.28, 0.04)], 0.08, 0.015, ink, own), -1.5), (plate("l", [outline(2.4 - 0.3 * (k % 3), 0.24, 0.1)], 0.07, 0.015, line, own), 0.35 - 0.15 * (k % 3))): o.location = (x, -0.1, z + dz)
+    sc = empty("scissors", g); arms = []
+    for s in (1, -1):
+        arm = empty("arm", sc); plate("blade", [[(0.25, 0.2 * s), (-2.9, 0.05 * s), (-3.0, -0.02 * s), (0.2, -0.2 * s)][::s]], 0.14, 0.03, steel, arm).location.y = -0.08 * s; ring = [(0.62 * math.cos(2 * math.pi * k / 40), 0.45 * math.sin(2 * math.pi * k / 40)) for k in range(40)]; hole = [(0.62 * x, 0.55 * y) for x, y in ring]
+        plate("stem", [[(0.1, 0.16), (1.3, -0.32 * s + 0.12), (1.3, -0.32 * s - 0.12), (0.1, -0.16)][::-1]], 0.2, 0.05, grip, arm); plate("ring", [ring, hole], 0.24, 0.07, grip, arm).location = (1.75, 0, -0.45 * s); arms.append((arm, s))
+    plate("pin", [outline(0.3, 0.3, 0.145)], 0.5, 0.04, ink, sc)
+    for f in range(n + 1):
+        t = f / FPS; u = t - hit; come = out((t + p.get("lead", 0)) / max(0.2, hit - 0.15)); away = max(0, u - 0.25); key(sc, f, (8.5 - 6.4 * come + 1.0 * out(away / 0.4), -0.9, cut), (0, 0, 0), 1); near = min(1, max(0, (u + 0.12) / 0.12)); a = 24 * (1 - near) * (0.85 + 0.15 * math.sin(t * 16)) + 1 + 14 * out(away / 0.4)
+        for arm, s in arms: key(arm, f, rot=(0, -a * s * -1, 0))
+        fall = max(0, u); key(gone, f, (0.5 * fall, -0.2 * fall, (cut + low) / 2 - 11 * fall * fall), (50 * fall, 40 * fall, 0), 1); hop = math.exp(-7 * fall) * math.sin(fall * 20) * 0.18 if u > 0 else 0; settle_ = out(away / 0.5) * 0.75
+        key(keep, f, (0, 0, hop - settle_), (0, 2 * math.sin(t * 2) * (u > 0), 0), 1); key(g, f, (-0.7, 0, 0.04 * math.sin(t * 2)), (0, 0, -5 + 5 * math.sin(t * 1.3)), max(0.001, spring(t * 2.2 + p.get("lead", 0))))
+
+
 def test(root, n, p):
     a, b, c = empty("a", root), empty("b", root), empty("c", root)
     phone(a, n, {"side": 1}); a.location, a.scale = (0.9, 0, -1.2), (0.8,) * 3
@@ -706,7 +825,7 @@ def test(root, n, p):
     coins(c, n, {})
 
 
-PROPS = {k: globals()[k] for k in ("phone", "coins", "clock", "word", "counter", "tiles", "reels", "charge", "switch", "icon", "note", "pile", "boulder", "shatter", "stopwatch", "checks", "sparks", "tabs", "notepad", "dumbbell", "shoes", "walker", "door", "bubble", "letters", "three", "ember", "test")}
+PROPS = {k: globals()[k] for k in ("phone", "coins", "clock", "word", "counter", "tiles", "reels", "charge", "switch", "icon", "note", "pile", "boulder", "shatter", "stopwatch", "checks", "sparks", "tabs", "notepad", "dumbbell", "shoes", "walker", "door", "bubble", "letters", "three", "ember", "speech", "wall", "footprints", "notify", "numbers", "scroll", "snip", "test")}
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:]

@@ -27,7 +27,7 @@ export function OwnScript() {
   const [mode, setMode] = useState<"topic" | "script">("topic");
   const [topic, setTopic] = useState("");
   const [notes, setNotes] = useState("");
-  const [look, setLook] = useState("rex");
+  const [look, setLook] = useState("studio");
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   const [voice, setVoice] = useState("am_michael");
@@ -44,19 +44,24 @@ export function OwnScript() {
     setBusy(true);
     setNote("");
     try {
-      const r = mode === "topic"
+      const studio = look === "studio";
+      const r = studio
+        ? await api.studioVideo(mode === "topic" ? { topic: topic.trim(), notes: notes.trim() } : { title: title.trim(), scenes: scenes.map((s) => ({ heading: s.heading, narration: s.narration })) })
+        : mode === "topic"
         ? await api.topicVideo({ topic: topic.trim(), notes: notes.trim(), voice, music, look })
         : await api.ownScriptVideo({ title: title.trim(), voice, music, look, scenes });
-      setNote(`Started. ${mode === "topic" ? "Writing the script, then making" : "Making"} the video takes a few minutes; it opens here when it's ready. You can keep using the Town meanwhile.`);
+      setNote(studio
+        ? `Started. ${mode === "topic" ? "The free writer writes the script, then the" : "The"} studio on this PC makes Rex's and Koda's versions, one after the other. That takes about 45 minutes; both open here when they're ready. Keep the PC free of games meanwhile.`
+        : `Started. ${mode === "topic" ? "Writing the script, then making" : "Making"} the video takes a few minutes; it opens here when it's ready. You can keep using the Town meanwhile.`);
       await refresh(["tasks"]);
       select({ kind: "task", id: r.taskId });
       // Wait for the Town to finish (it clears the task's note), then show the result.
-      for (let i = 0; i < 120; i++) {
+      for (let i = 0; i < (studio ? 1200 : 120); i++) {
         await new Promise((ok) => setTimeout(ok, 5000));
         const d = await api.task(r.taskId).catch(() => null);
         const left = (d?.task as { status_note?: string } | undefined)?.status_note ?? "";
-        if (d && !left) { setNote("Your video is ready."); break; }
-        if (left.startsWith("The video failed")) { setError(left); setNote(""); break; }
+        if (d && (!left || left.startsWith("Both versions are ready"))) { setNote(studio ? "Both versions are ready: pick Rex or Koda." : "Your video is ready."); break; }
+        if (/^The (video|studio) failed/.test(left)) { setError(left); setNote(""); break; }
       }
       await refresh(["tasks"]);
     } catch (e) { setError((e as Error).message.replace(/_/g, " ")); } finally { setBusy(false); }
@@ -83,6 +88,7 @@ export function OwnScript() {
       )}
       <div className="row">
         <select aria-label="Look" value={look} onChange={(e) => setLook(e.target.value)}>
+          <option value="studio">look: Rex + Koda studio (both versions, best quality, about 45 min)</option>
           <option value="rex">look: AI film with REX (neon raptor)</option>
           <option value="koda">look: AI film with KODA (red panda)</option>
           <option value="vexa">look: AI film with VEXA (cyber cat)</option>
@@ -94,14 +100,14 @@ export function OwnScript() {
           <option value="sketch">look: sketchbook (hand-drawn ink)</option>
           <option value="footage">look: stock footage</option>
         </select>
-        <select aria-label="Voice" value={voice} onChange={(e) => setVoice(e.target.value)}>
+        {look === "studio" ? null : <select aria-label="Voice" value={voice} onChange={(e) => setVoice(e.target.value)}>
           {(lib?.voices ?? ["am_michael"]).map((v) => <option key={v} value={v}>{v}</option>)}
-        </select>
-        <select aria-label="Music" value={music} onChange={(e) => setMusic(e.target.value)}>
+        </select>}
+        {look === "studio" ? null : <select aria-label="Music" value={music} onChange={(e) => setMusic(e.target.value)}>
           <option value="auto">music: a new track for this video (or my library)</option>
           {(lib?.moods ?? []).filter((m) => m.tracks > 0).map((m) => <option key={m.mood} value={m.mood}>music: {m.mood}</option>)}
           <option value="none">no music</option>
-        </select>
+        </select>}
         {mode === "topic"
           ? <button disabled={busy || topic.trim().length < 3} onClick={make}>{busy ? "Making the video… (a few minutes)" : "Make the video"}</button>
           : <button disabled={busy || !title.trim() || !scenes.length || scenes.length > 10 || !!short} onClick={make}>{busy ? "Making the video… (about 3 minutes)" : `Make the video (${scenes.length} scene${scenes.length === 1 ? "" : "s"})`}</button>}

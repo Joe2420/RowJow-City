@@ -1,0 +1,131 @@
+{
+ "title": "Add One Word: Not Yet",
+ "versions": [
+  "rex",
+  "koda"
+ ],
+ "music": {
+  "rex": "upbeat funk-pop at 104 bpm, bright brass, claps; drops to bass only for scene 2",
+  "koda": "lo-fi chillhop at 78 bpm, warm Rhodes, soft vinyl; drums return on scene 3"
+ },
+ "target_seconds": 20,
+ "scenes": [
+  {
+   "heading": "I can't do this",
+   "emotion": "curious",
+   "narration": "Ever told yourself \"I can't\"?",
+   "set": "a cosy desk at dusk, a guitar leaning on the chair, crumpled practice sheets",
+   "shots": [
+    {
+     "camera": "medium close-up",
+     "gesture": "holds up a crumpled sheet and raises an eyebrow",
+     "prop": "3D speech bubble I CAN'T popping up"
+    }
+   ],
+   "delivery": [
+    {
+     "kind": "question",
+     "breath": false
+    }
+   ],
+   "keys": [
+    "can't!"
+   ]
+  },
+  {
+   "heading": "Add one word",
+   "emotion": "playful",
+   "narration": "Add one word. I can't do this... yet.",
+   "set": "same desk, a soft spotlight on the speech bubble",
+   "shots": [
+    {
+     "camera": "medium",
+     "gesture": "holds up one finger, playful",
+     "prop": "3D number 1 bouncing in"
+    },
+    {
+     "camera": "close-up",
+     "gesture": "leans in with a small knowing smile",
+     "prop": "the word YET slamming onto the end of the bubble with a spark"
+    }
+   ],
+   "delivery": [
+    {
+     "kind": "advice",
+     "say": "warm and steady, falling, stress on one"
+    },
+    {
+     "kind": "punchline",
+     "say": "short beat before yet, warm and certain, falling, yet is the loudest word"
+    }
+   ],
+   "keys": [
+    "one word",
+    "yet!"
+   ]
+  },
+  {
+   "heading": "A closed door becomes a hallway",
+   "emotion": "calm",
+   "narration": "\"Can't\" is a wall. \"Not yet\" is a path. Same you, different story.",
+   "set": "the desk dissolves into a stylised hallway, warm light at the end",
+   "shots": [
+    {
+     "camera": "medium",
+     "gesture": "taps a wall, then points down a hallway",
+     "prop": "3D brick wall turning into a glowing path"
+    },
+    {
+     "camera": "close-up",
+     "gesture": "calm nod",
+     "prop": "3D footprints appearing along the path"
+    }
+   ],
+   "delivery": [
+    {
+     "kind": "plain",
+     "speak": "Can't is a wall."
+    },
+    {
+     "kind": "plain",
+     "speak": "Not yet is a path."
+    },
+    {
+     "kind": "fact",
+     "breath": false
+    }
+   ],
+   "keys": [
+    "wall",
+    "path",
+    "different!"
+   ]
+  },
+  {
+   "heading": "Comment YET",
+   "emotion": "warm",
+   "narration": "What can't you do yet? Comment it.",
+   "set": "the desk in morning light, the guitar now in hand",
+   "shots": [
+    {
+     "camera": "close-up",
+     "gesture": "strums one chord, then thumbs up",
+     "prop": "3D word YET with a bevel and glow"
+    }
+   ],
+   "delivery": [
+    {
+     "kind": "question",
+     "say": "friendly, rising, stress on yet"
+    },
+    {
+     "kind": "cta",
+     "say": "friendly, falling"
+    }
+   ],
+   "keys": [
+    "yet"
+   ]
+  }
+ ]
+}

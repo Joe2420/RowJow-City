@@ -12,6 +12,8 @@ One 20 to 25 second vertical video from a script and a shot plan, all on this PC
 - The plan (`open-tabs.plan.json` next to the script): poses, shots, props and camera moves are shared. `versions.rex` and `versions.koda` hold the character, the face, the sets and the colours, and may change one pose (`"poses": {"t2": {"nudge": [...]}}`) or one shot (`"shots": {"3": {"x": 400}}`). A plan without one of the two stops with a message.
 - `--stop voice` needs no plan yet; `--stop clips` is the moment to look at the poses and set each `nudge`.
 
+**From the Town** (24 Dec 2026): in Video and Media pick the look "Rex + Koda studio", give a topic or your own script, and the Town makes both versions here, one video at a time. The free local writer writes the script from a topic; `autoplan.py` writes the shot plan (the local model picks the mood, the key words and a prop from the library per shot; plain rules when it does not answer), so `make.py --auto` needs no hand-made plan. Both versions open side by side with a "Pick Rex" and "Pick Koda" button; picks go to `reference/choices.jsonl`. Set `STUDIO_PYTHON` in `.env` to ComfyUI's python.exe to switch it on.
+
 Use ComfyUI's Python (`AI\ComfyUI_windows_portable\python_embeded\python.exe`): it already has torch, transformers, Pillow, SciPy and PyAV.
 
 | Step | Made with | File |
@@ -73,6 +75,22 @@ joe on round 10: "getting way better, some small pronouncing errors". `pronounce
 - A small word that is as loud as the word it leads to ("of proud") is turned down, at most 5 dB.
 - The studio starts no new take while a full-screen game is in front.
 
+## The opening line
+
+joe on round 11: Rex's habits start is "a bit iffy". Measured: two stops inside the line (0.34 and 0.27 s), "never" was its lowest word, and the end shot up 12 semitones. All other checks had passed it.
+
+- A stop inside the first scene's lines costs 4 points more, and a question that goes up more than 9 semitones loses points.
+- joe picked Koda's habits opening over Rex's new one (24 Dec 2026). Not because of the end: Koda rises about 8 semitones there, Rex 5. In both openings joe picked (Rex's breaths, Koda's habits) no line spans more than 12.2 semitones; in the two he passed over they go to 15. Koda also says his first word as loud as the rest; Rex's "Want to" was 9 dB too soft. Koda's line has no gap, Rex's was cut in two. Two picks are few: check this again with the next ones.
+- So a question or an opening that spans more than 12 semitones loses points (`CALMEST`), and so does an opening whose first word is more than 6 dB too soft. Questions aim for 4.6 syllables a second (was 5.0; Koda's was 4.62). For both characters.
+- A quoted sentence inside a question goes wrong in every take ("Ever said "I can't do this"?": "I" gets lost, "this" is the loudest). End on the idea word: "Ever told yourself "I can't"?"
+- In a wordings file the closing quote goes before the full stop (`"I can't do this". Sound familiar?`), or the two sentences are not seen as two.
+- One sentence that is half question, half confession made him hesitate. Two sentences did not: "Want to work out more? But you never do." The question rises, "never" is the peak, the end falls.
+- `audition.py` reads several wordings of one scene 8 times each and puts the chosen one into a finished job; the other lines stay as they are. Example: `reference/2026-12-24/habits-opening.wordings.json`.
+- `ab.py` puts the openings of finished jobs behind each other in one sound file.
+- `"breath": false` in a `delivery` entry leaves out the held breath before a main idea.
+- `dumbbell` with `"when": {"at": 7}` pumps up and down from the first frame and drops dead on that word: web, spider, thud.
+- `reference/choices.jsonl` keeps which character joe picked per script, with the type of script and his words. Look at it before you suggest one.
+
 ## Making the ideas pop
 
 `"keys"` in a scene names the idea word of every sentence; `!` marks the scene's main idea: `["forty!", "wasn't", "thumb!"]`. Without it the starred words are used. A list with fewer keys than sentences also works: the last key is the main idea and the other sentences do not pop.
@@ -81,6 +99,8 @@ joe on round 10: "getting way better, some small pronouncing errors". `pronounce
 - The main idea also: stands alone and bigger, rays and a shock wave behind the character, a deeper hit, a short held breath before it. One per scene, or nothing stands out.
 - Hang the matching prop on that word in the plan. `icon` has arrow, infinity, next and ticket; `word` does short text (`drop`: it falls in and bounces). `note`, `pile` (`gone`: flies away to one note), `boulder` and `shatter` (`hit`: lands or breaks), `stopwatch`, `checks` (`stops`) and `sparks` came with Rex. `tabs` (browser tabs: `pops`, and `shuts` or `fly` into a notepad, one word per tab), `notepad` (`opens`) and the `save` icon came with the open tabs; `"cringe": 11` adds an embarrassed little sound.
 - Round 10 added `dumbbell`, `shoes` (a pair that lands, or `"under": "boxes"`), `walker` (a phone on legs), `door`, `bubble` (`calm`: turns from angry red to green), `letters`, `three` (breathing rings), `ember`, the `pause` icon and `strike` on a `word`. Any prop time can hang on a word with `"when": {"at": 5}`, any sound with `"sfx": [["thud", 3]]`.
+- Round 13 added `speech` (a bubble; `add` slams a word onto its end), `wall` (bricks that become a path), `footprints`, `notify` (a phone and its flood of messages), `numbers` (1 2 3), `scroll` (a to-do roll) and `snip` (scissors cut the list to three). `notepad` takes a `name` for its cover.
+- When a version says other words than the script, look at the word numbers in its plan: `versions.koda.shots` moves its cues.
 - `"tense": 0.55` on a shot makes it colder and darker (the worried line).
 - The voice step lists every idea word with its pitch and loudness against the rest of its line; WEAK means it does not stand out.
 
@@ -91,6 +111,8 @@ joe on round 10: "getting way better, some small pronouncing errors". `pronounce
 - `"keep": "all"` on a pose (someone in bed) keeps the whole picture, pillow and blanket too, instead of cutting the character out.
 - `"face": {"pose", "box"}` marks the face in one pose; it is found in the others, and props in front move aside or shrink to keep it free. Coins fly around it.
 - The picture model likes to put a real logo on the back of a phone, also when told not to. Look at every phone; `extra` adds a sentence to a pose's prompt.
+
+Faster (round 13): draw the pictures of all videos in one go, then run `--stop edit` for one video while the one before it is edited (that part needs no graphics card).
 
 Traps on the 6 GB card:
 - The music server's reserved memory grows with every day it runs (65 GB on 22 Dec 2026). Windows then ran out of virtual memory and the voice server crashed. Restart the model servers when `python` tops the list.

@@ -268,7 +268,7 @@ def stress(l, src, dst):
             if less > 0.3: p, q = m["spans"][i]; x *= 10 ** (-less * np.clip(np.minimum((t - p + 0.03) / 0.03, (q + 0.03 - t) / 0.03), 0, 1) / 20); l["softened"].append([w, round(less, 1)])
     run = 0  # words said in one go before it: after a single short one a held breath only blurs both ("just | next")
     for w in l["text"].replace("...", "... ").split()[:l["key"]["at"]]: run = 0 if w[-1] in ".,!?" else run + 1
-    if l["key"]["big"] and run > 1:
+    if l["key"]["big"] and run > 1 and l.get("breath", True):
         n = int(sr * 0.01); lo = max(0, int((a - 0.07) * 100)); env = np.array([np.sqrt((x[i * n:(i + 1) * n] ** 2).mean()) for i in range(len(x) // n)])
         k = lo + int(np.argmin(env[lo:int(a * 100) + 3])); gap = l["best"]["key_gap"] or 0
         if env[k] < env.max() * 0.3 and gap < 0.16:  # only where the voice already dips, so no sound is cut in half
@@ -338,7 +338,7 @@ def record(script, job, seed=11, takes=5, most=15):
         rate(); save()
     def rate():
         for l in todo:
-            for t in l.get("takes", []) + l.get("solo", []): t.update(leans_on(l["text"], l["key"], t)); t["score"] = score(None if t.get("silent") else t, l["kind"], vp, t["wrong"], t["key_gap"], level[0], PACE.get(look, 1.0), MIDDLE.get(look)); t["score"] = round(t["score"] + 8.0 * sum(f["why"] != "misheard" for f in flags(t)) + 10.0 * bool(t.get("track_stress")), 2)
+            for t in l.get("takes", []) + l.get("solo", []): t.update(leans_on(l["text"], l["key"], t)); t["score"] = score(None if t.get("silent") else t, l["kind"], vp, t["wrong"], t["key_gap"], level[0], PACE.get(look, 1.0), MIDDLE.get(look), l["scene"] == 0); t["score"] = round(t["score"] + 8.0 * sum(f["why"] != "misheard" for f in flags(t)) + 10.0 * bool(t.get("track_stress")) + 4.0 * t.get("dips", 0) * (l["scene"] == 0), 2)  # the first line is the hook: a stop inside it sounds unsure
     def flags(t):
         """The words of a take that are not clear: in two hearings (in its take and alone), and in the finished track if it was tried there."""
         a, b = ({int(i): f for i, f in t.get(k, {}).items()} for k in ("heard1", "heard2")); return list({**(agree(a, b) if "heard2" in t else a), **{int(i): f for i, f in t.get("in_track", {}).items()}}.values())

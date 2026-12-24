@@ -42,6 +42,7 @@ import { noWriter, type ScriptWriter } from "./media/writer.js";
 import { roomWriter } from "./media/room.js";
 import { noDrafter, ollamaDrafter, type DepartmentDrafter } from "./department-draft.js";
 import { noStudio, studioKit, type StudioKit } from "./media/studio.js";
+import { motionStudio, noMotion, type MotionStudio } from "./media/motion.js";
 import { KokoroVoice, disabledVoice, type Voice } from "./media/voice.js";
 import { DockerSandbox, disabledSandbox, type Sandbox } from "./engineering/sandbox.js";
 import { dockerSemgrep, noSemgrep, type SemgrepRunner } from "./engineering/scan.js";
@@ -78,6 +79,8 @@ export interface AppDeps {
   /** Writes a script from a topic (Ollama on the owner's PC), or none. */
   writer: ScriptWriter;
   studio: StudioKit;
+  /** The motion studio: Rex and Koda versions of a script, made on the owner's PC (sandbox/motion). */
+  motion: MotionStudio;
   /** Trading OS paper desk: public market prices (read only). */
   prices: PriceSource;
   /** Drafts a department from a sentence (the free local model). */
@@ -98,7 +101,7 @@ function findRepo(): string | null {
 
 export async function buildApp(input: {
   config: Config; db: Db; runtime?: AgentRuntime; events?: EventHub; model?: ModelClient; search?: SearchClient; fetchPage?: typeof safeFetch;
-  workspaces?: Workspaces | null; sandbox?: Sandbox; semgrep?: SemgrepRunner; osv?: OsvLookup; tracer?: Tracer; voice?: Voice; renderer?: Renderer; mediaDir?: string; footage?: FootageSource; music?: MusicMaker; writer?: ScriptWriter; studio?: StudioKit; prices?: PriceSource; drafter?: DepartmentDrafter; backups?: AppDeps["backups"];
+  workspaces?: Workspaces | null; sandbox?: Sandbox; semgrep?: SemgrepRunner; osv?: OsvLookup; tracer?: Tracer; voice?: Voice; renderer?: Renderer; mediaDir?: string; footage?: FootageSource; music?: MusicMaker; writer?: ScriptWriter; studio?: StudioKit; motion?: MotionStudio; prices?: PriceSource; drafter?: DepartmentDrafter; backups?: AppDeps["backups"];
   /** Told about every route as it is added (the security test sweeps over them). */
   onRoute?: (route: { method: string; url: string }) => void;
 }): Promise<FastifyInstance> {
@@ -133,8 +136,9 @@ export async function buildApp(input: {
   const music = input.music ?? (media && config.MUSIC_URL ? aceStepMaker(config.MUSIC_URL) : noMusicMaker);
   const writer = input.writer ?? (media && config.OLLAMA_URL ? roomWriter(config.OLLAMA_URL, config.WRITER_MODEL, config.OLLAMA_MODEL) : noWriter);
   const studio = input.studio ?? (media ? studioKit(config, () => readChampion(mediaDir)) : noStudio);
+  const motion = input.motion ?? (media ? motionStudio({ python: config.STUDIO_PYTHON, repo: repo ?? process.cwd() }) : noMotion);
   const drafter = input.drafter ?? (config.OLLAMA_URL ? ollamaDrafter(config.OLLAMA_URL, config.OLLAMA_MODEL) : noDrafter);
-  const deps: AppDeps = { config, db, runtime, events, model, search, fetchPage: input.fetchPage ?? ((url: string) => safeFetch(url, { readPdf: config.DOCLING_URL ? doclingReader(config.DOCLING_URL) : builtinPdfReader })), workspaces, sandbox, semgrep, osv, tracer, voice, renderer, mediaDir, footage, music, writer, studio, prices, drafter, backups: input.backups ?? null };
+  const deps: AppDeps = { config, db, runtime, events, model, search, fetchPage: input.fetchPage ?? ((url: string) => safeFetch(url, { readPdf: config.DOCLING_URL ? doclingReader(config.DOCLING_URL) : builtinPdfReader })), workspaces, sandbox, semgrep, osv, tracer, voice, renderer, mediaDir, footage, music, writer, studio, motion, prices, drafter, backups: input.backups ?? null };
   const app = Fastify({
     logger: config.NODE_ENV === "test" ? false : { level: "info", redact: ["req.headers.authorization", "req.headers.cookie"] },
     bodyLimit: 256 * 1024,

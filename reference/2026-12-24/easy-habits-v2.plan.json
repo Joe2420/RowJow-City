@@ -1,0 +1,528 @@
+{
+ "poses": [
+  {
+   "id": "h1",
+   "pose": "He looks straight at the camera with a knowing half-smile, one eyebrow raised, both arms crossed loosely in front of his chest.",
+   "light": "fresh soft morning daylight and a teal rim light",
+   "backdrop": "soft teal",
+   "seed": 7
+  },
+  {
+   "id": "h2",
+   "pose": "He says no: one hand is raised at chest height with the index finger pointing up, wagging it, eyebrows up, a playful closed-mouth smile, looking at the camera.",
+   "light": "bright warm daylight and a pink rim light",
+   "backdrop": "warm plum",
+   "seed": 7
+  },
+  {
+   "id": "h3",
+   "pose": "He points sideways with one stretched arm and index finger to the edge of the picture, at chest height, while he looks at the camera with a completely deadpan face, half-closed eyelids, flat mouth.",
+   "light": "bright warm daylight and a pink rim light",
+   "backdrop": "warm plum",
+   "seed": 7
+  },
+  {
+   "id": "h4",
+   "pose": "He holds one plain orange sneaker with a white sole in front of his chest with both hands and looks at the camera with a warm happy smile.",
+   "light": "warm golden lamp light and a soft orange rim light",
+   "backdrop": "warm brown",
+   "seed": 7,
+   "extra": "The sneaker is completely plain, without any logo, stripe or mark. "
+  },
+  {
+   "id": "h5",
+   "pose": "He gives a calm, encouraging look into the camera, gentle smile, one open hand held out palm up at chest height, the other hand on his heart.",
+   "light": "warm golden lamp light and a soft orange rim light",
+   "backdrop": "warm brown",
+   "seed": 7
+  },
+  {
+   "id": "h6",
+   "pose": "He raises one eyebrow high, cheeky crooked smile, one hand on his chin, looking at the camera.",
+   "light": "soft violet evening light and a cyan rim light",
+   "backdrop": "dark purple",
+   "seed": 7
+  },
+  {
+   "id": "h7",
+   "pose": "He waves goodbye: one open hand is raised beside his head, palm to the camera, fingers spread, happy cheeky grin, looking at the camera.",
+   "light": "soft violet evening light and a cyan rim light",
+   "backdrop": "dark purple",
+   "seed": 7
+  },
+  {
+   "id": "h8",
+   "pose": "He gives a big clear thumbs up towards the camera with one hand at chest height and winks with one eye, warm grin.",
+   "light": "warm golden morning sunlight and a soft peach rim light",
+   "backdrop": "warm peach",
+   "seed": 7
+  }
+ ],
+ "moves": [
+  {
+   "x": 0.05,
+   "push": 0.1
+  },
+  {
+   "x": -0.05,
+   "push": 0.09
+  },
+  {
+   "x": 0.03,
+   "push": 0.13
+  },
+  {
+   "x": -0.05,
+   "push": 0.08
+  },
+  {
+   "y": 0.02,
+   "push": 0.12
+  }
+ ],
+ "shots": [
+  {
+   "pose": "h1",
+   "scene": 0,
+   "at": 0,
+   "props": [
+    {
+     "prop": "dumbbell",
+     "at": 0,
+     "until": 99,
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "color": "#ff4d8d",
+     "color2": "#8b5cff",
+     "lead": 0.25,
+     "when": {
+      "at": 7
+     },
+     "sfx": [
+      [
+       "thud",
+       7
+      ],
+      [
+       "hit",
+       7
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "h2",
+   "scene": 1,
+   "at": 0,
+   "props": [
+    {
+     "prop": "word",
+     "at": 0,
+     "until": 99,
+     "size": [
+      1060,
+      520
+     ],
+     "height": 4.6,
+     "x": 540,
+     "y": 350,
+     "text": "WILLPOWER",
+     "fit": 8.6,
+     "tall": 4.2,
+     "color": "#ffffff",
+     "color2": "#8b5cff",
+     "when": {
+      "strike": 2.15
+     },
+     "sfx": [
+      [
+       "strike",
+       2.15
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "h3",
+   "scene": 1,
+   "at": 3,
+   "props": [
+    {
+     "prop": "shoes",
+     "at": 3,
+     "until": 99,
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "under": "boxes",
+     "color": "#ff7a3c",
+     "sfx": [
+      [
+       "thud",
+       3.4
+      ],
+      [
+       "thud",
+       4.2
+      ],
+      [
+       "tap",
+       5
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "h4",
+   "scene": 2,
+   "at": 0,
+   "props": [
+    {
+     "prop": "shoes",
+     "at": 1,
+     "until": 99,
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "color": "#ff7a3c",
+     "when": {
+      "at": 3
+     },
+     "sfx": [
+      [
+       "thud",
+       3
+      ],
+      [
+       "sparkle",
+       3.3
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "h5",
+   "scene": 2,
+   "at": 6,
+   "props": [
+    {
+     "prop": "word",
+     "at": 10.6,
+     "until": 99,
+     "size": [
+      1060,
+      520
+     ],
+     "height": 4.6,
+     "x": 540,
+     "y": 350,
+     "text": "EASY",
+     "fit": 7.2,
+     "tall": 4.2,
+     "color": "#ffffff",
+     "color2": "#ff8a3c"
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "h6",
+   "scene": 3,
+   "at": 0,
+   "props": [
+    {
+     "prop": "walker",
+     "at": 1.5,
+     "until": 99,
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "color": "#8b5cff",
+     "color2": "#ff7a3c",
+     "when": {
+      "at": 5.2
+     },
+     "sfx": [
+      [
+       "steps",
+       5.2
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "h7",
+   "scene": 3,
+   "at": 7,
+   "props": [
+    {
+     "prop": "door",
+     "at": 7,
+     "until": 99,
+     "size": [
+      620,
+      640
+     ],
+     "height": 6.4,
+     "x": 540,
+     "y": 330,
+     "when": {
+      "at": 10.4
+     },
+     "lead": 0.1,
+     "sfx": [
+      [
+       "latch",
+       10.4
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "h8",
+   "scene": 4,
+   "at": 0,
+   "props": [
+    {
+     "prop": "shoes",
+     "at": 0,
+     "until": 5.4,
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "color": "#ff7a3c",
+     "when": {
+      "at": 1.4
+     },
+     "sfx": [
+      [
+       "thud",
+       1.4
+      ],
+      [
+       "sparkle",
+       1.7
+      ]
+     ]
+    },
+    {
+     "prop": "word",
+     "at": 6,
+     "until": 99,
+     "size": [
+      1060,
+      520
+     ],
+     "height": 4.6,
+     "x": 540,
+     "y": 350,
+     "text": "LAZY",
+     "fit": 7.4,
+     "tall": 4.2,
+     "color": "#ffffff",
+     "color2": "#ff5a36"
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  }
+ ],
+ "music_quiet_scene": 2,
+ "versions": {
+  "rex": {
+   "character": {
+    "name": "Rex",
+    "look": "Rex, a neon-green cartoon raptor dinosaur with a big rounded head, huge yellow eyes and small white teeth, wearing a plain open black bomber jacket and a thick gold chain",
+    "parts": "both arms and both hands"
+   },
+   "face": {
+    "pose": "h1",
+    "box": [
+     0.3,
+     0.25,
+     0.74,
+     0.54
+    ]
+   },
+   "sets": [
+    {
+     "id": "s1",
+     "set_prompt": "A cosy living room inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns: a carved wooden closet with its door half open, clothes and boxes spilling out, a round window with bright morning light, soft teal and gold light.",
+     "seed": 5
+    },
+    {
+     "id": "s2",
+     "set_prompt": "A cosy living room inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns: a carved wooden closet at the back, bulging, stuffed to the top with cardboard boxes, balls and clothes falling out, playful pink and warm daylight.",
+     "seed": 5
+    },
+    {
+     "id": "s3",
+     "set_prompt": "A cosy entrance hall inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns: a big round wooden front door at the back, a doormat, a small wooden bench, a lamp switched on, evening, warm golden lamp light.",
+     "seed": 5
+    },
+    {
+     "id": "s4",
+     "set_prompt": "A cosy bedroom inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns in the evening: a bed at the side, an open round doorway at the back that shows a warmly lit hallway with a small shelf, violet and cyan evening light.",
+     "seed": 5
+    },
+    {
+     "id": "s5",
+     "set_prompt": "A cosy entrance hall inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns: a big round wooden front door wide open at the back, golden morning sunlight streaming in, a doormat, floating dust in the sunbeams, peach and gold light.",
+     "seed": 5
+    }
+   ],
+   "palettes": [
+    {
+     "accent": "#2ed3c6",
+     "accent2": "#ffbf4d",
+     "dark": "#06282c",
+     "pop": "#5ff0df"
+    },
+    {
+     "accent": "#ff9a2e",
+     "accent2": "#ff4d8d",
+     "dark": "#33102c",
+     "pop": "#ffb52e"
+    },
+    {
+     "accent": "#ffbf4d",
+     "accent2": "#ff7a3c",
+     "dark": "#3d210a",
+     "pop": "#ffe04a"
+    },
+    {
+     "accent": "#2ed3c6",
+     "accent2": "#8b5cff",
+     "dark": "#160c36",
+     "pop": "#5ff0df"
+    },
+    {
+     "accent": "#ffd25e",
+     "accent2": "#ff5a36",
+     "dark": "#55290c",
+     "pop": "#ffd25e"
+    }
+   ],
+   "poses": {
+    "h1": {
+     "nudge": [
+      {
+       "x": 0.5,
+       "y": 0.74,
+       "r": 0.2,
+       "dy": -0.014,
+       "turn": 2
+      }
+     ]
+    },
+    "h2": {
+     "nudge": [
+      {
+       "x": 0.23,
+       "y": 0.6,
+       "r": 0.14,
+       "dx": 0.015,
+       "turn": 9
+      }
+     ]
+    },
+    "h3": {
+     "nudge": [
+      {
+       "x": 0.2,
+       "y": 0.61,
+       "r": 0.15,
+       "dx": -0.022
+      }
+     ]
+    },
+    "h4": {
+     "nudge": [
+      {
+       "x": 0.5,
+       "y": 0.73,
+       "r": 0.24,
+       "dy": -0.02,
+       "turn": 2
+      }
+     ]
+    },
+    "h5": {
+     "nudge": [
+      {
+       "x": 0.2,
+       "y": 0.63,
+       "r": 0.14,
+       "dy": -0.022,
+       "turn": -4
+      }
+     ]
+    },
+    "h6": {
+     "gesture": "He rubs his chin slowly with his fingers and raises one eyebrow."
+    },
+    "h7": {
+     "nudge": [
+      {
+       "x": 0.18,
+       "y": 0.42,
+       "r": 0.17,
+       "turn": 15
+      }
+     ]
+    },
+    "h8": {
+     "nudge": [
+      {
+       "x": 0.27,
+       "y": 0.67,
+       "r": 0.14,
+       "dy": -0.035,
+       "turn": 6
+      }
+     ]
+    }
+   }
+  }
+ }
+}
