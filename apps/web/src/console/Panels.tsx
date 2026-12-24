@@ -218,8 +218,8 @@ export function TaskDetailView({ id, inDrawer = false }: { id: string; inDrawer?
           {t.reviewer_outcome.notes ? <p>{t.reviewer_outcome.notes}</p> : null}
         </article>
       ) : null}
-      {t.status === "completed" && t.status_note ? (t.status_note.startsWith("The video failed") ? <p className="error">{t.status_note}</p> : <p className="muted">Now: {t.status_note}…</p>) : null}
-      {!d.report && !["assigned", "in_progress"].includes(t.status) ? <LookControl key={t.updated_at} taskId={t.id} handedIn={0} /> : null}
+      {t.status === "completed" && t.status_note ? (/^The (video|studio) failed/.test(t.status_note) ? <p className="error">{t.status_note}</p> : <p className="muted">Now: {t.status_note}…</p>) : null}
+      {!d.report && !["assigned", "in_progress"].includes(t.status) ? <StudioPick key={`s${t.updated_at}`} taskId={t.id} fallback={<LookControl key={t.updated_at} taskId={t.id} handedIn={0} />} /> : null}
       {d.report ? (
         <>
           <h3>Report v{d.report.version}</h3>
@@ -369,6 +369,42 @@ function LookControl({ taskId, handedIn }: { taskId: string; handedIn: number })
           }}>{busy ? "Rendering…" : "Render again with pictures and music"}</button>
         </li>
       </ol>
+    </div>
+  );
+}
+
+/**
+ * The Rex and Koda studio (joe, 24 Dec 2026): the same script told by both characters, side by side.
+ * joe picks the one he likes; the pick is kept so the studio learns which character suits which kind of script.
+ */
+function StudioPick({ taskId, fallback }: { taskId: string; fallback: ReactElement }) {
+  const [renders, setRenders] = useState<MediaRender[] | null>(null);
+  const [pick, setPick] = useState<"rex" | "koda" | null>(null);
+  const setError = useTown((s) => s.setError);
+  useEffect(() => {
+    api.mediaRenders(taskId).then(setRenders, () => setRenders([]));
+    api.studioPick(taskId).then((p) => setPick(p.pick), () => undefined);
+  }, [taskId]);
+  if (renders === null) return null;
+  const both = (["rex", "koda"] as const).map((who) => ({ who, r: renders.find((x) => x.voice === who) }));
+  if (!both.some((b) => b.r)) return fallback;
+  return (
+    <div className="card" aria-label="Rex or Koda">
+      <strong>Rex or Koda?</strong>
+      <p className="muted">The same script, told by both. Pick the one you like: the studio remembers which character suits which kind of script.</p>
+      <div className="row">
+        {both.map(({ who, r }) => (
+          <div key={who} style={{ flex: 1, minWidth: 0 }}>
+            <strong>{who === "rex" ? "Rex" : "Koda"}{pick === who ? " (your pick)" : ""}</strong>
+            {r?.ok ? <VideoPlayer taskId={taskId} version={r.version} ok vertical problems={[]} /> : <p className="muted">{r ? "This version failed." : "Not made yet."}</p>}
+            {r?.ok ? (
+              <button className={pick === who ? "ok" : ""} aria-pressed={pick === who} onClick={async () => {
+                try { await api.pickStudio(taskId, who); setPick(who); } catch (e) { setError((e as Error).message.replace(/_/g, " ")); }
+              }}>{pick === who ? "Picked" : `Pick ${who === "rex" ? "Rex" : "Koda"}`}</button>
+            ) : null}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

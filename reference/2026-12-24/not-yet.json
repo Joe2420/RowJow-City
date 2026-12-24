@@ -33,15 +33,15 @@
    ]
   },
   {
-   "heading": "Add two words",
+   "heading": "Add one word",
    "emotion": "playful",
-   "narration": "Add two words. I can't do this... yet.",
+   "narration": "Add one word. I can't do this... yet.",
    "set": "same desk, a soft spotlight on the speech bubble",
    "shots": [
     {
      "camera": "medium",
-     "gesture": "holds up two fingers, playful",
-     "prop": "3D number 2 bouncing in"
+     "gesture": "holds up one finger, playful",
+     "prop": "3D number 1 bouncing in"
     },
     {
      "camera": "close-up",
@@ -52,7 +52,7 @@
    "delivery": [
     {
      "kind": "advice",
-     "say": "warm and steady, falling, stress on two"
+     "say": "warm and steady, falling, stress on one"
     },
     {
      "kind": "punchline",
@@ -60,7 +60,7 @@
     }
    ],
    "keys": [
-    "two words",
+    "one word",
     "yet!"
    ]
   },

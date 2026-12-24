@@ -12,6 +12,8 @@ One 20 to 25 second vertical video from a script and a shot plan, all on this PC
 - The plan (`open-tabs.plan.json` next to the script): poses, shots, props and camera moves are shared. `versions.rex` and `versions.koda` hold the character, the face, the sets and the colours, and may change one pose (`"poses": {"t2": {"nudge": [...]}}`) or one shot (`"shots": {"3": {"x": 400}}`). A plan without one of the two stops with a message.
 - `--stop voice` needs no plan yet; `--stop clips` is the moment to look at the poses and set each `nudge`.
 
+**From the Town** (24 Dec 2026): in Video and Media pick the look "Rex + Koda studio", give a topic or your own script, and the Town makes both versions here, one video at a time. The free local writer writes the script from a topic; `autoplan.py` writes the shot plan (the local model picks the mood, the key words and a prop from the library per shot; plain rules when it does not answer), so `make.py --auto` needs no hand-made plan. Both versions open side by side with a "Pick Rex" and "Pick Koda" button; picks go to `reference/choices.jsonl`. Set `STUDIO_PYTHON` in `.env` to ComfyUI's python.exe to switch it on.
+
 Use ComfyUI's Python (`AI\ComfyUI_windows_portable\python_embeded\python.exe`): it already has torch, transformers, Pillow, SciPy and PyAV.
 
 | Step | Made with | File |

@@ -45,7 +45,7 @@ export interface Budget {
 }
 export interface Costs { budgets: Budget[]; topTasks: { id: string; title: string; usd: string; calls: string }[]; modelUsdThisMonth?: number }
 /** Video and Media: each render, newest first; the newest also says how many scene pictures are waiting on the PC. */
-export interface MediaRender { version: number; title: string; format: "vertical" | "landscape"; ok: boolean; duration_ms: number; script: unknown[]; music: string | null; pictures: number; charts?: number; rerender_of: number | null; picturesReady?: number;
+export interface MediaRender { version: number; title: string; voice?: string; format: "vertical" | "landscape"; ok: boolean; duration_ms: number; script: unknown[]; music: string | null; pictures: number; charts?: number; rerender_of: number | null; picturesReady?: number;
   /** Footage edit: stock clips used, the quality gate, and whether a voice-only copy exists. */
   footage_clips?: number; quality_score?: number | null; quality?: { score: number; pass: boolean; checks: { name: string; ok: boolean; detail: string }[] } | null; voice_only?: boolean;
 }
@@ -278,6 +278,10 @@ export const api = {
     call<{ taskId: string; started: boolean }>("POST", "/api/media/own-script", b),
   topicVideo: (b: { topic: string; notes?: string; voice?: string; music?: string; look?: string }) =>
     call<{ taskId: string; started: boolean }>("POST", "/api/media/topic", b),
+  studioVideo: (b: { topic: string; notes?: string } | { title: string; scenes: { heading: string; narration: string }[] }) =>
+    call<{ taskId: string; started: boolean }>("POST", "/api/media/studio", b),
+  studioPick: (taskId: string) => call<{ pick: "rex" | "koda" | null }>("GET", `/api/media/studio/${encodeURIComponent(taskId)}`),
+  pickStudio: (taskId: string, who: "rex" | "koda") => call<{ picked: string }>("POST", `/api/media/studio/${encodeURIComponent(taskId)}/pick`, { who }),
   rerenderMedia: (taskId: string, version: number) => call<{ version: number; ok: boolean; pictures: number; music: string | null; output: string }>("POST", `/api/tasks/${encodeURIComponent(taskId)}/media/${version}/rerender`, {}),
   researchStyleGuide: () => call<{ taskId: string; assigned: boolean }>("POST", "/api/media/style-guide/research", {}),
   financeReport: () => call<{ taskId: string; assigned: boolean }>("POST", "/api/finance/report", {}),

@@ -109,7 +109,9 @@ def version(script, plan, who):
 
 def both(a):
     """The script with every character, one after the other (one graphics card)."""
-    src = os.path.abspath(a.job); script = read(src); f = src[:-5] + ".plan.json"; plan = read(f) if os.path.exists(f) else None
+    src = os.path.abspath(a.job); f = src[:-5] + ".plan.json"
+    if a.auto and not os.path.exists(f): import autoplan; autoplan.write(src)  # the Town's own videos: no hand-made plan
+    script = read(src); plan = read(f) if os.path.exists(f) else None
     todo = [w for w in script.get("versions") or WHO if not a.only or w in a.only.split(",")]; name = a.name or os.path.basename(src)[:-5]
     if plan is None and a.stop != "voice": raise SystemExit(f"{f} is missing.")
     if not a.only and set(todo) != set(WHO): raise SystemExit("A script is made with both characters; use --only to make one of them again.")
@@ -125,7 +127,7 @@ def both(a):
 
 def main():
     a = argparse.ArgumentParser(); a.add_argument("job"); a.add_argument("--redo", default=""); a.add_argument("--stop", default="")
-    a.add_argument("--only", default=""); a.add_argument("--name", default=""); a.add_argument("--out", default=os.path.join(REPO, "videos"))
+    a.add_argument("--only", default=""); a.add_argument("--name", default=""); a.add_argument("--auto", action="store_true"); a.add_argument("--out", default=os.path.join(REPO, "videos"))
     a = a.parse_args(); both(a) if a.job.endswith(".json") else one(os.path.abspath(a.job), set(a.redo.split(",")), a.stop)
 
 

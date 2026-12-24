@@ -1,0 +1,43 @@
+"""python -m pytest test_autoplan.py: the shot plan the Town writes by itself."""
+import json, os
+import autoplan
+
+
+def bare():
+    return {"title": "t", "scenes": [{"heading": "a", "narration": "Tired every morning?"},
+                                     {"heading": "b", "narration": "Before coffee, drink one glass of *water*. Your body waited all night."},
+                                     {"heading": "c", "narration": "Comment WATER if you try it!"}]}
+
+
+def test_rules_stage_a_bare_script_when_no_model_answers(monkeypatch):
+    monkeypatch.setattr(autoplan, "ask_model", lambda p: (_ for _ in ()).throw(OSError("down")))
+    s = autoplan.stage(bare(), log=lambda *_: None)
+    assert [x["emotion"] for x in s["scenes"]] == ["curious", "playful", "warm"]
+    assert s["scenes"][1]["keys"] == ["water"] and s["scenes"][2]["keys"] == ["WATER"]
+    assert all(x["shots"] and x["set"] for x in s["scenes"])
+
+
+def test_a_model_answer_is_used_and_props_come_from_the_library(monkeypatch):
+    got = {"scenes": [{"emotion": "curious", "set": "a bedroom", "keys": ["morning"], "shots": [{"gesture": "Rex yawns and rubs his eyes", "prop": "a ringing clock"}]},
+                      {"emotion": "calm", "set": "a kitchen", "keys": ["water"], "shots": [{"gesture": "holds up a glass", "prop": "sparks"}, {"gesture": "nods", "prop": "a sticky note"}]},
+                      {"emotion": "nonsense", "set": "a hall", "keys": ["nothing-said"], "shots": []}]}
+    monkeypatch.setattr(autoplan, "ask_model", lambda p: got)
+    s = autoplan.stage(bare(), log=lambda *_: None); p = autoplan.check(autoplan.plan(s), s)
+    assert [x["props"][0]["prop"] for x in p["shots"]] == ["clock", "sparks", "note", "word"]
+    assert p["poses"][0]["pose"] == "He yawns and rubs his eyes."
+    assert s["scenes"][2]["emotion"] == "warm" and s["scenes"][2]["keys"] == ["WATER"]  # a bad answer falls back to the rules
+    assert set(p["versions"]) == {"rex", "koda"} and len(p["versions"]["koda"]["sets"]) == 3
+
+
+def test_every_prop_waits_for_its_shot_and_pops_on_its_word(monkeypatch):
+    monkeypatch.setattr(autoplan, "ask_model", lambda p: {})
+    s = autoplan.stage(bare(), log=lambda *_: None); p = autoplan.check(autoplan.plan(s), s)
+    w = p["shots"][1]["props"][0]
+    assert w["prop"] == "word" and w["text"] == "WATER" and w["at"] == 6  # "water" is word 6 (from 0) of scene 2
+
+
+def test_write_fills_in_the_script_and_puts_the_plan_next_to_it(tmp_path, monkeypatch):
+    monkeypatch.setattr(autoplan, "ask_model", lambda p: {})
+    f = tmp_path / "x.json"; f.write_text(json.dumps(bare()))
+    out = autoplan.write(str(f), log=lambda *_: None)
+    assert os.path.exists(out) and json.loads(f.read_text())["versions"] == ["rex", "koda"]

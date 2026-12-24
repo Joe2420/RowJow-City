@@ -112,6 +112,9 @@ const Env = z.object({
   MEDIA_EDITOR_IMAGE: z.string().default("rowjow-editor:1"),
   /** Manim Community Edition (MIT) for animated chart scenes, pinned by digest. Empty = no charts. */
   MEDIA_MANIM_IMAGE: z.string().default("manimcommunity/manim:v0.22.1@sha256:af29da8765a26ab1f9f1d61d401e95d50520753634ed8e343fd5c05283a459e7"),
+  /** The motion studio (sandbox/motion, Rex and Koda): the Python that runs it, ComfyUI's own on the owner's PC
+   * (...\\ComfyUI_windows_portable\\python_embeded\\python.exe). Empty = the "studio" look is off. */
+  STUDIO_PYTHON: z.string().default(""),
   /** Where renders are kept. Empty = the videos folder inside the repository (git-ignored). */
   MEDIA_DIR: z.string().optional().or(z.literal("").transform(() => undefined)),
   /** Free Pixabay API key for real stock footage in videos (pixabay.com/api/docs). Used first when set. */

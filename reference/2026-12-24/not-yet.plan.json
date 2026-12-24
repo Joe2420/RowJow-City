@@ -10,7 +10,7 @@
   },
   {
    "id": "n2",
-   "pose": "He holds up one hand at chest height showing exactly two fingers, index and middle finger, like the number two, playful closed-mouth smile, looking at the camera.",
+   "pose": "He holds up one hand at chest height showing exactly one raised index finger, like the number one, playful closed-mouth smile, looking at the camera.",
    "light": "a warm soft spotlight and a pink rim light",
    "backdrop": "warm plum",
    "seed": 7
@@ -110,7 +110,7 @@
      "height": 4.6,
      "x": 540,
      "y": 350,
-     "text": "2",
+     "text": "1",
      "tall": 4.2,
      "color": "#ffd23a",
      "fit": 3.4,
