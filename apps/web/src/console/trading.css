@@ -150,3 +150,19 @@
 .flow h3 { margin: 0 0 8px; font-size: 13px; }
 .flow ol { margin: 0; padding-left: 18px; line-height: 1.9; }
 .flow .arrow { color: var(--t-blue); margin: 0 4px; }
+
+/* Strategy picker and library (DECISIONS/0024). */
+.term-pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.term-pick select { background: var(--t-panel); color: var(--t-text); border: 1px solid var(--t-line); border-radius: 3px; padding: 4px 8px; font-size: 12px; font-weight: 600; max-width: min(520px, 60vw); }
+.kv.recipe { grid-template-columns: max-content 1fr; }
+.lib { padding: 14px 18px; overflow: auto; min-height: 0; }
+.lib-head { display: flex; gap: 18px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; border-bottom: 1px solid var(--t-line); padding-bottom: 10px; }
+.lib-head h2 { margin: 0 0 4px; font-size: 16px; }
+.lib-head p { max-width: 900px; margin: 0; }
+.lib-counts { display: flex; gap: 6px; flex-wrap: wrap; }
+.lib-sec { margin-top: 16px; }
+.lib-sec h3 { margin: 0 0 2px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; }
+.lib-sec > p { margin: 0 0 6px; }
+.lib-table tbody tr { cursor: pointer; }
+.lib-why td { background: var(--t-panel); cursor: default; white-space: normal; }
+.lib-why p { margin: 4px 0; max-width: 1000px; }

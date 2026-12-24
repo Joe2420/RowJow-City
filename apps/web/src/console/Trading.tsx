@@ -2,10 +2,10 @@ import {
   AreaSeries, CandlestickSeries, ColorType, createChart, createSeriesMarkers, CrosshairMode, LineSeries, LineStyle,
   type IChartApi, type IPriceLine, type ISeriesApi, type ISeriesMarkersPluginApi, type SeriesMarker, type Time, type UTCTimestamp,
 } from "lightweight-charts";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, type BtBatch, type BtList, type BtRun, type BtStats, type BtVerdict, type VillageBoard } from "../api";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, type BtBatch, type BtList, type BtRun, type BtStats, type BtVerdict, type LibStatus, type LibStrategy, type LibraryView, type VillageBoard } from "../api";
 import { useTown } from "../store";
-import { activity, fmtPrice, intervalLabel, replayAt, type Candle } from "./replay";
+import { activity, equityCurve, fmtPrice, intervalLabel, replayAt, runGroup, type Candle } from "./replay";
 import "./trading.css";
 
 /**
@@ -24,6 +24,7 @@ const SPEEDS = [1, 4, 16, 64] as const;
 
 const VERDICT: Record<BtVerdict, { label: string; tone: string }> = {
   promising: { label: "Promising", tone: "up" },
+  mixed: { label: "Mixed", tone: "warn" },
   overfit: { label: "Overfit", tone: "warn" },
   losing: { label: "Losing", tone: "down" },
   too_few_trades: { label: "Too few trades", tone: "muted" },
@@ -40,15 +41,16 @@ const toTime = (ms: number) => (Math.floor(ms / 1000) + shift()) as UTCTimestamp
 const fmtTime = (ms: number) => new Date(ms).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
 export function Trading() {
-  const [tab, setTab] = useState<"terminal" | "village">("terminal");
+  const [tab, setTab] = useState<"terminal" | "library" | "village">("terminal");
   return (
     <div className="term">
       <div className="term-tabs" role="tablist" aria-label="Trading village">
         <button role="tab" aria-selected={tab === "terminal"} onClick={() => setTab("terminal")}>Backtest terminal</button>
+        <button role="tab" aria-selected={tab === "library"} onClick={() => setTab("library")}>Strategy library</button>
         <button role="tab" aria-selected={tab === "village"} onClick={() => setTab("village")}>Village board</button>
         <span className="term-sim">SIMULATED · public candles · no broker, no orders</span>
       </div>
-      {tab === "terminal" ? <Terminal /> : <VillageBoardView />}
+      {tab === "terminal" ? <Terminal /> : tab === "library" ? <Library /> : <VillageBoardView />}
     </div>
   );
 }
@@ -154,7 +156,9 @@ function Session({ batch, run, onRun }: { batch: BtBatch; run: BtRun; onRun: (id
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(4);
   const [bottom, setBottom] = useState<"trades" | "log" | "params">("trades");
-  const state = useMemo(() => replayAt(run.trades, run.equity, candles, cursor), [run, candles, cursor]);
+  const equity = useMemo(() => equityCurve(run.trades, run.equity, candles), [run, candles]);
+  const state = useMemo(() => replayAt(run.trades, equity, candles, cursor), [run, equity, candles, cursor]);
+  const group = runGroup(run.strategy);
 
   useEffect(() => {
     if (!playing) return;
@@ -176,15 +180,9 @@ function Session({ batch, run, onRun }: { batch: BtBatch; run: BtRun; onRun: (id
               <span className="term-dim">O {fmtPrice(now[1])} H {fmtPrice(now[2])} L {fmtPrice(now[3])}</span>
             </span>
           </div>
-          <div className="term-strats" role="tablist" aria-label="Strategies">
-            {batch.runs.map((r) => (
-              <button key={r.id} role="tab" aria-selected={r.id === run.id} onClick={() => onRun(r.id)}>
-                {r.name} <span className={`chip ${VERDICT[r.verdict].tone}`}>{VERDICT[r.verdict].label}</span>
-              </button>
-            ))}
-          </div>
+          <StrategyPicker runs={batch.runs} run={run} onRun={onRun} />
         </div>
-        <Chart candles={candles} run={run} cursor={state.cursor} split={split} openTrade={o?.trade ?? null} />
+        <Chart candles={candles} run={run} equity={equity} cursor={state.cursor} split={split} openTrade={o?.trade ?? null} />
         <div className="term-replay" aria-label="Replay">
           <button className="term-btn" onClick={() => { setCursor(Math.max(1, split - 200)); setPlaying(true); }} title="Replay from shortly before the unseen part">⟲ Replay</button>
           <button className="term-btn primary" onClick={() => { if (cursor >= last) setCursor(0); setPlaying((p) => !p); }}>{playing ? "❚❚ Pause" : "▶ Play"}</button>
@@ -201,7 +199,7 @@ function Session({ batch, run, onRun }: { batch: BtBatch; run: BtRun; onRun: (id
           <div className="term-tabs small" role="tablist">
             <button role="tab" aria-selected={bottom === "trades"} onClick={() => setBottom("trades")}>Trades ({state.closed.length + (o ? 1 : 0)})</button>
             <button role="tab" aria-selected={bottom === "log"} onClick={() => setBottom("log")}>Order log</button>
-            <button role="tab" aria-selected={bottom === "params"} onClick={() => setBottom("params")}>How it chose</button>
+            <button role="tab" aria-selected={bottom === "params"} onClick={() => setBottom("params")}>{group === "standard" ? "How it chose" : "Rules"}</button>
           </div>
           {bottom === "trades" ? <TradeTable run={run} state={state} onJump={(bar) => { setPlaying(false); setCursor(bar); }} /> :
             bottom === "log" ? <OrderLog run={run} cursor={state.cursor} onJump={(bar) => { setPlaying(false); setCursor(bar); }} /> :
@@ -242,10 +240,37 @@ function Session({ batch, run, onRun }: { batch: BtBatch; run: BtRun; onRun: (id
           <h3>Verdict <span className={`chip ${VERDICT[run.verdict].tone}`}>{VERDICT[run.verdict].label}</span></h3>
           <p className="term-text">{run.reason}</p>
           <StatsTable ins={run.inSample} oos={run.outOfSample} all={run.stats} />
-          <p className="term-dim">Parameters picked on the first 70% of the candles only, then judged on the last 30% (shaded on the chart). Fees and slippage on every fill; when a candle touches both stop and target, the stop counts.</p>
+          <p className="term-dim">{group === "standard"
+            ? "Parameters picked on the first 70% of the candles only, then judged on the last 30% (shaded on the chart)."
+            : group === "yours"
+              ? "Your indicator's rules from the journal app, replayed by the Town with limit entries, its stop, trail and partials. Learned = first 70%, unseen = last 30%."
+              : "A fixed recipe from the strategy library: the same settings on both parts, nothing tuned. Learned = first 70%, unseen = last 30%."} Fees and slippage on every fill; when a candle touches both stop and target, the stop counts.</p>
         </section>
       </aside>
     </>
+  );
+}
+
+const GROUPS: Array<[ReturnType<typeof runGroup>, string]> = [["yours", "Your indicators"], ["library", "Strategy library"], ["standard", "Standard strategies (tuned)"]];
+
+/** Every strategy tested on this market, grouped, best first within each group. */
+function StrategyPicker({ runs, run, onRun }: { runs: BtRun[]; run: BtRun; onRun: (id: string) => void }) {
+  return (
+    <label className="term-pick">
+      <span className="sr-only">Strategy</span>
+      <select value={run.id} onChange={(e) => onRun(e.target.value)} aria-label="Strategy">
+        {GROUPS.map(([g, label]) => {
+          const rs = runs.filter((r) => runGroup(r.strategy) === g);
+          return rs.length ? (
+            <optgroup key={g} label={`${label} (${rs.length})`}>
+              {rs.map((r) => <option key={r.id} value={r.id}>{r.name} · {VERDICT[r.verdict].label} · {sgn(r.outOfSample.netR, 1)}R unseen</option>)}
+            </optgroup>
+          ) : null;
+        })}
+      </select>
+      <span className={`chip ${VERDICT[run.verdict].tone}`}>{VERDICT[run.verdict].label}</span>
+      <span className="term-dim">{runs.length} strategies on this market</span>
+    </label>
   );
 }
 
@@ -341,6 +366,25 @@ function OrderLog({ run, cursor, onJump }: { run: BtRun; cursor: number; onJump:
 }
 
 function ParamsView({ run, batch }: { run: BtRun; batch: BtBatch }) {
+  const group = runGroup(run.strategy);
+  if (group !== "standard") {
+    const p = run.params as { entry?: { id: string; p: Record<string, number> }; filter?: { id: string; p: Record<string, number> } | null; stop?: number; rr?: number; maxBars?: number; indicator?: string; coin?: string };
+    return (
+      <div className="term-scroll pad">
+        <p className="term-text"><b>{run.name}:</b> {run.description}</p>
+        <p className="term-dim">Why this market: {batch.reason}</p>
+        {p.entry ? (
+          <dl className="kv recipe">
+            <dt>Entry</dt><dd>{p.entry.id} ({Object.entries(p.entry.p).map(([k, v]) => `${k} ${v}`).join(", ")})</dd>
+            <dt>Filter</dt><dd>{p.filter ? `${p.filter.id} (${Object.entries(p.filter.p).map(([k, v]) => `${k} ${v}`).join(", ")})` : "none"}</dd>
+            <dt>Stop</dt><dd>{p.stop} ATR</dd><dt>Target</dt><dd>{p.rr}R</dd><dt>Time limit</dt><dd>{p.maxBars} candles</dd>
+          </dl>
+        ) : null}
+        <p className="term-text">{run.reason}</p>
+        <p className="term-dim">{group === "yours" ? "The journal app sends the names and settings of your conditions, not its code, so this is the Town's reading of them. The library tab shows how many of your bots' real entries the copy finds." : "Nothing is tuned for this market: if a recipe only works with hand-picked settings, it fails here."}</p>
+      </div>
+    );
+  }
   const keys = Object.keys(run.params);
   return (
     <div className="term-scroll pad">
@@ -365,7 +409,7 @@ function ParamsView({ run, batch }: { run: BtRun; batch: BtBatch }) {
 }
 
 /** Candles, the strategy's lines, every fill, the open position's levels and the equity curve, up to the replay cursor. */
-function Chart({ candles, run, cursor, split, openTrade }: { candles: Candle[]; run: BtRun; cursor: number; split: number; openTrade: BtRun["trades"][number] | null }) {
+function Chart({ candles, run, equity, cursor, split, openTrade }: { candles: Candle[]; run: BtRun; equity: number[]; cursor: number; split: number; openTrade: BtRun["trades"][number] | null }) {
   const box = useRef<HTMLDivElement>(null);
   const refs = useRef<{
     chart: IChartApi; price: ISeriesApi<"Candlestick">; equity: ISeriesApi<"Area">; oos: ISeriesApi<"Area">;
@@ -415,7 +459,7 @@ function Chart({ candles, run, cursor, split, openTrade }: { candles: Candle[]; 
       const v = run.overlays[name]!;
       s.setData(times.slice(0, n).map((time, i) => (v[i] == null ? { time } : { time, value: v[i]! })));
     }
-    r.equity.setData(times.slice(0, n).map((time, i) => ({ time, value: run.equity[i]! })));
+    r.equity.setData(times.slice(0, n).map((time, i) => ({ time, value: equity[i] ?? 10_000 })));
     const marks: SeriesMarker<Time>[] = [];
     for (const t of run.trades) {
       if (t.entryBar < n) marks.push({ time: times[t.entryBar]!, position: t.side === "long" ? "belowBar" : "aboveBar", shape: t.side === "long" ? "arrowUp" : "arrowDown", color: t.side === "long" ? UP : DOWN });
@@ -425,7 +469,7 @@ function Chart({ candles, run, cursor, split, openTrade }: { candles: Candle[]; 
     // At the end show the whole test; during a replay follow the cursor like a live chart.
     if (n >= candles.length) { if (!r.fitted) { r.chart.timeScale().fitContent(); r.fitted = true; } }
     else { r.chart.timeScale().setVisibleLogicalRange({ from: n - 160, to: n + 8 }); r.fitted = false; }
-  }, [cursor, candles, times, run, split]);
+  }, [cursor, candles, times, run, equity, split]);
 
   // The open position's entry, stop and target across the chart.
   useEffect(() => {
@@ -449,6 +493,123 @@ function Chart({ candles, run, cursor, split, openTrade }: { candles: Candle[]; 
         <span className="term-dim">Chart by <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">TradingView</a></span>
       </figcaption>
     </figure>
+  );
+}
+
+const STATUS: Record<LibStatus, { label: string; tone: string }> = {
+  approved: { label: "Approved", tone: "up" },
+  testing: { label: "Testing", tone: "muted" },
+  rejected: { label: "Rejected", tone: "down" },
+  retired: { label: "Retired", tone: "warn" },
+};
+const YOURS: Record<LibStatus, { label: string; tone: string }> = {
+  approved: { label: "Worth including", tone: "up" },
+  testing: { label: "Undecided", tone: "muted" },
+  rejected: { label: "Not worth it", tone: "down" },
+  retired: { label: "Stopped working", tone: "warn" },
+};
+const ORIGIN: Record<string, string> = { catalog: "classic", generated: "invented", mutation: "variation", joe: "yours", builtin: "built in" };
+
+/** Every strategy the agent has tried: approved, still testing, rejected, and your own indicators. */
+function Library() {
+  const [v, setV] = useState<LibraryView | null | undefined>(undefined);
+  const [open, setOpen] = useState<string | null>(null);
+  const [showRejected, setShowRejected] = useState(false);
+  useEffect(() => {
+    const load = () => api.strategyLibrary().then((x) => setV(x && Array.isArray(x.strategies) ? x : null), () => setV(null));
+    void load();
+    const t = setInterval(load, 60_000);
+    return () => clearInterval(t);
+  }, []);
+  if (v === undefined) return <p className="term-empty">Loading the strategy library…</p>;
+  if (!v) return <p className="term-empty">The strategy library is not available yet. Update the Town (migration 0049).</p>;
+  const yours = v.strategies.filter((x) => x.kind === "indicator");
+  const recipes = v.strategies.filter((x) => x.kind === "recipe");
+  const byStatus = (st: LibStatus[]) => recipes.filter((x) => st.includes(x.status)).sort((a, b) => (b.evidence?.selection?.unseenR ?? 0) - (a.evidence?.selection?.unseenR ?? 0));
+  return (
+    <div className="lib">
+      <header className="lib-head">
+        <div>
+          <h2>Strategy library</h2>
+          <p className="term-dim">Each pass the agent re-checks every approved strategy on fresh candles, keeps testing the undecided ones, and adds {v.catalogSize ? "new candidates: classic strategies from trading books, variations of the best ones, and new combinations it invents" : "new candidates"}. Approved means it made money on candles it never saw, on most markets, and again on hold-out coins nothing was picked on. It stays approved only while it keeps working. {v.lastPass ? `Last pass ${fmtTime(new Date(v.lastPass).getTime())}.` : "No pass yet."}</p>
+        </div>
+        <div className="lib-counts">
+          {(["approved", "testing", "rejected", "retired"] as LibStatus[]).map((st) => <span key={st} className={`chip ${STATUS[st].tone}`}>{v.counts[st]} {STATUS[st].label.toLowerCase()}</span>)}
+        </div>
+      </header>
+      <LibTable title="Your indicators" hint="Replayed from the rules your journal app sends. A verdict only counts when the copy finds most of your bots' real entries." rows={yours} labels={YOURS} open={open} onOpen={setOpen} />
+      <LibTable title="Approved" hint="In use: tested again every pass." rows={byStatus(["approved"])} labels={STATUS} open={open} onOpen={setOpen} />
+      <LibTable title="Testing" hint="Not enough evidence yet. Decided within 3 passes." rows={byStatus(["testing"])} labels={STATUS} open={open} onOpen={setOpen} />
+      <section className="lib-sec">
+        <button className="term-btn" onClick={() => setShowRejected((x) => !x)}>{showRejected ? "Hide" : "Show"} rejected and retired ({v.counts.rejected + v.counts.retired - yours.filter((x) => x.status === "rejected" || x.status === "retired").length})</button>
+        {showRejected ? <LibTable title="Rejected and retired" hint="Kept with the reason, so the agent never tries the same recipe twice." rows={byStatus(["rejected", "retired"])} labels={STATUS} open={open} onOpen={setOpen} /> : null}
+      </section>
+    </div>
+  );
+}
+
+function LibTable({ title, hint, rows, labels, open, onOpen }: { title: string; hint: string; rows: LibStrategy[]; labels: Record<LibStatus, { label: string; tone: string }>; open: string | null; onOpen: (k: string | null) => void }) {
+  return (
+    <section className="lib-sec">
+      <h3>{title} <span className="term-dim">{rows.length}</span></h3>
+      <p className="term-dim">{hint}</p>
+      {!rows.length ? <p className="term-dim pad">Nothing here yet.</p> : (
+        <div className="term-scroll">
+          <table className="term-table lib-table">
+            <thead><tr><th>Strategy</th><th>From</th><th>Status</th><th className="num">Learned</th><th className="num">Unseen</th><th className="num">PF</th><th className="num">Markets</th><th className="num">Hold-out</th><th className="num">Copy match</th><th className="num">Checks</th></tr></thead>
+            <tbody>
+              {rows.map((x) => {
+                const sel = x.evidence?.selection;
+                const hold = x.evidence?.holdout;
+                const m = x.evidence?.match;
+                const isOpen = open === x.key;
+                return (
+                  <Fragment key={x.key}>
+                    <tr className={isOpen ? "live" : ""} onClick={() => onOpen(isOpen ? null : x.key)} title="Show why">
+                      <td><b>{x.name}</b></td>
+                      <td className="term-dim">{ORIGIN[x.origin] ?? x.origin}</td>
+                      <td><span className={`chip ${labels[x.status].tone}`}>{labels[x.status].label}</span></td>
+                      <td className={`num ${tone(sel?.learnR ?? 0)}`}>{sel ? `${sgn(sel.learnR, 1)}R · ${sel.learnTrades}` : "—"}</td>
+                      <td className={`num ${tone(sel?.unseenR ?? 0)}`}>{sel ? `${sgn(sel.unseenR, 1)}R · ${sel.unseenTrades}` : "—"}</td>
+                      <td className="num">{sel ? (sel.unseenPf === null ? "∞" : sel.unseenPf.toFixed(2)) : "—"}</td>
+                      <td className="num">{sel ? `${sel.profitableMarkets}/${sel.markets}` : "—"}</td>
+                      <td className={`num ${tone(hold ? hold.learnR + hold.unseenR : 0)}`}>{hold ? `${sgn(hold.learnR + hold.unseenR, 1)}R` : "—"}</td>
+                      <td className="num">{m ? (m.rate === null ? "no entries" : `${m.matched}/${m.real}`) : "—"}</td>
+                      <td className="num">{x.checks}</td>
+                    </tr>
+                    {isOpen ? (
+                      <tr className="lib-why"><td colSpan={10}>
+                        <p className="term-text">{x.reason ?? "Not checked yet."}</p>
+                        <p className="term-dim">{x.description}</p>
+                        {x.source ? <p className="term-dim">Source: {x.source}</p> : null}
+                        {x.evidence?.untested?.length ? <p className="term-dim">Could not test: {x.evidence.untested.join(", ")}.</p> : null}
+                        {x.evidence?.markets?.length ? (
+                          <table className="term-table">
+                            <thead><tr><th>Market</th><th className="num">Learned</th><th className="num">Unseen</th><th className="num">PF</th>{x.kind === "indicator" ? <th className="num">Real entries found</th> : null}</tr></thead>
+                            <tbody>
+                              {x.evidence.markets.map((mk) => (
+                                <tr key={`${mk.symbol}-${mk.intervalMin}`}>
+                                  <td>{mk.symbol} {intervalLabel(mk.intervalMin)}</td>
+                                  <td className={`num ${tone(mk.learn.netR)}`}>{sgn(mk.learn.netR, 1)}R · {mk.learn.trades}</td>
+                                  <td className={`num ${tone(mk.unseen.netR)}`}>{sgn(mk.unseen.netR, 1)}R · {mk.unseen.trades}</td>
+                                  <td className="num">{mk.unseen.profitFactor === null ? "∞" : mk.unseen.profitFactor.toFixed(2)}</td>
+                                  {x.kind === "indicator" ? <td className="num">{mk.match ? `${mk.match.matched} of ${mk.match.real}` : "—"}</td> : null}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        ) : null}
+                        <p className="term-dim">{x.status === "approved" && x.since ? `Approved since ${fmtTime(new Date(x.since).getTime())}. ` : ""}Open the backtest terminal to watch it trade each market.</p>
+                      </td></tr>
+                    ) : null}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }
 

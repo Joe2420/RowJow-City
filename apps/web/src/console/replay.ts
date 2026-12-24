@@ -84,3 +84,31 @@ export function fmtPrice(x: number): string {
 }
 
 export const intervalLabel = (m: number) => (m >= 60 ? `${m / 60}h` : `${m}m`);
+
+/**
+ * The equity curve for a run. Runs further down a market's ranking are stored
+ * without one (to keep the database small), so it is rebuilt from the trades:
+ * cash after each closed trade, plus the open trade marked at each close.
+ */
+export function equityCurve(trades: readonly BtTrade[], stored: readonly number[], candles: readonly Candle[], startEquity = 10_000): number[] {
+  if (stored.length === candles.length) return stored as number[];
+  const out = new Array<number>(candles.length).fill(startEquity);
+  let cash = startEquity;
+  let k = 0;
+  const sorted = [...trades].sort((a, b) => a.entryBar - b.entryBar);
+  for (let i = 0; i < candles.length; i++) {
+    while (k < sorted.length && sorted[k]!.exitBar < i) { cash = sorted[k]!.equityAfter; k++; }
+    const t = sorted[k];
+    if (t && t.entryBar <= i && t.exitBar >= i) {
+      if (t.exitBar === i) { out[i] = t.equityAfter; continue; }
+      const sign = t.side === "long" ? 1 : -1;
+      out[i] = Math.round((cash + sign * (candles[i]![4] - t.entry) * t.qty) * 100) / 100;
+    } else out[i] = cash;
+  }
+  return out;
+}
+
+/** Which group a run belongs to on the trading screen. */
+export function runGroup(strategy: string): "standard" | "library" | "yours" {
+  return strategy.startsWith("joe:") ? "yours" : strategy.startsWith("lib:") ? "library" : "standard";
+}

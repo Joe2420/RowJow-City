@@ -62,6 +62,18 @@ describe("Trading Lab run", () => {
     expect(Array.isArray(r.playbook.research?.readiness)).toBe(true);
   });
 
+  it("keeps each indicator's rules from the feed, also from cancelled rows, for the backtest agent", async () => {
+    const rules = { withinBars: 30, entry: { type: "fib", fibRatio: 0.75 }, conditions: [{ type: "sweep", param: 20, required: true }] };
+    const rows = [
+      { id: "r-1", symbol: "ETH", side: "buy", status: "cancelled", indicator: { name: "5min ROWJOW · v3", rules }, timeframe: "5m" },
+      { id: "r-2", symbol: "ETH", side: "buy", closed_at: "2026-11-20T10:00:00Z", pnl: 3, indicator: { name: "5min ROWJOW · v3", rules: { ...rules, withinBars: 38 } }, is_bot: true, timeframe: "5m" },
+      { id: "r-3", symbol: "ETH", side: "buy", closed_at: "2026-11-20T11:00:00Z", pnl: 3, indicator: { name: "manual" }, timeframe: "5m" },
+    ];
+    await runLab(ctx.db, { feedUrl: "https://feed.test/trades-feed", feedToken: "tok", stopFile, fetchImpl: feed(rows).fetchImpl });
+    const stored = await ctx.ownerDb.query<{ name: string; rules: { withinBars: number }; timeframe: string }>("SELECT name, rules, timeframe FROM trading_lab_indicators");
+    expect(stored.rows).toEqual([{ name: "5min ROWJOW · v3", rules: { ...rules, withinBars: 38 }, timeframe: "5m" }]);
+  });
+
   it("sends a new playbook to the bot's endpoint and logs the send, never the token", async () => {
     const sent: Array<{ url: string; token: string | null; body: Record<string, unknown> }> = [];
     const rows = [...Array(30).keys()].map((i) => row(100 + i, "ETH", "BB", i % 3 ? 10 : -5));

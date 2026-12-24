@@ -19,6 +19,8 @@ export interface FeedResult {
   skippedFields: string[];
   /** Why rows were skipped, with counts. */
   skipReasons: Record<string, number>;
+  /** Indicator rules sent with bot trades (indicator.rules), by indicator name. Rows of any status count. */
+  indicatorRules: Array<{ name: string; rules: Record<string, unknown>; timeframe: string | null }>;
 }
 
 export async function readTradesFeed(cfg: FeedConfig, since: string | null): Promise<FeedResult> {
@@ -35,7 +37,16 @@ export async function readTradesFeed(cfg: FeedConfig, since: string | null): Pro
   let skipped = 0;
   let skippedFields: string[] = [];
   const skipReasons: Record<string, number> = {};
+  const rulesByName = new Map<string, { name: string; rules: Record<string, unknown>; timeframe: string | null }>();
   for (const row of rows) {
+    const ind = row && typeof row === "object" ? (row as Record<string, unknown>).indicator : null;
+    if (ind && typeof ind === "object" && !Array.isArray(ind)) {
+      const name = str((ind as Record<string, unknown>).name);
+      const rules = (ind as Record<string, unknown>).rules;
+      if (name && name.length <= 300 && rules && typeof rules === "object" && !Array.isArray(rules)) {
+        rulesByName.set(name, { name, rules: rules as Record<string, unknown>, timeframe: str((row as Record<string, unknown>).timeframe) });
+      }
+    }
     const r = inspectTrade(row);
     if ("trade" in r) trades.push(r.trade);
     else {
@@ -44,7 +55,7 @@ export async function readTradesFeed(cfg: FeedConfig, since: string | null): Pro
       skipReasons[r.reason] = (skipReasons[r.reason] ?? 0) + 1;
     }
   }
-  return { trades, skipped, skippedFields, skipReasons };
+  return { trades, skipped, skippedFields, skipReasons, indicatorRules: [...rulesByName.values()] };
 }
 
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : typeof v === "number" ? String(v) : null);

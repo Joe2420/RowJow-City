@@ -64,6 +64,15 @@ export async function runLab(db: Db, cfg: LabRunConfig): Promise<LabRunResult> {
       if (res.rows[0]?.inserted) inserted++;
       else if (res.rowCount) edited++;
     }
+    // The rules behind each indicator, so the backtest agent can replay joe's own indicators.
+    for (const ir of feed.indicatorRules) {
+      await tx.query(
+        `INSERT INTO trading_lab_indicators (name, rules, timeframe) VALUES ($1, $2, $3)
+         ON CONFLICT (name) DO UPDATE SET rules = EXCLUDED.rules, timeframe = EXCLUDED.timeframe, updated_at = now()
+           WHERE trading_lab_indicators.rules IS DISTINCT FROM EXCLUDED.rules OR trading_lab_indicators.timeframe IS DISTINCT FROM EXCLUDED.timeframe`,
+        [ir.name, JSON.stringify(ir.rules), ir.timeframe],
+      );
+    }
     const all = mergeTrades((await tx.query<{ trade: Trade }>("SELECT trade FROM trading_lab_trades")).rows.map((r) => r.trade), []);
     const prevRow = await tx.query<{ playbook: Playbook }>("SELECT playbook FROM trading_lab_playbooks ORDER BY id DESC LIMIT 1");
     const prev = prevRow.rows[0]?.playbook ?? null;

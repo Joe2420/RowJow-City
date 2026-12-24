@@ -84,7 +84,7 @@ if (config.PAPER === "on" && config.BACKTEST_EVERY_HOURS > 0) {
         if (!yes) return;
         const r = await runBacktestAgent(db, prices, { stopFile: config.STOP_FILE });
         if (!r.ran) app.log.info(`backtest agent: did not run (${r.reason})`);
-        else app.log.info(`backtest agent: tested ${r.batches.length} market(s)${r.failed.length ? `; failed: ${r.failed.join("; ")}` : ""}`);
+        else app.log.info(`backtest agent: tested ${r.markets.length} market(s), ${r.decisions.length} strateg${r.decisions.length === 1 ? "y" : "ies"}; ${r.decisions.filter((d) => d.before !== d.after).length} changed status${r.failed.length ? `; failed: ${r.failed.join("; ")}` : ""}`);
       })
       .catch((e) => app.log.warn(`backtest agent: ${(e as Error).message}`))
       .finally(() => { busy = false; });

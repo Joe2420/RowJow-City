@@ -5,6 +5,7 @@ import { withTransaction } from "./db.js";
 import { symbolFor } from "./paper/engine.js";
 import type { PriceSource } from "./paper/prices.js";
 import { readStop } from "./stop.js";
+import { runLibraryPass, type LibraryPassResult } from "./strategy-library.js";
 
 /**
  * The backtest agent (Backtesting house in the Trading village). It asks the
@@ -101,9 +102,9 @@ export async function runBatch(db: Db, prices: PriceSource, target: Target, sour
   return { batchId, symbol: target.symbol, intervalMin: target.intervalMin, bars: bars.length, tests };
 }
 
-export type AgentPass = { ran: false; reason: string } | { ran: true; batches: BatchResult[]; failed: string[] };
+export type AgentPass = { ran: false; reason: string } | ({ ran: true } & LibraryPassResult);
 
-/** One pass of the backtest agent over the Lab's markets. */
+/** One pass of the backtest agent over the Lab's markets and its strategy library. */
 export async function runBacktestAgent(db: Db, prices: PriceSource, cfg: { stopFile: string; now?: number }): Promise<AgentPass> {
   if (!prices.enabled) return { ran: false, reason: "market data is switched off (PAPER=off)" };
   const stop = await readStop(db, cfg.stopFile);
@@ -113,15 +114,6 @@ export async function runBacktestAgent(db: Db, prices: PriceSource, cfg: { stopF
       WHERE k.active AND d.name = 'Backtesting' LIMIT 1`,
   );
   if (killed.rowCount) return { ran: false, reason: "Backtesting kill switch is on" };
-  const pb = await db.query<{ playbook: Playbook }>("SELECT playbook FROM trading_lab_playbooks ORDER BY id DESC LIMIT 1");
-  const batches: BatchResult[] = [];
-  const failed: string[] = [];
-  for (const t of pickTargets(pb.rows[0]?.playbook ?? null)) {
-    try {
-      batches.push(await runBatch(db, prices, t, "agent", { ...(cfg.now ? { now: cfg.now } : {}) }));
-    } catch (e) {
-      failed.push(`${t.symbol} ${t.intervalMin}m: ${(e as Error).message}`);
-    }
-  }
-  return { ran: true, batches, failed };
+  // One pass = the standard strategies plus the whole strategy library and joe's indicators (DECISIONS/0024).
+  return { ran: true, ...(await runLibraryPass(db, prices, { ...(cfg.now ? { now: cfg.now } : {}) })) };
 }
