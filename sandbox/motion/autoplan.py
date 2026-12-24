@@ -21,7 +21,7 @@ WHO = ("rex", "koda")
 
 CHARACTERS = {
     "rex": {"name": "Rex", "look": "Rex, a neon-green cartoon raptor dinosaur with a big rounded head, huge yellow eyes and small white teeth, wearing a plain open black bomber jacket and a thick gold chain", "parts": "both arms and both hands"},
-    "koda": {"name": "Koda", "look": "Koda, a chunky cartoon red panda with thin round glasses with clear lenses and big dark brown eyes, a plain backwards orange cap, a plain purple hoodie and orange-red fur with cream cheeks"},
+    "koda": {"name": "Koda", "look": "Koda, a chunky cartoon red panda with thin round wire glasses with completely clear, colourless see-through lenses and big dark brown eyes, a plain orange cap worn backwards (the brim points to the back of his head), a plain purple hoodie and orange-red fur with cream cheeks"},
 }
 # Each character's own world: the same scene happens in Rex's stone-age house or in Koda's cosy flat.
 WORLD = {
@@ -62,6 +62,9 @@ LIBRARY = [
     (("scroll", "long list", "to do", "to-do"), lambda t, a, hit, pal: {"prop": "scroll", **TOP, "at": a, "until": 99, "when": {"run": hit}, "sfx": [["flutter", a + 0.3]]}),
     (("boulder", "rock", "heavy", "weight"), lambda t, a, hit, pal: {"prop": "boulder", "text": t[:8], "at": a, "until": 99, "hit": hit, "size": [860, 620], "height": 6.4, "x": 540, "y": 310}),
     (("shatter", "crack", "break"), lambda t, a, hit, pal: {"prop": "shatter", "text": t[:9], "at": a, "until": 99, "hit": hit, "size": [1080, 620], "height": 6, "fit": 8.8, "color": "#ffffff", "color2": pal["accent"], "x": 540, "y": 360}),
+    (("glass", "water", "drink", "hydrat"), lambda t, a, hit, pal: {"prop": "glass", "at": a, "until": 99, "size": [560, 660], "height": 6.6, "x": 540, "y": 330, "when": {"run": hit + 1}, "lead": 0.1, "sfx": [["swish", a + 0.3]]}),
+    (("droplet", "drop", "thirst", "dry", "rain"), lambda t, a, hit, pal: {"prop": "droplet", "at": a, "until": 99, "size": [600, 700], "height": 7.4, "x": 540, "y": 330, "when": {"at": hit}, "sfx": [["tap", hit]]}),
+    (("sunrise", "sun", "dawn", "morning", "new day"), lambda t, a, hit, pal: {"prop": "sunrise", "at": a, "until": 99, "size": [900, 640], "height": 6.6, "x": 540, "y": 330, "when": {"run": hit + 1}, "lead": 0.1, "sfx": [["sparkle", hit]]}),
     (("ember", "anger", "angry", "fire", "flame"), lambda t, a, hit, pal: {"prop": "ember", "at": a, "until": 99, "size": [700, 640], "height": 6.6, "x": 540, "y": 330, "when": {"at": a + 0.8, "end": hit + 1}, "lead": 0.1}),
 ]
 
@@ -89,7 +92,7 @@ def guess_emotion(sc, i, n):
 
 
 def ask_model(prompt):
-    body = json.dumps({"model": MODEL, "prompt": prompt, "stream": False, "format": "json", "think": False, "options": {"temperature": 0.4}}).encode()
+    body = json.dumps({"model": MODEL, "prompt": prompt, "stream": False, "format": "json", "think": False, "keep_alive": 0, "options": {"temperature": 0.4}}).encode()
     req = urllib.request.Request(f"{OLLAMA}/api/generate", data=body, headers={"content-type": "application/json"})
     with urllib.request.urlopen(req, timeout=300) as r:
         return json.loads(json.loads(r.read())["response"])
@@ -100,7 +103,8 @@ For EACH scene give: "emotion" (one of: {emotions}), "set" (one sentence: the ro
 "keys" (one or two words from that scene's line that carry the idea), and "shots": one or two shots, each with
 "gesture" (what the character does with face and hands while standing still, one sentence, no walking, no jumping) and
 "prop" (one simple 3D object that pops up above the character's head and shows the idea, for example: a phone, a sticky note,
-a notepad, a stopwatch, a clock, check marks, coins, sparks, a dumbbell, a door, a wall, footprints, scissors, a scroll, a boulder).
+a notepad, a stopwatch, a clock, check marks, coins, sparks, a dumbbell, a door, a wall, footprints, scissors, a scroll, a boulder,
+a glass of water, a water drop, a sunrise, a chat bubble, an angry ember). Choose ONLY from that list: anything else becomes a plain word.
 Answer as JSON: {{"scenes": [{{"emotion": "...", "set": "...", "keys": ["..."], "shots": [{{"gesture": "...", "prop": "..."}}]}}]}}
 
 The lines:
@@ -151,6 +155,8 @@ def pick(prop, text, a, hit, pal):
     low = prop.lower()
     for calls, make in LIBRARY:
         if any(c in low for c in calls): return make(text, a, hit, pal)
+    for calls, make in LIBRARY:  # the model named something we don't have: maybe the idea word itself has a prop
+        if any(re.search(rf"\b{re.escape(c)}", text.lower()) for c in calls): return make(text, a, hit, pal)
     return word(text, hit, pal)  # it pops on its own word
 
 
