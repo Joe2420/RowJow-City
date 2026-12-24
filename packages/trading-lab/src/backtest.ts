@@ -391,7 +391,7 @@ export function backtestStats(trades: readonly BacktestTrade[], equity: readonly
   };
 }
 
-export type BacktestVerdict = "promising" | "overfit" | "losing" | "too_few_trades";
+export type BacktestVerdict = "promising" | "mixed" | "overfit" | "losing" | "too_few_trades";
 
 export interface StrategyTest {
   strategy: string;
@@ -432,6 +432,10 @@ export function testStrategy(bars: readonly Bar[], strategy: Strategy, intervalM
   if (out.trades < R.minOutOfSampleTrades || ins.trades < R.minTradesForVerdict) {
     verdict = "too_few_trades";
     reason = `Only ${ins.trades} trades to learn from and ${out.trades} to check; needs more history.`;
+  } else if (out.netR > 0 && ins.netR <= 0) {
+    // Picked as the best of its settings and still lost while learning: a win on the unseen part is luck until repeated.
+    verdict = "mixed";
+    reason = `Lost on the learning part (${ins.netR}R) but made +${out.netR}R on the unseen part: not consistent yet.`;
   } else if (out.netR > 0 && (out.profitFactor === null || out.profitFactor >= 1.1)) {
     verdict = "promising";
     reason = `Kept making money on data it never saw: ${out.netR >= 0 ? "+" : ""}${out.netR}R over ${out.trades} trades.`;
@@ -452,7 +456,7 @@ export function testStrategy(bars: readonly Bar[], strategy: Strategy, intervalM
   };
 }
 
-const VERDICT_ORDER: Record<BacktestVerdict, number> = { promising: 0, overfit: 1, too_few_trades: 2, losing: 3 };
+const VERDICT_ORDER: Record<BacktestVerdict, number> = { promising: 0, mixed: 1, overfit: 2, too_few_trades: 3, losing: 4 };
 
 /** Every strategy on one market, best first (promising before the rest, then by unseen result). */
 export function testAll(bars: readonly Bar[], intervalMin: number, strategies: readonly Strategy[] = STRATEGIES): StrategyTest[] {

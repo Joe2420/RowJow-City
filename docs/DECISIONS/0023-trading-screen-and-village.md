@@ -1,6 +1,6 @@
 # 0023 A trading screen for the backtest agent, and a village that works together
 
-Date: 24 Dec 2026. Status: in review.
+Date: 24 Dec 2026. Status: merged (PR 40, 24 Dec 2026).
 
 ## Context
 

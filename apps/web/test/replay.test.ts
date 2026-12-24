@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BtTrade } from "../src/api";
-import { activity, fmtPrice, replayAt, type Candle } from "../src/console/replay";
+import { activity, equityCurve, fmtPrice, replayAt, runGroup, type Candle } from "../src/console/replay";
 
 const candles: Candle[] = [...Array(30).keys()].map((i) => [i * 60_000, 100 + i, 101 + i, 99 + i, 100.5 + i]);
 const trade = (n: number, entryBar: number, exitBar: number, r: number): BtTrade => ({
@@ -39,5 +39,23 @@ describe("replay", () => {
   it("formats prices for big and tiny coins", () => {
     expect(fmtPrice(98123.456)).toBe("98,123.46");
     expect(fmtPrice(0.00001234)).toMatch(/0\.0000123/);
+  });
+});
+
+
+describe("equity rebuilt from trades", () => {
+  it("matches cash after each trade and marks the open one", () => {
+    const candles: Array<[number, number, number, number, number]> = [...Array(10).keys()].map((i) => [i, 100 + i, 101 + i, 99 + i, 100 + i]);
+    const t = { n: 1, side: "long", entryBar: 2, entryT: 2, entry: 102, exitBar: 5, exitT: 5, exit: 105, stop: 100, target: 106, qty: 10, riskUsd: 20, reason: "stop", feesUsd: 1, pnlUsd: 29, r: 1.45, bars: 4, equityAfter: 10_029, maeR: 0, mfeR: 1, oos: false } as const;
+    const eq = equityCurve([t], [], candles);
+    expect(eq).toHaveLength(10);
+    expect(eq[1]).toBe(10_000);
+    expect(eq[3]).toBe(10_010);
+    expect(eq[5]).toBe(10_029);
+    expect(eq[9]).toBe(10_029);
+    expect(equityCurve([t], [1, 2], candles)).toHaveLength(10);
+    expect(runGroup("joe:ROWJOW#a")).toBe("yours");
+    expect(runGroup("lib:ema_cross(fast=9)")).toBe("library");
+    expect(runGroup("ema-trend")).toBe("standard");
   });
 });

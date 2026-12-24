@@ -207,14 +207,16 @@ export interface BtStats {
   netUsd: number; returnPct: number; maxDrawdownPct: number; sharpe: number | null; avgBars: number; exposurePct: number;
   longestLosingStreak: number; longs: number; shorts: number; feesUsd: number;
 }
-export type BtVerdict = "promising" | "overfit" | "losing" | "too_few_trades";
+export type BtVerdict = "promising" | "mixed" | "overfit" | "losing" | "too_few_trades";
 export interface BtTrade {
   n: number; side: "long" | "short"; entryBar: number; entryT: number; entry: number; exitBar: number; exitT: number; exit: number;
   stop: number; target: number; qty: number; riskUsd: number; reason: "stop" | "target" | "time" | "end"; feesUsd: number;
   pnlUsd: number; r: number; bars: number; equityAfter: number; maeR: number; mfeR: number; oos: boolean;
 }
 export interface BtRunSummary {
-  id: string; rank: number; strategy: string; name: string; verdict: BtVerdict; reason: string; params: Record<string, number>;
+  id: string; rank: number; strategy: string; name: string; verdict: BtVerdict; reason: string;
+  /** Picked settings for a standard strategy; the whole recipe for a library strategy; indicator and coin for yours. */
+  params: Record<string, unknown>;
   description: string; inSample: BtStats; outOfSample: BtStats; stats: BtStats;
 }
 export interface BtRun extends BtRunSummary {
@@ -226,6 +228,18 @@ export interface BtBatchSummary {
 }
 export interface BtBatch extends Omit<BtBatchSummary, "runs"> { candles: Array<[number, number, number, number, number]>; runs: BtRun[] }
 export interface BtList { enabled: boolean; running: boolean; everyHours: number; agent: { name: string; bars: number; maxTargets: number }; batches: BtBatchSummary[] }
+export type LibStatus = "testing" | "approved" | "rejected" | "retired";
+export interface LibAggregate { markets: number; profitableMarkets: number; learnTrades: number; learnR: number; unseenTrades: number; unseenR: number; unseenPf: number | null }
+export interface LibMarket { symbol: string; intervalMin: number; learn: { trades: number; netR: number }; unseen: { trades: number; netR: number; profitFactor: number | null }; match?: { real: number; matched: number; copyTrades: number; rate: number | null } }
+export interface LibStrategy {
+  key: string; name: string; kind: "recipe" | "indicator"; origin: string; source: string | null; parentKey: string | null;
+  status: LibStatus; reason: string | null; since: string | null; lastChecked: string | null; checks: number; description: string;
+  evidence: {
+    selection?: LibAggregate; holdout?: LibAggregate | null; markets?: LibMarket[];
+    match?: { real: number; matched: number; copyTrades: number; rate: number | null }; realTrades?: number; untested?: string[]; assumed?: string[];
+  } | null;
+}
+export interface LibraryView { strategies: LibStrategy[]; lastPass: string | null; counts: Record<LibStatus, number>; catalogSize: number }
 export interface VillageHouse { name: string; status: "working" | "idle" | "attention"; headline: string; lines: string[] }
 export interface VillageBoard { houses: VillageHouse[]; flow: Array<{ from: string; to: string; what: string }> }
 
@@ -286,6 +300,7 @@ export const api = {
   backtest: (id: string) => call<BtBatch>("GET", `/api/trading/backtests/${encodeURIComponent(id)}`),
   runBacktest: (symbol: string, intervalMin: number) => call<{ batchId: string }>("POST", "/api/trading/backtests", { symbol, intervalMin }),
   runBacktestAgent: () => call<{ batches: Array<{ batchId: string }>; failed: string[] }>("POST", "/api/trading/backtests/agent", {}),
+  strategyLibrary: () => call<LibraryView>("GET", "/api/trading/library"),
   village: () => call<VillageBoard>("GET", "/api/trading/village"),
   runPaperDesk: () => call<{ taskId: string; assigned: boolean }>("POST", "/api/paper/desk/run", {}),
   paperCandles: (id: string) => call<{ symbol: string; candles: Array<[number, number, number, number, number]> }>("GET", `/api/paper/positions/${id}/candles`),

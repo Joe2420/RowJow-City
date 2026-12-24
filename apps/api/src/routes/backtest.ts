@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { AppDeps } from "../app.js";
 import { requireOwner } from "../auth.js";
 import { BACKTEST_AGENT, runBacktestAgent, runBatch } from "../backtest.js";
+import { LIBRARY_PASS, libraryView } from "../strategy-library.js";
 import { symbolFor } from "../paper/engine.js";
 import { allStats, openPositions, shadow } from "../paper/desk.js";
 import { PriceError } from "../paper/prices.js";
@@ -63,7 +64,7 @@ export function backtestRoutes({ config, db, prices }: AppDeps): FastifyPluginAs
            FROM backtest_batches b LEFT JOIN backtest_runs r ON r.batch_id = b.id
           GROUP BY b.id ORDER BY b.created_at DESC LIMIT 40`,
       );
-      return { enabled: prices.enabled, running: busy, agent: BACKTEST_AGENT, everyHours: config.BACKTEST_EVERY_HOURS, batches: batches.rows };
+      return { enabled: prices.enabled, running: busy, agent: { ...BACKTEST_AGENT, bars: LIBRARY_PASS.bars }, everyHours: config.BACKTEST_EVERY_HOURS, batches: batches.rows };
     });
 
     // One batch for the trading screen: candles, and every strategy's trades, equity and chart lines.
@@ -99,9 +100,15 @@ export function backtestRoutes({ config, db, prices }: AppDeps): FastifyPluginAs
       try {
         const r = await runBacktestAgent(db, prices, { stopFile: config.STOP_FILE });
         if (!r.ran) return reply.code(409).send({ error: "not_run", detail: r.reason });
-        return reply.code(201).send({ batches: r.batches.map((b) => ({ batchId: b.batchId, symbol: b.symbol, intervalMin: b.intervalMin })), failed: r.failed });
+        return reply.code(201).send({
+          batches: r.markets.map((b) => ({ batchId: b.batchId, symbol: b.symbol, intervalMin: b.intervalMin, role: b.role })),
+          changed: r.decisions.filter((d) => d.before !== d.after), tested: r.decisions.length, failed: r.failed,
+        });
       } finally { busy = false; }
     });
+
+    // The strategy library: every strategy the agent tried, its status and why.
+    app.get("/trading/library", async () => libraryView(db));
 
     // How the village's houses are doing and what each hands to the next.
     app.get("/trading/village", async () => {
@@ -149,14 +156,21 @@ export function backtestRoutes({ config, db, prices }: AppDeps): FastifyPluginAs
       const best = latest.rows.filter((r) => r.best).sort((a, b) => (b.best!.out.netR - a.best!.out.netR));
       const promising = latest.rows.filter((r) => r.best?.verdict === "promising");
       const lastRun = latest.rows.reduce<Date | null>((m, r) => (!m || r.created_at > m ? r.created_at : m), null);
+      const library = await libraryView(db);
+      const approvedNames = library.strategies.filter((x) => x.status === "approved");
+      const yours = library.strategies.filter((x) => x.kind === "indicator");
       const backtesting: House = {
         name: "Backtesting",
-        status: !prices.enabled ? "idle" : busy ? "working" : promising.length ? "working" : batchCount ? "attention" : "idle",
-        headline: batchCount ? `${promising.length} of ${latest.rows.length} markets have a promising strategy` : "No backtests yet",
+        status: !prices.enabled ? "idle" : busy ? "working" : approvedNames.length || promising.length ? "working" : batchCount ? "attention" : "idle",
+        headline: library.strategies.length
+          ? `${library.counts.approved} approved · ${library.counts.testing} testing · ${library.counts.rejected + library.counts.retired} rejected`
+          : batchCount ? `${promising.length} of ${latest.rows.length} markets have a promising strategy` : "No backtests yet",
         lines: [
-          ...best.slice(0, 3).map((r) => `${r.symbol} ${r.interval_min}m: ${r.best!.name} ${signed(r.best!.out.netR, 1)}R unseen (${r.best!.verdict.replace(/_/g, " ")})`),
+          ...approvedNames.slice(0, 2).map((x) => `approved: ${x.name}${x.kind === "indicator" ? " (yours)" : ""}`),
+          yours.length ? `your indicators: ${yours.filter((x) => x.status === "approved").length} worth including, ${yours.filter((x) => x.status === "rejected" || x.status === "retired").length} not, ${yours.filter((x) => x.status === "testing").length} undecided` : "",
+          ...best.slice(0, approvedNames.length ? 1 : 3).map((r) => `${r.symbol} ${r.interval_min}m: ${r.best!.name} ${signed(r.best!.out.netR, 1)}R unseen (${r.best!.verdict.replace(/_/g, " ")})`),
           lastRun ? `last pass ${ago(lastRun)}` : prices.enabled ? "first pass starts shortly after the Town starts" : "market data is off (PAPER=off)",
-        ],
+        ].filter(Boolean),
       };
       const regimes = latest.rows.map((r) => ({ symbol: r.symbol, intervalMin: r.interval_min, ...marketRegime(r.candles.map(([t, o, h, l, c]) => ({ t, o, h, l, c }))) })).filter((r) => "regime" in r && r.regime);
       const intel: House = {
@@ -191,7 +205,7 @@ export function backtestRoutes({ config, db, prices }: AppDeps): FastifyPluginAs
           { from: "Trade Journal", to: "Trading Lab", what: `${nTrades} closed trades` },
           { from: "Trading Lab", to: "Backtesting", what: "the coins and candle lengths the bots trade" },
           { from: "Backtesting", to: "Market Intel", what: "fresh candles, read as trend or range" },
-          { from: "Backtesting", to: "Trading Lab", what: "which simple strategies beat the bots on unseen data" },
+          { from: "Backtesting", to: "Trading Lab", what: "which strategies are approved, and which of your indicators are worth including" },
           { from: "Trading Lab", to: "Discipline Desk", what: "losing patterns to block" },
           { from: "Trading Lab", to: "Trading Academy", what: "every version compared with the last" },
           { from: "Trading Lab", to: "Paper desk", what: "kept setups to test on live prices" },

@@ -24,6 +24,12 @@ const prices: PriceSource = {
     }
     return out;
   },
+  async openInterest(_symbol, intervalMin, { start, end }) {
+    const step = intervalMin * 60_000;
+    const out: Array<{ t: number; oi: number }> = [];
+    for (let t = Math.ceil(start / step) * step; t <= end; t += step) out.push({ t, oi: 1000 + Math.sin(t / step / 11) * 50 });
+    return out;
+  },
 };
 const NOW = Date.UTC(2026, 11, 24, 12, 0);
 
@@ -60,27 +66,68 @@ describe("backtest agent", () => {
     expect(new Set(bars.map((b) => b.t)).size).toBe(2000);
   });
 
-  it("stores each market with every strategy ranked, and shows it on the trading screen", async () => {
+  it("stores each market with every strategy ranked, runs the library and your indicators, and shows it on the trading screen", async () => {
     await ctx.ownerDb.query("INSERT INTO trading_lab_playbooks (trades_seen, playbook, changes) VALUES (100, $1, '[]')", [JSON.stringify(playbook)]);
+    // One of joe's indicators: its rules (as the feed sends them) and a few real bot entries on SOL.
+    const rules = {
+      direction: "both", timeframe: "30m", withinBars: 30, ordered: false, maxBars: null,
+      entry: { type: "fib", fibRatio: 0.5, swingLookback: 30 }, stop: { type: "signal_extreme", value: 1, bufferAtr: 0.01, offsetPct: 0.1 },
+      target: { type: "rr", value: 2 }, trail: { type: "fib", value: 0.618, triggerR: 1.5 },
+      conditions: [{ type: "sweep", param: 20, required: true }, { type: "bos", param: 10, required: true }, { type: "oi_change", param: 20, param2: -1, required: true }],
+    };
+    await ctx.ownerDb.query("INSERT INTO trading_lab_indicators (name, rules, timeframe) VALUES ('30min ROWJOW · v9', $1, '30m')", [JSON.stringify(rules)]);
+    for (let k = 0; k < 6; k++) {
+      const opened = new Date(NOW - (k + 1) * 86_400_000).toISOString();
+      await ctx.ownerDb.query("INSERT INTO trading_lab_trades (id, closed_at, trade) VALUES ($1, $2, $3)", [`ind-${k}`, opened, JSON.stringify({
+        id: `ind-${k}`, asset: "SOLUSDT", direction: k % 2 ? "long" : "short", openedAt: opened, closedAt: opened, pnl: 1, r: 1, outcome: "win",
+        indicators: ["30min ROWJOW · v9"], timeframe: "30m", session: null, account: null, source: "bot",
+      })]);
+    }
     const r = await runBacktestAgent(ctx.db, prices, { stopFile, now: NOW + 60_000 });
     expect(r.ran).toBe(true);
     if (!r.ran) return;
     expect(r.failed).toEqual([]);
-    expect(r.batches.map((b) => b.symbol)).toEqual(["SOLUSDT", "BTCUSDT"]);
+    expect(r.markets.filter((m) => m.role === "selection").map((b) => b.symbol)).toEqual(["SOLUSDT", "BTCUSDT"]);
+    // Six new candidates (catalog first) plus your indicator got a decision.
+    expect(r.decisions.filter((d) => d.key.startsWith("joe:"))).toHaveLength(1);
+    expect(r.decisions.filter((d) => !d.key.startsWith("joe:")).length).toBe(6);
 
     const list = (await get("/api/trading/backtests")).json();
-    expect(list.batches).toHaveLength(2);
-    expect(list.batches[0].runs).toHaveLength(3);
+    expect(list.batches.length).toBeGreaterThanOrEqual(2);
+    const sol = list.batches.find((b: { symbol: string; interval_min: number }) => b.symbol === "SOLUSDT" && b.interval_min === 30);
+    // 3 standard strategies + 6 library recipes + your indicator (it runs on SOL 30m, the same market).
+    expect(sol.runs).toHaveLength(10);
     expect(list.batches[0].candles).toBeUndefined();
 
-    const one = (await get(`/api/trading/backtests/${r.batches[0]!.batchId}`)).json();
-    expect(one.candles).toHaveLength(2000);
-    expect(one.runs[0].equity).toHaveLength(2000);
-    expect(Array.isArray(one.runs[0].trades)).toBe(true);
-    expect(Object.keys(one.runs[0].overlays).length).toBeGreaterThan(0);
+    const one = (await get(`/api/trading/backtests/${sol.id}`)).json();
+    expect(one.candles).toHaveLength(4000);
+    expect(one.runs[0].equity).toHaveLength(4000);
+    const mine = one.runs.find((x: { strategy: string }) => x.strategy.startsWith("joe:"));
+    expect(mine.reason).toMatch(/Copy found \d+ of 6 real bot entries/);
+    expect(mine.equity).toHaveLength(4000);
+    // Hidden helper lines are not stored.
+    expect(one.runs.every((x: { overlays: object }) => Object.keys(x.overlays).every((k) => !k.startsWith("_")))).toBe(true);
 
-    // Append-only: a stored run can't be changed.
+    const lib = (await get("/api/trading/library")).json();
+    expect(lib.strategies).toHaveLength(7);
+    expect(lib.strategies.filter((x: { origin: string }) => x.origin === "catalog").length).toBeGreaterThanOrEqual(3);
+    const yours = lib.strategies.find((x: { kind: string }) => x.kind === "indicator");
+    expect(yours.name).toBe("30min ROWJOW · v9");
+    expect(yours.evidence.match.real).toBe(6);
+    expect(yours.evidence.assumed).toEqual([]);
+    expect(lib.lastPass).not.toBeNull();
+
+    // A second pass re-tests what is undecided and adds new candidates, never repeating one.
+    const r2 = await runBacktestAgent(ctx.db, prices, { stopFile, now: NOW + 120_000 });
+    if (!r2.ran) throw new Error("second pass did not run");
+    const lib2 = (await get("/api/trading/library")).json();
+    expect(lib2.strategies.length).toBeGreaterThan(7);
+    expect(new Set(lib2.strategies.map((x: { key: string }) => x.key)).size).toBe(lib2.strategies.length);
+
+    // Append-only: stored runs and decisions can't be changed.
     await expect(ctx.ownerDb.query("UPDATE backtest_runs SET verdict = 'promising'")).rejects.toThrow();
+    await expect(ctx.ownerDb.query("UPDATE strategy_checks SET status_after = 'approved'")).rejects.toThrow();
+    await expect(ctx.ownerDb.query("DELETE FROM strategy_library")).rejects.toThrow();
   });
 
   it("shows the village board: each house, and what it hands to the next", async () => {
