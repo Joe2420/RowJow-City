@@ -1,0 +1,269 @@
+{
+ "poses": [
+  {
+   "id": "p1",
+   "pose": "He tilts their head slightly, looking concerned, while pointing toward the mouth.",
+   "light": "cool blue light from above and a cyan rim light",
+   "backdrop": "deep navy",
+   "seed": 7
+  },
+  {
+   "id": "p2",
+   "pose": "He raises a hand to their forehead, as if thinking, while blinking slowly.",
+   "light": "warm golden light from behind and a soft orange rim light",
+   "backdrop": "warm brown",
+   "seed": 7
+  },
+  {
+   "id": "p3",
+   "pose": "He spreads their arms wide, eyes sparkling, while pointing to the glass.",
+   "light": "bright sunny light and a yellow rim light",
+   "backdrop": "sunny orange",
+   "seed": 7
+  },
+  {
+   "id": "p4",
+   "pose": "He smiles gently, tilting their head up, while raising a hand in a hopeful gesture.",
+   "light": "fresh golden morning sunlight and a soft peach rim light",
+   "backdrop": "warm peach",
+   "seed": 7
+  }
+ ],
+ "moves": [
+  {
+   "x": 0.05,
+   "push": 0.1
+  },
+  {
+   "x": -0.04,
+   "push": 0.12
+  },
+  {
+   "y": 0.02,
+   "push": 0.16
+  },
+  {
+   "x": 0.04,
+   "push": 0.09
+  }
+ ],
+ "shots": [
+  {
+   "pose": "p1",
+   "scene": 0,
+   "at": 0,
+   "props": [
+    {
+     "prop": "word",
+     "text": "TIRED",
+     "at": 0,
+     "until": 99,
+     "size": [
+      1040,
+      440
+     ],
+     "height": 4.2,
+     "fit": 8.6,
+     "tall": 4.2,
+     "color": "#7ad7ff",
+     "color2": "#3f6bff",
+     "x": 540,
+     "y": 365
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "p2",
+   "scene": 1,
+   "at": 0,
+   "props": [
+    {
+     "prop": "word",
+     "text": "WATER",
+     "at": 3,
+     "until": 99,
+     "size": [
+      1040,
+      440
+     ],
+     "height": 4.2,
+     "fit": 8.6,
+     "tall": 4.2,
+     "color": "#ffd25e",
+     "color2": "#ffb52e",
+     "x": 540,
+     "y": 365
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "p3",
+   "scene": 2,
+   "at": 0,
+   "props": [
+    {
+     "prop": "word",
+     "text": "WATER",
+     "at": 10,
+     "until": 99,
+     "size": [
+      1040,
+      440
+     ],
+     "height": 4.2,
+     "fit": 8.6,
+     "tall": 4.2,
+     "color": "#fff06a",
+     "color2": "#ff9a2e",
+     "x": 540,
+     "y": 365
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "p4",
+   "scene": 3,
+   "at": 0,
+   "props": [
+    {
+     "prop": "word",
+     "text": "CLEARER",
+     "at": 6,
+     "until": 99,
+     "size": [
+      1040,
+      440
+     ],
+     "height": 4.2,
+     "fit": 8.6,
+     "tall": 4.2,
+     "color": "#5ff0df",
+     "color2": "#2ed3c6",
+     "x": 540,
+     "y": 365
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  }
+ ],
+ "music_quiet_scene": null,
+ "versions": {
+  "rex": {
+   "character": {
+    "name": "Rex",
+    "look": "Rex, a neon-green cartoon raptor dinosaur with a big rounded head, huge yellow eyes and small white teeth, wearing a plain open black bomber jacket and a thick gold chain",
+    "parts": "both arms and both hands"
+   },
+   "sets": [
+    {
+     "id": "s1",
+     "set_prompt": "A scene inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns: A quiet bedroom with a bed, a nightstand, and a window, no one in it, at night, cool blue light.",
+     "seed": 5
+    },
+    {
+     "id": "s2",
+     "set_prompt": "A scene inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns: A dark room with a single lamp, no one in it, in soft warm lamp light, amber and brown.",
+     "seed": 5
+    },
+    {
+     "id": "s3",
+     "set_prompt": "A scene inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns: A kitchen with a sink, a glass, and a coffee maker, no one in it, in bright sunlight, yellow and orange.",
+     "seed": 5
+    },
+    {
+     "id": "s4",
+     "set_prompt": "A scene inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns: A sunny morning with a window, a desk, and a coffee mug, no one in it, in the morning, golden sunlight, peach and gold light.",
+     "seed": 5
+    }
+   ],
+   "palettes": [
+    {
+     "accent": "#3f6bff",
+     "accent2": "#38e1ff",
+     "dark": "#0b1533",
+     "pop": "#7ad7ff"
+    },
+    {
+     "accent": "#ffb52e",
+     "accent2": "#ff7a3c",
+     "dark": "#3a1d0a",
+     "pop": "#ffd25e"
+    },
+    {
+     "accent": "#ff9a2e",
+     "accent2": "#ffe04a",
+     "dark": "#3a1a05",
+     "pop": "#fff06a"
+    },
+    {
+     "accent": "#2ed3c6",
+     "accent2": "#ff7a3c",
+     "dark": "#43240c",
+     "pop": "#5ff0df"
+    }
+   ]
+  },
+  "koda": {
+   "character": {
+    "name": "Koda",
+    "look": "Koda, a chunky cartoon red panda with thin round glasses with clear lenses and big dark brown eyes, a plain backwards orange cap, a plain purple hoodie and orange-red fur with cream cheeks"
+   },
+   "sets": [
+    {
+     "id": "s1",
+     "set_prompt": "A scene inside a cosy modern cartoon flat, soft furniture, plants, warm lamps: A quiet bedroom with a bed, a nightstand, and a window, no one in it, at night, cool blue light.",
+     "seed": 5
+    },
+    {
+     "id": "s2",
+     "set_prompt": "A scene inside a cosy modern cartoon flat, soft furniture, plants, warm lamps: A dark room with a single lamp, no one in it, in soft warm lamp light, amber and brown.",
+     "seed": 5
+    },
+    {
+     "id": "s3",
+     "set_prompt": "A scene inside a cosy modern cartoon flat, soft furniture, plants, warm lamps: A kitchen with a sink, a glass, and a coffee maker, no one in it, in bright sunlight, yellow and orange.",
+     "seed": 5
+    },
+    {
+     "id": "s4",
+     "set_prompt": "A scene inside a cosy modern cartoon flat, soft furniture, plants, warm lamps: A sunny morning with a window, a desk, and a coffee mug, no one in it, in the morning, golden sunlight, peach and gold light.",
+     "seed": 5
+    }
+   ],
+   "palettes": [
+    {
+     "accent": "#3f6bff",
+     "accent2": "#38e1ff",
+     "dark": "#0b1533",
+     "pop": "#7ad7ff"
+    },
+    {
+     "accent": "#ffb52e",
+     "accent2": "#ff7a3c",
+     "dark": "#3a1d0a",
+     "pop": "#ffd25e"
+    },
+    {
+     "accent": "#ff9a2e",
+     "accent2": "#ffe04a",
+     "dark": "#3a1a05",
+     "pop": "#fff06a"
+    },
+    {
+     "accent": "#2ed3c6",
+     "accent2": "#ff7a3c",
+     "dark": "#43240c",
+     "pop": "#5ff0df"
+    }
+   ]
+  }
+ },
+ "auto": true
+}
