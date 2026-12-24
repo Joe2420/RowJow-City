@@ -1,4 +1,5 @@
 import type { ModelRequest, ModelResult } from "./model.js";
+import { Agent, fetch as undiciFetch } from "undici";
 
 /**
  * The free model on the owner's PC (Ollama), used for the first try of basic work
@@ -34,8 +35,17 @@ export function contextFor(inputChars: number, maxTokens: number, cap = 32_768):
   return Math.min(cap, Math.max(4096, Math.ceil(need / 1024) * 1024));
 }
 
+/**
+ * Node's built-in fetch gives up after 5 minutes without response headers, and Ollama sends
+ * none until a non-streamed answer is complete. A long report on a 6 GB card takes longer,
+ * so the local model gets its own connection without those limits; our own timeout still applies.
+ */
+let patient: Agent | undefined;
+const patientFetch = ((url: string | URL, init?: RequestInit) =>
+  undiciFetch(url, { ...(init as object), dispatcher: (patient ??= new Agent({ headersTimeout: 0, bodyTimeout: 0 })) })) as unknown as typeof fetch;
+
 export function ollamaModel(baseUrl: string, model: string, opts: { comfyUrl?: string | undefined; fetchImpl?: typeof fetch; timeoutMs?: number; maxContext?: number } = {}): LocalModel {
-  const f = opts.fetchImpl ?? fetch;
+  const f = opts.fetchImpl ?? patientFetch;
   return {
     enabled: true,
     model: `ollama/${model}`,

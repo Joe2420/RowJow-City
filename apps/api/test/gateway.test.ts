@@ -566,4 +566,27 @@ describe("tool gateway: the free local model for basic work", () => {
     await expect(down.complete({ system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 500, effort: "low" })).rejects.toBeInstanceOf(LocalDown);
     expect(await down.busy()).toBe(false);
   });
+
+  it("waits for a slow local answer on its own connection (Node's fetch gives up after 5 minutes without headers)", async () => {
+    const { createServer } = await import("node:http");
+    const server = createServer((req, res) => {
+      let body = "";
+      req.on("data", (c) => (body += c));
+      req.on("end", () => setTimeout(() => {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ message: { content: `echo ${JSON.parse(body).model}` }, eval_count: 3, done_reason: "stop" }));
+      }, 300));
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const port = (server.address() as { port: number }).port;
+    try {
+      const slow = ollamaModel(`http://127.0.0.1:${port}`, "qwen3:8b");
+      const r = await slow.complete({ system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 50, effort: "low" });
+      expect(r).toMatchObject({ text: "echo qwen3:8b", usage: { output_tokens: 3 } });
+      const impatient = ollamaModel(`http://127.0.0.1:${port}`, "qwen3:8b", { timeoutMs: 50 });
+      await expect(impatient.complete({ system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 50, effort: "low" })).rejects.toBeInstanceOf(LocalFailed);
+    } finally {
+      server.close();
+    }
+  });
 });
