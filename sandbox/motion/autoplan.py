@@ -21,7 +21,7 @@ WHO = ("rex", "koda")
 
 CHARACTERS = {
     "rex": {"name": "Rex", "look": "Rex, a neon-green cartoon raptor dinosaur with a big rounded head, huge yellow eyes and small white teeth, wearing a plain open black bomber jacket and a thick gold chain", "parts": "both arms and both hands"},
-    "koda": {"name": "Koda", "look": "Koda, a chunky cartoon red panda with thin round wire glasses with completely clear, colourless see-through lenses and big dark brown eyes, a plain orange cap worn backwards (the brim points to the back of his head), a plain purple hoodie and orange-red fur with cream cheeks"},
+    "koda": {"name": "Koda", "look": "Koda, a chunky cartoon red panda with thin round glasses with clear lenses and big dark brown eyes, a plain backwards orange cap, a plain purple hoodie and orange-red fur with cream cheeks"},
 }
 # Each character's own world: the same scene happens in Rex's stone-age house or in Koda's cosy flat.
 WORLD = {
@@ -62,9 +62,9 @@ LIBRARY = [
     (("scroll", "long list", "to do", "to-do"), lambda t, a, hit, pal: {"prop": "scroll", **TOP, "at": a, "until": 99, "when": {"run": hit}, "sfx": [["flutter", a + 0.3]]}),
     (("boulder", "rock", "heavy", "weight"), lambda t, a, hit, pal: {"prop": "boulder", "text": t[:8], "at": a, "until": 99, "hit": hit, "size": [860, 620], "height": 6.4, "x": 540, "y": 310}),
     (("shatter", "crack", "break"), lambda t, a, hit, pal: {"prop": "shatter", "text": t[:9], "at": a, "until": 99, "hit": hit, "size": [1080, 620], "height": 6, "fit": 8.8, "color": "#ffffff", "color2": pal["accent"], "x": 540, "y": 360}),
-    (("glass", "water", "drink", "hydrat"), lambda t, a, hit, pal: {"prop": "glass", "at": a, "until": 99, "size": [560, 660], "height": 6.6, "x": 540, "y": 330, "when": {"run": hit + 1}, "lead": 0.1, "sfx": [["swish", a + 0.3]]}),
+    (("glass", "water", "drink", "hydrat"), lambda t, a, hit, pal: {"prop": "glass", "at": a, "until": 99, "size": [560, 660], "height": 6.6, "x": 540, "y": 330, "when": {"run": hit + 1}, "lead": 0.1, "sfx": [["swish", a + 0.3]], **({} if re.search(r"water|drink|glass|hydrat", t, re.I) else {"fill": 0})}),
     (("droplet", "drop", "thirst", "dry", "rain"), lambda t, a, hit, pal: {"prop": "droplet", "at": a, "until": 99, "size": [600, 700], "height": 7.4, "x": 540, "y": 330, "when": {"at": hit}, "sfx": [["tap", hit]]}),
-    (("sunrise", "sun", "dawn", "morning", "new day"), lambda t, a, hit, pal: {"prop": "sunrise", "at": a, "until": 99, "size": [900, 640], "height": 6.6, "x": 540, "y": 330, "when": {"run": hit + 1}, "lead": 0.1, "sfx": [["sparkle", hit]]}),
+    (("sunrise", "sun", "dawn", "morning", "new day"), lambda t, a, hit, pal: {"prop": "sunrise", "at": a, "until": 99, "size": [900, 760], "height": 7.6, "x": 540, "y": 360, "when": {"run": hit + 1}, "lead": 0.1, "sfx": [["sparkle", hit]]}),
     (("ember", "anger", "angry", "fire", "flame"), lambda t, a, hit, pal: {"prop": "ember", "at": a, "until": 99, "size": [700, 640], "height": 6.6, "x": 540, "y": 330, "when": {"at": a + 0.8, "end": hit + 1}, "lead": 0.1}),
 ]
 
