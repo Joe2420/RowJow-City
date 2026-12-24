@@ -201,6 +201,34 @@ export interface SearchHit {
   open: { kind: "task" | "agent"; id: string } | { kind: "hall" } | { kind: "projects" };
 }
 
+/** Trading village: the backtest agent's runs and the village board. Everything here is simulated; nothing trades. */
+export interface BtStats {
+  trades: number; wins: number; losses: number; winRate: number; netR: number; avgR: number; profitFactor: number | null;
+  netUsd: number; returnPct: number; maxDrawdownPct: number; sharpe: number | null; avgBars: number; exposurePct: number;
+  longestLosingStreak: number; longs: number; shorts: number; feesUsd: number;
+}
+export type BtVerdict = "promising" | "overfit" | "losing" | "too_few_trades";
+export interface BtTrade {
+  n: number; side: "long" | "short"; entryBar: number; entryT: number; entry: number; exitBar: number; exitT: number; exit: number;
+  stop: number; target: number; qty: number; riskUsd: number; reason: "stop" | "target" | "time" | "end"; feesUsd: number;
+  pnlUsd: number; r: number; bars: number; equityAfter: number; maeR: number; mfeR: number; oos: boolean;
+}
+export interface BtRunSummary {
+  id: string; rank: number; strategy: string; name: string; verdict: BtVerdict; reason: string; params: Record<string, number>;
+  description: string; inSample: BtStats; outOfSample: BtStats; stats: BtStats;
+}
+export interface BtRun extends BtRunSummary {
+  trades: BtTrade[]; equity: number[]; overlays: Record<string, Array<number | null>>; tried: Array<{ params: Record<string, number>; netR: number; trades: number }>;
+}
+export interface BtBatchSummary {
+  id: string; created_at: string; source: "agent" | "owner"; symbol: string; interval_min: number; reason: string; family: string | null;
+  from_t: string; to_t: string; bars: number; runs: BtRunSummary[];
+}
+export interface BtBatch extends Omit<BtBatchSummary, "runs"> { candles: Array<[number, number, number, number, number]>; runs: BtRun[] }
+export interface BtList { enabled: boolean; running: boolean; everyHours: number; agent: { name: string; bars: number; maxTargets: number }; batches: BtBatchSummary[] }
+export interface VillageHouse { name: string; status: "working" | "idle" | "attention"; headline: string; lines: string[] }
+export interface VillageBoard { houses: VillageHouse[]; flow: Array<{ from: string; to: string; what: string }> }
+
 export const api = {
   search: (q: string) => call<SearchHit[]>("GET", `/api/search?q=${encodeURIComponent(q)}`),
   login: (username: string, password: string) => call<{ ok: true }>("POST", "/auth/login", { username, password }),
@@ -254,6 +282,11 @@ export const api = {
   researchStyleGuide: () => call<{ taskId: string; assigned: boolean }>("POST", "/api/media/style-guide/research", {}),
   financeReport: () => call<{ taskId: string; assigned: boolean }>("POST", "/api/finance/report", {}),
   paperDesk: () => call<PaperDeskView>("GET", "/api/paper/desk"),
+  backtests: () => call<BtList>("GET", "/api/trading/backtests"),
+  backtest: (id: string) => call<BtBatch>("GET", `/api/trading/backtests/${encodeURIComponent(id)}`),
+  runBacktest: (symbol: string, intervalMin: number) => call<{ batchId: string }>("POST", "/api/trading/backtests", { symbol, intervalMin }),
+  runBacktestAgent: () => call<{ batches: Array<{ batchId: string }>; failed: string[] }>("POST", "/api/trading/backtests/agent", {}),
+  village: () => call<VillageBoard>("GET", "/api/trading/village"),
   runPaperDesk: () => call<{ taskId: string; assigned: boolean }>("POST", "/api/paper/desk/run", {}),
   paperCandles: (id: string) => call<{ symbol: string; candles: Array<[number, number, number, number, number]> }>("GET", `/api/paper/positions/${id}/candles`),
   closePaper: (id: string) => call<{ ok: true; exitPrice: number; r: number }>("POST", `/api/paper/positions/${id}/close`, {}),

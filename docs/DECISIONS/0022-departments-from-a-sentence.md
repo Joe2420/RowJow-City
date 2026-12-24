@@ -1,6 +1,6 @@
 # 0022 A department drafted from a plain sentence
 
-Date: 23 Dec 2026. Status: in review.
+Date: 23 Dec 2026. Status: merged 23 Dec 2026 (PR 38).
 
 ## Context
 

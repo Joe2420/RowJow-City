@@ -13,6 +13,7 @@ import { judgeLessons } from "./lessons.js";
 import { applyResearchResults } from "./project-fill.js";
 import { checkStopRules } from "./projects.js";
 import { runLab } from "./lab.js";
+import { runBacktestAgent } from "./backtest.js";
 import { runTrendStudy } from "./media/videolab.js";
 
 loadDotEnv();
@@ -63,6 +64,33 @@ if (config.PAPER === "on") {
       .catch((e) => app.log.warn(`paper desk: ${(e as Error).message}`))
       .finally(() => { busy = false; });
   }, 60_000);
+}
+
+// Trading village: the backtest agent replays the Lab's coins on public candles every BACKTEST_EVERY_HOURS.
+// Light (a few thousand candles, plain arithmetic), no model calls, never trades.
+let backtestTimer: NodeJS.Timeout | null = null;
+if (config.PAPER === "on" && config.BACKTEST_EVERY_HOURS > 0) {
+  const prices = new BybitPrices(config.PAPER_PRICES_URL);
+  let busy = false;
+  const due = async () => {
+    const last = (await db.query<{ at: Date | null }>("SELECT max(created_at) AS at FROM backtest_batches WHERE source = 'agent'")).rows[0]?.at;
+    return !last || Date.now() - new Date(last).getTime() >= config.BACKTEST_EVERY_HOURS * 3_600_000;
+  };
+  const pass = () => {
+    if (busy) return;
+    busy = true;
+    due()
+      .then(async (yes) => {
+        if (!yes) return;
+        const r = await runBacktestAgent(db, prices, { stopFile: config.STOP_FILE });
+        if (!r.ran) app.log.info(`backtest agent: did not run (${r.reason})`);
+        else app.log.info(`backtest agent: tested ${r.batches.length} market(s)${r.failed.length ? `; failed: ${r.failed.join("; ")}` : ""}`);
+      })
+      .catch((e) => app.log.warn(`backtest agent: ${(e as Error).message}`))
+      .finally(() => { busy = false; });
+  };
+  setTimeout(pass, 180_000).unref();
+  backtestTimer = setInterval(pass, 30 * 60_000);
 }
 
 // Trading Lab: read new trades and rebuild the playbook on its own (joe, 16 Dec 2026: "constantly check").
@@ -135,6 +163,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, async () => {
     clearInterval(autopilot);
     if (labTimer) clearInterval(labTimer);
+    if (backtestTimer) clearInterval(backtestTimer);
     if (studyTimer) clearInterval(studyTimer);
     if (settleTimer) clearInterval(settleTimer);
     if (backupTimer) clearInterval(backupTimer);

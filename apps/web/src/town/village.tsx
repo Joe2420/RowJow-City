@@ -1,4 +1,7 @@
-import { BRIDGE, type Village } from "./layout";
+import { useFrame } from "@react-three/fiber";
+import { useMemo, useRef } from "react";
+import type * as THREE from "three";
+import { BRIDGE, type Vec2, type Village } from "./layout";
 import { Box, NeonTrim, lambert } from "./parts";
 
 /**
@@ -80,6 +83,70 @@ export function VillageGate({ accent, facing, onClick }: { accent: string; facin
       <Box size={[0.8, 5, 0.8]} pos={[2.4, 0.3, 0]} color="#c9b48f" onClick={onClick} />
       <Box size={[6.2, 1, 1]} pos={[0, 5.3, 0]} color="#7a4a3a" onClick={onClick} />
       <Box size={[4, 0.5, 0.1]} pos={[0, 5.55, 0.52]} color={accent} glowing />
+    </group>
+  );
+}
+
+/** A status light on a house's chimney: green and breathing while it works, amber when it needs a look, dark when idle. */
+export function HouseBeacon({ color, working }: { color: string; working: boolean }) {
+  const ref = useRef<THREE.Mesh>(null);
+  useFrame(({ clock }) => {
+    if (!ref.current) return;
+    const k = working ? 1 + Math.sin(clock.elapsedTime * 3) * 0.25 : 1;
+    ref.current.scale.setScalar(k);
+  });
+  return (
+    <mesh ref={ref} position={[1.2, 6.3, -1]}>
+      <boxGeometry args={[0.7, 0.7, 0.7]} />
+      <meshBasicMaterial color={color} toneMapped={false} />
+    </mesh>
+  );
+}
+
+export interface FlowEdge { from: Vec2; to: Vec2; color: string; live: boolean }
+
+/**
+ * The village's work, drawn on the ground: a glowing path from each house to
+ * the one it hands its results to, with light pulses running along it while
+ * the sending house is working.
+ */
+export function VillageFlow({ edges }: { edges: FlowEdge[] }) {
+  const pulses = useRef<Array<THREE.Mesh | null>>([]);
+  const geo = useMemo(() => edges.map((e) => {
+    const dx = e.to[0] - e.from[0];
+    const dz = e.to[1] - e.from[1];
+    const len = Math.hypot(dx, dz);
+    return { len, mid: [(e.from[0] + e.to[0]) / 2, (e.from[1] + e.to[1]) / 2] as Vec2, angle: Math.atan2(dz, dx) };
+  }), [edges]);
+  useFrame(({ clock }) => {
+    edges.forEach((e, i) => {
+      for (let k = 0; k < 3; k++) {
+        const m = pulses.current[i * 3 + k];
+        if (!m) continue;
+        m.visible = e.live;
+        if (!e.live) continue;
+        // Inset from both ends so the pulses run between the houses' doors.
+        const t = 0.15 + (((clock.elapsedTime * 0.25 + k / 3 + i * 0.13) % 1) * 0.7);
+        m.position.set(e.from[0] + (e.to[0] - e.from[0]) * t, 0.45, e.from[1] + (e.to[1] - e.from[1]) * t);
+      }
+    });
+  });
+  return (
+    <group>
+      {edges.map((e, i) => (
+        <group key={i}>
+          <mesh position={[geo[i]!.mid[0], 0.09, geo[i]!.mid[1]]} rotation={[0, -geo[i]!.angle, 0]}>
+            <boxGeometry args={[geo[i]!.len * 0.7, 0.05, 0.35]} />
+            <meshBasicMaterial color={e.color} transparent opacity={e.live ? 0.55 : 0.18} toneMapped={false} />
+          </mesh>
+          {[0, 1, 2].map((k) => (
+            <mesh key={k} ref={(m) => { pulses.current[i * 3 + k] = m; }}>
+              <boxGeometry args={[0.5, 0.5, 0.5]} />
+              <meshBasicMaterial color={e.color} toneMapped={false} />
+            </mesh>
+          ))}
+        </group>
+      ))}
     </group>
   );
 }

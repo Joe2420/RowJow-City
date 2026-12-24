@@ -5,6 +5,7 @@ import { useTown, type Selection } from "../store";
 import { AUDIT, HALL, townPlan } from "./layout";
 import { agentViews } from "./sim";
 import { signText } from "../console/Money";
+import { boardHouse, useVillageBoard } from "./villageBoard";
 
 export const DEPT_ACCENTS = ["#5cc8ff", "#ff5cf0", "#ffd23f", "#7cff9b", "#ff9f43", "#c78bff", "#ff5470", "#9fe8ff", "#f4ff5c", "#5cffd9"];
 
@@ -12,11 +13,14 @@ export interface LabelSpec {
   id: string; at: [number, number, number]; text: string; sub: string; color: string; select: Selection;
   /** Income stage E1: earnings sign, from the department's net over the last 30 days (actual only). */
   money?: { sign: "green" | "grey" | "red"; text: string };
+  /** Trading village: the house's live status and what it is doing right now. */
+  live?: { status: "working" | "idle" | "attention"; text: string };
 }
 
 /** Building name tags. Plain DOM buttons over the canvas, so they stay crisp, clickable and keyboard reachable. */
 export function useLabelSpecs(): LabelSpec[] {
   const { departments, agents, tasks, stop, approvals, meetings, pnl } = useTown();
+  const board = useVillageBoard((s) => s.board);
   return useMemo(() => {
     const earnings = new Map((pnl?.departments ?? []).filter((d) => d.departmentId).map((d) => [d.departmentId!, d]));
     const money = (id: string): LabelSpec["money"] => {
@@ -41,15 +45,23 @@ export function useLabelSpecs(): LabelSpec[] {
       if (v) {
         const n = count(s.id) + v.houses.reduce((t, h) => t + count(h.id), 0);
         out.push({ id: `gate:${s.id}`, at: [s.pos[0], 8, s.pos[1]], text: `${name.get(s.id)} village`, sub: "follow the avenue out", color: color(s.id), select: { kind: "department", id: s.id } });
-        out.push({ id: s.id, at: [v.center[0], 11.5, v.center[1]], text: name.get(s.id) ?? "", sub: `village · ${v.houses.length} houses · ${sub(n)}`, color: color(s.id), select: { kind: "department", id: s.id }, money: money(s.id) });
-        for (const h of v.houses) out.push({ id: h.id, at: [h.pos[0], 7, h.pos[1]], text: name.get(h.id) ?? "", sub: sub(count(h.id)), color: color(h.id), select: { kind: "department", id: h.id }, money: money(h.id) });
+        const desk = v.houses.some((h) => boardHouse(board, name.get(h.id))) ? boardHouse(board, "Paper desk") : undefined;
+        out.push({ id: s.id, at: [v.center[0], 11.5, v.center[1]], text: name.get(s.id) ?? "", sub: `village · ${v.houses.length} houses · ${sub(n)}`, color: color(s.id), select: { kind: "department", id: s.id }, money: money(s.id), ...(desk ? { live: { status: desk.status, text: `Paper desk: ${desk.headline}` } } : {}) });
+        for (const h of v.houses) {
+          const b = boardHouse(board, name.get(h.id));
+          // A house with a live line keeps its tag short: name, what it does now, and money only when there is some.
+          const mh = money(h.id);
+          out.push(b
+            ? { id: h.id, at: [h.pos[0], 8, h.pos[1]], text: name.get(h.id) ?? "", sub: count(h.id) ? sub(count(h.id)) : "", color: color(h.id), select: { kind: "department", id: h.id }, ...(mh && mh.sign !== "grey" ? { money: mh } : {}), live: { status: b.status, text: b.headline } }
+            : { id: h.id, at: [h.pos[0], 7, h.pos[1]], text: name.get(h.id) ?? "", sub: sub(count(h.id)), color: color(h.id), select: { kind: "department", id: h.id }, money: mh });
+        }
       } else {
         const n = count(s.id);
         out.push({ id: s.id, at: [s.pos[0], buildingHeight(n) + 3, s.pos[1]], text: name.get(s.id) ?? "", sub: sub(n), color: color(s.id), select: { kind: "department", id: s.id }, money: money(s.id) });
       }
     }
     return out;
-  }, [departments, agents, tasks, stop, approvals, meetings, pnl]);
+  }, [departments, agents, tasks, stop, approvals, meetings, pnl, board]);
 }
 
 export function buildingHeight(agentCount: number): number {
@@ -71,7 +83,8 @@ export function LabelLayer({ specs }: { specs: LabelSpec[] }) {
           onClick={() => select(l.select)}
         >
           {l.text}
-          <small>{l.sub}</small>
+          {l.sub ? <small>{l.sub}</small> : null}
+          {l.live ? <small className={`town-live ${l.live.status}`} title="What this house is doing now">{l.live.text}</small> : null}
           {l.money ? <small className={`town-money ${l.money.sign}`} title="Net over the last 30 days, actual money only">{l.money.text}</small> : null}
         </button>
       ))}
