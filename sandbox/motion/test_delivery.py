@@ -152,6 +152,13 @@ def test_a_silent_take_has_no_voice_to_compare():
     assert unlike({"silent": True, "take": 3}, {"middle": 7, "colour": [1.0], "spread": [1.0]}) == 0.0 and fails({"silent": True}, "punch", 0.0)  # Rex's "Three." crashed the whole run
 
 
+def test_an_idea_of_two_words_gets_a_caption_line_of_its_own():
+    from film import captions
+    w = lambda *t: [{"word": x, "start": i * 0.3, "end": i * 0.3 + 0.3, "key": k} for i, (x, k) in enumerate(t)]; got = lambda *t: [[x["text"] for x in r["words"]] for r in captions({"scenes": [{"words": w(*t)}]})]
+    assert got(("Add", 0), ("two", 1), ("words.", 1)) == [["Add"], ["two", "words"]]  # all three popped right to the edge of the picture
+    assert got(("is", 0), ("a", 0), ("path.", 1)) == [["is", "a", "path"]]
+
+
 def test_the_log_keeps_one_line_per_video():
     import tempfile
     with tempfile.TemporaryDirectory() as d:

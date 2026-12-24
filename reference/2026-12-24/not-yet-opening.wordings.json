@@ -3,6 +3,6 @@
  "B": {"narration": "Ever said \"I can't do this\"?", "keys": ["can't!"], "delivery": [{"kind": "question", "breath": false}]},
  "C": {"narration": "Have you ever said \"I can't do this\"?", "keys": ["can't!"], "delivery": [{"kind": "question", "breath": false}]},
  "D": {"narration": "Ever told yourself \"I can't\"?", "keys": ["can't!"], "delivery": [{"kind": "question", "breath": false}]},
- "E": {"narration": "\"I can't do this.\" Sound familiar?", "keys": ["can't!", "familiar"], "delivery": [{"kind": "plain", "breath": false}, "question"]},
+ "E": {"narration": "\"I can't do this\". Sound familiar?", "keys": ["can't!", "familiar"], "delivery": [{"kind": "plain", "breath": false}, "question"]},
  "F": {"narration": "How often do you say \"I can't\"?", "keys": ["can't!"], "delivery": [{"kind": "question", "breath": false}]}
 }}

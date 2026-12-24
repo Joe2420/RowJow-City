@@ -518,7 +518,7 @@ def pad(parent, n, opens, written=(), name="TABS"):
     g = empty("pad", parent); w, h = 3.7, 4.5; plate("back", [outline(w, h, 0.2)], 0.22, 0.06, mat("back", "#7a4a24", 0, 0.6), g).location.y = 0.16; plate("paper", [outline(w - 0.16, h - 0.16, 0.14)], 0.16, 0.03, mat("paper", "#fff8e6", 0, 0.6, 0.18), g)
     rule, ring, ink = mat("rule", "#a9c4ea", 0, 0.6), mat("ring", "#d9deea", 0.9, 0.25), mat("pen", "#2b2350", 0, 0.5)
     for k in range(6): plate("r", [outline(w - 0.6, 0.045, 0.02)], 0.03, 0.005, rule, g).location = (0, -0.1, 1.2 - 0.58 * k)
-    top = empty("hinge", g); top.location = (0, -0.12, h / 2 - 0.12); plate("cover", [outline(w, h, 0.2)], 0.12, 0.04, mat("cover", "#ff8a3c", 0, 0.45, 0.25, coat=1), top).location = (0, -0.05, -h / 2 + 0.12); t = text(name, 1.15, 0.06, 0.012, mat("name", "#fff8e6", 0, 0.5, 0.2), parent=top); t.location = (0, -0.16, -h / 2 + 0.4)
+    top = empty("hinge", g); top.location = (0, -0.12, h / 2 - 0.12); plate("cover", [outline(w, h, 0.2)], 0.12, 0.04, mat("cover", "#ff8a3c", 0, 0.45, 0.25, coat=1), top).location = (0, -0.05, -h / 2 + 0.12); fitted(name, w - 0.6, 1.7, 0.06, 0.012, mat("name", "#fff8e6", 0, 0.5, 0.2), top, (0, -0.16, -h / 2 + 0.3))
     for k in range(9): bpy.ops.mesh.primitive_torus_add(major_radius=0.2, minor_radius=0.045, major_segments=20, minor_segments=8); o = bpy.context.object; o.parent = g; o.data.materials.append(ring); o.location = (-w / 2 + 0.35 + k * (w - 0.7) / 8, 0, h / 2 - 0.02); o.rotation_euler = (0, math.radians(90), 0)
     for f in range(n + 1): u = min(1, max(0, (f / FPS - opens) / 0.3)); key(top, f, rot=(-178 * u * u * (3 - 2 * u), 0, 0)); 
     for k, s0 in enumerate(written):
@@ -718,7 +718,7 @@ def balloon(parent, w, h, face, back):
 
 def fitted(body, w, h, depth, edge, m, parent, at):
     """A text as big as fits in w by h."""
-    t = text(body, 1, depth, edge, m, parent=parent); bpy.context.view_layer.update(); k = min(w / t.dimensions.x, h / t.dimensions.y); t.scale = (k,) * 3; t.location = at
+    t = text(body, 1, depth, edge, m, parent=parent); t.data.space_character = 1.06; bpy.context.view_layer.update(); k = min(w / t.dimensions.x, h / t.dimensions.y); t.scale = (k,) * 3; t.location = at
     return t
 
 
@@ -727,7 +727,7 @@ def speech(root, n, p):
     g = empty("speech", root); w, h = p.get("wide", 7.4), 2.7; a, b = p.get("color", "#ff4d5e"), p.get("color2", "#2fd573"); m = mat("face", a, 0, 0.3, 0.35, coat=1); balloon(g, w, h, m, mat("back", "#2a1040", 0.1, 0.4, 0.2))
     fitted(p["text"], w - 1.1, 1.6, 0.12, 0.02, mat("ink", "#ffffff", 0, 0.3, 0.5), g, (0, -0.38, 0)); hit = p.get("at", 99); add = p.get("add")
     if add:
-        tag = empty("tag", g); gold = mat("gold", p.get("gold", "#ffd23a"), 0.05, 0.25, 0.75, coat=1); t = fitted(add, 3.9, 2.3, 0.2, 0.03, gold, tag, (0, 0, 0)); sh = t.copy(); sh.data = t.data.copy(); sh.data.materials.clear(); sh.data.materials.append(mat("shade", "#5a1a6e", 0.1, 0.3, 0.4)); sh.data.extrude = 0.18; sh.location.y = 0.3; link(sh, tag)
+        tag = empty("tag", g); gold = mat("gold", p.get("gold", "#ffd23a"), 0.05, 0.25, 0.75, coat=1); t = fitted(add, 3.9, 2.3, 0.2, 0.03, gold, tag, (0, 0, 0)); sh = t.copy(); sh.data = t.data.copy(); sh.data.materials.clear(); sh.data.materials.append(mat("shade", "#5a1a6e", 0.1, 0.3, 0.4)); sh.location.y = 0.75; link(sh, tag)
         rnd = random.Random(6); hot = [mat(f"hot{i}", c, 0, 0.4, 2.0) for i, c in enumerate((GOLD, "#ffffff", "#ff8a2e"))]; bits = [(plate("s", [outline(rnd.uniform(0.3, 0.7), 0.12, 0.05)], 0.1, 0.02, hot[i % 3], g), rnd.uniform(0, 2 * math.pi), rnd.uniform(5, 11)) for i in range(26)]
     for f in range(n + 1):
         t = f / FPS; u = t - hit; jolt = math.exp(-8 * u) * math.sin(u * 34) if u > 0 else 0; color_key(m, f, a, b, min(1, max(0, u / 0.35)), 0.35)
@@ -742,7 +742,7 @@ def wall(root, n, p):
     g = empty("wall", root); cols, rows = 7, 5; hit = p.get("at", 1.2); a, b = p.get("color", "#b4523a"), p.get("color2", "#ffc83a"); m = mat("brick", a, 0, 0.7, 0.08); rnd = random.Random(4)
     for i in range(cols * rows):
         r, c = divmod(i, cols); e = empty("b", g); plate("b", [outline(1.2, 0.72, 0.09)], 0.6, 0.07, m, e); home = ((c - 3 + (0.32 if r % 2 else -0.32)) * 1.3, 0, (r - 2) * 0.82)
-        far, side = divmod(i, 5); s = 1 - 0.1 * far; there = (1.5 * math.sin(far * 0.85) * s + (side - 2) * 1.3 * s, 2.0 * far - 3, -2.35 + 0.66 * far - 0.03 * far * far); t0 = hit + 0.018 * far + rnd.uniform(0, 0.08); turn = rnd.uniform(-200, 200)
+        far, side = divmod(i, 5); s = 1 - 0.1 * far; there = (1.5 * math.sin(far * 0.85) * s + (side - 2) * 1.3 * s, 2.0 * far - 3, -1.95 + 0.62 * far - 0.03 * far * far); t0 = hit + 0.018 * far + rnd.uniform(0, 0.08); turn = rnd.uniform(-200, 200)
         for f in range(n + 1):
             t = f / FPS; u = min(1, max(0, (t - t0) / 0.42)); v = u * u * (3 - 2 * u); grow = spring(max(0, t + p.get("lead", 0) - 0.03 * r) * 2.2); wob = 0.05 * math.sin(t * 2.2 + far * 0.8) * u
             key(e, f, tuple(x + (y - x) * v for x, y in zip(home, there)), (-58 * v, turn * math.sin(math.pi * u) * 0.35, 0), max(0.001, grow * (1 + (s * 1.02 - 1) * v))); e.location.z += 1.3 * math.sin(math.pi * u) + wob; e.keyframe_insert("location", frame=f)
@@ -752,13 +752,13 @@ def wall(root, n, p):
 def footprints(root, n, p):
     """Glowing footprints that appear one after another along a path winding into the distance (`run`: seconds until the last one)."""
     g = empty("feet", root); many = 9; run = p.get("run", 1.2); gold, road = mat("gold", p.get("color", "#ffd23a"), 0, 0.3, 1.0, coat=1), mat("road", p.get("color2", "#6a3fd0"), 0.05, 0.4, 0.35, coat=0.6)
-    mid = lambda q: (1.9 * math.sin(q * 4.2) * (1 - 0.45 * q), -2.7 + 5.1 * q); size = lambda q: 1.15 - 0.68 * q; left, right = [], []
+    mid = lambda q: (1.25 * math.sin(q * 4.6 - 0.9) * (1 - 0.35 * q), -2.5 + 5.0 * q); size = lambda q: 1.15 - 0.68 * q; left, right = [], []
     for k in range(41):
-        q = k / 40; x, z = mid(q); d = 1.75 * size(q); left.append((x - d, z)); right.append((x + d, z))
+        q = k / 40; x, z = mid(q); d = 1.6 * size(q); left.append((x - d, z)); right.append((x + d, z))
     plate("road", [left + right[::-1]], 0.4, 0.1, road, g).location.y = 0.6
     sole = soft([(-0.3, -0.05), (-0.4, 0.55), (-0.22, 0.95), (0.2, 0.98), (0.4, 0.6), (0.28, -0.05)]); heel = soft([(-0.27, -0.6), (-0.27, -0.2), (0.27, -0.2), (0.27, -0.6)])
     for i in range(many):
-        q = (i + 0.7) / many; x, z = mid(q); x2, z2 = mid(q + 0.02); s = size(q); e = empty("foot", g); lean = math.degrees(math.atan2(x2 - x, z2 - z)); flip = 1 if i % 2 else -1
+        q = (i + 0.6) / (many + 0.7); x, z = mid(q); x2, z2 = mid(q + 0.02); s = size(q); e = empty("foot", g); lean = math.degrees(math.atan2(x2 - x, z2 - z)); flip = 1 if i % 2 else -1
         for shape in (sole, heel): plate("f", [[(flip * u, v) for u, v in shape][::flip]], 0.2, 0.05, gold, e)
         for f in range(n + 1): t = f / FPS - run * i / (many - 1); u = spring(t * 3, 0.5) if t > 0 else 0; key(e, f, (x + flip * 0.62 * s, 0.1 - 0.9 * max(0, 1 - u), z), (0, lean, 0), max(0.001, 0.62 * s * u))
     for f in range(n + 1): t = f / FPS; key(g, f, (0, 0, 0.05 * math.sin(t * 2)), (-6, 0, 5 * math.sin(t * 1.2)), max(0.001, spring(t * 2 + p.get("lead", 0))))
@@ -767,12 +767,12 @@ def footprints(root, n, p):
 def notify(root, n, p):
     """A buzzing phone; plain notification bubbles pour out of it and crowd the picture."""
     g = empty("notify", root); ph = empty("ph", g); plate("body", [outline(2.0, 3.7, 0.36)], 0.36, 0.08, mat("shell", "#23242e", 0.8, 0.25, coat=1), ph); plate("screen", [outline(1.76, 3.42, 0.26)], 0.04, 0.01, mat("screen", p.get("color", "#5b8cff"), 0, 0.2, 0.9), ph).location.y = -0.22
-    white = mat("ink", "#ffffff", 0, 0.3, 0.6); ms = [mat(f"m{i}", c, 0, 0.3, 0.45, coat=1) for i, c in enumerate(("#ff4d5e", "#ffb52e", "#2fd573", "#8b5cff", "#38bdf8", "#ff5d8f"))]; rnd = random.Random(p.get("seed", 3)); marks = ("!", "9+", None, "...", "1", None, "?", "3", None, "!", "24", "...", None, "7")
+    white = mat("ink", "#ffffff", 0, 0.3, 0.6); ms = [mat(f"m{i}", c, 0, 0.3, 0.45, coat=1) for i, c in enumerate(("#ff4d5e", "#ffb52e", "#2fd573", "#8b5cff", "#38bdf8", "#ff5d8f"))]; rnd = random.Random(p.get("seed", 3)); marks = ("!", "9+", None, "5", "1", None, "?", "3", None, "!", "24", "12", None, "7")
     for i, k in enumerate(marks):
         e = empty("n", g); w = rnd.uniform(1.5, 1.9); plate("b", [outline(w, 1.15, 0.4)], 0.34, 0.1, ms[i % 6], e)
         if k is None: plate("h", [heart_pts(0.4)], 0.16, 0.05, white, e).location.y = -0.25
         else: fitted(k, w * 0.6, 0.62, 0.08, 0.015, white, e, (0, -0.25, 0))
-        r = 2 * math.pi * (i * 0.382) ; ring = 0.74 if i % 2 else 1.0; at = (4.35 * ring * math.cos(r), rnd.uniform(-1.6, -0.4), 2.35 * ring * math.sin(r)); t0 = 0.07 * i - p.get("lead", 0)
+        r = 2 * math.pi * (i * 0.382) ; ring = 0.74 if i % 2 else 1.0; at = (3.75 * ring * math.cos(r), rnd.uniform(-1.6, -0.4), 2.15 * ring * math.sin(r)); t0 = 0.07 * i - p.get("lead", 0)
         for f in range(n + 1): t = f / FPS; u = spring((t - t0) * 1.9, 0.4) if t > t0 else 0; key(e, f, (at[0] * u, at[1], at[2] * u + 0.08 * math.sin(t * 3 + i)), (0, 9 * math.sin(t * 2.3 + i * 1.3), 10 * math.sin(t * 1.7 + i)), max(0.001, min(1.1, u)))
     for f in range(n + 1): t = f / FPS; on = 1 if t % 0.5 < 0.32 else 0; key(ph, f, (0.07 * on * math.sin(t * 95), 0, 0), (0, 3 * on * math.sin(t * 80), -10 + 5 * math.sin(t * 1.4)), max(0.001, spring(t * 2.4 + p.get("lead", 0) * 4)))
 
