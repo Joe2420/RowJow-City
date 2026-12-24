@@ -19,6 +19,7 @@ export const patienceMs = (times: number): number => Math.min(MAX_MS, FIRST_MS *
 export function patient(town: Town, say: (line: string) => void, sleep: (ms: number) => Promise<unknown> = (ms) => new Promise((r) => setTimeout(r, ms))): Town {
   return {
     ...town,
+    hasty: town,
     async model(req) {
       for (let times = 1; ; times++) {
         try {

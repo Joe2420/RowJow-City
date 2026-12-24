@@ -7,6 +7,9 @@ import { runReview } from "./review.js";
 import { TownError, type Town } from "./town.js";
 import { auditTownhall, prepareTownhall } from "./townhall.js";
 
+/** Refusals that pass by themselves (a busy model, the month's budget); patient.ts waits these out. */
+const PASSES: ReadonlySet<string> = new Set(["model_unavailable", "budget_exhausted"]);
+
 /**
  * One pass over all waiting work: the Researcher works its assigned tasks,
  * then the Auditor reviews what is in review, then the Chief of Staff
@@ -133,13 +136,20 @@ export async function workPass(
     if ((opts.only && t.id !== opts.only) || opts.skip?.has(t.id)) continue;
     log(`Auditor: reviewing "${t.title}"...`);
     try {
-      const r = await runReview(auditor!, t.id);
+      // Without waiting: a review that needs Claude while the budget is used up is tried again
+      // later, and the reviews after it (some need no model at all) go ahead now.
+      const r = await runReview(auditor!.hasty ?? auditor!, t.id);
       opts.onDone?.(t.id);
       out.costUsd += r.costUsd;
       out.did++;
       log(`  Verdict: ${r.verdict}. ${r.notes}`);
       for (const i of r.issues) log(`  - ${i}`);
     } catch (e) {
+      if (e instanceof TownError && PASSES.has(e.code)) {
+        log(`  ${explain(e)} This review waits; the next one goes ahead.`);
+        opts.onFail?.(t.id);
+        continue;
+      }
       log(`  ${explain(e)}`);
       if (isHalt(e)) return { ...out, halted: explain(e) };
       // A review cannot be "blocked"; try again later instead of in a tight loop.
