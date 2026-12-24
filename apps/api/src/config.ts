@@ -122,6 +122,8 @@ const Env = z.object({
   PAPER: z.enum(["on", "off"]).default("on"),
   /** Public market data (no key, read only). */
   PAPER_PRICES_URL: z.string().url().default("https://api.bybit.com"),
+  /** Trading village: how often the backtest agent replays the Lab's markets (public candles, no model calls). 0 = off. */
+  BACKTEST_EVERY_HOURS: z.coerce.number().min(0).max(168).default(12),
 });
 
 export type Config = z.infer<typeof Env> & { allowedOrigins: string[] };

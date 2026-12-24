@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { boardHouse, useVillageBoard, useVillagePolling } from "../town/villageBoard";
 import { api, type Task } from "../api";
 import { useTown, type Selection } from "../store";
 import { townPlan } from "../town/layout";
@@ -163,6 +164,9 @@ function useDepartmentView(id: string): View {
   const needsYou = open.filter((t) => ["awaiting_approval", "blocked"].includes(t.status)).length;
   const m = pnl?.departments.find((x) => x.departmentId === id);
   const tool = d ? TOOLS[d.name] : undefined;
+  const board = useVillageBoard((x) => x.board);
+  useVillagePolling(!!d);
+  const live = boardHouse(board, d?.name);
   const overview = () => (
     <>
       <div className="stats">
@@ -173,6 +177,18 @@ function useDepartmentView(id: string): View {
         {m ? <Stat label="net this month" value={`${m.total.net < 0 ? "−" : ""}€${Math.abs(m.total.net).toFixed(2)}`} tone={m.total.net < 0 ? "bad" : m.total.net > 0 ? "ok" : undefined} /> : null}
       </div>
       {d?.purpose ? <p className="lede">{d.purpose}</p> : null}
+      {live || (subs.length && board && subs.some((x) => boardHouse(board, x.name))) ? (
+        <div className="live-house">
+          {live ? (
+            <>
+              <h3>Now <span className={`town-live ${live.status}`}>{live.status}</span></h3>
+              <p><strong>{live.headline}</strong></p>
+              <ul>{live.lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
+            </>
+          ) : <p>The village's houses hand their work to each other; the village board shows how.</p>}
+          <button onClick={() => window.dispatchEvent(new CustomEvent("rowjow:view", { detail: "trading" }))}>{d?.name === "Backtesting" ? "Watch the backtest agent trade" : "Open the trading screen"}</button>
+        </div>
+      ) : null}
       {m ? (
         <p className="muted">This month: earned €{m.total.revenue.toFixed(2)}, spent €{m.total.costs.toFixed(2)}{subs.length ? " (with its houses)" : ""}. Last 30 days: {signText(m.trailing30Net)}.</p>
       ) : null}
