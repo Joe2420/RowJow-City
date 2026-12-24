@@ -78,6 +78,11 @@ export interface CodeDiff { patch: string; files: string[]; stat: string; hash: 
   findings?: string[] }
 
 export interface Town {
+  /**
+   * The same line without waiting out a used-up budget or a busy model (set by `patient`). The Auditor
+   * uses it, so one review that needs Claude doesn't hold up the free ones queued behind it.
+   */
+  hasty?: Town;
   myTasks(): Promise<Array<{ id: string; title: string; status: string }>>;
   task(id: string): Promise<TaskInfo>;
   move(id: string, to: string, reviewerOutcome?: { verdict: "accepted" | "changes_requested" | "rejected"; notes: string }, lesson?: string): Promise<void>;

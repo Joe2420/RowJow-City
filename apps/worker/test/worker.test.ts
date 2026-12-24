@@ -204,6 +204,35 @@ describe("work pass (auto-start)", () => {
     expect(said[0]).toMatch(/too busy.*waits/);
   });
 
+  it("the Auditor skips a review that needs Claude while the budget is gone, and does the free ones behind it", async () => {
+    const f = fakeTown([], true);
+    const tasks = [{ id: "paid", title: "Paid", status: "review" }, { id: "free", title: "Free", status: "review" }];
+    const reports: Record<string, StoredReport> = {
+      paid: { id: "r1", version: 1, body_md: "Opened one paper trade.", checks: { ok: true, problems: [], kind: "paper", positions: ["p1"] } } as StoredReport,
+      free: { id: "r2", version: 1, body_md: "No setups.", checks: { ok: true, problems: [], kind: "paper", positions: [] } } as StoredReport,
+    };
+    const moved: string[] = [];
+    let waited = 0;
+    const raw: Town = {
+      ...f.town,
+      myTasks: async () => tasks,
+      task: async (id) => ({ ...(await f.town.task(id)), id }),
+      report: async (id) => reports[id]!,
+      paperBrief: async () => ({ setups: [], markets: [] }) as never,
+      move: async (id, to) => { moved.push(`${id}:${to}`); },
+      model: async () => { throw new TownError(409, "budget_exhausted", "The month's budget is used up."); },
+    };
+    const auditor = patient(raw, () => {}, async () => { waited++; throw new Error("the Auditor must not wait"); });
+    const failed: string[] = [];
+    const lines: string[] = [];
+    const r = await workPass(null, auditor, (l) => lines.push(l), { onFail: (id) => failed.push(id) });
+    expect(r).toMatchObject({ did: 1, halted: null });
+    expect(moved).toEqual(["free:approved"]);
+    expect(failed).toEqual(["paid"]);
+    expect(waited).toBe(0);
+    expect(lines.join("\n")).toMatch(/waits; the next one goes ahead/);
+  });
+
   it("does not wait for an emergency stop or for an error of one call", async () => {
     for (const e of [new TownError(409, "emergency_stop", "x"), new TownError(502, "model_failed", "x"), new Error("x")]) {
       const f = fakeTown([]);
