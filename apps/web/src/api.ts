@@ -230,13 +230,14 @@ export interface BtBatch extends Omit<BtBatchSummary, "runs"> { candles: Array<[
 export interface BtList { enabled: boolean; running: boolean; everyHours: number; agent: { name: string; bars: number; maxTargets: number }; batches: BtBatchSummary[] }
 export type LibStatus = "testing" | "approved" | "rejected" | "retired";
 export interface LibAggregate { markets: number; profitableMarkets: number; learnTrades: number; learnR: number; unseenTrades: number; unseenR: number; unseenPf: number | null }
-export interface LibMarket { symbol: string; intervalMin: number; learn: { trades: number; netR: number }; unseen: { trades: number; netR: number; profitFactor: number | null }; match?: { real: number; matched: number; copyTrades: number; rate: number | null } }
+export interface LibMarket { symbol: string; intervalMin: number; real?: { trades: number; netR: number }; learn: { trades: number; netR: number }; unseen: { trades: number; netR: number; profitFactor: number | null }; match?: { real: number; matched: number; copyTrades: number; rate: number | null } }
 export interface LibStrategy {
   key: string; name: string; kind: "recipe" | "indicator"; origin: string; source: string | null; parentKey: string | null;
   status: LibStatus; reason: string | null; since: string | null; lastChecked: string | null; checks: number; description: string;
   evidence: {
     selection?: LibAggregate; holdout?: LibAggregate | null; markets?: LibMarket[];
-    match?: { real: number; matched: number; copyTrades: number; rate: number | null }; realTrades?: number; untested?: string[]; assumed?: string[];
+    match?: { real: number; matched: number; copyTrades: number; rate: number | null }; realTrades?: number;
+    real?: { trades: number; netR: number; avgR: number | null; winRate: number | null }; untested?: string[]; assumed?: string[];
   } | null;
 }
 export interface LibraryView { strategies: LibStrategy[]; lastPass: string | null; counts: Record<LibStatus, number>; catalogSize: number }

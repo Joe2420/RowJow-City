@@ -16,7 +16,7 @@ Last updated: 24 Dec 2026.
 | 9. Hardening and scale | In progress | Security review, load test, restore test, failure drills. |
 | Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8, PR 9: bots' demo trades as paper results and evidence) | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
 
-## Strategy library and joe's indicators in the backtests (in review)
+## Strategy library and joe's indicators in the backtests (merged 24 Dec 2026, PR 43; follow-up in review)
 
 The backtest agent now keeps a strategy library (DECISIONS/0024). Each pass it re-checks approved strategies on fresh candles, keeps testing undecided ones and adds 6 new candidates (classic strategies, variations, new combinations). It approves, rejects and retires them by fixed evidence rules with hold-out coins. It also replays joe's own indicators from the rules the journal app sends, checks how many real bot entries the copy finds, and says which are worth including. Migration 0049. New "Strategy library" tab on the trading screen.
 

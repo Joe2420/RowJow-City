@@ -31,8 +31,8 @@ export const LIBRARY_PASS = {
   maxApproved: 12,
   maxTesting: 10,
   maxIndicators: 16,
-  /** Coins per indicator: the ones its bots traded most. */
-  coinsPerIndicator: 2,
+  /** Coins per indicator: the ones its bots traded most (first real pass: 2 left most trades unchecked). */
+  coinsPerIndicator: 4,
   /** Runs per market that keep their full equity curve and chart lines. */
   detailedRuns: 4,
   holdoutPool: ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "DOGEUSDT"],
@@ -109,7 +109,11 @@ export function judgeIndicator(before: LibraryStatus, sel: Aggregate, match: Ent
   const L = LIBRARY_PASS;
   const base = judge("testing", 0, sel, null);
   const matchText = match.rate === null ? "no real bot entries inside the tested window to compare with" : `the copy found ${match.matched} of ${match.real} real bot entries (${Math.round(match.rate * 100)}%)`;
-  if (match.real >= L.minRealEntriesToCompare && (match.rate ?? 0) < L.minEntryMatch) {
+  // Without enough real entries the copy can't be checked, so neither verdict would be about your indicator.
+  if (match.real < L.minRealEntriesToCompare) {
+    return { status: before === "approved" ? "approved" : "testing", reason: `No verdict yet: ${matchText}, and at least ${L.minRealEntriesToCompare} are needed to check the copy. ${base.reason}` };
+  }
+  if ((match.rate ?? 0) < L.minEntryMatch) {
     return { status: before === "approved" ? "approved" : "testing", reason: `Verdict held back: ${matchText}, so the result would be about the Town's copy, not your indicator. ${base.reason}` };
   }
   if (base.status === "approved" || (base.status === "testing" && sel.learnR > 0 && sel.unseenR > 0 && sel.unseenTrades >= 20)) {
@@ -164,11 +168,20 @@ export async function runLibraryPass(db: Db, prices: PriceSource, opts: { now?: 
     .map((r) => {
       const rules = r.rules as IndicatorRules;
       const ts = byName.get(r.name) ?? [];
-      const intervalMin = timeframeMinutes(rules.timeframe) ?? timeframeMinutes(r.timeframe) ?? familyInterval(r.name) ?? 15;
-      const count = new Map<string, number>();
-      for (const t of ts) count.set(t.asset, (count.get(t.asset) ?? 0) + 1);
-      const coins = [...count.entries()].sort((a, b) => b[1] - a[1]).map(([a]) => symbolFor(a)).filter((s): s is string => !!s).slice(0, LIBRARY_PASS.coinsPerIndicator);
-      return { name: r.name, rules, intervalMin, coins, trades: ts, key: `joe:${r.name}#${shortHash(JSON.stringify(r.rules))}` };
+      const fallback = timeframeMinutes(rules.timeframe) ?? timeframeMinutes(r.timeframe) ?? familyInterval(r.name) ?? 15;
+      // The bots sometimes run an indicator on another candle length than its rules say: test each coin on the one its bot used most.
+      const perCoin = new Map<string, { n: number; tf: Map<number, number> }>();
+      for (const t of ts) {
+        const sym = symbolFor(t.asset);
+        if (!sym) continue;
+        const e = perCoin.get(sym) ?? perCoin.set(sym, { n: 0, tf: new Map() }).get(sym)!;
+        e.n++;
+        const tf = timeframeMinutes(t.timeframe) ?? fallback;
+        e.tf.set(tf, (e.tf.get(tf) ?? 0) + 1);
+      }
+      const coins = [...perCoin.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, LIBRARY_PASS.coinsPerIndicator)
+        .map(([symbol, e]) => ({ symbol, intervalMin: [...e.tf.entries()].sort((a, b) => b[1] - a[1])[0]![0] }));
+      return { name: r.name, rules, intervalMin: fallback, coins, trades: ts, key: `joe:${r.name}#${shortHash(JSON.stringify(r.rules))}` };
     })
     .filter((x) => x.coins.length > 0)
     .sort((a, b) => b.trades.length - a.trades.length)
@@ -246,19 +259,25 @@ export async function runLibraryPass(db: Db, prices: PriceSource, opts: { now?: 
     let real = 0, matched = 0, copy = 0;
     const untested = new Set<string>();
     const assumed = new Set<string>();
-    for (const symbol of ind.coins) {
-      const m = await market({ symbol, intervalMin: ind.intervalMin, family: ind.name, reason: `Your indicator ${ind.name} on the coin its bots trade.` }, "indicator");
+    let realTrades = 0, realR = 0, realWins = 0;
+    for (const { symbol, intervalMin } of ind.coins) {
+      const m = await market({ symbol, intervalMin, family: ind.name, reason: `Your indicator ${ind.name} on the coin its bots trade.` }, "indicator");
       if (!m) continue;
       const needsOi = (ind.rules.conditions ?? []).some((c) => c.type === "oi_change" && c.required !== false);
-      const oi = needsOi ? await oiSeries(prices, symbol, ind.intervalMin, m.bars) : null;
+      const oi = needsOi ? await oiSeries(prices, symbol, intervalMin, m.bars) : null;
       const split = Math.floor(m.bars.length * BACKTEST_RULES.inSample);
-      const rep = replayRules(m.bars, ind.rules, { name: ind.name, intervalMin: ind.intervalMin, oi, oosFrom: split });
+      const rep = replayRules(m.bars, ind.rules, { name: ind.name, intervalMin, oi, oosFrom: split });
       rep.untested.forEach((u) => untested.add(u));
       rep.assumed.forEach((u) => assumed.add(u));
-      const { learn, unseen } = splitStats(rep.trades, rep.equity, split, ind.intervalMin);
+      const { learn, unseen } = splitStats(rep.trades, rep.equity, split, intervalMin);
       const coin = symbol.replace(/USDT$|USDC$/, "");
-      const realEntries = ind.trades.filter((t) => symbolFor(t.asset) === symbol).map((t) => ({ t: Date.parse(t.openedAt), side: t.direction }));
-      const mm = matchEntries(realEntries, rep.trades, m.bars, ind.intervalMin);
+      const onCoin = ind.trades.filter((t) => symbolFor(t.asset) === symbol);
+      const realEntries = onCoin.map((t) => ({ t: Date.parse(t.openedAt), side: t.direction }));
+      const mm = matchEntries(realEntries, rep.trades, m.bars, intervalMin);
+      // What the real bots made on this coin, in R, for the side-by-side view.
+      const realR_ = onCoin.filter((t) => typeof t.r === "number");
+      const coinR = Math.round(realR_.reduce((a, t) => a + (t.r as number), 0) * 100) / 100;
+      realTrades += realR_.length; realR += coinR; realWins += realR_.filter((t) => (t.r as number) > 0).length;
       real += mm.real; matched += mm.matched; copy += mm.copyTrades;
       checks.push({ full: rep });
       const v = marketVerdict(learn, unseen);
@@ -268,7 +287,7 @@ export async function runLibraryPass(db: Db, prices: PriceSource, opts: { now?: 
         reason: `${v.reason} Copy found ${mm.matched} of ${mm.real} real bot entries here.${notes ? ` (${notes})` : ""}`,
         learn, unseen, full: rep, tried: [], detailed: true,
       });
-      perMarket.push({ symbol, intervalMin: ind.intervalMin, learn: { trades: learn.trades, netR: learn.netR }, unseen: { trades: unseen.trades, netR: unseen.netR, profitFactor: unseen.profitFactor }, match: mm });
+      perMarket.push({ symbol, intervalMin, real: { trades: realR_.length, netR: coinR }, learn: { trades: learn.trades, netR: learn.netR }, unseen: { trades: unseen.trades, netR: unseen.netR, profitFactor: unseen.profitFactor }, match: mm });
     }
     if (!checks.length) continue;
     const sel = aggregate(checks);
@@ -278,7 +297,9 @@ export async function runLibraryPass(db: Db, prices: PriceSource, opts: { now?: 
     const extra = [untested.size ? `Could not test: ${[...untested].join(", ")}.` : "", assumed.size ? `Treated as met for lack of data: ${[...assumed].join(", ")}.` : ""].filter(Boolean).join(" ");
     if (extra) decision.reason = `${decision.reason} ${extra}`;
     indicatorEntries.push({ key: ind.key, name: ind.name, recipe: { indicator: ind.name, rules: ind.rules } as unknown as Recipe, origin: "builtin", source: "your journal app's indicator rules", parentKey: null });
-    verdicts.push({ key: ind.key, before, decision, evidence: { selection: sel, match, markets: perMarket, realTrades: ind.trades.length, untested: [...untested], assumed: [...assumed] } });
+    const realSum = { trades: realTrades, netR: Math.round(realR * 100) / 100, avgR: realTrades ? Math.round((realR / realTrades) * 1000) / 1000 : null, winRate: realTrades ? Math.round((realWins / realTrades) * 100) / 100 : null };
+    if (realTrades) decision.reason = `${decision.reason} Your bots made ${realSum.netR >= 0 ? "+" : ""}${realSum.netR}R over ${realTrades} real trades on these coins.`;
+    verdicts.push({ key: ind.key, before, decision, evidence: { selection: sel, match, markets: perMarket, real: realSum, realTrades: ind.trades.length, untested: [...untested], assumed: [...assumed] } });
   }
 
   // 4. Decisions for the recipes.
