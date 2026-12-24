@@ -13,6 +13,7 @@ import { withTransaction, type Db } from "../db.js";
 import { loadPolicyInput } from "../facts.js";
 import { activeLessons, recordUses, withLessons } from "../lessons.js";
 import { ModelUnavailable, providerProblem, type ModelResult } from "../gateway/model.js";
+import { LocalDown } from "../gateway/local.js";
 import { brief } from "../department-draft.js";
 import { BUILT_IN } from "../departments.js";
 import { GatewayError } from "../gateway/web.js";
@@ -46,6 +47,41 @@ export function modelFor(purpose: string, cfg: { AGENT_MODEL_LIGHT?: string | un
   if (cfg.AGENT_MODEL_LIGHT && LIGHT_PURPOSES.has(purpose)) return cfg.AGENT_MODEL_LIGHT;
   if (cfg.AGENT_MODEL_REVIEW && REVIEW_PURPOSES.has(purpose)) return cfg.AGENT_MODEL_REVIEW;
   return undefined;
+}
+
+/**
+ * Basic work the free local model tries first (joe, 24 Dec 2026): planning searches, picking
+ * sources, writing and fixing a research report, and the finance report. The Auditor still reviews
+ * every hand-in on Claude, and once it has sent a task's work back, the redo is written on Claude.
+ */
+export const LOCAL_FIRST_PURPOSES: ReadonlySet<string> = new Set(["plan", "pick sources", "write report", "revise report", "write finance report"]);
+/** Hard work: code. Once the Auditor has sent it back, the redo is written on the stronger model. */
+export const HARD_PURPOSES: ReadonlySet<string> = new Set(["plan code change", "write code change", "fix code change"]);
+
+export interface Route {
+  /** Try the free local model first. */
+  local: boolean;
+  /** The Claude model to use (or fall back to): undefined = the main model. */
+  claude: string | undefined;
+  why: string;
+}
+
+/**
+ * Who does one step. `sentBack` is how many of this task's hand-ins came before this call, so 0 is a
+ * first try and 1 or more is a redo after the Auditor (or the owner) sent the work back.
+ */
+export function routeFor(
+  purpose: string, sentBack: number,
+  cfg: { AGENT_MODEL_LIGHT?: string | undefined; AGENT_MODEL_REVIEW?: string | undefined; AGENT_MODEL_STRONG?: string | undefined; localEnabled: boolean },
+): Route {
+  const claude = modelFor(purpose, cfg);
+  if (REVIEW_PURPOSES.has(purpose)) return { local: false, claude, why: "review" };
+  if (LOCAL_FIRST_PURPOSES.has(purpose)) {
+    if (sentBack === 0 && cfg.localEnabled) return { local: true, claude, why: "first try, basic work" };
+    return { local: false, claude, why: sentBack ? "redo after the work was sent back" : "no local model" };
+  }
+  if (HARD_PURPOSES.has(purpose) && sentBack > 0 && cfg.AGENT_MODEL_STRONG) return { local: false, claude: cfg.AGENT_MODEL_STRONG, why: "redo of hard work" };
+  return { local: false, claude, why: "main model" };
 }
 
 const ModelBody = z.object({
@@ -173,7 +209,7 @@ export function refuse(reply: FastifyReply, reason: string) {
   return reply.code(status).send({ error: reason });
 }
 
-export function gatewayRoutes({ config, db, model, search, fetchPage, tracer }: AppDeps): FastifyPluginAsync {
+export function gatewayRoutes({ config, db, model, local, search, fetchPage, tracer }: AppDeps): FastifyPluginAsync {
   const usdPerEur = config.USD_PER_EUR;
   const limits = { maxCalls: config.TASK_MAX_CALLS, maxUsd: config.TASK_MAX_USD };
   return async (app) => {
@@ -189,7 +225,59 @@ export function gatewayRoutes({ config, db, model, search, fetchPage, tracer }: 
       const lessons = b.taskId ? await activeLessons(db, agentId, b.purpose) : [];
       const system = withLessons(b.system, lessons);
       const inputChars = system.length + b.messages.reduce((n, m) => n + m.content.length, 0);
-      const routed = modelFor(b.purpose, config);
+      const sentBack = b.taskId && (LOCAL_FIRST_PURPOSES.has(b.purpose) || HARD_PURPOSES.has(b.purpose))
+        ? Number((await db.query<{ n: string }>("SELECT count(*) AS n FROM task_reports WHERE task_id = $1", [b.taskId])).rows[0]?.n ?? 0)
+        : 0;
+      const route = routeFor(b.purpose, sentBack, { ...config, localEnabled: local.enabled });
+
+      // 0. Basic work: the free local model first. Nothing is reserved or spent; the agent's rights and the stop still apply.
+      if (route.local) {
+        if (await local.busy()) return reply.code(503).send({ error: "model_unavailable", detail: "The graphics card is busy with a video render; the local model waits for it." });
+        const pre = await withTransaction(db, async (tx) => {
+          let target: Target | null = null;
+          if (b.taskId) {
+            const on = await taskFor(tx, agentId, b.taskId);
+            target = on ? taskTarget(on.task) : null;
+            if (on && !on.reviewing) {
+              const allowed = await checkAllowance(tx, agentId, "model.invoke", b.taskId, limits);
+              if (!allowed.ok) return allowed;
+            }
+          } else target = await meetingFor(tx, agentId, b.meetingId!);
+          if (!target) return { ok: false as const, reason: "task_not_found_or_not_yours" };
+          return authorise(tx, agentId, config.STOP_FILE, usdPerEur, {
+            capability: "model.invoke", scope: { type: "provider", id: "anthropic" }, payload: { purpose: b.purpose, model: local.model },
+            target, provider: "ollama",
+          });
+        });
+        if (!pre.ok) return refuse(reply, pre.reason);
+        const started = Date.now();
+        try {
+          const r = await local.complete({ system, messages: b.messages, maxTokens: b.maxTokens, effort: b.effort, jsonSchema: b.jsonSchema });
+          await withTransaction(db, async (tx) => {
+            if (b.taskId) await recordUses(tx, lessons, b.taskId);
+            await tx.query(
+              `INSERT INTO cost_entries (kind, agent_id, task_id, meeting_id, provider, model, tokens_in, tokens_out, runtime_ms, amount, currency, source)
+               VALUES ('actual', $1, $2, $3, 'ollama', $4, $5, $6, $7, 0, 'USD', 'local model on the owner''s PC, free')`,
+              [agentId, b.taskId ?? null, b.meetingId ?? null, r.model, r.usage.input_tokens, r.usage.output_tokens, Date.now() - started],
+            );
+            await recordAudit(tx, {
+              actorType: "agent", actorId: agentId, action: "gateway.model.invoke", targetType: b.taskId ? "task" : "townhall", targetId: (b.taskId ?? b.meetingId)!,
+              args: { purpose: b.purpose, model: r.model, local: true, ...(lessons.length ? { lessons: lessons.map((l) => l.id) } : {}), costUsd: 0, tokensOut: r.usage.output_tokens },
+              outcome: "succeeded",
+            });
+          });
+          if (tracer.enabled) tracer.record({ agentId, taskId: b.taskId ?? null, meetingId: b.meetingId ?? null, purpose: b.purpose, start: started, end: Date.now(), input: { system, messages: b.messages }, model: r.model, usage: { input: r.usage.input_tokens, output: r.usage.output_tokens, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, output: r.text });
+          return { text: r.text, model: r.model, stopReason: r.stopReason, costUsd: 0, local: true };
+        } catch (e) {
+          // Not there, or no usable answer: say so in the log, then do the step on Claude as before.
+          await recordAudit(db, {
+            actorType: "agent", actorId: agentId, action: "gateway.model.invoke", targetType: b.taskId ? "task" : "townhall", targetId: (b.taskId ?? b.meetingId)!,
+            args: { purpose: b.purpose, model: local.model, local: true, costUsd: 0, error: (e as Error).message, fallback: route.claude ?? model.model, ...(e instanceof LocalDown ? { provider: "local_down" } : {}) },
+            outcome: "failed",
+          });
+        }
+      }
+      const routed = route.claude;
       // Worst case: a decline on a cheaper routed model (Haiku or Sonnet) is done again on the main model.
       const estimate = upperBoundUsd(model.model, inputChars, b.maxTokens) + (routed ? upperBoundUsd(routed, inputChars, b.maxTokens) : 0);
 
