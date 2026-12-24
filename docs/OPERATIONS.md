@@ -15,6 +15,9 @@
 
 | Task | Command |
 | --- | --- |
+| Start the Town and keep it running | `pnpm town`: starts Docker, the database and the Town, and starts it again when it crashes. Closing its window stops the Town. Log: `.rowjow/town.log` |
+| Stop it (always before an update) | `pnpm town:stop`. Ending only the Town's own processes is not enough: it would start them again. |
+| Start by itself when you sign in to Windows | `pnpm autostart on`, `pnpm autostart status`, `pnpm autostart off` |
 | All checks | `pnpm check` (Postgres must be running; tests use `TEST_DATABASE_URL`) |
 | Backup | `pnpm db:backup` → `backups/rowjow-<time>.dump` |
 | Automatic backups | Once a day while the Town runs → `backups/rowjow-auto-<time>.dump`, the newest 14 are kept (`BACKUP_EVERY_HOURS`, 0 = off). They are on the same disk: copy one to another disk or the cloud now and then. |

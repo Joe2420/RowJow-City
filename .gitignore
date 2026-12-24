@@ -9,6 +9,7 @@ backups/
 .DS_Store
 .rowjow-stop
 .rowjow/
+.rowjow-town.sock
 
 # Videos made by Video and Media (kept on this PC, never committed)
 videos/

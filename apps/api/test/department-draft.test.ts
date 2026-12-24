@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { fitDraft, ollamaDrafter, plainDraft, type DepartmentDrafter } from "../src/department-draft.js";
+import { fitDraft, ollamaDrafter, plainDraft, TOWN_GOAL, type DepartmentDrafter } from "../src/department-draft.js";
 import { login, setup, type TestCtx } from "./helpers.js";
 
 /** A department drafted from a plain sentence. The local model is scripted; nothing is paid. */
@@ -111,6 +111,13 @@ describe("reading the model's answer", () => {
     expect(d.overlaps).toBeNull();
     expect(d.draft.successMetrics).toHaveLength(6);
     expect(d.draft.successMetrics[0]).toHaveLength(200);
+  });
+  it("drops goals that only count things, and adds one the Town can check when too few are left", () => {
+    const goals = (successMetrics: string[]) => fitDraft({ ...good, successMetrics }, depts).draft.successMetrics;
+    expect(goals(["Number of tools found per month", "Frequency of updates", "Every tool was tried by someone in a review", "Each one names its price"]))
+      .toEqual(["Every tool was tried by someone in a review", "Each one names its price"]);
+    expect(goals(["Number of tools found", "Total amount of reports", "Each one names its price"])).toEqual(["Each one names its price", TOWN_GOAL]);
+    expect(goals([])).toEqual([TOWN_GOAL]);
   });
   it("makes a short name out of a sentence", () => {
     expect(plainDraft("I want a department that finds cheap flights for me", []).draft.name).toBe("Finds cheap flights");

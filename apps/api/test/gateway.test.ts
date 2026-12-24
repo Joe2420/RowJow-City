@@ -1,7 +1,9 @@
 import type { ModelSpan, Tracer } from "../src/gateway/trace.js";
 import { rmSync } from "node:fs";
+import { releaseHolds } from "../src/budgets.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ModelUnavailable, withCacheBreak, type ModelClient, type ModelRequest } from "../src/gateway/model.js";
+import Anthropic from "@anthropic-ai/sdk";
+import { ModelUnavailable, providerProblem, withCacheBreak, type ModelClient, type ModelRequest } from "../src/gateway/model.js";
 import { GatewayError, htmlToText, isPrivateAddress, readableText, safeFetch, type SearchClient } from "../src/gateway/web.js";
 import { doclingReader } from "../src/gateway/pdf.js";
 import { costUsd } from "../src/pricing.js";
@@ -12,11 +14,14 @@ import { lastAudit, login, setup, type TestCtx } from "./helpers.js";
 const seen: ModelRequest[] = [];
 /** When set, calls on this model are declined (and billed), like a safety decline. */
 let declineOn: string | null = null;
+/** When set, the provider answers every call with this error. */
+let providerError: Error | null = null;
 const model: ModelClient = {
   enabled: true,
   model: "claude-opus-5-5",
   complete: async (r) => {
     seen.push(r);
+    if (providerError) throw providerError;
     const m = r.model || "claude-opus-5-5";
     if (declineOn === m) throw new ModelUnavailable("The model declined (cyber).", { model: m, usage: { input_tokens: 1_000, output_tokens: 10 } }, true);
     return { id: "msg_test", model: m, text: "ok", stopReason: "end_turn", usage: { input_tokens: 10_000, output_tokens: 2_000 } };
@@ -118,6 +123,73 @@ describe("tool gateway: model calls", () => {
     const b = await ctx.ownerDb.query("SELECT spent_actual, committed FROM budgets WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
     expect(Number(b.rows[0].spent_actual)).toBeLessThanOrEqual(15);
     expect(Number(b.rows[0].committed)).toBe(0);
+  });
+
+  it("tells an agent apart that the provider is down for everyone from a call that failed", async () => {
+    const apiError = (status: number, type: string, code?: string) =>
+      Anthropic.APIError.generate(status, { type: "error", error: { type, message: "x", ...(code ? { details: { error_code: code } } : {}) } }, undefined, new Headers());
+    expect(providerProblem(apiError(401, "authentication_error"))?.cause).toBe("key");
+    expect(providerProblem(apiError(403, "permission_error"))?.cause).toBe("key");
+    expect(providerProblem(apiError(402, "billing_error"))?.cause).toBe("credit");
+    expect(providerProblem(apiError(429, "rate_limit_error", "enforced_spend_limit_reached"))?.cause).toBe("credit");
+    expect(providerProblem(apiError(429, "rate_limit_error"))?.cause).toBe("busy");
+    expect(providerProblem(apiError(529, "overloaded_error"))?.cause).toBe("busy");
+    expect(providerProblem(apiError(404, "not_found_error"))?.cause).toBe("model");
+    expect(providerProblem(new Anthropic.APIConnectionError({ message: "no internet" }))?.cause).toBe("offline");
+    // These may be about this one request, so the task is tried again and then parked as before.
+    expect(providerProblem(apiError(400, "invalid_request_error"))).toBeNull();
+    expect(providerProblem(apiError(500, "api_error"))).toBeNull();
+    expect(providerProblem(new Anthropic.APIConnectionTimeoutError())).toBeNull();
+    expect(providerProblem(new Error("x"))).toBeNull();
+  });
+
+  it("answers model_unavailable when the provider refuses, and doesn't count that against the task", async () => {
+    const r = await agent("specialist", researcherGrants());
+    const taskId = await taskFor(r.id);
+    await ctx.ownerDb.query("UPDATE budgets SET spent_actual = 0, committed = 0");
+    const ask = () => call(r.token, "/agent/model", { taskId, purpose: "write report", system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 1000 });
+    providerError = Anthropic.APIError.generate(402, { type: "error", error: { type: "billing_error", message: "secret wording" } }, undefined, new Headers());
+    try {
+      const res = await ask();
+      expect(res.statusCode).toBe(503);
+      expect(res.json()).toMatchObject({ error: "model_unavailable", detail: expect.stringMatching(/credit/) });
+      expect(await lastAudit(ctx.ownerDb)).toMatchObject({ action: "gateway.model.invoke", outcome: "failed", args_summary: { provider: "credit" } });
+      for (let i = 0; i < ctx.config.TASK_MAX_CALLS; i++) await ask();
+    } finally { providerError = null; }
+    expect((await ask()).statusCode).toBe(200);
+    expect(Number((await ctx.ownerDb.query("SELECT committed FROM budgets WHERE scope_id = 'anthropic'")).rows[0].committed)).toBe(0);
+  });
+
+  it("a project that is paused or out of money keeps its own work back, not the agent's other work", async () => {
+    const r = await agent("specialist", researcherGrants());
+    const [held, other] = [await taskFor(r.id), await taskFor(r.id)];
+    const q = async (sql: string, args: unknown[] = []) => (await ctx.ownerDb.query(sql, args)).rows;
+    await q("UPDATE budgets SET spent_actual = 0, committed = 0");
+    const project = (await q("INSERT INTO projects (department_id, name, status, created_by) VALUES ($1, 'Shop', 'active', 'owner') RETURNING id", [dept]))[0].id as string;
+    await q("UPDATE tasks SET project_id = $2 WHERE id = $1", [held, project]);
+    const mine = async () => ((await ctx.app.inject({ method: "GET", url: "/agent/tasks", headers: { authorization: `Bearer ${r.token}` } })).json() as Array<{ id: string }>).map((t) => t.id).sort();
+    expect(await mine()).toEqual([held, other].sort());
+
+    const kill = (await q("INSERT INTO kill_switches (scope_type, scope_id, reason, set_by) VALUES ('project', $1, 'Stop rule', 'test') RETURNING id", [project]))[0].id;
+    expect(await mine()).toEqual([other]);
+    await q("UPDATE kill_switches SET active = false WHERE id = $1", [kill]);
+
+    // Almost out: this call no longer fits in the project's budget, though the Town has money.
+    await q("INSERT INTO budgets (scope_type, scope_id, period, currency, limit_amount, spent_actual) VALUES ('project', $1, 'monthly', 'USD', 1, 0.95)", [project]);
+    const ask = (taskId: string) => call(r.token, "/agent/model", { taskId, purpose: "write report", system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 8000 });
+    const no = await ask(held);
+    expect([no.statusCode, no.json()]).toEqual([409, { error: "project_budget_used_up" }]);
+    expect((await ask(other)).statusCode).toBe(200);
+    await q("UPDATE budgets SET spent_actual = 1 WHERE scope_type = 'project'");
+    expect(await mine()).toEqual([other]);
+    await q("DELETE FROM budgets WHERE scope_type = 'project'");
+  });
+
+  it("gives back what was held for calls the Town was making when it stopped", async () => {
+    await ctx.ownerDb.query("UPDATE budgets SET committed = 0.8, spent_actual = 3 WHERE scope_id = 'anthropic'");
+    expect(await releaseHolds(ctx.db)).toBe(1);
+    expect((await ctx.ownerDb.query("SELECT committed::float, spent_actual::float FROM budgets WHERE scope_id = 'anthropic'")).rows[0]).toEqual({ committed: 0, spent_actual: 3 });
+    expect(await releaseHolds(ctx.db)).toBe(0);
   });
 
   it("rolls the monthly budget over at the start of a new month", async () => {
