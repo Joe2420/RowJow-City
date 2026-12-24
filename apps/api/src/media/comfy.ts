@@ -76,7 +76,8 @@ export function comfyPictureMaker(baseUrl: string, files: ZImageFiles, opts: { f
  */
 export interface ClipMaker {
   readonly enabled: boolean;
-  animate(png: Buffer, prompt: string, o: { seed: number }): Promise<{ mp4: Buffer; ms: number }>;
+  /** frames: how long this clip must be (default: the workflow's usual length). */
+  animate(png: Buffer, prompt: string, o: { seed: number; frames?: number }): Promise<{ mp4: Buffer; ms: number }>;
   free?(): Promise<void>;
 }
 export const noClipMaker: ClipMaker = { enabled: false, animate: async () => { throw new Error("No image-to-video workflow is set up (COMFY_CLIP_WORKFLOW)."); } };
@@ -99,7 +100,7 @@ export function comfyClipMaker(baseUrl: string, workflow: unknown, o: { frames: 
   return {
     enabled: true,
     async free() { await f(url("/free"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ unload_models: true, free_memory: true }), signal: AbortSignal.timeout(20_000) }).catch(() => undefined); },
-    async animate(png, prompt, { seed }) {
+    async animate(png, prompt, { seed, frames = o.frames }) {
       const form = new FormData();
       const name = `rowjow_${seed}_${Date.now()}.png`;
       form.append("image", new Blob([new Uint8Array(png)], { type: "image/png" }), name);
@@ -107,7 +108,7 @@ export function comfyClipMaker(baseUrl: string, workflow: unknown, o: { frames: 
       const up = await f(url("/upload/image"), { method: "POST", body: form, signal: AbortSignal.timeout(60_000) });
       if (!up.ok) throw new Error(`ComfyUI refused the picture upload: ${up.status}`);
       const image = ((await up.json()) as { name?: string }).name ?? name;
-      const graph = fillWorkflow(workflow, { IMAGE: image, PROMPT: prompt, SEED: seed, FRAMES: o.frames, WIDTH: o.width, HEIGHT: o.height });
+      const graph = fillWorkflow(workflow, { IMAGE: image, PROMPT: prompt, SEED: seed, FRAMES: frames, WIDTH: o.width, HEIGHT: o.height });
       const r = await f(url("/prompt"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ prompt: graph, client_id: "rowjow-town" }), signal: AbortSignal.timeout(30_000) });
       if (!r.ok) throw new Error(`ComfyUI refused the clip: ${r.status} ${(await r.text()).slice(0, 300)}`);
       const { prompt_id: id } = (await r.json()) as { prompt_id: string };
@@ -126,7 +127,7 @@ export function comfyClipMaker(baseUrl: string, workflow: unknown, o: { frames: 
           const q = new URLSearchParams({ filename: vid.filename, subfolder: vid.subfolder ?? "", type: vid.type ?? "output" });
           const v = await f(url(`/view?${q}`), { signal: AbortSignal.timeout(60_000) });
           if (!v.ok) throw new Error(`ComfyUI clip download failed: ${v.status}`);
-          return { mp4: Buffer.from(await v.arrayBuffer()), ms: Math.round((o.frames / o.fps) * 1000) };
+          return { mp4: Buffer.from(await v.arrayBuffer()), ms: Math.round((frames / o.fps) * 1000) };
         }
         if (job.status?.status_str === "success") throw new Error("ComfyUI finished but made no video file (the workflow needs a video save node).");
       }

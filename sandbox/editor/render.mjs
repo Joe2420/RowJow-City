@@ -10,7 +10,7 @@ const job = path.resolve(process.argv[3] ?? "/job");
 const inputProps = JSON.parse(readFileSync(path.join(job, "edit.json"), "utf8"));
 const browserExecutable = process.env.BROWSER || null;
 const concurrency = Number(process.env.CONCURRENCY) || Math.max(1, Math.min(8, Math.floor(cpus().length / 2)));
-const composition = await selectComposition({ serveUrl, id: "Short", inputProps, browserExecutable, logLevel: "warn" });
+const composition = await selectComposition({ serveUrl, id: process.env.COMPOSITION || "Short", inputProps, browserExecutable, logLevel: "warn" });
 let last = -1;
 await renderMedia({
   composition, serveUrl, inputProps, browserExecutable, concurrency,

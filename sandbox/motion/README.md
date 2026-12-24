@@ -1,0 +1,106 @@
+# Motion studio
+
+One 20 to 25 second vertical video from a script and a shot plan, all on this PC. It replaces AI-video backgrounds and big character movement (joe, 22 Dec 2026).
+
+**Every script is made twice, with Rex and with Koda**, so joe can choose (22 Dec 2026: "always have two versions to choose from"). One command does both:
+
+    python make.py <repo>/reference/<date>/open-tabs.json --name 8-TABS     # 8-TABS-REX.mp4 and 8-TABS-KODA.mp4 in videos/studio-samples/<date>
+    python make.py <the same> --only rex --redo clips                       # one of them again, with some steps run again
+    python make.py videos/motion/<name>                                     # one job folder with its own script.json and plan.json
+
+- The script: `"versions": ["rex", "koda"]` and `"music": {"rex": "...", "koda": "..."}`; everything else is shared.
+- The plan (`open-tabs.plan.json` next to the script): poses, shots, props and camera moves are shared. `versions.rex` and `versions.koda` hold the character, the face, the sets and the colours, and may change one pose (`"poses": {"t2": {"nudge": [...]}}`) or one shot (`"shots": {"3": {"x": 400}}`). A plan without one of the two stops with a message.
+- `--stop voice` needs no plan yet; `--stop clips` is the moment to look at the poses and set each `nudge`.
+
+Use ComfyUI's Python (`AI\ComfyUI_windows_portable\python_embeded\python.exe`): it already has torch, transformers, Pillow, SciPy and PyAV.
+
+| Step | Made with | File |
+|---|---|---|
+| voice | Qwen3-TTS on 8005, up to three sentences in one take (if it is down the run stops; `VOICE_STANDIN=1` lets Chatterbox on 8004 read instead); see below | `voice.py`, `delivery.py`, `prosody.py`, `pronounce.py` |
+| poses, sets | Z-Image-Turbo in ComfyUI: the character on a plain backdrop, each set with nobody in it | `pictures.py` |
+| cutouts | BiRefNet (MIT), ComfyUI's own background-removal node | `pictures.py` |
+| clips | Wan 2.2 5B with the FastWan LoRA (Apache-2.0), 576x832, 33 frames, 4 steps: arms and paws only. A clip whose head moves over 5% or whose colours shift is dropped and the still is used. Poses with `nudge` need no video model: a paw or a book moves as one solid piece | `clips.py` |
+| plates | Depth Anything V2 Small (Apache-2.0) and a slow 2.5D camera move | `bake.py` |
+| props | Blender EEVEE, `../blender/props.py`, see-through; kept in `videos/motion/props` and reused | `bake.py` |
+| music, sound | ACE-Step on 8002, sound effects made in code, music held under the voice, -14 LUFS | `sound.py` |
+| edit | Remotion, `../editor/src/motion/Motion.tsx`, image `rowjow-editor:motion` | `film.py` |
+
+`plan.json` times everything by spoken word: `"at": 5` is word 5 of that scene (from 0), `99` is the end of the shot.
+
+## The rhythm
+
+joe on round 9: "Rex having some pauses between phrases feels a bit off". Measured: every gap was digital silence of a fixed length, Rex's words trailed off before it, and he hesitated inside lines twice as often as Koda.
+
+- Up to three neighbouring sentences (16 words) are read in one take, so the voice makes its own rhythm. The voice server cuts text at a full stop followed by a space and puts pure silence there; `whole` in `voice.py` hides the full stop behind an invisible character, so the server needs no change.
+- Each take is cut into its sentences in the silence between them and every sentence is scored as before. One take wins for the whole group; a sentence that is bad in it may come from another take.
+- A sentence that is still weak after that gets up to ten takes of its own (`solo_*`, numbers from 100); one wins only when it is clearly better. Every chosen piece is listened to alone, so no word of its neighbour is left in it.
+- Between sentences the voice's own silence is kept inside limits: 0.14 to 0.24 s, and 0.36 to 0.48 s for a beat (punchline, worried line, new scene). Rex's are 8% shorter and Koda's 16% (`GAPS`, scaled to each one's speaking pace). `"gap"` in a `delivery` entry still sets one by hand. Hesitations inside a line are cut to 0.13 s (0.2 s with a comma).
+- No cut is hard: lines keep some of their own air, faded into soft room tone under the whole track. The music no longer jumps up in every short pause.
+- `python voice.py --rhythm <job folder> ...` prints the gaps the ear hears (24 dB under the voice) and any digital silence. Run it on an old and a new job to compare.
+
+## The voice
+
+joe chose the sound of round 5 (22 Dec 2026: "the sound of the old voice is better"). So the voice is fixed and only the delivery varies:
+
+- **Small words stay small** (joe on round 8: "the 'that' gets pronounced way more than the ending fact"). `leans_on` measures every word: a take in which a small word (that, the, it, this, so, a ...; `WEAK`) is louder or higher than the idea word loses points. In the winning take a small word that is still within 4 dB of the idea word is turned down by at most 5 dB, never in a line joe approved. The finished track is checked again, also against the scene's main idea; "LEANS on" means it still does.
+- Rex: until round 8 his description said "fast and full of swagger" and serious lines "every word weighted", so he hit every word. He now has a calmer description built like Koda's, speaks at Koda's pace since round 10 (`PACE`; 12% slower in round 9) and keeps his own timbre (same voice print).
+- One description per character (`VOICES` in `delivery.py`), the scene's mood and at most a few words for the kind of line. Long directions ("low, deep, slow") change the voice itself. So does Praat, which is gone: no pitch shifting at all.
+- `voices/koda.json` is the voice print of round 5 and `voices/rex.json` that of Rex's round-3 video (middle pitch and average colour). A take that sounds unlike it loses points. Make one with `prosody.py --print <job folder> voices/<name>.json` (the Qwen server's Python).
+- Kinds: hook, fact, worry, tease (mock-whiny, leans on its idea word, falls), list (quick and light), question, advice, plain, punch (or punchline), cta. The kind decides which take wins, the pause before the line and its loudness. `"delivery": [null, "worry", null]` overrules the guess.
+- fact: an important fact, said with certainty (joe on round 7's "forty videos ago": "sounds more like a question than an important fact"). The last 400 ms fall at least 3 semitones, and the key word is the highest and loudest word and comes down again before it ends. Name it in `delivery`; it is never guessed. Give the fact its own sentence: after a "..." the voice tends to lift it like a question.
+- No line may end going up, except a question: such a take only wins if every take does it. `python test_delivery.py` checks these rules.
+- `takes/approved.json` (`{"sentence": take}`) keeps takes joe liked, or that you picked by their pitch curve, when another line of the same video is fixed.
+- `{"kind": "plain", "gap": 0.6}` sets the silence before one line. `music_stop_scene` in the plan stops the music in the silence before that scene.
+- worry: hushed and sinking at the end, just under half a second of silence before it. Keep the pause between sentences 1 and 2 longer than any pause inside sentence 1, or they sound like one.
+- Takes are made in rounds of five: a line stops when its best take scores 3.5 or lower, or after 15 takes (20 for fact, tease and worry). Takes are kept, so a second run only makes what changed.
+- A line that stays weak can get `"speak"` in its `delivery` entry: other punctuation of the same words ("Watch the pile... shrink."), used for every second take. `{"koda": "..."}` does it for one character only. The captions keep the narration.
+- A line slower than its kind should be is hurried by at most 10%.
+
+## Every word clear
+
+joe on round 10: "getting way better, some small pronouncing errors". `pronounce.py` flags a word when the listener mishears it, is less than 50% sure of it, or when it is swallowed (under 0.085 s a syllable, 0.05 s for a small word).
+
+- Every chosen line is heard twice, in its take and alone; the finished track is heard per scene and as a whole. A misheard word counts in either hearing, an unsure or swallowed one only when both find fault with that word.
+- A flagged phrase is said again by itself: new seeds, "a little slower, every word clear", never hurried afterwards, at most 15 takes. The take with the fewest flagged words wins if it still passes the stress, ending, pause and voice checks (`fails`).
+- The listener guesses badly said words from their sentence, so a strict one hears every chosen line twice more under soft noise. A word it misses both times is `weak`; such a line gets up to 10 clearer takes. It found all the weak spots of round 10 that were known by ear. Some short words stay weak in every take.
+- A line that is only unclear in the finished track is replaced too; of at most three tracks the clearest is kept.
+- The stress is measured in the finished track as well: a line whose idea word does not stand out there, or where a small word is the loudest, gets another take.
+- `voices/lexicon.json` respells words for the voice only (`all`, `rex`, `koda`; the captions keep the script's spelling). Years need no entry: 2014 is read as "twenty fourteen". Add a word when it keeps coming back in the log.
+- `reference/pronunciation-log.jsonl` has one line per video: how many words, how many flagged and which, and what is misheard under the music. The nightly practice (`apps/api`, `pnpm studio:practice`) counts the unclear words too and takes their share times 5 off its score.
+- `python voice.py --words <job folder> ...` checks finished videos. The listener is a small model that knows English well: a word it gets right can still sound a little off.
+- Koda has Rex's calmer directions since round 11 (no "brisk"); his description and voice print did not change.
+- The music sits at least 20 dB under every spoken line, however soft (`UNDER` in `sound.py`), and makes room for the consonants.
+- A small word that is as loud as the word it leads to ("of proud") is turned down, at most 5 dB.
+- The studio starts no new take while a full-screen game is in front.
+
+## Making the ideas pop
+
+`"keys"` in a scene names the idea word of every sentence; `!` marks the scene's main idea: `["forty!", "wasn't", "thumb!"]`. Without it the starred words are used. A list with fewer keys than sentences also works: the last key is the main idea and the other sentences do not pop.
+
+- Every idea word: accent colour (`pop` in the palette), springs in when said, punch-in on the character, a soft tap, a little louder than its line. Props that are already there bump.
+- The main idea also: stands alone and bigger, rays and a shock wave behind the character, a deeper hit, a short held breath before it. One per scene, or nothing stands out.
+- Hang the matching prop on that word in the plan. `icon` has arrow, infinity, next and ticket; `word` does short text (`drop`: it falls in and bounces). `note`, `pile` (`gone`: flies away to one note), `boulder` and `shatter` (`hit`: lands or breaks), `stopwatch`, `checks` (`stops`) and `sparks` came with Rex. `tabs` (browser tabs: `pops`, and `shuts` or `fly` into a notepad, one word per tab), `notepad` (`opens`) and the `save` icon came with the open tabs; `"cringe": 11` adds an embarrassed little sound.
+- Round 10 added `dumbbell`, `shoes` (a pair that lands, or `"under": "boxes"`), `walker` (a phone on legs), `door`, `bubble` (`calm`: turns from angry red to green), `letters`, `three` (breathing rings), `ember`, the `pause` icon and `strike` on a `word`. Any prop time can hang on a word with `"when": {"at": 5}`, any sound with `"sfx": [["thud", 3]]`.
+- `"tense": 0.55` on a shot makes it colder and darker (the worried line).
+- The voice step lists every idea word with its pitch and loudness against the rest of its line; WEAK means it does not stand out.
+
+## Hands, faces and phones
+
+- A thumbs up never goes through the video model (it became a fist): give that pose `nudge`, not `gesture`.
+- Look at every gesture clip: after half a second the video model opens crossed arms and closed eyes again. `"clip_frames": 14` keeps only the good start (it then plays back and forth), or use `nudge`.
+- `"keep": "all"` on a pose (someone in bed) keeps the whole picture, pillow and blanket too, instead of cutting the character out.
+- `"face": {"pose", "box"}` marks the face in one pose; it is found in the others, and props in front move aside or shrink to keep it free. Coins fly around it.
+- The picture model likes to put a real logo on the back of a phone, also when told not to. Look at every phone; `extra` adds a sentence to a pose's prompt.
+
+Traps on the 6 GB card:
+- The music server's reserved memory grows with every day it runs (65 GB on 22 Dec 2026). Windows then ran out of virtual memory and the voice server crashed. Restart the model servers when `python` tops the list.
+- Wan's normal decode at 704x1024 hung ComfyUI for over 10 minutes. Keep the tiled decode and the small size.
+- One graphics-card job at a time: Blender next to a busy ComfyUI is many times slower.
+- The similar "Turbo" LoRA for Wan 5B is non-commercial, so it is not used.
+- After a change in `sandbox/editor`: `docker build -t rowjow-editor:motion sandbox/editor`.
+
+Measured on 22 Dec 2026 (24 s video, 9 poses, 5 sets, 10 props): voice 137 s, poses 230 s, sets 163 s, cut-outs 17 s, nine gesture clips 1186 s (first settings; now about 60 s a clip plus about 22 s to cut it out), props 125 s, music 42 s, edit 34 s, sound 2 s. The backgrounds run on the processor.
+Rex (25 s, 9 poses, 16 new props) took about 22 minutes, half of it his voice.
+The gestures are the slow part: give `gesture` to one pose per scene to stay near 20 minutes. Look at the clips: the drift check does not see a stray hand.
+Look at a new video's poses before the clips are made: `--stop clips`, then set each `nudge` in the plan.
+Examples: `reference/2026-12-22/open-tabs.json` (both characters), `koda-fact.json` and `rex-two-minutes.json`, each with its `.plan.json`.

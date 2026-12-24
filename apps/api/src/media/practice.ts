@@ -16,7 +16,7 @@ export const DEFAULT_TUNING: Tuning = { steps: 8, shift: 3, style: 0, voiceBoost
 /** Picture styles to try; 0 is the house style. */
 export const STYLES = [
   FILM_STYLE,
-  "key frame from a high-budget 3D animated feature film, stylised characters, soft global illumination, subsurface skin, cinematic depth of field, vivid color grade, vertical 9:16 composition with the main subject in the upper two thirds and a calmer lower third, sharp focus, no subtitles, no watermark",
+  "Still frame from a premium 2D animated film, bold clean ink outlines, rich cel shading, cinematic lighting with strong rim light, vivid saturated colors, expressive exaggerated acting, detailed painted background, vertical 9:16 frame with the subject in the upper two thirds, no watermark, no captions",
   "anime film key visual, crisp line art, dramatic cel shading, glowing highlights, painterly sky and background, dynamic pose, vertical 9:16 composition with the main subject in the upper two thirds and a calmer lower third, sharp focus, no subtitles, no watermark",
   "graphic-novel panel brought to life, thick ink lines, halftone textures, bold flat colors with strong spot color, high contrast, vertical 9:16 composition with the main subject in the upper two thirds and a calmer lower third, sharp focus, no subtitles, no watermark",
 ];
@@ -34,14 +34,20 @@ export function trialFor(champion: Tuning, day: number): { tuning: Tuning; knob:
   return { tuning: KNOBS[k]!(champion, Math.floor(day / KNOBS.length)), knob: ["steps", "shift", "style", "voiceBoost"][k]! };
 }
 
-/** One number per video: picture score (0-10) minus voice errors (word error rate x 10). */
-export function videoScore(pictureScores: number[], voiceWer: number[]): number {
+/** One number per video: picture score (0-10) minus voice errors (word error rate x 10) minus unclear words (their share x 5). */
+export function videoScore(pictureScores: number[], voiceWer: number[], unclearShare = 0): number {
   const pic = pictureScores.length ? pictureScores.reduce((a, b) => a + b, 0) / pictureScores.length : 5;
   const wer = voiceWer.length ? voiceWer.reduce((a, b) => a + b, 0) / voiceWer.length : 0;
-  return Math.round((pic - wer * 10) * 100) / 100;
+  return Math.round((pic - wer * 10 - unclearShare * 5) * 100) / 100;
 }
 
-export interface PracticeDay { day: string; tuning: Tuning; knob: string; score: number; kept: boolean; topic: string; look: string }
+export interface PracticeDay { day: string; tuning: Tuning; knob: string; score: number; kept: boolean; topic: string; look: string; /** words not said clearly (since 23 Dec 2026) */ unclear?: string[]; words?: number }
+
+/** The champion's scores to compare with. Days from before the word check have no unclear words in their score, so they count only while there is nothing newer. */
+export function championScores(diary: readonly PracticeDay[]): number[] {
+  const kept = diary.filter((d) => d.kept), checked = kept.filter((d) => d.unclear);
+  return (checked.length ? checked : kept).map((d) => d.score);
+}
 
 /** The trial wins only if it beats the champion's last three scores on average by 0.3, so luck alone rarely flips it. */
 export function keepTrial(trialScore: number, championScores: number[]): boolean {

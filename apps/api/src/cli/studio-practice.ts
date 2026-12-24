@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import path from "node:path";
 import { loadConfig } from "../config.js";
 import { loadDotEnv } from "../env.js";
-import { keepTrial, PRACTICE_TOPICS, practiceDir, readChampion, trialFor, type PracticeDay } from "../media/practice.js";
+import { championScores, keepTrial, PRACTICE_TOPICS, practiceDir, readChampion, trialFor, type PracticeDay } from "../media/practice.js";
 import { CHARACTERS } from "../media/director.js";
 import { pickWriterModel, writersRoom } from "../media/room.js";
 import { clock, makeOne, studioDeps } from "./studio-common.js";
@@ -35,10 +35,9 @@ const script = await writersRoom(config.OLLAMA_URL, writerModel, { host: CHARACT
 const day = new Date().toISOString().slice(0, 10);
 const file = path.join(dir, `${day}-${look}.mp4`);
 const r = await makeOne(studioDeps(config, mediaDir, () => trial.tuning), script, look, 9, file, say);
-if (!r.ok || !r.story) { say(`No scored video today:\n${r.output}`); process.exit(1); }
+if (!r.ok || !r.story || !r.pictures.length) { say(`No scored video today:\n${r.output}`); process.exit(1); }
 
-const championScores = diary.filter((d) => d.kept).map((d) => d.score);
-const kept = n === 0 || keepTrial(r.score, championScores);
+const kept = n === 0 || keepTrial(r.score, championScores(diary));
 if (kept) writeFileSync(path.join(dir, "champion.json"), JSON.stringify(trial.tuning, null, 2));
-appendFileSync(diaryFile, JSON.stringify({ day, tuning: trial.tuning, knob: trial.knob, score: r.score, kept, topic, look } satisfies PracticeDay) + "\n");
-say(`Score ${r.score} (pictures ${r.pictures.join("/")}, voice errors ${r.wer.map((w) => w.toFixed(2)).join("/") || "not checked"}). ${kept ? "Kept: these settings are the new best." : "Dropped: the best settings stay."} Video: ${file}`);
+appendFileSync(diaryFile, JSON.stringify({ day, tuning: trial.tuning, knob: trial.knob, score: r.score, kept, topic, look, unclear: r.unclear, words: r.words } satisfies PracticeDay) + "\n");
+say(`Score ${r.score} (pictures ${r.pictures.join("/")}, voice errors ${r.wer.map((w) => w.toFixed(2)).join("/") || "not checked"}, unclear words ${r.unclear.length} of ${r.words}${r.unclear.length ? `: ${r.unclear.join(", ")}` : ""}). ${kept ? "Kept: these settings are the new best." : "Dropped: the best settings stay."} Video: ${file}`);

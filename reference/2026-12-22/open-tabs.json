@@ -1,0 +1,84 @@
+{
+  "title": "Close Your Brain's Tabs",
+  "versions": ["rex", "koda"],
+  "music": {
+    "rex": "punchy funk-pop at 105 bpm, slap bass, claps; drops to just a kick under scene 3",
+    "koda": "lo-fi chillhop at 80 bpm, soft Rhodes, vinyl crackle; drums drop out for scene 3"
+  },
+  "target_seconds": 22,
+  "scenes": [
+    {
+      "heading": "Can't switch off",
+      "emotion": "curious",
+      "narration": "Lying in bed, but your brain won't switch off?",
+      "set": "dark bedroom at night, the character lying awake, little glowing browser tabs floating above the head",
+      "shots": [
+        { "camera": "medium close-up", "gesture": "lies on the pillow, eyes wide open, blinks slowly", "prop": "3D browser tabs popping open one by one above the head" }
+      ],
+      "delivery": [{ "kind": "question", "say": "curious and a little sly, clear rise at the end, stress on switch off" }],
+      "keys": ["switch off"]
+    },
+    {
+      "heading": "Too many open tabs",
+      "emotion": "playful",
+      "narration": "That's open tabs. Emails. The dentist. That thing you said in 2014.",
+      "set": "same bedroom, tabs multiplying into a messy cloud",
+      "shots": [
+        { "camera": "medium", "gesture": "counts on fingers, one by one", "prop": "3D tabs labelled EMAILS and DENTIST stacking up" },
+        { "camera": "close-up", "gesture": "slowly covers face with one hand, embarrassed", "prop": "a tab labelled 2014 sliding in with a small cringe sound" }
+      ],
+      "delivery": [
+        { "kind": "fact", "say": "certain, falling, stress on open tabs, not on that's" },
+        { "kind": "list", "say": "quick, light" },
+        { "kind": "list", "say": "quick, light" },
+        { "kind": "punchline", "say": "short beat before it, dry and embarrassed, falling" }
+      ],
+      "keys": ["open tabs", "2014"]
+    },
+    {
+      "heading": "Paper closes tabs",
+      "emotion": "calm",
+      "narration": "Here's the fix. Grab paper. Write every tab down.",
+      "set": "bedside lamp switched on, warm light, a notepad and pencil on the nightstand",
+      "shots": [
+        { "camera": "medium", "gesture": "sits up, picks up the notepad", "prop": "a 3D notepad flipping open" },
+        { "camera": "close-up", "gesture": "writes quickly with the pencil, nodding", "prop": "3D tabs flying into the notepad one by one" }
+      ],
+      "delivery": [
+        { "kind": "fact", "say": "confident, falling" },
+        { "kind": "advice", "say": "warm, slower" },
+        { "kind": "advice", "say": "warm, slower, stress on every" }
+      ],
+      "keys": ["paper", "every tab"]
+    },
+    {
+      "heading": "Saved for tomorrow",
+      "emotion": "warm",
+      "narration": "Now it's saved for tomorrow. Your brain can stop holding it.",
+      "set": "the room calm and tidy, soft moonlight, notepad back on the nightstand",
+      "shots": [
+        { "camera": "medium", "gesture": "puts the notepad down and pats it", "prop": "3D tabs closing one after another with soft clicks" },
+        { "camera": "close-up", "gesture": "relaxes shoulders and breathes out", "prop": "a 3D save icon with a gentle glow" }
+      ],
+      "delivery": [
+        { "kind": "fact", "say": "reassuring, falling, stress on saved", "speak": "Now, it's saved. For tomorrow." },
+        { "kind": "fact", "say": "calm and certain, falling, no rise" }
+      ],
+      "keys": ["saved", "stop"]
+    },
+    {
+      "heading": "Comment CLOSED",
+      "emotion": "warm",
+      "narration": "Try it tonight. Comment CLOSED tomorrow.",
+      "set": "the bedroom in warm morning light",
+      "shots": [
+        { "camera": "close-up", "gesture": "gives a thumbs up and a small wink", "prop": "3D word CLOSED with a bevel and glow" }
+      ],
+      "delivery": [
+        { "kind": "advice", "say": "friendly, falling" },
+        { "kind": "cta", "say": "friendly, falling, stress on CLOSED" }
+      ],
+      "keys": ["closed"]
+    }
+  ]
+}

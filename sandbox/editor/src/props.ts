@@ -7,11 +7,19 @@ export interface EditWord { word: string; start: number; end: number; strong: bo
 export interface EditNumber { text: string; value: number; prefix: string; suffix: string; decimals: number; start: number; end: number }
 export interface EditAct { start: number; end: number; pose: string; prop: string | null; shot: "wide" | "close" | "prop"; side: 1 | -1; mood: "bad" | "good" | "neutral"; label?: string | null }
 export interface EditChapter { n: number; lines: string[]; start: number; end: number }
+/** Text colours taken from the shot's own picture. accent: the colour block; ink: words on it; text and outline: words on the picture. */
+export interface EditPalette { accent: string; ink: string; text: string; outline: string }
+/** clip: the animated shot (without one the still gets a camera move). punchAt: jump cut closer to focus (the face), ms. */
+export interface EditShot { start: number; end: number; image: string; camera: string; clip?: string; clipMs?: number; palette?: EditPalette; punchAt?: number; focus?: { x: number; y: number } }
 export type EditProps = {
   /** "footage": stock clips cut by FFmpeg; "cartoon": Rowjow acts the script out. */
   style: "footage" | "cartoon" | "kinetic" | "sketch" | "studio" | "story";
   /** The story look: one AI picture per shot (job-folder file), shown from start to end with a camera move. */
-  story?: Array<{ start: number; end: number; image: string; camera: string; clip?: string; clipMs?: number }>;
+  story?: EditShot[];
+  /** Where the big words start (fraction of the height) while each shot is up: under the face. */
+  places?: Array<{ start: number; end: number; wordsTop: number }>;
+  /** Scene headings in the story look: a calm place off the face, in a style that suits the picture. */
+  titles?: Array<{ start: number; end: number; top: number; height: number; style: "band" | "outline" | "neon" }>;
   /** The character in the drawn looks: Rowjow (default) or one of the heroes. */
   hero?: "rowjow" | "byte" | "bull" | "spook";
   acts: EditAct[];
