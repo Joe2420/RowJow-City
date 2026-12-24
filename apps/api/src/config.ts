@@ -44,6 +44,8 @@ const Env = z.object({
    * picking sources, research reports and finance reports (LOCAL_FIRST_PURPOSES). "off" = Claude does it.
    */
   AGENT_LOCAL: z.enum(["on", "off"]).default("on"),
+  /** Let the local model also write first drafts of reports (off: qwen3:8b reports were poor in a real test). */
+  AGENT_LOCAL_WRITING: z.enum(["on", "off"]).default("off"),
   /** Self-hosted SearXNG for web search, e.g. http://127.0.0.1:8888. Empty = no search. */
   SEARXNG_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)),
   /**
