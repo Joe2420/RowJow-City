@@ -1,0 +1,5 @@
+{"scene": 0, "wordings": {
+ "A": {"narration": "Does your phone start your day?", "keys": ["phone!"], "delivery": [{"kind": "question", "breath": false, "say": "curious and a little teasing, rising at the end, stress on phone"}]},
+ "B": {"narration": "Does your phone start your day?", "keys": ["phone!"], "delivery": [{"kind": "question", "breath": false}]},
+ "C": {"narration": "Does your phone start your day for you?", "keys": ["phone!"], "delivery": [{"kind": "question", "breath": false}]}
+}}

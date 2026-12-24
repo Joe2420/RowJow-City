@@ -1,0 +1,428 @@
+{
+ "poses": [
+  {
+   "id": "n1",
+   "pose": "He holds up one crumpled sheet of white paper next to his chest with one hand and looks at the camera with one eyebrow raised and a doubtful crooked mouth.",
+   "light": "soft dusk window light and a violet rim light",
+   "backdrop": "dark violet",
+   "seed": 7,
+   "extra": "The paper is blank. "
+  },
+  {
+   "id": "n2",
+   "pose": "He holds up one hand at chest height showing exactly two fingers, index and middle finger, like the number two, playful closed-mouth smile, looking at the camera.",
+   "light": "a warm soft spotlight and a pink rim light",
+   "backdrop": "warm plum",
+   "seed": 7
+  },
+  {
+   "id": "n3",
+   "pose": "He leans in a little towards the camera with a small knowing smile, one eyebrow up, one index finger raised at chest height.",
+   "light": "a warm soft spotlight and a pink rim light",
+   "backdrop": "warm plum",
+   "seed": 7
+  },
+  {
+   "id": "n4",
+   "pose": "He holds one open hand out flat to the side at chest height, palm facing away, as if he touches a wall beside him, calm friendly face, looking at the camera.",
+   "light": "warm golden light from behind and a soft orange rim light",
+   "backdrop": "warm brown",
+   "seed": 7
+  },
+  {
+   "id": "n5",
+   "pose": "He looks calmly and certain into the camera with a gentle smile, both hands relaxed together in front of his chest.",
+   "light": "warm golden light from behind and a soft orange rim light",
+   "backdrop": "warm brown",
+   "seed": 7
+  },
+  {
+   "id": "n6",
+   "pose": "He holds a small plain wooden acoustic guitar in front of his chest, one hand on the strings, the other hand on the neck, happy curious smile, looking at the camera.",
+   "light": "fresh golden morning sunlight and a soft peach rim light",
+   "backdrop": "warm peach",
+   "seed": 7,
+   "extra": "The guitar is completely plain, without any logo or letters. "
+  },
+  {
+   "id": "n7",
+   "pose": "He gives a big clear thumbs up towards the camera with one hand at chest height, warm happy grin.",
+   "light": "fresh golden morning sunlight and a soft peach rim light",
+   "backdrop": "warm peach",
+   "seed": 7
+  }
+ ],
+ "moves": [
+  {
+   "x": 0.05,
+   "push": 0.1
+  },
+  {
+   "x": -0.04,
+   "push": 0.12
+  },
+  {
+   "y": 0.02,
+   "push": 0.16
+  },
+  {
+   "x": 0.04,
+   "push": 0.09
+  }
+ ],
+ "shots": [
+  {
+   "pose": "n1",
+   "scene": 0,
+   "at": 0,
+   "props": [
+    {
+     "prop": "speech",
+     "at": 0,
+     "until": 99,
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "text": "I CAN'T",
+     "lead": 0.1
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "n2",
+   "scene": 1,
+   "at": 0,
+   "props": [
+    {
+     "prop": "word",
+     "at": 0.8,
+     "until": 99,
+     "size": [
+      1060,
+      520
+     ],
+     "height": 4.6,
+     "x": 540,
+     "y": 350,
+     "text": "2",
+     "tall": 4.2,
+     "color": "#ffd23a",
+     "fit": 3.4,
+     "color2": "#ff4d8d",
+     "drop": true,
+     "sfx": [
+      [
+       "thud",
+       1.1
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "n3",
+   "scene": 1,
+   "at": 3,
+   "props": [
+    {
+     "prop": "speech",
+     "at": 3,
+     "until": 99,
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "text": "I CAN'T DO THIS",
+     "add": "YET",
+     "wide": 8.4,
+     "lead": 0.1,
+     "when": {
+      "at": 7.05
+     },
+     "sfx": [
+      [
+       "thud",
+       7.05
+      ],
+      [
+       "sparkle",
+       7.3
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "n4",
+   "scene": 2,
+   "at": 0,
+   "props": [
+    {
+     "prop": "wall",
+     "at": 0,
+     "until": 99,
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "lead": 0.1,
+     "when": {
+      "at": 7.3
+     },
+     "sfx": [
+      [
+       "tap",
+       3
+      ],
+      [
+       "crack",
+       7.3
+      ],
+      [
+       "sparkle",
+       8.2
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "n5",
+   "scene": 2,
+   "at": 9,
+   "props": [
+    {
+     "prop": "footprints",
+     "at": 9,
+     "until": 99,
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "lead": 0.1,
+     "when": {
+      "run": 11.6
+     },
+     "sfx": [
+      [
+       "steps",
+       9.2
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "n6",
+   "scene": 3,
+   "at": 0,
+   "props": [
+    {
+     "prop": "speech",
+     "at": 0,
+     "until": 99,
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "text": "I CAN'T ...",
+     "add": "YET",
+     "lead": 0.1,
+     "when": {
+      "at": 4.05
+     },
+     "sfx": [
+      [
+       "thud",
+       4.05
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "n7",
+   "scene": 3,
+   "at": 5,
+   "props": [
+    {
+     "prop": "word",
+     "at": 5,
+     "until": 99,
+     "size": [
+      1060,
+      520
+     ],
+     "height": 4.6,
+     "x": 540,
+     "y": 350,
+     "text": "YET",
+     "tall": 4.2,
+     "color": "#ffffff",
+     "fit": 6.6,
+     "color2": "#ff7a3c"
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  }
+ ],
+ "music_quiet_scene": 1,
+ "versions": {
+  "rex": {
+   "character": {
+    "name": "Rex",
+    "look": "Rex, a neon-green cartoon raptor dinosaur with a big rounded head, huge yellow eyes and small white teeth, wearing a plain open black bomber jacket and a thick gold chain",
+    "parts": "both arms and both hands"
+   },
+   "face": {
+    "pose": "n1",
+    "box": [
+     0.3,
+     0.25,
+     0.74,
+     0.54
+    ]
+   },
+   "sets": [
+    {
+     "id": "s1",
+     "set_prompt": "A cosy study corner inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns, at dusk: a wooden desk at the side with crumpled sheets of paper, a plain acoustic guitar leaning on a stone chair, a small lamp, violet and amber light.",
+     "seed": 5
+    },
+    {
+     "id": "s2",
+     "set_prompt": "A cosy study corner inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns, at night: a wooden desk at the side with crumpled sheets of paper, a warm soft spotlight falling on the empty middle, plum and pink light.",
+     "seed": 5
+    },
+    {
+     "id": "s3",
+     "set_prompt": "A long friendly cartoon stone hallway with round arches and big ferns, leading straight away into the distance, warm golden light shining at the far end, amber and brown light.",
+     "seed": 5
+    },
+    {
+     "id": "s4",
+     "set_prompt": "A cosy study corner inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns, in the morning: a tidy wooden desk at the side, a round window with golden sunlight streaming in, sheets of paper pinned neatly on the wall, peach and gold light.",
+     "seed": 5
+    }
+   ],
+   "palettes": [
+    {
+     "accent": "#8b5cff",
+     "accent2": "#ffb52e",
+     "dark": "#1a0f36",
+     "pop": "#ffc93a"
+    },
+    {
+     "accent": "#ff4d8d",
+     "accent2": "#ffd23a",
+     "dark": "#33102c",
+     "pop": "#ffe04a"
+    },
+    {
+     "accent": "#ffb52e",
+     "accent2": "#ff7a3c",
+     "dark": "#3a1d0a",
+     "pop": "#ffd25e"
+    },
+    {
+     "accent": "#2ed3c6",
+     "accent2": "#ff7a3c",
+     "dark": "#43240c",
+     "pop": "#5ff0df"
+    }
+   ]
+  },
+  "koda": {
+   "character": {
+    "name": "Koda",
+    "look": "Koda, a chunky cartoon red panda with thin round glasses with clear lenses and big dark brown eyes, a plain backwards orange cap, a plain purple hoodie and orange-red fur with cream cheeks"
+   },
+   "face": {
+    "pose": "n1",
+    "box": [
+     0.32,
+     0.4,
+     0.76,
+     0.585
+    ]
+   },
+   "sets": [
+    {
+     "id": "s1",
+     "set_prompt": "A cosy bedroom desk corner at dusk: a wooden desk at the side with crumpled sheets of paper, a plain acoustic guitar leaning on a chair, a small lamp, plants, a big window with a violet sky, violet and amber light.",
+     "seed": 5
+    },
+    {
+     "id": "s2",
+     "set_prompt": "A cosy bedroom desk corner at night: a wooden desk at the side with crumpled sheets of paper, a warm soft spotlight falling on the empty middle, plants, plum and pink light.",
+     "seed": 5
+    },
+    {
+     "id": "s3",
+     "set_prompt": "A long stylised cartoon hallway with wooden floor, plants and round arches, leading straight away into the distance, warm golden light shining at the far end, amber and brown light.",
+     "seed": 5
+    },
+    {
+     "id": "s4",
+     "set_prompt": "A cosy bedroom desk corner in the morning: a tidy wooden desk at the side, a big window with golden sunlight streaming in, plants, sheets of paper pinned neatly on the wall, peach and gold light.",
+     "seed": 5
+    }
+   ],
+   "palettes": [
+    {
+     "accent": "#8b5cff",
+     "accent2": "#ffc46b",
+     "dark": "#150e30",
+     "pop": "#ffd25e"
+    },
+    {
+     "accent": "#ff6fae",
+     "accent2": "#ffd23a",
+     "dark": "#2e0f2a",
+     "pop": "#ffd23a"
+    },
+    {
+     "accent": "#ffc46b",
+     "accent2": "#ff8a4c",
+     "dark": "#2c1408",
+     "pop": "#ffd25e"
+    },
+    {
+     "accent": "#38e1ff",
+     "accent2": "#ff7a59",
+     "dark": "#2a1a10",
+     "pop": "#6fe9ff"
+    }
+   ]
+  }
+ }
+}
