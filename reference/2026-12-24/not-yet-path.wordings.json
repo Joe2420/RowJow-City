@@ -1,0 +1,4 @@
+{"scene": 2, "wordings": {
+ "A": {"narration": "\"Can't\" is a wall. \"Not yet\" is a path. Same you, different story.", "keys": ["wall", "path", "different!"], "delivery": [{"kind": "plain", "speak": "Can't is a wall."}, {"kind": "plain", "speak": "Not yet is a path."}, {"kind": "fact", "breath": false}]},
+ "B": {"narration": "\"I can't\" is a wall. \"Not yet\" is a path. Same you, different story.", "keys": ["wall", "path", "different!"], "delivery": [{"kind": "plain", "speak": "I can't, is a wall."}, {"kind": "plain", "speak": "Not yet, is a path."}, {"kind": "fact", "breath": false}]}
+}}

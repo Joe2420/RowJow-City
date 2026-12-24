@@ -24,6 +24,7 @@ def captions(voice):
         for i, w in enumerate(ws):
             new = bool(line) and (len(line) == 3 or line[-1]["word"][-1] in ".!?," or sum(len(x["word"]) for x in line) + len(w["word"]) > 15 or big(line[-1]) and not big(w))
             if line and big(w) and not big(line[-1]): new = new or len(line) > 1 or w["start"] - line[0]["start"] > 0.4
+            if line and w.get("key") and not line[-1].get("key") and i + 1 < len(ws) and ws[i + 1].get("key") and w["word"][-1] not in ".!?,": new = True  # an idea of two words is wide when it pops
             if new: out.append(line); line = []
             line.append(w)
         if line: out.append(line)

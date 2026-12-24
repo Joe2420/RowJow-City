@@ -338,7 +338,7 @@ def record(script, job, seed=11, takes=5, most=15):
         rate(); save()
     def rate():
         for l in todo:
-            for t in l.get("takes", []) + l.get("solo", []): t.update(leans_on(l["text"], l["key"], t)); t["score"] = score(None if t.get("silent") else t, l["kind"], vp, t["wrong"], t["key_gap"], level[0], PACE.get(look, 1.0), MIDDLE.get(look)); t["score"] = round(t["score"] + 8.0 * sum(f["why"] != "misheard" for f in flags(t)) + 10.0 * bool(t.get("track_stress")) + 4.0 * t.get("dips", 0) * (l["scene"] == 0), 2)  # the first line is the hook: a stop inside it sounds unsure
+            for t in l.get("takes", []) + l.get("solo", []): t.update(leans_on(l["text"], l["key"], t)); t["score"] = score(None if t.get("silent") else t, l["kind"], vp, t["wrong"], t["key_gap"], level[0], PACE.get(look, 1.0), MIDDLE.get(look), l["scene"] == 0); t["score"] = round(t["score"] + 8.0 * sum(f["why"] != "misheard" for f in flags(t)) + 10.0 * bool(t.get("track_stress")) + 4.0 * t.get("dips", 0) * (l["scene"] == 0), 2)  # the first line is the hook: a stop inside it sounds unsure
     def flags(t):
         """The words of a take that are not clear: in two hearings (in its take and alone), and in the finished track if it was tried there."""
         a, b = ({int(i): f for i, f in t.get(k, {}).items()} for k in ("heard1", "heard2")); return list({**(agree(a, b) if "heard2" in t else a), **{int(i): f for i, f in t.get("in_track", {}).items()}}.values())

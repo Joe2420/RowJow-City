@@ -2,7 +2,7 @@
 import os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from delivery import KINDS, choose, groups, keys, kinds, leans_on, lines, pause, score
+from delivery import KINDS, choose, groups, keys, kinds, leans_on, lines, pause, score, unlike
 from pronounce import agree, fails, log, rejoin, respell, why, year
 from prosody import ending
 from voice import audible, last_border, lay, misheard, quiet_runs, settle, shorten_pauses, split, whole
@@ -138,6 +138,25 @@ def test_a_clearer_take_must_pass_the_other_checks():
 def test_a_last_small_word_starts_at_the_dip():
     x = np.concatenate([tone(0.4), 0.1 * tone(0.06), tone(0.2), air(0.1)]); assert abs(last_border(x, SR, 0.0, 0.66) - 0.43) < 0.03
     assert last_border(np.concatenate([tone(0.6), air(0.1)]), SR, 0.0, 0.6) is None
+
+
+def test_an_opening_has_a_calm_melody_and_a_clear_first_word():
+    up = {"end": 5.0, "rise": 5.0}; words = lambda first: {"words": [[first, 5.0], [-15, 6.0], [-16, 7.0], [-14, 8.0]]}; cost = lambda m, kind="question", opening=True: score({**BASE, **up, **m}, kind, None, 0, opening=opening)
+    assert cost({"range": 11.6}) < cost({"range": 14.0}) < cost({"range": 17.0})  # joe picked the flatter opening twice
+    assert cost({"range": 14.0}, opening=False) > cost({"range": 11.6}, opening=False)  # every question, also later ones
+    assert cost(words(-15)) == cost(words(-20)) < cost(words(-25)) and cost(words(-25), opening=False) == cost(words(-15), opening=False)  # "Want to" was 9 dB too soft
+    assert cost(words(None)) > cost(words(-15))
+
+
+def test_a_silent_take_has_no_voice_to_compare():
+    assert unlike({"silent": True, "take": 3}, {"middle": 7, "colour": [1.0], "spread": [1.0]}) == 0.0 and fails({"silent": True}, "punch", 0.0)  # Rex's "Three." crashed the whole run
+
+
+def test_an_idea_of_two_words_gets_a_caption_line_of_its_own():
+    from film import captions
+    w = lambda *t: [{"word": x, "start": i * 0.3, "end": i * 0.3 + 0.3, "key": k} for i, (x, k) in enumerate(t)]; got = lambda *t: [[x["text"] for x in r["words"]] for r in captions({"scenes": [{"words": w(*t)}]})]
+    assert got(("Add", 0), ("two", 1), ("words.", 1)) == [["Add"], ["two", "words"]]  # all three popped right to the edge of the picture
+    assert got(("is", 0), ("a", 0), ("path.", 1)) == [["is", "a", "path"]]
 
 
 def test_the_log_keeps_one_line_per_video():
