@@ -874,7 +874,7 @@ def sunrise(root, n, p):
     """A sun that rises over a hill between `at` and `at` + `run` seconds; its rays turn slowly and the sky glows warmer."""
     g = empty("sunrise", root); hit, run = p.get("at", 0.2), p.get("run", 1.2); sun_c, ray_c = p.get("color", "#ffc93a"), p.get("color2", "#ff8a3d")
     circle = lambda r, k=72: [(r * math.cos(2 * math.pi * j / k), r * math.sin(2 * math.pi * j / k)) for j in range(k)]
-    hill = soft([(3.4 * math.cos(math.pi * k / 40), -3.7 + 2.3 * math.sin(math.pi * k / 40)) for k in range(41)], 2)  # a round green hill, the sun comes up behind it
+    hill = soft([(3.4 * math.cos(math.pi * k / 40), -2.7 + 1.3 * math.sin(math.pi * k / 40)) for k in range(41)], 2)  # a round green hill, low enough to stay off the head; the sun comes up behind it
     plate("hill", [hill], 0.5, 0.18, mat("hill", p.get("hill", "#4fbf6a"), 0.05, 0.45, 0.35, coat=0.5), g).location.y = -0.6
     sun = empty("sun", g); plate("disc", [circle(1.55)], 0.4, 0.12, mat("sun", sun_c, 0, 0.3, 2.0), sun)
     rays = empty("rays", sun); rm = mat("ray", ray_c, 0, 0.4, 1.6)
@@ -883,7 +883,7 @@ def sunrise(root, n, p):
     halo = plate("halo", [circle(2.4)], 0.05, 0.01, mat("halo", ray_c, 0, 0.6, 0.45), sun); halo.location.y = 0.4
     for f in range(n + 1):
         t = f / FPS; u = min(1, max(0, (t - hit) / run)); u = 1 - (1 - u) ** 3
-        key(sun, f, (0, 0.1, -3.3 + 3.2 * u), (0, 0, 0), max(0.001, 0.85 + 0.15 * u + 0.03 * math.sin(t * 3)))
+        key(sun, f, (0, 0.1, -2.0 + 1.9 * u), (0, 0, 0), max(0.001, 0.3 + 0.7 * u + 0.03 * u * math.sin(t * 3)))  # small at first, so it never shows under the hill
         key(rays, f, rot=(0, 12 * t, 0), scale=max(0.001, u * (1 + 0.06 * math.sin(t * 5))))
         key(g, f, (0, 0, 0.05 * math.sin(t * 2)), (0, 0, p.get("turn", 0) + 3 * math.sin(t * 1.1)), max(0.001, spring(t * 2 + p.get("lead", 0))))
 

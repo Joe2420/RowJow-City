@@ -65,15 +65,17 @@
      "x": 540,
      "y": 330,
      "when": {
-      "run": 1
+      "at": 0
      },
+     "run": 0.7,
      "lead": 0.1,
      "sfx": [
       [
        "swish",
        0.3
       ]
-     ]
+     ],
+     "fill": 0
     }
    ],
    "scale": 1.05,
@@ -126,8 +128,9 @@
      "x": 540,
      "y": 330,
      "when": {
-      "run": 11
+      "at": 10
      },
+     "run": 0.7,
      "lead": 0.1,
      "sfx": [
       [
@@ -151,11 +154,11 @@
      "until": 99,
      "size": [
       900,
-      640
+      760
      ],
-     "height": 6.6,
+     "height": 7.6,
      "x": 540,
-     "y": 330,
+     "y": 345,
      "when": {
       "run": 7
      },
@@ -232,7 +235,7 @@
   "koda": {
    "character": {
     "name": "Koda",
-    "look": "Koda, a chunky cartoon red panda with thin round wire glasses with completely clear, colourless see-through lenses and big dark brown eyes, a plain orange cap worn backwards (the brim points to the back of his head), a plain purple hoodie and orange-red fur with cream cheeks"
+    "look": "Koda, a chunky cartoon red panda with thin round glasses with clear lenses and big dark brown eyes, a plain backwards orange cap, a plain purple hoodie and orange-red fur with cream cheeks"
    },
    "sets": [
     {
