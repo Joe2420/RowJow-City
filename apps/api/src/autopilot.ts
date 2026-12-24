@@ -198,6 +198,17 @@ export async function townhallTrigger(q: Db | pg.PoolClient, pace: Pace, now = n
       "SELECT 1 FROM audit_events WHERE action = 'task.transition' AND outcome = 'succeeded' AND ($1::timestamptz IS NULL OR occurred_at > $1) LIMIT 1", [last],
     )).rowCount;
   if (!reportsWaiting && !due) return { call: false, why: "No finished reports are waiting. The next Townhall starts within a minute of the Auditor accepting one.", reportsWaiting };
+  // The look-back joins the work that is being done right now, instead of being paid for on its own an hour
+  // earlier. At most a day: on the 1st, when everything starts at once, that saves a whole Townhall.
+  if (!reportsWaiting) {
+    const dueSince = Math.max(last ? new Date(last).getTime() + LOOKAHEAD_DAYS * 86_400_000 : 0, Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const busy = !!(await q.query(
+      `SELECT 1 FROM tasks t WHERE t.status IN ('assigned','in_progress','review')
+          AND NOT EXISTS (SELECT 1 FROM kill_switches k WHERE k.active AND k.scope_type = 'project' AND k.scope_id = t.project_id::text) LIMIT 1`)).rowCount;
+    if (busy && now.getTime() - dueSince < 86_400_000) {
+      return { call: false, why: "The weekly look-back is due. It waits, a day at most, for the work that is under way, so both share one Townhall.", reportsWaiting };
+    }
+  }
   if (reportsWaiting && reportsWaiting < TOWNHALL_MIN_REPORTS) {
     const oldest = (await q.query<{ at: Date | null }>(`SELECT min(t.updated_at) AS at FROM tasks t WHERE ${UNDISCUSSED_SQL}`)).rows[0]?.at ?? null;
     const waitedMs = oldest ? now.getTime() - new Date(oldest).getTime() : 0;

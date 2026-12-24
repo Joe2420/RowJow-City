@@ -12,7 +12,7 @@ import { requireAgent } from "../auth.js";
 import { withTransaction, type Db } from "../db.js";
 import { loadPolicyInput } from "../facts.js";
 import { activeLessons, recordUses, withLessons } from "../lessons.js";
-import { ModelUnavailable, type ModelResult } from "../gateway/model.js";
+import { ModelUnavailable, providerProblem, type ModelResult } from "../gateway/model.js";
 import { brief } from "../department-draft.js";
 import { BUILT_IN } from "../departments.js";
 import { GatewayError } from "../gateway/web.js";
@@ -82,7 +82,7 @@ export async function taskFor(db: pg.PoolClient | Db, agentId: string, taskId: s
  * A task's own allowance: how many paid or outbound gateway calls it has made, and what its model
  * calls cost, since the owner last moved it. Past either limit the call is refused, so a task that
  * keeps going round (a review that never passes, a step that keeps failing) stops and waits for
- * the owner instead of spending the month's budget.
+ * the owner instead of spending the month's budget. Asking while the model provider is down doesn't count.
  */
 export async function taskAllowance(db: pg.PoolClient | Db, taskId: string, limits: { maxCalls: number; maxUsd: number }): Promise<{ calls: number; usd: number; over: boolean }> {
   const r = await db.query<{ calls: number; usd: string }>(
@@ -91,7 +91,8 @@ export async function taskAllowance(db: pg.PoolClient | Db, taskId: string, limi
         WHERE target_type = 'task' AND target_id = $1 AND action = 'task.transition' AND actor_type = 'owner' AND outcome = 'succeeded')
      SELECT (SELECT count(*)::int FROM audit_events, since
               WHERE target_type = 'task' AND target_id = $1 AND occurred_at > since.at
-                AND action IN ('gateway.model.invoke', 'gateway.web.search', 'gateway.web.fetch') AND outcome IN ('succeeded', 'failed')) AS calls,
+                AND action IN ('gateway.model.invoke', 'gateway.web.search', 'gateway.web.fetch') AND outcome IN ('succeeded', 'failed')
+                AND NOT args_summary ? 'provider') AS calls,
             (SELECT COALESCE(sum(amount), 0) FROM cost_entries, since
               WHERE task_id = $1::uuid AND kind = 'actual' AND occurred_at > since.at) AS usd`,
     [taskId],
@@ -144,7 +145,7 @@ export async function authorise(
     ...(req.costUsd !== undefined ? { costEstimate: req.costUsd } : {}),
     projectId: req.target.projectId, provider: req.provider ?? null,
   }, stopFile);
-  const cur = await tx.query<{ id: string; currency: string }>("SELECT id, currency FROM budgets WHERE id = ANY($1::uuid[])", [input.budgets.map((b) => b.id)]);
+  const cur = await tx.query<{ id: string; currency: string; scope_type: string }>("SELECT id, currency, scope_type FROM budgets WHERE id = ANY($1::uuid[])", [input.budgets.map((b) => b.id)]);
   const currency = new Map(cur.rows.map((r) => [r.id, r.currency]));
   // Express every budget in USD for the check (the estimate is in USD).
   const budgets = input.budgets.map((b) => {
@@ -154,7 +155,13 @@ export async function authorise(
   });
   const decision = checkPolicy({ ...input, budgets });
   if (decision.outcome !== "allow") {
-    const reason = decision.outcome === "deny" ? decision.reason : "needs_approval";
+    let reason: string = decision.outcome === "deny" ? decision.reason : "needs_approval";
+    // Only this project is out of money: that is about its own work, so the agent goes on with its other tasks.
+    if (reason === "budget_exhausted") {
+      const ofProject = new Set(cur.rows.filter((r) => r.scope_type === "project").map((r) => r.id));
+      const rest = checkPolicy({ ...input, budgets: budgets.filter((b) => !ofProject.has(b.id)) });
+      if (rest.outcome !== "deny") reason = "project_budget_used_up";
+    }
     await recordAudit(tx, { actorType: "agent", actorId: agentId, action: `gateway.${req.capability}`, targetType: req.target.type, targetId: req.target.id, args: { reason }, outcome: "refused" });
     return { ok: false, reason };
   }
@@ -162,7 +169,7 @@ export async function authorise(
 }
 
 export function refuse(reply: FastifyReply, reason: string) {
-  const status = reason === "task_not_found_or_not_yours" ? 404 : reason === "budget_exhausted" || reason === "emergency_stop" || reason === "task_limit_reached" ? 409 : 403;
+  const status = reason === "task_not_found_or_not_yours" ? 404 : reason === "budget_exhausted" || reason === "project_budget_used_up" || reason === "emergency_stop" || reason === "task_limit_reached" ? 409 : 403;
   return reply.code(status).send({ error: reason });
 }
 
@@ -214,6 +221,7 @@ export function gatewayRoutes({ config, db, model, search, fetchPage, tracer }: 
       const started = Date.now();
       let result: Awaited<ReturnType<typeof model.complete>> | null = null;
       let failure: string | null = null;
+      let down: ReturnType<typeof providerProblem> = null;
       /** Declined calls are billed too; they are booked alongside the answer. */
       const declined: Array<{ model: string; usage: ModelResult["usage"] }> = [];
       const ask = (m: string | undefined) => model.complete({ system, messages: b.messages, maxTokens: b.maxTokens, effort: b.effort, jsonSchema: b.jsonSchema, model: m, cacheChars: b.cacheChars });
@@ -223,7 +231,8 @@ export function gatewayRoutes({ config, db, model, search, fetchPage, tracer }: 
           failure = null;
           break;
         } catch (e) {
-          failure = e instanceof ModelUnavailable ? e.message : `Model call failed: ${(e as Error).message}`;
+          down = providerProblem(e);
+          failure = down ? down.detail : e instanceof ModelUnavailable ? e.message : `Model call failed: ${(e as Error).message}`;
           if (e instanceof ModelUnavailable && e.spent) declined.push(e.spent);
           // Only a safety decline on the cheaper routed model moves the step up to the main model.
           if (!(m && e instanceof ModelUnavailable && e.refusal)) break;
@@ -261,7 +270,7 @@ export function gatewayRoutes({ config, db, model, search, fetchPage, tracer }: 
         }
         await recordAudit(tx, {
           actorType: "agent", actorId: agentId, action: "gateway.model.invoke", targetType: b.taskId ? "task" : "townhall", targetId: (b.taskId ?? b.meetingId)!,
-          args: { purpose: b.purpose, model: result?.model ?? routed ?? model.model, ...(lessons.length ? { lessons: lessons.map((l) => l.id) } : {}), ...(declined.length ? { declinedOn: declined.map((d) => d.model) } : {}), costUsd: Number(actual.toFixed(6)), tokensOut: result?.usage.output_tokens ?? 0, ...(failure ? { error: failure } : {}) },
+          args: { purpose: b.purpose, model: result?.model ?? routed ?? model.model, ...(lessons.length ? { lessons: lessons.map((l) => l.id) } : {}), ...(declined.length ? { declinedOn: declined.map((d) => d.model) } : {}), costUsd: Number(actual.toFixed(6)), tokensOut: result?.usage.output_tokens ?? 0, ...(failure ? { error: failure } : {}), ...(down ? { provider: down.cause } : {}) },
           outcome: result ? "succeeded" : "failed",
         });
       });
@@ -273,6 +282,8 @@ export function gatewayRoutes({ config, db, model, search, fetchPage, tracer }: 
         if (result) tracer.record({ ...base, model: result.model, usage: usage(result.usage), costUsd: costUsd(result.model, result.usage), output: result.text });
         else tracer.record({ ...base, model: routed ?? model.model, usage: { input: 0, output: 0 }, costUsd: 0, error: failure });
       }
+      // The provider answers nobody: the agent waits and asks again, and nothing is wrong with its task.
+      if (down) return reply.code(503).send({ error: "model_unavailable", detail: down.detail });
       if (!result) return reply.code(502).send({ error: "model_failed", detail: failure });
       return { text: result.text, model: result.model, stopReason: result.stopReason, costUsd: Number(actual.toFixed(6)) };
     });
@@ -331,17 +342,21 @@ export function gatewayRoutes({ config, db, model, search, fetchPage, tracer }: 
 
     // ---- Task context, sources and reports --------------------------------
     // Work waiting for this agent: tasks it leads or is assigned (open), or reviews (auditors).
+    // Work of a project that is paused or has spent its budget is held back: offered, it would only be
+    // refused, and an agent stops at a refusal, so all its other tasks would wait behind it.
+    const heldBack = `EXISTS (SELECT 1 FROM kill_switches k WHERE k.active AND k.scope_type = 'project' AND k.scope_id = project_id::text)
+        OR EXISTS (SELECT 1 FROM budgets b WHERE b.status = 'active' AND b.hard_stop AND b.scope_type = 'project' AND b.scope_id = project_id::text AND b.spent_actual >= b.limit_amount)`;
     app.get("/tasks", async (req) => {
       const agentId = me(req);
       const a = await db.query<{ role: string }>("SELECT role FROM agents WHERE id = $1", [agentId]);
       if (a.rows[0]?.role === "auditor") {
         return (await db.query(
-          "SELECT id, title, status FROM tasks WHERE status = 'review' AND NOT ($1 = ANY(assignees)) AND lead_agent_id IS DISTINCT FROM $1 ORDER BY priority, updated_at",
+          `SELECT id, title, status FROM tasks WHERE status = 'review' AND NOT ($1 = ANY(assignees)) AND lead_agent_id IS DISTINCT FROM $1 AND NOT (${heldBack}) ORDER BY priority, updated_at`,
           [agentId],
         )).rows;
       }
       return (await db.query(
-        "SELECT id, title, status FROM tasks WHERE status IN ('assigned','in_progress') AND $1 = ANY(assignees) ORDER BY priority, updated_at",
+        `SELECT id, title, status FROM tasks WHERE status IN ('assigned','in_progress') AND $1 = ANY(assignees) AND NOT (${heldBack}) ORDER BY priority, updated_at`,
         [agentId],
       )).rows;
     });

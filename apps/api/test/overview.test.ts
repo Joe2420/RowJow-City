@@ -68,6 +68,33 @@ describe("alerts", () => {
     await spend(0);
   });
 
+  it("says in plain words why the models don't answer, until one does", async () => {
+    const asked = (outcome: "failed" | "succeeded", args: Record<string, unknown>) => recordAudit(ctx.db, { actorType: "agent", action: "gateway.model.invoke", args, outcome });
+    await asked("failed", { model: "claude-opus-5-5", provider: "credit" });
+    expect(await alerts()).toMatchObject([{ level: "urgent", title: "The agents wait: no model credit left", detail: expect.stringContaining("Anthropic Console"), open: { kind: "settings" } }]);
+    await asked("succeeded", { model: "claude-opus-5-5" });
+    expect(await alerts()).toEqual([]);
+    // Busy or offline for a moment is normal; only a long one is worth telling.
+    await asked("failed", { model: "claude-opus-5-5", provider: "busy" });
+    expect(await alerts()).toEqual([]);
+    await asked("succeeded", { model: "claude-opus-5-5" });
+    // A failure of one single call is no trouble with the provider.
+    await asked("failed", { model: "claude-opus-5-5", error: "The model declined." });
+    expect(await alerts()).toEqual([]);
+  });
+
+  it("tells when a Townhall or a review got stuck for more than a day", async () => {
+    const id = (await q<{ id: string }>("INSERT INTO townhall_meetings (title, status, called_by, period_start, created_at) VALUES ('Weekly', 'preparing', 'owner', now() - interval '9 days', now() - interval '2 days') RETURNING id"))[0]!.id;
+    const t = (await q<{ id: string }>("INSERT INTO tasks (title, requested_by, department_id, status, updated_at) VALUES ('Old report', 'owner', $1, 'review', now() - interval '2 days') RETURNING id", [staff.departmentId]))[0]!.id;
+    expect(await titles()).toEqual(expect.arrayContaining(["The Townhall has been stuck for over a day", "A report has waited over a day for the Auditor"]));
+    await q("UPDATE budgets SET spent_actual = 14.96 WHERE scope_id = 'anthropic'");
+    expect(await titles()).toEqual(["The model budget is used up"]); // that is the reason, and enough to say
+    await q("UPDATE budgets SET spent_actual = 0 WHERE scope_id = 'anthropic'");
+    await q("DELETE FROM townhall_meetings WHERE id = $1", [id]);
+    await q("UPDATE tasks SET status = 'cancelled' WHERE id = $1", [t]);
+    expect(await alerts()).toEqual([]);
+  });
+
   it("warns when the latest backup failed, until one succeeds", async () => {
     const run = (outcome: "failed" | "succeeded") => recordAudit(ctx.db, { actorType: "system", action: "backup.run", args: { error: "disk full" }, outcome });
     await run("failed");

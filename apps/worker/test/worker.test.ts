@@ -3,7 +3,8 @@ import { runResearch } from "../src/research.js";
 import { runReview } from "../src/review.js";
 import { TownError, type StoredReport, type StoredSource, type TaskInfo, type Town } from "../src/town.js";
 import { workPass } from "../src/work.js";
-import { departmentPass, haltWait, lanePass } from "../src/serve.js";
+import { departmentPass, haltWait, lanePass, retryWait } from "../src/serve.js";
+import { patient } from "../src/patient.js";
 import { fitIdeas, pickByRules, runPaper } from "../src/paper-trader.js";
 import type { PaperBrief, PaperIdea } from "../src/town.js";
 
@@ -185,6 +186,57 @@ describe("work pass (auto-start)", () => {
     expect(failed).toEqual(["t"]);
     expect(r.halted).toBeNull();
     expect(f.moves.some((m) => m.startsWith("blocked"))).toBe(false);
+  });
+
+  it("waits in the middle of a task while the models or the budget are gone, instead of starting it over", async () => {
+    const f = fakeTown([GOOD]);
+    const answer = f.town.model;
+    const errors = [new TownError(503, "model_unavailable", "Anthropic is too busy"), new TownError(503, "model_unavailable", "Anthropic is too busy"), new TownError(409, "budget_exhausted", "x")];
+    f.town.model = async (r) => { if (r.purpose === "write report" && errors.length) throw errors.shift()!; return answer(r); };
+    const waits: number[] = [];
+    const said: string[] = [];
+    const town = patient(f.town, (l) => said.push(l), async (ms) => { waits.push(ms / 60_000); });
+    const r = await workPass(town, idleAuditor(), () => {});
+    expect(r).toMatchObject({ did: 1, halted: null });
+    expect(f.prompts).toEqual(["plan", "pick sources", "write report"]);
+    expect(f.moves.at(-1)).toBe("review");
+    expect(waits).toEqual([1, 2, 4]);
+    expect(said[0]).toMatch(/too busy.*waits/);
+  });
+
+  it("does not wait for an emergency stop or for an error of one call", async () => {
+    for (const e of [new TownError(409, "emergency_stop", "x"), new TownError(502, "model_failed", "x"), new Error("x")]) {
+      const f = fakeTown([]);
+      f.town.model = async () => { throw e; };
+      await expect(patient(f.town, () => {}, async () => { throw new Error("waited"); }).model({ purpose: "plan", system: "", user: "", maxTokens: 1, effort: "low" })).rejects.toBe(e);
+    }
+  });
+
+  it("without waiting, unavailable models stop the pass and never block the task", async () => {
+    const f = fakeTown([GOOD]);
+    f.town.model = async () => { throw new TownError(503, "model_unavailable", "no credit"); };
+    const retries = new Map([["t", 2]]);
+    const r = await workPass(f.town, idleAuditor(), () => {}, { retries });
+    expect(r.halted).toMatch(/models/i);
+    expect(f.moves.some((m) => m.startsWith("blocked"))).toBe(false);
+  });
+
+  it("parks a task whose own project has no money left, with what to do about it", async () => {
+    const f = fakeTown([GOOD]);
+    f.town.model = async () => { throw new TownError(409, "project_budget_used_up", "x"); };
+    expect((await workPass(f.town, idleAuditor(), () => {})).halted).toBeNull();
+    expect(f.moves.at(-1)).toMatch(/^blocked:.*project's own budget/);
+  });
+
+  it("tries a failing review or Townhall less and less often, up to once a day", () => {
+    expect([1, 2, 3, 4, 5, 50].map((n) => retryWait(n) / 60_000)).toEqual([10, 40, 160, 640, 1440, 1440]);
+  });
+
+  it("tells when an item went well, so its earlier failures are forgotten", async () => {
+    const f = fakeTown([GOOD]);
+    const ok: string[] = [];
+    await workPass(f.town, idleAuditor(), () => {}, { onDone: (id) => ok.push(id) });
+    expect(ok).toEqual(["t"]);
   });
 
   it("skips tasks waiting for a retry", async () => {
