@@ -562,23 +562,32 @@ def soft(pts, times=2):
 
 
 def dumbbell(root, n, p):
-    """A dumbbell nobody has touched for a long time: a cobweb with a little spider on it."""
-    g = empty("db", root); steel, disc, edge = mat("steel", "#cfd6e4", 0.9, 0.25), mat("disc", p.get("color", PINK), 0.1, 0.3, 0.35, coat=1), mat("edge", p.get("color2", PURPLE), 0.2, 0.3, 0.5, coat=1); web = mat("web", "#ffffff", 0, 0.6, 0.9)
+    """A dumbbell nobody has touched for a long time: a cobweb with a little spider on it. With `at` it first pumps up and down, shiny and new, and on that
+    second it drops dead: the web shoots over it and the spider falls in."""
+    g = empty("db", root); at = p.get("at"); net = empty("web", g); steel, disc, edge = mat("steel", "#cfd6e4", 0.9, 0.25), mat("disc", p.get("color", PINK), 0.1, 0.3, 0.35, coat=1), mat("edge", p.get("color2", PURPLE), 0.2, 0.3, 0.5, coat=1); web = mat("web", "#ffffff", 0, 0.6, 0.9)
     def roll(x, r, d, m):
         bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=r, depth=d, location=(x, 0, 0), rotation=(0, math.radians(90), 0)); o = bpy.context.object; o.parent = g; o.data.materials.append(m); b = o.modifiers.new("b", "BEVEL"); b.width, b.segments = 0.09, 4; o.data.polygons.foreach_set("use_smooth", [True] * len(o.data.polygons)); return o
     roll(0, 0.24, 4.6, steel)
     for s in (-1, 1): roll(s * 1.75, 1.5, 0.62, disc); roll(s * 2.4, 1.15, 0.55, edge); roll(s * 2.85, 0.32, 0.4, steel)
     c = (0.35, -0.55, 0.62); spokes = [(1.25 + 0.35 * (k % 2), math.radians(36 * k + 8)) for k in range(10)]; tip = lambda k, q: (c[0] + spokes[k % 10][0] * q * math.cos(spokes[k % 10][1]), c[1], c[2] + spokes[k % 10][0] * q * math.sin(spokes[k % 10][1]))
-    for k in range(10): wire("spoke", [c, tip(k, 1.08)], 0.022, web, g)
+    for k in range(10): wire("spoke", [c, tip(k, 1.08)], 0.022, web, net)
     for q in (0.3, 0.52, 0.76, 1.0):
         pts = []
         for k in range(10): a, b = tip(k, q), tip(k + 1, q); pts += [a, ((a[0] + b[0]) / 2 * 0.92 + c[0] * 0.08, c[1], (a[2] + b[2]) / 2 * 0.92 + c[2] * 0.08)]
-        wire("ring", pts, 0.018, web, g, True)
+        wire("ring", pts, 0.018, web, net, True)
     sp = empty("spider", g); ink = mat("ink", "#1a1430", 0, 0.4, coat=1); bpy.ops.mesh.primitive_uv_sphere_add(radius=0.24); o = bpy.context.object; o.parent = sp; o.data.materials.append(ink); white = mat("eye", "#ffffff", 0, 0.3, 0.6)
     for s in (-1, 1):
         bpy.ops.mesh.primitive_uv_sphere_add(radius=0.08, location=(s * 0.09, -0.2, 0.06)); e = bpy.context.object; e.parent = sp; e.data.materials.append(white)
         for j in range(3): wire("leg", [(s * 0.15, 0, 0.05), (s * 0.4, 0, 0.18 - 0.14 * j), (s * 0.5, 0, -0.1 - 0.14 * j)], 0.025, ink, sp)
     line = wire("thread", [(0, 0, 0), (0, 0, 3)], 0.014, web, sp)
+    if at is not None:
+        for f in range(n + 1):
+            t, u = f / FPS, f / FPS - at; grow = max(0.001, spring(t * 1.9 + p.get("lead", 0)))
+            up = 0.75 * abs(math.sin(math.pi * t / 0.42)) - 0.1; fall = min(1, max(0, (u + 0.1) / 0.1)); hit = math.exp(-9 * max(0, u)) * math.sin(u * 38) if u > 0 else 0
+            key(g, f, (0, 0, up * (1 - fall) - 0.45 * fall + 0.22 * hit), (4 * math.sin(t * 7) * (1 - fall), 0, (10 * math.sin(t * 7.5)) * (1 - fall) - 14 * fall + 5 * hit), grow)
+            key(net, f, (c[0] * (1 - max(0.001, spring(u * 2.4))), c[1] * (1 - max(0.001, spring(u * 2.4))), c[2] * (1 - max(0.001, spring(u * 2.4)))), (0, 0, 0), max(0.001, spring(u * 2.4)) if u > 0 else 0.001)
+            key(sp, f, (-0.75, -0.8, 3.5 - 4.55 * out(u / 0.45) + 0.07 * math.sin(t * 5)), (0, 10 * math.sin(t * 6), 0), 1.0 if u > 0 else 0.001)
+        return
     for f in range(n + 1):
         t = f / FPS; key(g, f, (0, 0, 0.08 * math.sin(t * 2)), (6 * math.sin(t * 1.6), 5 * math.sin(t * 1.1), -16 + 10 * math.sin(t * 1.3)), max(0.001, spring(t * 1.9 + p.get("lead", 0)))); key(sp, f, (-0.75, -0.8, -0.35 - 0.7 * out(t / 1.6) + 0.07 * math.sin(t * 5)), (0, 6 * math.sin(t * 3), 0))
 

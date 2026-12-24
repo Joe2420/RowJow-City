@@ -2,7 +2,7 @@
 words. The voice itself never changes: every take uses the character's one description (round 5's; joe, 22 Dec 2026: "the sound of the old voice is
 better"), plus at most a few words about the kind. The kind mainly decides which take is chosen, the pause before the line and its loudness.
 A scene can overrule the guess with "delivery", one entry per sentence: a kind, null (keep the guess) or {"kind": "hook", "say": "a few words", "gap": seconds of silence before it, "speak": the line written for the voice,
-used for every second take: a full stop after the idea word puts the stress on it ("Now, it's saved. For tomorrow.")}."""
+used for every second take, "breath": false = no held breath before a main idea: a full stop after the idea word puts the stress on it ("Now, it's saved. For tomorrow.")}."""
 import json, os, re
 
 VOICES = {"koda": "a warm, slightly nasal young man, relaxed and playful, with a dry deadpan wit",
@@ -69,7 +69,7 @@ def lines(script):
         for t, k, o, w in zip(sentences(sc["narration"]), row, given, key):
             mood = KINDS[k].get("mood") or {**MOOD, **MOODS.get(script["look"], {})}.get(sc["emotion"], sc["emotion"]); own = o if isinstance(o, dict) else {}; hints = ["", own["say"], own["say"]] if own.get("say") else KINDS[k]["hint"]
             part.append({"text": t, "kind": k, "key": w, "say": [f"{who}. Delivery: {mood}{', ' + h if h else ''}." for h in hints]})
-            for q in ("gap", "speak"):
+            for q in ("gap", "speak", "breath"):
                 v = own[q].get(script["look"]) if isinstance(own.get(q), dict) else own.get(q)  # {"koda": ...}: for one character only
                 if v is not None: part[-1][q] = v
         out.append(part)
@@ -216,7 +216,7 @@ def score(m, kind, vp, wrong, key_gap=None, level=None, pace=1.0, middle=None):
     k = KINDS[kind]; p = 40.0 * wrong; rate = speed(m, kind, pace)
     far = abs(m["st"] - (middle or (vp["middle"] if vp else 6.5)) - k["st"]); p += 0.5 * far + 1.5 * max(0, far - 3)  # lines that jump from 100 to 230 Hz do not sound like one person
     p += 2.0 * abs(m["rate"] * (1.08 if m["rate"] < rate else 1) - rate) + 0.5 * max(0, k["range"] - m["range"])
-    if "rise" in k: p += 2.0 * max(0, k["rise"] - m["rise"])
+    if "rise" in k: p += 2.0 * max(0, k["rise"] - m["rise"]) + 1.0 * max(0, m["rise"] - 9)  # a question goes up, but it must not squeak (Rex's "never do?" went up 12)
     p += 5.0 * max(0, unlike(m, vp) - (1.1 if "hush" in k else 0.9))  # it must stay the same voice; a hushed line may differ a little more
     if "most" in k: p += 0.5 * max(0, m["range"] - k["most"])
     if "sink" in k: p += 1.0 * max(0, m["rise"] - k["sink"])

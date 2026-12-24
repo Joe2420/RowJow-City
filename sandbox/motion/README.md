@@ -73,6 +73,18 @@ joe on round 10: "getting way better, some small pronouncing errors". `pronounce
 - A small word that is as loud as the word it leads to ("of proud") is turned down, at most 5 dB.
 - The studio starts no new take while a full-screen game is in front.
 
+## The opening line
+
+joe on round 11: Rex's habits start is "a bit iffy". Measured: two stops inside the line (0.34 and 0.27 s), "never" was its lowest word, and the end shot up 12 semitones. All other checks had passed it.
+
+- A stop inside the first scene's lines costs 4 points more, and a question that goes up more than 9 semitones loses points.
+- One sentence that is half question, half confession made him hesitate. Two sentences did not: "Want to work out more? But you never do." The question rises, "never" is the peak, the end falls.
+- `audition.py` reads several wordings of one scene 8 times each and puts the chosen one into a finished job; the other lines stay as they are. Example: `reference/2026-12-24/habits-opening.wordings.json`.
+- `ab.py` puts the openings of finished jobs behind each other in one sound file.
+- `"breath": false` in a `delivery` entry leaves out the held breath before a main idea.
+- `dumbbell` with `"when": {"at": 7}` pumps up and down from the first frame and drops dead on that word: web, spider, thud.
+- `reference/choices.jsonl` keeps which character joe picked per script, with the type of script and his words. Look at it before you suggest one.
+
 ## Making the ideas pop
 
 `"keys"` in a scene names the idea word of every sentence; `!` marks the scene's main idea: `["forty!", "wasn't", "thumb!"]`. Without it the starred words are used. A list with fewer keys than sentences also works: the last key is the main idea and the other sentences do not pop.

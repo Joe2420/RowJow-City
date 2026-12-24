@@ -1,0 +1,7 @@
+{"scene": 0, "wordings": {
+ "A": {"narration": "Want to work out more, but never do?", "keys": ["never!"], "delivery": [{"kind": "question", "breath": false, "speak": "Want to work out more but never do?"}]},
+ "B": {"narration": "You want to work out more... but you never do?", "keys": ["never!"], "delivery": [{"kind": "question", "breath": false}]},
+ "C": {"narration": "Want to work out more? But you never do.", "keys": [null, "never!"], "delivery": ["question", {"kind": "fact", "breath": false}]},
+ "D": {"narration": "Want to work out more? But you never do.", "plain": true, "keys": [null, "never!"], "delivery": ["question", {"kind": "fact", "breath": false}]},
+ "E": {"narration": "You want to work out more. But you never do.", "keys": [null, "never!"], "delivery": ["plain", {"kind": "fact", "breath": false}]}
+}}
