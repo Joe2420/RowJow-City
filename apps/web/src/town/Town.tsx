@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { useTown } from "../store";
 import { AUDIT, HALL, crowd, townPlan, walkPath, type Vec2 } from "./layout";
-import { House, VillageGate, VillageGround, VillageHall } from "./village";
+import { House, HouseBeacon, VillageFlow, VillageGate, VillageGround, VillageHall, type FlowEdge } from "./village";
+import { boardHouse, STATUS_COLOR, useVillageBoard, useVillagePolling } from "./villageBoard";
 import { Box, Cars, Island, Lamp, NeonTrim, Roads, Tower, glow, lambert } from "./parts";
 import { PixelPass } from "./PixelPass";
 import { DEPT_ACCENTS, LabelLayer, LabelProjector, buildingHeight, useLabelSpecs, type LabelSpec } from "./labels";
@@ -128,6 +129,23 @@ function Scene({ calm, labels }: { calm: boolean; labels: LabelSpec[] }) {
   const plan = useMemo(() => townPlan(departments), [departments]);
   const villageOf = useMemo(() => new Map(plan.villages.map((v) => [v.parentId, v])), [plan]);
   const accentOf = (id: string) => DEPT_ACCENTS[(plan.accentIndex.get(id) ?? 0) % DEPT_ACCENTS.length]!;
+  // The Trading village shows its live board: a light per house and the work flowing between them.
+  const nameOf = useMemo(() => new Map(departments.map((d) => [d.id, d.name])), [departments]);
+  const tradingVillage = plan.villages.find((v) => v.houses.some((h) => nameOf.get(h.id) === "Trading Lab"));
+  useVillagePolling(!!tradingVillage);
+  const board = useVillageBoard((s) => s.board);
+  const flowEdges = useMemo<FlowEdge[]>(() => {
+    if (!board || !tradingVillage) return [];
+    const at = new Map<string, readonly [number, number]>(tradingVillage.houses.map((h) => [(nameOf.get(h.id) ?? "").toLowerCase(), h.pos]));
+    at.set("paper desk", tradingVillage.center);
+    const accent = DEPT_ACCENTS[(plan.accentIndex.get(tradingVillage.parentId) ?? 0) % DEPT_ACCENTS.length]!;
+    return board.flow.flatMap((f) => {
+      const a = at.get(f.from.toLowerCase());
+      const b = at.get(f.to.toLowerCase());
+      const from = board.houses.find((h) => h.name === f.from);
+      return a && b ? [{ from: a, to: b, color: from?.status === "attention" ? STATUS_COLOR.attention : accent, live: from?.status === "working" }] : [];
+    });
+  }, [board, tradingVillage, nameOf, plan]);
   const busyOf = (id: string) => {
     const mine = views.filter((v) => v.departmentId === id);
     return { n: mine.length, busy: mine.length ? mine.filter((v) => v.mood === "working" || v.mood === "reviewing").length / mine.length : 0 };
@@ -197,14 +215,19 @@ function Scene({ calm, labels }: { calm: boolean; labels: LabelSpec[] }) {
               <VillageHall accent={accent} halted={halted} onClick={() => select({ kind: "department", id: v.parentId })} />
             </group>
             <Pulse at={v.center} since={pulses[v.parentId]} color={accent} />
-            {v.houses.map((hs) => (
+            {v === tradingVillage ? <VillageFlow edges={flowEdges} /> : null}
+            {v.houses.map((hs) => {
+              const live = v === tradingVillage ? boardHouse(board, nameOf.get(hs.id)) : undefined;
+              return (
               <group key={hs.id}>
                 <group position={[hs.pos[0], 0, hs.pos[1]]} rotation={[0, hs.facing, 0]}>
-                  <House accent={accent} busy={busyOf(hs.id).busy} halted={halted} onClick={() => select({ kind: "department", id: hs.id })} />
+                  <House accent={accent} busy={Math.max(busyOf(hs.id).busy, live?.status === "working" ? 0.6 : 0)} halted={halted} onClick={() => select({ kind: "department", id: hs.id })} />
+                  {live ? <HouseBeacon color={halted ? "#ff5470" : STATUS_COLOR[live.status]} working={!halted && live.status === "working"} /> : null}
                 </group>
                 <Pulse at={hs.pos} since={pulses[hs.id]} color={accent} />
               </group>
-            ))}
+              );
+            })}
             {[0.6, 2.2, 3.8, 5.4].map((a) => <Lamp key={a} at={[v.center[0] + Math.cos(v.angle + a) * 7.2, v.center[1] + Math.sin(v.angle + a) * 7.2]} />)}
           </group>
         );

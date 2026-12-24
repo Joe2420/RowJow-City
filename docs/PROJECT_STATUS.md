@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 23 Dec 2026.
+Last updated: 24 Dec 2026.
 
 | Phase | State | Evidence / gate |
 | --- | --- | --- |
@@ -16,7 +16,11 @@ Last updated: 23 Dec 2026.
 | 9. Hardening and scale | In progress | Security review, load test, restore test, failure drills. |
 | Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8, PR 9: bots' demo trades as paper results and evidence) | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
 
-## A department from a plain sentence (in review)
+## Trading screen and a working Trading village (in review)
+
+A new "Trading" tab: the backtest agent replays public candles through three strategies on the coins the bots trade, and joe watches every position, order and result, with learned vs unseen results. The village's houses now hand work to each other, shown on a village board and in the 3D village. No model calls. Migration 0048. See [DECISIONS/0023](DECISIONS/0023-trading-screen-and-village.md).
+
+## A department from a plain sentence (merged 23 Dec 2026, PR 38)
 
 joe describes a department in a sentence and the free local model fills in the form, with goals, rules and risks. Nothing is made until he adds it. No migration. See [DECISIONS/0022](DECISIONS/0022-departments-from-a-sentence.md).
 
