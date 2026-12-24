@@ -556,7 +556,7 @@ function LibTable({ title, hint, rows, labels, open, onOpen }: { title: string; 
       {!rows.length ? <p className="term-dim pad">Nothing here yet.</p> : (
         <div className="term-scroll">
           <table className="term-table lib-table">
-            <thead><tr><th>Strategy</th><th>From</th><th>Status</th><th className="num">Learned</th><th className="num">Unseen</th><th className="num">PF</th><th className="num">Markets</th><th className="num">Hold-out</th><th className="num">Copy match</th><th className="num">Checks</th></tr></thead>
+            <thead><tr><th>Strategy</th><th>From</th><th>Status</th><th className="num">Learned</th><th className="num">Unseen</th><th className="num">PF</th><th className="num">Markets</th><th className="num">Hold-out</th><th className="num">Copy match</th><th className="num" title="What your bots really made on the same coins">Bots (real)</th><th className="num">Checks</th></tr></thead>
             <tbody>
               {rows.map((x) => {
                 const sel = x.evidence?.selection;
@@ -575,17 +575,18 @@ function LibTable({ title, hint, rows, labels, open, onOpen }: { title: string; 
                       <td className="num">{sel ? `${sel.profitableMarkets}/${sel.markets}` : "—"}</td>
                       <td className={`num ${tone(hold ? hold.learnR + hold.unseenR : 0)}`}>{hold ? `${sgn(hold.learnR + hold.unseenR, 1)}R` : "—"}</td>
                       <td className="num">{m ? (m.rate === null ? "no entries" : `${m.matched}/${m.real}`) : "—"}</td>
+                      <td className={`num ${tone(x.evidence?.real?.netR ?? 0)}`}>{x.evidence?.real?.trades ? `${sgn(x.evidence.real.netR, 1)}R · ${x.evidence.real.trades}` : "—"}</td>
                       <td className="num">{x.checks}</td>
                     </tr>
                     {isOpen ? (
-                      <tr className="lib-why"><td colSpan={10}>
+                      <tr className="lib-why"><td colSpan={11}>
                         <p className="term-text">{x.reason ?? "Not checked yet."}</p>
                         <p className="term-dim">{x.description}</p>
                         {x.source ? <p className="term-dim">Source: {x.source}</p> : null}
                         {x.evidence?.untested?.length ? <p className="term-dim">Could not test: {x.evidence.untested.join(", ")}.</p> : null}
                         {x.evidence?.markets?.length ? (
                           <table className="term-table">
-                            <thead><tr><th>Market</th><th className="num">Learned</th><th className="num">Unseen</th><th className="num">PF</th>{x.kind === "indicator" ? <th className="num">Real entries found</th> : null}</tr></thead>
+                            <thead><tr><th>Market</th><th className="num">Learned</th><th className="num">Unseen</th><th className="num">PF</th>{x.kind === "indicator" ? <><th className="num">Real entries found</th><th className="num">Bots (real)</th></> : null}</tr></thead>
                             <tbody>
                               {x.evidence.markets.map((mk) => (
                                 <tr key={`${mk.symbol}-${mk.intervalMin}`}>
@@ -593,7 +594,10 @@ function LibTable({ title, hint, rows, labels, open, onOpen }: { title: string; 
                                   <td className={`num ${tone(mk.learn.netR)}`}>{sgn(mk.learn.netR, 1)}R · {mk.learn.trades}</td>
                                   <td className={`num ${tone(mk.unseen.netR)}`}>{sgn(mk.unseen.netR, 1)}R · {mk.unseen.trades}</td>
                                   <td className="num">{mk.unseen.profitFactor === null ? "∞" : mk.unseen.profitFactor.toFixed(2)}</td>
-                                  {x.kind === "indicator" ? <td className="num">{mk.match ? `${mk.match.matched} of ${mk.match.real}` : "—"}</td> : null}
+                                  {x.kind === "indicator" ? <>
+                                    <td className="num">{mk.match ? `${mk.match.matched} of ${mk.match.real}` : "—"}</td>
+                                    <td className={`num ${tone(mk.real?.netR ?? 0)}`}>{mk.real?.trades ? `${sgn(mk.real.netR, 1)}R · ${mk.real.trades}` : "—"}</td>
+                                  </> : null}
                                 </tr>
                               ))}
                             </tbody>

@@ -24,9 +24,30 @@ export class PriceError extends Error {
 
 const INTERVALS = new Set([1, 3, 5, 15, 30, 60, 120, 240, 360, 720]);
 
+/** Bybit answers "too many visits" with HTTP 403/429 or retCode 10006/10018; wait and try again. */
+const RATE_LIMITED = new Set([10006, 10018]);
+
 export class BybitPrices implements PriceSource {
   readonly enabled = true;
-  constructor(private readonly baseUrl: string, private readonly fetchImpl: typeof fetch = fetch) {}
+  constructor(private readonly baseUrl: string, private readonly fetchImpl: typeof fetch = fetch, private readonly retryWaitMs = 1000) {}
+
+  /** GET with up to 4 tries when Bybit rate-limits, waiting 1, 2 and 4 seconds. */
+  private async getJson<T extends { retCode?: number }>(url: URL, what: string): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+      let data: T | null = null;
+      try {
+        const res = await this.fetchImpl(url, { signal: AbortSignal.timeout(15_000), headers: { accept: "application/json" } });
+        if (res.status === 429 || res.status === 403) data = null;
+        else if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        else data = (await res.json()) as T;
+      } catch (e) {
+        throw new PriceError("prices_unavailable", `${what} is not reachable: ${(e as Error).message}`);
+      }
+      if (data && !RATE_LIMITED.has(data.retCode ?? 0)) return data;
+      if (attempt >= 3) throw new PriceError("prices_unavailable", `${what}: Bybit is limiting requests, try again later`);
+      await new Promise((r) => setTimeout(r, this.retryWaitMs * 2 ** attempt));
+    }
+  }
 
   async candles(symbol: string, intervalMin: number, opts: { start?: number; limit: number }): Promise<Candle[]> {
     if (!INTERVALS.has(intervalMin)) throw new Error(`unsupported interval ${intervalMin}`);
@@ -38,14 +59,7 @@ export class BybitPrices implements PriceSource {
     url.searchParams.set("interval", String(intervalMin));
     url.searchParams.set("limit", String(Math.max(1, Math.min(1000, opts.limit))));
     if (opts.start !== undefined) url.searchParams.set("start", String(Math.floor(opts.start)));
-    let data: { retCode?: number; retMsg?: string; result?: { list?: string[][] } };
-    try {
-      const res = await this.fetchImpl(url, { signal: AbortSignal.timeout(15_000), headers: { accept: "application/json" } });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      data = (await res.json()) as typeof data;
-    } catch (e) {
-      throw new PriceError("prices_unavailable", `Market data is not reachable: ${(e as Error).message}`);
-    }
+    const data = await this.getJson<{ retCode?: number; retMsg?: string; result?: { list?: string[][] } }>(url, "Market data");
     if (data.retCode !== 0) {
       if (/symbol/i.test(data.retMsg ?? "")) throw new PriceError("unknown_symbol", `${symbol} is not listed: ${data.retMsg}`);
       throw new PriceError("prices_unavailable", `Market data error: ${data.retMsg ?? "unknown"}`);
@@ -72,14 +86,7 @@ export class BybitPrices implements PriceSource {
       url.searchParams.set("startTime", String(Math.floor(s)));
       url.searchParams.set("endTime", String(Math.floor(Math.min(opts.end, s + 200 * step - 1))));
       url.searchParams.set("limit", "200");
-      let data: { retCode?: number; retMsg?: string; result?: { list?: Array<{ openInterest?: string; timestamp?: string }> } };
-      try {
-        const res = await this.fetchImpl(url, { signal: AbortSignal.timeout(15_000), headers: { accept: "application/json" } });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        data = (await res.json()) as typeof data;
-      } catch (e) {
-        throw new PriceError("prices_unavailable", `Open interest is not reachable: ${(e as Error).message}`);
-      }
+      const data = await this.getJson<{ retCode?: number; retMsg?: string; result?: { list?: Array<{ openInterest?: string; timestamp?: string }> } }>(url, "Open interest");
       if (data.retCode !== 0) throw new PriceError("prices_unavailable", `Open interest error: ${data.retMsg ?? "unknown"}`);
       for (const r of data.result?.list ?? []) {
         const t = Number(r.timestamp), oi = Number(r.openInterest);

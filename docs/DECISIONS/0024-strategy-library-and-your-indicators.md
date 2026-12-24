@@ -1,6 +1,6 @@
 # 0024 A strategy library that approves and rejects by itself, and joe's own indicators in the backtests
 
-Date: 24 Dec 2026. Status: in review.
+Date: 24 Dec 2026. Status: merged (PR 43, 24 Dec 2026); follow-up below.
 
 ## Context
 
@@ -44,3 +44,12 @@ The feed has the rule names and settings but not the app's code, so the replay i
 - 4,000 candles is about 14 days on 5-minute candles. Results are simulated and need more passes before they mean much.
 - A pass stores one batch per market. Only the top 4 runs per market (and joe's indicators) keep their equity curve and chart lines; the screen rebuilds the rest from the trades. Expect a few MB per pass; a clean-up of old batches can come later.
 - Migration 0049 adds `strategy_library`, `strategy_checks` (both append-only) and `trading_lab_indicators`, and allows the "mixed" verdict.
+
+## After the first real pass (24 Dec 2026, joe's PC)
+
+Nothing was approved. All 6 new recipes and every replayed indicator lost on at least one part. Some copies really follow the bots: "15min BTC Rowjow2 · v2 rejected" found 9 of 10 real entries (luck alone would give under 1). Others matched no better than luck. Changes:
+- Bybit's rate limit dropped 2 markets. Market data now retries up to 3 times (1, 2 and 4 seconds) on HTTP 403/429 and retCode 10006/10018.
+- 4 coins per indicator instead of 2, because the busiest indicators trade dozens of coins.
+- Each coin is tested on the candle length its bots actually used there (some "5min" indicators run on 30-minute charts), not only the rules' timeframe.
+- No verdict at all for an indicator with fewer than 5 real entries to compare (before, it could still be rejected).
+- The library shows what the bots really made on the same coins, in R, next to the copy's result.

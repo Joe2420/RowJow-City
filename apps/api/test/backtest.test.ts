@@ -2,6 +2,8 @@ import { rmSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Playbook } from "@rowjow/trading-lab";
 import { fetchBars, pickTargets, runBacktestAgent } from "../src/backtest.js";
+import { BybitPrices } from "../src/paper/prices.js";
+import { judgeIndicator } from "../src/strategy-library.js";
 import type { Candle } from "../src/paper/engine.js";
 import type { PriceSource } from "../src/paper/prices.js";
 import { login, setup, type TestCtx } from "./helpers.js";
@@ -115,6 +117,8 @@ describe("backtest agent", () => {
     expect(yours.name).toBe("30min ROWJOW · v9");
     expect(yours.evidence.match.real).toBe(6);
     expect(yours.evidence.assumed).toEqual([]);
+    // Your bots' real results on the same coins, side by side.
+    expect(yours.evidence.real).toMatchObject({ trades: 6, netR: 6 });
     expect(lib.lastPass).not.toBeNull();
 
     // A second pass re-tests what is undecided and adds new candidates, never repeating one.
@@ -128,6 +132,28 @@ describe("backtest agent", () => {
     await expect(ctx.ownerDb.query("UPDATE backtest_runs SET verdict = 'promising'")).rejects.toThrow();
     await expect(ctx.ownerDb.query("UPDATE strategy_checks SET status_after = 'approved'")).rejects.toThrow();
     await expect(ctx.ownerDb.query("DELETE FROM strategy_library")).rejects.toThrow();
+  });
+
+  it("waits and retries when Bybit limits requests", async () => {
+    let n = 0;
+    const f = (async () => {
+      n++;
+      if (n === 1) return new Response("", { status: 403 });
+      if (n === 2) return new Response(JSON.stringify({ retCode: 10006, retMsg: "Too many visits" }), { status: 200 });
+      return new Response(JSON.stringify({ retCode: 0, result: { list: [["60000", "1", "2", "0.5", "1.5", "0", "0"]] } }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const c = await new BybitPrices("https://bybit.test", f, 1).candles("BTCUSDT", 1, { limit: 1 });
+    expect(n).toBe(3);
+    expect(c).toEqual([{ t: 60000, o: 1, h: 2, l: 0.5, c: 1.5 }]);
+    const always = (async () => new Response("", { status: 429 })) as unknown as typeof fetch;
+    await expect(new BybitPrices("https://bybit.test", always, 1).candles("BTCUSDT", 1, { limit: 1 })).rejects.toThrow(/limiting/);
+  });
+
+  it("gives an indicator no verdict until enough real entries check the copy", () => {
+    const losing = { markets: 2, profitableMarkets: 0, learnTrades: 100, learnR: -20, unseenTrades: 40, unseenR: -9, unseenPf: 0.4 };
+    expect(judgeIndicator("testing", losing, { real: 2, matched: 0, copyTrades: 50, rate: 0 }).status).toBe("testing");
+    expect(judgeIndicator("testing", losing, { real: 10, matched: 2, copyTrades: 50, rate: 0.2 }).reason).toMatch(/held back/);
+    expect(judgeIndicator("testing", losing, { real: 10, matched: 9, copyTrades: 50, rate: 0.9 }).status).toBe("rejected");
   });
 
   it("shows the village board: each house, and what it hands to the next", async () => {

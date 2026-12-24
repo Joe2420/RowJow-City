@@ -20,7 +20,7 @@ Last updated: 24 Dec 2026.
 
 Agents wait where they are when the models or the budget are gone, and the bell says why. A paused project no longer holds up the others, failed reviews are tried less often, and the Town starts by itself after a PC restart (`pnpm autostart on`). `apps/api/test/january.test.ts` rehearses the first morning. No migration. See [DECISIONS/0025](DECISIONS/0025-ready-for-january.md).
 
-## Strategy library and joe's indicators in the backtests (merged 24 Dec 2026, PR 43)
+## Strategy library and joe's indicators in the backtests (merged 24 Dec 2026, PR 43; follow-up PR 44)
 
 The backtest agent now keeps a strategy library (DECISIONS/0024). Each pass it re-checks approved strategies on fresh candles, keeps testing undecided ones and adds 6 new candidates (classic strategies, variations, new combinations). It approves, rejects and retires them by fixed evidence rules with hold-out coins. It also replays joe's own indicators from the rules the journal app sends, checks how many real bot entries the copy finds, and says which are worth including. Migration 0049. New "Strategy library" tab on the trading screen.
 
