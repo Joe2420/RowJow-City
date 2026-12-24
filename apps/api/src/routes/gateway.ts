@@ -50,11 +50,15 @@ export function modelFor(purpose: string, cfg: { AGENT_MODEL_LIGHT?: string | un
 }
 
 /**
- * Basic work the free local model tries first (joe, 24 Dec 2026): planning searches, picking
- * sources, writing and fixing a research report, and the finance report. The Auditor still reviews
+ * Basic work the free local model tries first (joe, 24 Dec 2026): planning searches and picking
+ * sources. A real test on the owner's PC (24 Dec) showed qwen3:8b writing poor reports (claims its
+ * sources didn't support, ads taken as facts, the same answer in every section), so writing stays on
+ * Claude unless AGENT_LOCAL_WRITING=on (for a stronger local model later). The Auditor still reviews
  * every hand-in on Claude, and once it has sent a task's work back, the redo is written on Claude.
  */
-export const LOCAL_FIRST_PURPOSES: ReadonlySet<string> = new Set(["plan", "pick sources", "write report", "revise report", "write finance report"]);
+export const LOCAL_FIRST_PURPOSES: ReadonlySet<string> = new Set(["plan", "pick sources"]);
+/** Writing the local model may do too, only with AGENT_LOCAL_WRITING=on. */
+export const LOCAL_WRITING_PURPOSES: ReadonlySet<string> = new Set(["write report", "revise report", "write finance report"]);
 /** Hard work: code. Once the Auditor has sent it back, the redo is written on the stronger model. */
 export const HARD_PURPOSES: ReadonlySet<string> = new Set(["plan code change", "write code change", "fix code change"]);
 
@@ -72,11 +76,11 @@ export interface Route {
  */
 export function routeFor(
   purpose: string, sentBack: number,
-  cfg: { AGENT_MODEL_LIGHT?: string | undefined; AGENT_MODEL_REVIEW?: string | undefined; AGENT_MODEL_STRONG?: string | undefined; localEnabled: boolean },
+  cfg: { AGENT_MODEL_LIGHT?: string | undefined; AGENT_MODEL_REVIEW?: string | undefined; AGENT_MODEL_STRONG?: string | undefined; AGENT_LOCAL_WRITING?: string | undefined; localEnabled: boolean },
 ): Route {
   const claude = modelFor(purpose, cfg);
   if (REVIEW_PURPOSES.has(purpose)) return { local: false, claude, why: "review" };
-  if (LOCAL_FIRST_PURPOSES.has(purpose)) {
+  if (LOCAL_FIRST_PURPOSES.has(purpose) || (cfg.AGENT_LOCAL_WRITING === "on" && LOCAL_WRITING_PURPOSES.has(purpose))) {
     if (sentBack === 0 && cfg.localEnabled) return { local: true, claude, why: "first try, basic work" };
     return { local: false, claude, why: sentBack ? "redo after the work was sent back" : "no local model" };
   }

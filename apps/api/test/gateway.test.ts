@@ -473,11 +473,13 @@ describe("PDF reading", () => {
 describe("tool gateway: the free local model for basic work", () => {
   const cfg = { AGENT_MODEL_LIGHT: "claude-haiku-5-5", AGENT_MODEL_REVIEW: "claude-sonnet-5-5", AGENT_MODEL_STRONG: "claude-fable-5-2", localEnabled: true };
   it("routes first tries of basic work locally, redos and reviews to Claude, and code redos to the stronger model", () => {
-    expect(routeFor("write report", 0, cfg)).toMatchObject({ local: true });
+    expect(routeFor("write report", 0, cfg)).toMatchObject({ local: false, claude: undefined });
+    expect(routeFor("write report", 0, { ...cfg, AGENT_LOCAL_WRITING: "on" })).toMatchObject({ local: true });
     expect(routeFor("plan", 0, cfg)).toMatchObject({ local: true, claude: "claude-haiku-5-5" });
-    expect(routeFor("write finance report", 0, cfg)).toMatchObject({ local: true, claude: undefined });
+    expect(routeFor("pick sources", 0, cfg)).toMatchObject({ local: true });
+    expect(routeFor("write finance report", 0, { ...cfg, AGENT_LOCAL_WRITING: "on" })).toMatchObject({ local: true, claude: undefined });
     expect(routeFor("revise report", 1, cfg)).toMatchObject({ local: false, claude: undefined });
-    expect(routeFor("write report", 0, { ...cfg, localEnabled: false })).toMatchObject({ local: false });
+    expect(routeFor("plan", 0, { ...cfg, localEnabled: false })).toMatchObject({ local: false });
     expect(routeFor("audit review", 0, cfg)).toMatchObject({ local: false, claude: "claude-sonnet-5-5" });
     expect(routeFor("townhall proposals", 0, cfg)).toMatchObject({ local: false, claude: undefined });
     expect(routeFor("write code change", 0, cfg)).toMatchObject({ local: false, claude: undefined });
@@ -494,13 +496,13 @@ describe("tool gateway: the free local model for basic work", () => {
       const taskId = await taskFor(r.id);
       await ctx.ownerDb.query("UPDATE budgets SET spent_actual = limit_amount WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
       const before = seen.length;
-      const res = await call(r.token, "/agent/model", { taskId, purpose: "write report", system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 1000 });
+      const res = await call(r.token, "/agent/model", { taskId, purpose: "plan", system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 1000 });
       expect(res.statusCode, res.body).toBe(200);
       expect(res.json()).toMatchObject({ text: "local answer", model: "ollama/qwen3:8b", costUsd: 0 });
       expect(seen.length).toBe(before);
       const c = await ctx.ownerDb.query("SELECT provider, model, amount FROM cost_entries WHERE task_id = $1", [taskId]);
       expect(c.rows).toEqual([{ provider: "ollama", model: "ollama/qwen3:8b", amount: "0.000000" }]);
-      expect((await lastAudit(ctx.ownerDb)).args_summary).toMatchObject({ purpose: "write report", local: true, costUsd: 0 });
+      expect((await lastAudit(ctx.ownerDb)).args_summary).toMatchObject({ purpose: "plan", local: true, costUsd: 0 });
       // Code is not basic work: it still needs Claude, and the budget says no.
       expect((await call(r.token, "/agent/model", { taskId, purpose: "write code change", system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 1000 })).statusCode).toBe(409);
     } finally {
@@ -565,5 +567,28 @@ describe("tool gateway: the free local model for basic work", () => {
     const down = ollamaModel("http://127.0.0.1:1", "qwen3:8b");
     await expect(down.complete({ system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 500, effort: "low" })).rejects.toBeInstanceOf(LocalDown);
     expect(await down.busy()).toBe(false);
+  });
+
+  it("waits for a slow local answer on its own connection (Node's fetch gives up after 5 minutes without headers)", async () => {
+    const { createServer } = await import("node:http");
+    const server = createServer((req, res) => {
+      let body = "";
+      req.on("data", (c) => (body += c));
+      req.on("end", () => setTimeout(() => {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ message: { content: `echo ${JSON.parse(body).model}` }, eval_count: 3, done_reason: "stop" }));
+      }, 300));
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const port = (server.address() as { port: number }).port;
+    try {
+      const slow = ollamaModel(`http://127.0.0.1:${port}`, "qwen3:8b");
+      const r = await slow.complete({ system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 50, effort: "low" });
+      expect(r).toMatchObject({ text: "echo qwen3:8b", usage: { output_tokens: 3 } });
+      const impatient = ollamaModel(`http://127.0.0.1:${port}`, "qwen3:8b", { timeoutMs: 50 });
+      await expect(impatient.complete({ system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 50, effort: "low" })).rejects.toBeInstanceOf(LocalFailed);
+    } finally {
+      server.close();
+    }
   });
 });
