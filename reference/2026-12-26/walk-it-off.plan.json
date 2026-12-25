@@ -1,0 +1,466 @@
+{
+ "poses": [
+  {
+   "id": "p1",
+   "pose": "He rests one open hand on his round full belly at the bottom of the picture and holds the other open hand up beside his shoulder, with a small content closed-mouth smile. Both eyes are wide open and bright, looking straight at the camera, with a clear, lively expression.",
+   "light": "a warm soft spotlight and a pink rim light",
+   "backdrop": "warm plum",
+   "seed": 7
+  },
+  {
+   "id": "p2",
+   "pose": "He points one thumb back over his shoulder, the hand clearly visible beside his shoulder, with a knowing grin. Both eyes are wide open and bright, looking straight at the camera, with a clear, lively expression.",
+   "light": "a warm soft spotlight and a pink rim light",
+   "backdrop": "warm plum",
+   "seed": 7
+  },
+  {
+   "id": "p3",
+   "pose": "He raises one open hand at chest height, palm up, offering an idea with a warm smile. Both eyes are wide open and bright, looking straight at the camera, with a clear, lively expression.",
+   "light": "fresh golden morning sunlight and a soft peach rim light",
+   "backdrop": "warm peach",
+   "seed": 7
+  },
+  {
+   "id": "p4",
+   "pose": "He holds both arms bent at his sides like a brisk walker, both fists clearly visible at chest height, one a little higher, with a big happy smile. Both eyes are wide open and bright, looking straight at the camera, with a clear, lively expression.",
+   "light": "fresh golden morning sunlight and a soft peach rim light",
+   "backdrop": "warm peach",
+   "seed": 7
+  },
+  {
+   "id": "p5",
+   "pose": "He holds one open hand up at chest height, palm out, as if saying no thanks, with a relaxed smile. Both eyes are wide open and bright, looking straight at the camera, with a clear, lively expression.",
+   "light": "fresh golden morning sunlight and a soft peach rim light",
+   "backdrop": "warm peach",
+   "seed": 7
+  },
+  {
+   "id": "p6",
+   "pose": "He opens both arms wide at shoulder height, both open hands fully inside the picture, relaxed and pleased. Both eyes are wide open and bright, looking straight at the camera, with a clear, lively expression.",
+   "light": "fresh golden morning sunlight and a soft peach rim light",
+   "backdrop": "warm peach",
+   "seed": 7
+  },
+  {
+   "id": "p7",
+   "pose": "He points one finger up beside his shoulder, with a warm friendly smile. Both eyes are wide open and bright, looking straight at the camera, with a clear, lively expression.",
+   "light": "fresh golden morning sunlight and a soft peach rim light",
+   "backdrop": "warm peach",
+   "seed": 7
+  },
+  {
+   "id": "p8",
+   "pose": "He gives a thumbs up with one hand at chest height, with a confident smile. Both eyes are wide open and bright, looking straight at the camera, with a clear, lively expression.",
+   "light": "fresh golden morning sunlight and a soft peach rim light",
+   "backdrop": "warm peach",
+   "seed": 7
+  }
+ ],
+ "moves": [
+  {
+   "x": 0.05,
+   "push": 0.1
+  },
+  {
+   "x": -0.04,
+   "push": 0.12
+  },
+  {
+   "y": 0.02,
+   "push": 0.16
+  },
+  {
+   "x": 0.04,
+   "push": 0.09
+  }
+ ],
+ "shots": [
+  {
+   "pose": "p1",
+   "scene": 0,
+   "at": 0,
+   "props": [
+    {
+     "prop": "word",
+     "text": "ZZZ",
+     "at": 3,
+     "until": 99,
+     "size": [
+      1040,
+      440
+     ],
+     "height": 4.2,
+     "fit": 8.6,
+     "tall": 4.2,
+     "color": "#ffe04a",
+     "color2": "#ff4d8d",
+     "x": 540,
+     "y": 365
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "p2",
+   "scene": 0,
+   "at": 6,
+   "props": [
+    {
+     "prop": "speech",
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "lead": 0.1,
+     "at": 6,
+     "until": 99,
+     "text": "COME HERE",
+     "color": "#ff4d8d",
+     "color2": "#ff4d8d",
+     "sfx": [
+      [
+       "buzz",
+       7
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "p3",
+   "scene": 1,
+   "at": 0,
+   "props": [
+    {
+     "prop": "word",
+     "text": "COUCH",
+     "at": 0,
+     "until": 99,
+     "size": [
+      1040,
+      440
+     ],
+     "height": 4.2,
+     "fit": 8.6,
+     "tall": 4.2,
+     "color": "#5ff0df",
+     "color2": "#2ed3c6",
+     "x": 540,
+     "y": 365,
+     "when": {
+      "strike": 2
+     },
+     "sfx": [
+      [
+       "strike",
+       2
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "p4",
+   "scene": 1,
+   "at": 3,
+   "props": [
+    {
+     "prop": "word",
+     "text": "10 MIN",
+     "at": 4,
+     "until": 6,
+     "size": [
+      1040,
+      440
+     ],
+     "height": 4.2,
+     "fit": 8.6,
+     "tall": 4.2,
+     "color": "#5ff0df",
+     "color2": "#2ed3c6",
+     "x": 540,
+     "y": 365
+    },
+    {
+     "prop": "footprints",
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "lead": 0.1,
+     "at": 6,
+     "until": 99,
+     "when": {
+      "run": 9.5
+     },
+     "sfx": [
+      [
+       "steps",
+       6.2
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "p5",
+   "scene": 2,
+   "at": 0,
+   "props": [
+    {
+     "prop": "dumbbell",
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "lead": 0.1,
+     "at": 0,
+     "until": 99,
+     "color": "#2ed3c6",
+     "color2": "#ff7a3c",
+     "when": {
+      "at": 1
+     },
+     "sfx": [
+      [
+       "thud",
+       1
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "p6",
+   "scene": 2,
+   "at": 4,
+   "props": [
+    {
+     "prop": "sunrise",
+     "at": 4,
+     "until": 99,
+     "size": [
+      700,
+      590
+     ],
+     "height": 7.6,
+     "x": 540,
+     "y": 290,
+     "when": {
+      "at": 7
+     },
+     "run": 0.8,
+     "lead": 0.1,
+     "sfx": [
+      [
+       "sparkle",
+       8
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "p7",
+   "scene": 3,
+   "at": 0,
+   "props": [
+    {
+     "prop": "shoes",
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "lead": 0.1,
+     "at": 0,
+     "until": 99,
+     "color": "#ff7a3c",
+     "when": {
+      "at": 3
+     },
+     "sfx": [
+      [
+       "thud",
+       3
+      ],
+      [
+       "sparkle",
+       3.3
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "p8",
+   "scene": 3,
+   "at": 5,
+   "props": [
+    {
+     "prop": "speech",
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "lead": 0.1,
+     "at": 5,
+     "until": 99,
+     "text": "WALK",
+     "wide": 5.6,
+     "color": "#2ed3c6",
+     "color2": "#2ed3c6",
+     "sfx": [
+      [
+       "pop",
+       6
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  }
+ ],
+ "music_quiet_scene": null,
+ "versions": {
+  "rex": {
+   "character": {
+    "name": "Rex",
+    "look": "Rex, a neon-green cartoon raptor dinosaur with a big rounded head, huge yellow eyes and small white teeth, wearing a plain open black bomber jacket and a thick gold chain",
+    "parts": "both arms and both hands"
+   },
+   "sets": [
+    {
+     "id": "s1",
+     "set_prompt": "A scene, nobody in it, no text: a cosy stone living room in a friendly prehistoric cartoon cave house after lunch, an empty wooden plate on a stone table, a big soft fur-covered couch, in the early afternoon, plum and pink light.",
+     "seed": 5
+    },
+    {
+     "id": "s2",
+     "set_prompt": "A scene, nobody in it, no text: the entrance hall of a friendly prehistoric cartoon cave house, a round wooden front door, a pair of plain shoes beside it, in warm afternoon light, peach and gold.",
+     "seed": 5
+    },
+    {
+     "id": "s3",
+     "set_prompt": "A scene, nobody in it, no text: outdoors, a quiet prehistoric cartoon village path with big ferns, round trees and small stone houses, in golden afternoon sun, peach and gold.",
+     "seed": 5
+    },
+    {
+     "id": "s4",
+     "set_prompt": "A scene, nobody in it, no text: the entrance hall of a friendly prehistoric cartoon cave house, plain sneakers by the round wooden door, a glowing lamp, at dusk, amber lamp light.",
+     "seed": 5
+    }
+   ],
+   "palettes": [
+    {
+     "accent": "#ff4d8d",
+     "accent2": "#ffd23a",
+     "dark": "#33102c",
+     "pop": "#ffe04a"
+    },
+    {
+     "accent": "#2ed3c6",
+     "accent2": "#ff7a3c",
+     "dark": "#43240c",
+     "pop": "#5ff0df"
+    },
+    {
+     "accent": "#2ed3c6",
+     "accent2": "#ff7a3c",
+     "dark": "#43240c",
+     "pop": "#5ff0df"
+    },
+    {
+     "accent": "#2ed3c6",
+     "accent2": "#ff7a3c",
+     "dark": "#43240c",
+     "pop": "#5ff0df"
+    }
+   ]
+  },
+  "koda": {
+   "character": {
+    "name": "Koda",
+    "look": "Koda, a chunky cartoon red panda with thin round glasses with clear lenses and big dark brown eyes, a plain backwards orange cap, a plain purple hoodie and orange-red fur with cream cheeks"
+   },
+   "sets": [
+    {
+     "id": "s1",
+     "set_prompt": "A scene, nobody in it, no text: a cosy modern cartoon living room after lunch, an empty plate on the table, a soft couch, plants, in the early afternoon, plum and pink light.",
+     "seed": 5
+    },
+    {
+     "id": "s2",
+     "set_prompt": "A scene, nobody in it, no text: the hallway of a cosy modern cartoon flat, a front door with a pair of plain shoes beside it, a coat rack, in warm afternoon light, peach and gold.",
+     "seed": 5
+    },
+    {
+     "id": "s3",
+     "set_prompt": "A scene, nobody in it, no text: outdoors, a quiet modern cartoon street lined with trees, small houses, in golden afternoon sun, peach and gold.",
+     "seed": 5
+    },
+    {
+     "id": "s4",
+     "set_prompt": "A scene, nobody in it, no text: the hallway of a cosy modern cartoon flat, plain sneakers by the front door, a glowing lamp, at dusk, amber lamp light.",
+     "seed": 5
+    }
+   ],
+   "palettes": [
+    {
+     "accent": "#ff4d8d",
+     "accent2": "#ffd23a",
+     "dark": "#33102c",
+     "pop": "#ffe04a"
+    },
+    {
+     "accent": "#2ed3c6",
+     "accent2": "#ff7a3c",
+     "dark": "#43240c",
+     "pop": "#5ff0df"
+    },
+    {
+     "accent": "#2ed3c6",
+     "accent2": "#ff7a3c",
+     "dark": "#43240c",
+     "pop": "#5ff0df"
+    },
+    {
+     "accent": "#2ed3c6",
+     "accent2": "#ff7a3c",
+     "dark": "#43240c",
+     "pop": "#5ff0df"
+    }
+   ]
+  }
+ },
+ "auto": false
+}

@@ -15,7 +15,7 @@
       "narration": "Big lunch, and now you're *sleepy*? Your couch is calling.",
       "keys": [
         "sleepy",
-        "couch"
+        "couch!"
       ],
       "emotion": "playful",
       "set": "a cosy living room after lunch, an empty plate on the table, a soft couch",
@@ -46,8 +46,7 @@
       "heading": "Ten minutes",
       "narration": "Try this instead. A ten minute *walk*, right after you eat.",
       "keys": [
-        "walk",
-        "right after"
+        "walk"
       ],
       "emotion": "warm",
       "set": "a front door with shoes beside it, warm afternoon light",
@@ -115,7 +114,7 @@
       "narration": "Shoes by the door tonight. Comment *WALK* if you're in.",
       "keys": [
         "tonight",
-        "walk"
+        "walk!"
       ],
       "emotion": "warm",
       "set": "a hallway at dusk, sneakers by the door, a lamp glowing",
