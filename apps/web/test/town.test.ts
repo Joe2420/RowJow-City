@@ -97,6 +97,8 @@ describe("live events", () => {
     expect(describeEvent(ev("system.stop.set"), names)).toBe("You pressed the emergency stop");
     expect(describeEvent(ev("task.transition", "refused", { actor_type: "agent", actor_id: "ag1", args_summary: { to: "in_progress" } }), names)).toBe("Scout moved a task to in progress (refused)");
     expect(describeEvent(ev("runtime.halt", "failed"), names)).toContain("only partly");
+    expect(describeEvent(ev("agent.instructions", "succeeded", { target_id: "ag1", args_summary: { version: 2 } }), names)).toBe("You gave Scout version 2 of your instructions");
+    expect(describeEvent(ev("agent.instructions", "succeeded", { target_id: "ag1", args_summary: { version: null } }), names)).toBe("You took your instructions for Scout away");
   });
 });
 

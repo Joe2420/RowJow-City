@@ -11,6 +11,7 @@ import { rollMonthlyBudgets } from "../budgets.js";
 import { requireAgent } from "../auth.js";
 import { withTransaction, type Db } from "../db.js";
 import { loadPolicyInput } from "../facts.js";
+import { instructionsFor, recordVersion, withInstructions } from "../instructions.js";
 import { activeLessons, recordUses, withLessons } from "../lessons.js";
 import { ModelUnavailable, providerProblem, type ModelResult } from "../gateway/model.js";
 import { LocalDown } from "../gateway/local.js";
@@ -225,9 +226,10 @@ export function gatewayRoutes({ config, db, model, local, search, fetchPage, tra
       const agentId = me(req);
       const b = ModelBody.parse(req.body);
       if (!b.taskId === !b.meetingId) return reply.code(400).send({ error: "give_task_or_meeting" });
-      // What the agent learned from work that was sent back goes in here, so an agent can neither skip nor change it.
+      // The owner's instructions and what the agent learned from work that was sent back go in here, so an agent can neither skip nor change them.
+      const told = await instructionsFor(db, agentId, b.taskId, REVIEW_PURPOSES.has(b.purpose));
       const lessons = b.taskId ? await activeLessons(db, agentId, b.purpose) : [];
-      const system = withLessons(b.system, lessons);
+      const system = withLessons(withInstructions(b.system, told), lessons);
       const inputChars = system.length + b.messages.reduce((n, m) => n + m.content.length, 0);
       const sentBack = b.taskId && (LOCAL_FIRST_PURPOSES.has(b.purpose) || HARD_PURPOSES.has(b.purpose))
         ? Number((await db.query<{ n: string }>("SELECT count(*) AS n FROM task_reports WHERE task_id = $1", [b.taskId])).rows[0]?.n ?? 0)
@@ -258,7 +260,10 @@ export function gatewayRoutes({ config, db, model, local, search, fetchPage, tra
         try {
           const r = await local.complete({ system, messages: b.messages, maxTokens: b.maxTokens, effort: b.effort, jsonSchema: b.jsonSchema });
           await withTransaction(db, async (tx) => {
-            if (b.taskId) await recordUses(tx, lessons, b.taskId);
+            if (b.taskId) {
+              await recordUses(tx, lessons, b.taskId);
+              await recordVersion(tx, agentId, b.taskId, b.purpose, told.own?.id ?? null);
+            }
             await tx.query(
               `INSERT INTO cost_entries (kind, agent_id, task_id, meeting_id, provider, model, tokens_in, tokens_out, runtime_ms, amount, currency, source)
                VALUES ('actual', $1, $2, $3, 'ollama', $4, $5, $6, $7, 0, 'USD', 'local model on the owner''s PC, free')`,
@@ -266,7 +271,7 @@ export function gatewayRoutes({ config, db, model, local, search, fetchPage, tra
             );
             await recordAudit(tx, {
               actorType: "agent", actorId: agentId, action: "gateway.model.invoke", targetType: b.taskId ? "task" : "townhall", targetId: (b.taskId ?? b.meetingId)!,
-              args: { purpose: b.purpose, model: r.model, local: true, ...(lessons.length ? { lessons: lessons.map((l) => l.id) } : {}), costUsd: 0, tokensOut: r.usage.output_tokens },
+              args: { purpose: b.purpose, model: r.model, local: true, ...(told.own ? { instructions: told.own.no } : {}), ...(lessons.length ? { lessons: lessons.map((l) => l.id) } : {}), costUsd: 0, tokensOut: r.usage.output_tokens },
               outcome: "succeeded",
             });
           });
@@ -351,7 +356,10 @@ export function gatewayRoutes({ config, db, model, local, search, fetchPage, tra
           );
         }
         if (result) {
-          if (b.taskId) await recordUses(tx, lessons, b.taskId);
+          if (b.taskId) {
+            await recordUses(tx, lessons, b.taskId);
+            await recordVersion(tx, agentId, b.taskId, b.purpose, told.own?.id ?? null);
+          }
           await tx.query(
             `INSERT INTO cost_entries (kind, agent_id, task_id, meeting_id, provider, model, tokens_in, tokens_out, runtime_ms, amount, currency, source)
              VALUES ('actual', $1, $2, $9, 'anthropic', $3, $4, $5, $6, $7, 'USD', $8)`,
@@ -362,7 +370,7 @@ export function gatewayRoutes({ config, db, model, local, search, fetchPage, tra
         }
         await recordAudit(tx, {
           actorType: "agent", actorId: agentId, action: "gateway.model.invoke", targetType: b.taskId ? "task" : "townhall", targetId: (b.taskId ?? b.meetingId)!,
-          args: { purpose: b.purpose, model: result?.model ?? routed ?? model.model, ...(lessons.length ? { lessons: lessons.map((l) => l.id) } : {}), ...(declined.length ? { declinedOn: declined.map((d) => d.model) } : {}), costUsd: Number(actual.toFixed(6)), tokensOut: result?.usage.output_tokens ?? 0, ...(failure ? { error: failure } : {}), ...(down ? { provider: down.cause } : {}) },
+          args: { purpose: b.purpose, model: result?.model ?? routed ?? model.model, ...(told.own ? { instructions: told.own.no } : {}), ...(lessons.length ? { lessons: lessons.map((l) => l.id) } : {}), ...(declined.length ? { declinedOn: declined.map((d) => d.model) } : {}), costUsd: Number(actual.toFixed(6)), tokensOut: result?.usage.output_tokens ?? 0, ...(failure ? { error: failure } : {}), ...(down ? { provider: down.cause } : {}) },
           outcome: result ? "succeeded" : "failed",
         });
       });

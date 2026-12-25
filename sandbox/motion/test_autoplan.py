@@ -23,7 +23,7 @@ def test_a_model_answer_is_used_and_props_come_from_the_library(monkeypatch):
                       {"emotion": "nonsense", "set": "a hall", "keys": ["nothing-said"], "shots": []}]}
     monkeypatch.setattr(autoplan, "ask_model", lambda p: got)
     s = autoplan.stage(bare(), log=lambda *_: None); p = autoplan.check(autoplan.plan(s), s)
-    assert [x["props"][0]["prop"] for x in p["shots"]] == ["clock", "sparks", "note", "word"]
+    assert [x["props"][0]["prop"] for x in p["shots"]] == ["clock", "sparks", "note", "glass"]  # scene 3 had no shots: its idea word WATER finds the glass
     assert p["poses"][0]["pose"] == "He yawns and rubs his eyes."
     assert s["scenes"][2]["emotion"] == "warm" and s["scenes"][2]["keys"] == ["WATER"]  # a bad answer falls back to the rules
     assert set(p["versions"]) == {"rex", "koda"} and len(p["versions"]["koda"]["sets"]) == 3
@@ -33,7 +33,16 @@ def test_every_prop_waits_for_its_shot_and_pops_on_its_word(monkeypatch):
     monkeypatch.setattr(autoplan, "ask_model", lambda p: {})
     s = autoplan.stage(bare(), log=lambda *_: None); p = autoplan.check(autoplan.plan(s), s)
     w = p["shots"][1]["props"][0]
-    assert w["prop"] == "word" and w["text"] == "WATER" and w["at"] == 6  # "water" is word 6 (from 0) of scene 2
+    assert w["prop"] == "glass" and w["when"] == {"at": 6} and w["run"] == 0.7  # the glass fills on "water", word 6 (from 0) of scene 2
+    assert p["shots"][0]["props"][0]["prop"] == "sunrise"  # "morning"
+
+
+def test_a_prop_we_do_not_have_becomes_the_idea_word(monkeypatch):
+    got = {"scenes": [{"emotion": "calm", "set": "a room", "keys": ["focus"], "shots": [{"gesture": "nods", "prop": "a unicorn"}]}]}
+    monkeypatch.setattr(autoplan, "ask_model", lambda p: got)
+    s = autoplan.stage({"title": "t", "scenes": [{"heading": "a", "narration": "Pick one thing and *focus* on it."}]}, log=lambda *_: None); p = autoplan.check(autoplan.plan(s), s)
+    w = p["shots"][0]["props"][0]
+    assert w["prop"] == "word" and w["text"] == "FOCUS" and w["at"] == 4
 
 
 def test_write_fills_in_the_script_and_puts_the_plan_next_to_it(tmp_path, monkeypatch):

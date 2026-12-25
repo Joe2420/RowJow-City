@@ -825,7 +825,73 @@ def test(root, n, p):
     coins(c, n, {})
 
 
-PROPS = {k: globals()[k] for k in ("phone", "coins", "clock", "word", "counter", "tiles", "reels", "charge", "switch", "icon", "note", "pile", "boulder", "shatter", "stopwatch", "checks", "sparks", "tabs", "notepad", "dumbbell", "shoes", "walker", "door", "bubble", "letters", "three", "ember", "speech", "wall", "footprints", "notify", "numbers", "scroll", "snip", "test")}
+
+def glass(root, n, p):
+    """A glass of water: it jumps in empty and fills up from the bottom between `at` and `at` + `run` seconds, with bubbles rising."""
+    g = empty("glass", root); hit, run = p.get("at", 0.3), p.get("run", 0.9); top, bottom, h = 1.55, 1.15, 4.2
+    def cup(k):  # straight walls, only the corners a little round
+        c = [(-bottom * k, -h / 2 * k), (bottom * k, -h / 2 * k), (top * k, h / 2 * k), (-top * k, h / 2 * k)]
+        return [(a[0] + (b[0] - a[0]) * j / 8, a[1] + (b[1] - a[1]) * j / 8) for a, b in zip(c, c[1:] + c[:1]) for j in range(8)]
+    rim = mat("rim", p.get("color2", "#dff6ff"), 0.1, 0.08, 0.55, coat=1); plate("wall", [soft(cup(1.0), 2), soft(cup(0.86), 2)], 0.5, 0.1, rim, g)
+    plate("back", [soft(cup(0.88), 2)], 0.1, 0.02, mat("inside", "#1b3a5c", 0, 0.2, 0.15), g).location.y = 0.35
+    shine = plate("shine", [outline(0.16, h * 0.62, 0.08)], 0.06, 0.02, mat("shine", "#ffffff", 0, 0.2, 2.2), g); shine.location = (-0.85, -0.32, 0.25); shine.rotation_euler = (math.radians(90), math.radians(-5), 0)
+    blue = p.get("color", "#38b6ff"); water = mat("water", blue, 0, 0.1, 0.9, coat=1); fill = empty("fill", g); fill.location = (0, -0.05, -h / 2 * 0.86)
+    full = 0.82 * h * 0.86; wb = bottom * 0.86; wt = wb + (top - bottom) * 0.86 * 0.82
+    wc = [(-wb, 0), (wb, 0), (wt, full), (-wt, full)]
+    plate("w", [soft([(a[0] + (b[0] - a[0]) * j / 8, a[1] + (b[1] - a[1]) * j / 8) for a, b in zip(wc, wc[1:] + wc[:1]) for j in range(8)], 2)], 0.3, 0.05, water, fill)
+    level = p.get("fill", 1.0)  # 0: an empty glass (thirst), 1: it fills up
+    rnd = random.Random(p.get("seed", 4)); white = mat("bub", "#e8fbff", 0, 0.2, 1.4); bubs = [(plate("b", [outline(r, r, r / 2)], 0.06, 0.02, white, g), rnd.uniform(-0.8, 0.8), rnd.uniform(0, 1), r) for r in [rnd.uniform(0.1, 0.22) for _ in range(9)]]
+    for f in range(n + 1):
+        t = f / FPS; u = min(1, max(0, (t - hit) / run)); u = level * u * u * (3 - 2 * u); slosh = math.exp(-4 * max(0, t - hit - run)) * math.sin(max(0, t - hit - run) * 14) * 0.03
+        key(g, f, (0, 0, 0.08 * math.sin(t * 2)), (0, 0, p.get("turn", -6) + 4 * math.sin(t * 1.3)), max(0.001, spring(t * 2.2 + p.get("lead", 0))))
+        key(fill, f, scale=(1, 1, max(0.001, u * (1 + slosh))))
+        for o, x, ph, r in bubs:
+            q = (t * 0.55 + ph) % 1; key(o, f, (x * (0.7 + 0.3 * q), -0.4, -h / 2 * 0.8 + q * full * u), scale=max(0.001, (1 if u > 0.15 else 0.001) * (1 - q * 0.5)))
+
+
+def droplet(root, n, p):
+    """A big water drop falls in, lands at `at` seconds and splashes: rings spread and little drops fly out."""
+    g = empty("drop", root); hit = p.get("at", 0.5); blue = mat("water", p.get("color", "#38b6ff"), 0, 0.08, 0.9, coat=1); light = mat("light", p.get("color2", "#bff0ff"), 0, 0.1, 1.6)
+    tear = [(1.5 * math.sin(a) * abs(math.sin(a / 2)) ** 0.6, 1.45 * math.cos(a)) for a in [math.pi * k / 40 for k in range(-40, 40)]]
+    tear = [(x, z) for i, (x, z) in enumerate(tear) if i == 0 or math.dist((x, z), tear[i - 1]) > 1e-4]
+    d = empty("d", g); plate("body", [tear], 0.7, 0.2, blue, d); hl = plate("hl", [outline(0.32, 0.6, 0.16)], 0.08, 0.02, light, d); hl.location = (-0.42, -0.42, -0.25)
+    ring = lambda q, k=72: [(q * math.cos(2 * math.pi * j / k), 0.32 * q * math.sin(2 * math.pi * j / k)) for j in range(k)]
+    rings = [plate("r", [ring(1.0), ring(0.86)], 0.06, 0.02, light, g) for _ in range(3)]
+    rnd = random.Random(p.get("seed", 6)); bits = [(plate("s", [outline(0.22, 0.32, 0.11)], 0.12, 0.03, blue, g), rnd.uniform(-1, 1), rnd.uniform(3, 6)) for _ in range(10)]
+    every, fallT = p.get("every", 1.8), min(0.7, max(0.25, hit))  # it keeps dripping: one drop every `every` seconds
+    for f in range(n + 1):
+        t = f / FPS; k = math.floor((t - hit) / every) if t >= hit else -1; land = hit + k * every; after = t - land if k >= 0 else -1; nxt = land + every if k >= 0 else hit
+        if t > nxt - fallT: fall = (t - (nxt - fallT)) / fallT; key(d, f, (0, 0, 4.5 * (1 - fall * fall) - 1.2), (0, 0, 0), (0.9, 0.9, 0.9 * (1 + 0.25 * fall)))
+        elif 0 <= after < 0.5: key(d, f, (0, 0, -1.2), (0, 0, 0), max(0.001, 0.9 * (1 - after * 2)))
+        else: key(d, f, (0, 0, 4.5), (0, 0, 0), 0.001)
+        for i, o in enumerate(rings):
+            a = after - 0.12 * i; key(o, f, (0, -0.2, -2.3), (90, 0, 0), max(0.001, (0 if a < 0 else 0.4 + 2.2 * (1 - math.exp(-2.2 * a)))) * (1 if 0 <= a < 1.0 else 0.001))
+        for o, x, v in bits:
+            a = max(0, after); key(o, f, (x * 2.2 * a * v / 4, -0.3, -2.1 + v * a - 9 * a * a), (90, 0, 0), max(0.001, (1 if 0 < after < 0.7 else 0) * 0.7))
+        key(g, f, (0, 0, 0.05 * math.sin(t * 2)), (0, 0, 0), max(0.001, spring(t * 3 + p.get("lead", 0) + 1)))
+
+def sunrise(root, n, p):
+    """A sun that rises from behind a cloud bank between `at` and `at` + `run` seconds; its rays turn slowly and the sky glows warmer."""
+    g = empty("sunrise", root); hit, run = p.get("at", 0.2), p.get("run", 1.2); sun_c, ray_c = p.get("color", "#ffc93a"), p.get("color2", "#ff8a3d")
+    circle = lambda r, k=72: [(r * math.cos(2 * math.pi * j / k), r * math.sin(2 * math.pi * j / k)) for j in range(k)]
+    cloud = empty("cloud", g); cloud.location = (0, -0.6, -2.35)  # a soft cloud bank in front: the sun comes up from behind it (a hill floated oddly above a head)
+    cm, cs = mat("cloud", p.get("cloud", "#fff4e6"), 0, 0.5, 0.5, coat=0.3), mat("cloudshade", p.get("shade", "#f3c9a8"), 0, 0.5, 0.3)
+    for x, z, r in ((-2.2, 0.0, 0.95), (-1.0, 0.45, 1.25), (0.35, 0.6, 1.4), (1.7, 0.3, 1.1), (2.7, -0.05, 0.8)):
+        plate("puff", [circle(r)], 0.5, 0.2, cm, cloud).location = (x, 0, z); plate("shade", [circle(r * 1.04)], 0.3, 0.1, cs, cloud).location = (x + 0.12, 0.3, z - 0.12)
+    plate("base", [outline(6.2, 1.0, 0.5)], 0.5, 0.2, cm, cloud).location = (0.2, 0, -0.45); plate("baseshade", [outline(6.3, 1.0, 0.5)], 0.3, 0.1, cs, cloud).location = (0.3, 0.3, -0.55)
+    sun = empty("sun", g); plate("disc", [circle(1.55)], 0.4, 0.12, mat("sun", sun_c, 0, 0.3, 2.0), sun)
+    rays = empty("rays", sun); rm = mat("ray", ray_c, 0, 0.4, 1.6)
+    for k in range(12):
+        a = 2 * math.pi * k / 12; o = plate("ray", [[(-0.2, 1.95), (0.2, 1.95), (0, 2.9 if k % 2 else 2.55)]], 0.12, 0.03, rm, rays); o.rotation_euler = (math.radians(90), a, 0); o.location.y = 0.25
+    halo = plate("halo", [circle(2.4)], 0.05, 0.01, mat("halo", ray_c, 0, 0.6, 0.45), sun); halo.location.y = 0.4
+    for f in range(n + 1):
+        t = f / FPS; u = min(1, max(0, (t - hit) / run)); u = 1 - (1 - u) ** 3
+        key(sun, f, (0, 0.1, -2.3 + 2.2 * u), (0, 0, 0), max(0.001, 0.5 + 0.5 * u + 0.03 * math.sin(t * 3)))  # starts hidden behind the cloud
+        key(rays, f, rot=(0, 12 * t, 0), scale=max(0.001, u * (1 + 0.06 * math.sin(t * 5))))
+        key(g, f, (0, 0, 0.05 * math.sin(t * 2)), (0, 0, p.get("turn", 0) + 3 * math.sin(t * 1.1)), max(0.001, spring(t * 2 + p.get("lead", 0))))
+        key(cloud, f, (0.12 * math.sin(t * 0.9), -0.6, -2.35))
+
+PROPS = {k: globals()[k] for k in ("phone", "coins", "clock", "word", "counter", "tiles", "reels", "charge", "switch", "icon", "note", "pile", "boulder", "shatter", "stopwatch", "checks", "sparks", "tabs", "notepad", "dumbbell", "shoes", "walker", "door", "bubble", "letters", "three", "ember", "speech", "wall", "footprints", "notify", "numbers", "scroll", "snip", "glass", "droplet", "sunrise", "test")}
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:]

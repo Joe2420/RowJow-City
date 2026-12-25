@@ -7,6 +7,12 @@ export interface Agent {
   id: string; display_name: string; role: string; department_id: string | null; status: string;
   mission: string; parent_agent_id: string | null; runtime_agent_id: string | null;
 }
+/** Reviewed tasks: how many ever came back, and the agent's model cost per task. */
+export interface InstructionScore { tasks: number; back: number; costUsd: number | null }
+export interface InstructionsView {
+  usesModel: boolean; currentId: string | null; without: InstructionScore;
+  versions: Array<InstructionScore & { id: string; no: number; text: string; createdAt: string }>;
+}
 export interface Lesson {
   id: string; text: string; status: "waiting" | "testing" | "kept" | "dropped" | "off"; result: string; tried: number;
   before_tasks: number | null; before_back: number | null; source_task_id: string | null; source_title: string | null; created_at: string;
@@ -180,7 +186,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 
 export interface TownAlert {
   id: string; level: "urgent" | "warn" | "info"; title: string; detail: string;
-  open: { kind: "task"; id: string } | { kind: "hall" } | { kind: "projects" } | { kind: "settings" };
+  open: { kind: "task"; id: string } | { kind: "agent"; id: string } | { kind: "hall" } | { kind: "projects" } | { kind: "settings" };
 }
 export interface SettingsView {
   models: { use: string; model: string }[];
@@ -267,6 +273,9 @@ export const api = {
   closeDepartment: (id: string, reason: string) => call<{ ok: true }>("POST", `/api/departments/${id}/close`, { reason }),
   closedDepartments: () => call<Department[]>("GET", "/api/departments?closed=true"),
   reopenDepartment: (id: string) => call<{ ok: true }>("POST", `/api/departments/${id}/reopen`, {}),
+  instructions: (agentId: string) => call<InstructionsView>("GET", `/api/agents/${agentId}/instructions`),
+  saveInstructions: (agentId: string, text: string) => call<{ version: number }>("POST", `/api/agents/${agentId}/instructions`, { text }),
+  switchInstructions: (agentId: string, versionId: string | null) => call<{ version: number | null }>("POST", `/api/agents/${agentId}/instructions/use`, { versionId }),
   lessons: (agentId: string) => call<Lesson[]>("GET", `/api/lessons?agentId=${agentId}`),
   switchLesson: (id: string, on: boolean) => call<{ ok: true }>("POST", `/api/lessons/${id}/switch`, { on }),
   moveTask: (id: string, to: string, note?: string) => call("POST", `/api/tasks/${id}/transition`, note ? { to, note } : { to }),

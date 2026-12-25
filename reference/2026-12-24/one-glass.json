@@ -1,0 +1,78 @@
+{
+ "title": "One Glass First",
+ "versions": [
+  "rex",
+  "koda"
+ ],
+ "music": {
+  "rex": "punchy funk-pop at 106 bpm, slap bass, bright brass, claps",
+  "koda": "lo-fi chillhop at 80 bpm, warm Rhodes, light boom-bap drums"
+ },
+ "target_seconds": 22,
+ "scenes": [
+  {
+   "heading": "Tired every morning?",
+   "narration": "Tired every morning? Even after eight hours?",
+   "emotion": "serious",
+   "set": "A quiet bedroom with a bed, a nightstand, and a window, no one in it",
+   "keys": [
+    "tired"
+   ],
+   "shots": [
+    {
+     "gesture": "The character tilts their head slightly, looking concerned, while pointing toward the mouth",
+     "prop": "a glass of water",
+     "camera": "medium close-up"
+    }
+   ]
+  },
+  {
+   "heading": "You're thirsty",
+   "narration": "You haven't had *water* all night. You wake up a little dry.",
+   "emotion": "calm",
+   "set": "A dark room with a single lamp, no one in it",
+   "keys": [
+    "water"
+   ],
+   "shots": [
+    {
+     "gesture": "The character raises a hand to their forehead, as if thinking, while blinking slowly",
+     "prop": "a droplet",
+     "camera": "medium close-up"
+    }
+   ]
+  },
+  {
+   "heading": "One glass first",
+   "narration": "So before coffee, before your phone, drink one glass of *water*.",
+   "emotion": "excited",
+   "set": "A kitchen with a sink, a glass, and a coffee maker, no one in it",
+   "keys": [
+    "water"
+   ],
+   "shots": [
+    {
+     "gesture": "The character spreads their arms wide, eyes sparkling, while pointing to the glass",
+     "prop": "a glass of water",
+     "camera": "medium close-up"
+    }
+   ]
+  },
+  {
+   "heading": "Try it tomorrow",
+   "narration": "Try it tomorrow. Your morning starts *clearer*.",
+   "emotion": "warm",
+   "set": "A sunny morning with a window, a desk, and a coffee mug, no one in it",
+   "keys": [
+    "clearer"
+   ],
+   "shots": [
+    {
+     "gesture": "The character smiles gently, tilting their head up, while raising a hand in a hopeful gesture",
+     "prop": "a sunrise",
+     "camera": "medium close-up"
+    }
+   ]
+  }
+ ]
+}

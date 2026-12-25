@@ -74,6 +74,33 @@ describe("details window", () => {
     await waitFor(() => expect(calls).toContain('POST /api/lessons/l1/switch {"on":false}'));
   });
 
+  it("lets the owner write, compare and go back between an agent's instructions", async () => {
+    const calls: string[] = [];
+    const view = { usesModel: true, currentId: "v2", without: { tasks: 4, back: 2, costUsd: 0.4 }, versions: [
+      { id: "v2", no: 2, text: "Use a table.", createdAt: "2026-12-25T10:00:00Z", tasks: 0, back: 0, costUsd: null },
+      { id: "v1", no: 1, text: "Keep it short.", createdAt: "2026-12-24T10:00:00Z", tasks: 6, back: 1, costUsd: 0.31 },
+    ] };
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method !== "GET" && String(url).includes("/instructions")) calls.push(`${init?.method} ${url} ${init?.body ?? ""}`);
+      return new Response(JSON.stringify(String(url).endsWith("/instructions") ? view : []));
+    }));
+    render(<SidePanel />);
+    useTown.getState().select({ kind: "agent", id: "a1" });
+    fireEvent.click(await screen.findByRole("tab", { name: "Instructions" }));
+    const box = await screen.findByLabelText("Your instructions") as HTMLTextAreaElement;
+    expect(box.value).toBe("Use a table.");
+    expect((screen.getByRole("button", { name: "Save as a new version" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/1 of 6 tasks sent back/)).toBeTruthy();
+    expect(screen.getByText(/2 of 4 tasks sent back/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Use version 1" }));
+    await waitFor(() => expect(calls).toContain('POST /api/agents/a1/instructions/use {"versionId":"v1"}'));
+    fireEvent.click(screen.getByRole("button", { name: "Work without instructions" }));
+    await waitFor(() => expect(calls).toContain('POST /api/agents/a1/instructions/use {"versionId":null}'));
+    fireEvent.change(box, { target: { value: "Use a table and a chart." } });
+    fireEvent.click(screen.getByRole("button", { name: "Save as a new version" }));
+    await waitFor(() => expect(calls).toContain('POST /api/agents/a1/instructions {"text":"Use a table and a chart."}'));
+  });
+
   it("lets the owner change, staff and close a department of their own, but not a built-in one", async () => {
     const calls: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
