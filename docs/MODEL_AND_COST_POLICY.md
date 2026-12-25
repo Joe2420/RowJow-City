@@ -28,4 +28,4 @@
 
 ## The day's share (DECISIONS/0031)
 
-Every paid model call follows the month's pace (`DAILY_PACE=on`): once this month's spending plus open holds passes what the month allows by now (the cap spread evenly over the days, plus USD 0.50), the gateway answers `daily_pace_reached` and the agent waits where it is. Free local calls are not affected. `DAILY_PACE=off` keeps only the monthly cap.
+Every paid model call follows the month's pace (`DAILY_PACE=on`): once this month's spending plus open holds passes what the month allows by now (the cap spread evenly over the days, plus USD 0.50), the gateway answers `daily_pace_reached` and the agent waits where it is. Free local calls are not affected. `DAILY_PACE=off` keeps only the monthly cap. Work under way goes first (up to USD 0.75 past the share to reach its hand-in), then new work for a running project joe approved, then other new work, which starts only with USD 0.50 of room.
