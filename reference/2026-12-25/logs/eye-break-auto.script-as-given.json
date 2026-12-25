@@ -1,0 +1,30 @@
+{
+ "title": "Rest Your Eyes",
+ "versions": [
+  "rex",
+  "koda"
+ ],
+ "music": {
+  "rex": "punchy funk-pop at 104 bpm, slap bass, bright brass, claps",
+  "koda": "lo-fi chillhop at 78 bpm, warm Rhodes, soft vinyl, light drums"
+ },
+ "target_seconds": 22,
+ "scenes": [
+  {
+   "heading": "Tired eyes?",
+   "narration": "Eyes tired by the afternoon? Screens all day will do that."
+  },
+  {
+   "heading": "The 20 rule",
+   "narration": "Try this. Every twenty *minutes*, look at something far away."
+  },
+  {
+   "heading": "Twenty seconds",
+   "narration": "Hold it for twenty *seconds*. Out of the window is perfect."
+  },
+  {
+   "heading": "Set a timer",
+   "narration": "Set a *timer* now. Your eyes will thank you tonight."
+  }
+ ]
+}
