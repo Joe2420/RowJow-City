@@ -358,14 +358,23 @@ export interface EntryMatch {
   copyTrades: number;
   /** matched / real, or null without real entries. */
   rate: number | null;
+  /**
+   * Copy trades between the first and last real entry (plus the tolerance), so
+   * a copy that trades far more often than the bot shows up even when it finds
+   * most real entries. Bots can filter setups further (score, judge), which the
+   * feed's rules don't include.
+   */
+  copyInSpan: number;
 }
 
 /** How many of the bot's real entries the copy reproduces (same side, within `tolBars` candles). */
 export function matchEntries(real: ReadonlyArray<{ t: number; side: Side }>, trades: readonly BacktestTrade[], bars: readonly Bar[], intervalMin: number, tolBars = 6): EntryMatch {
-  if (!bars.length) return { real: 0, matched: 0, copyTrades: trades.length, rate: null };
+  if (!bars.length) return { real: 0, matched: 0, copyTrades: trades.length, rate: null, copyInSpan: 0 };
   const from = bars[0]!.t, to = bars.at(-1)!.t + intervalMin * 60_000;
   const inside = real.filter((e) => e.t >= from && e.t < to);
   const tol = tolBars * intervalMin * 60_000;
   const matched = inside.filter((e) => trades.some((t) => t.side === e.side && Math.abs(t.entryT - e.t) <= tol)).length;
-  return { real: inside.length, matched, copyTrades: trades.length, rate: inside.length ? Math.round((matched / inside.length) * 100) / 100 : null };
+  const first = Math.min(...inside.map((e) => e.t)) - tol, last = Math.max(...inside.map((e) => e.t)) + tol;
+  const copyInSpan = inside.length ? trades.filter((t) => t.entryT >= first && t.entryT <= last).length : 0;
+  return { real: inside.length, matched, copyTrades: trades.length, rate: inside.length ? Math.round((matched / inside.length) * 100) / 100 : null, copyInSpan };
 }

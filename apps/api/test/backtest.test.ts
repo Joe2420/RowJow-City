@@ -151,9 +151,13 @@ describe("backtest agent", () => {
 
   it("gives an indicator no verdict until enough real entries check the copy", () => {
     const losing = { markets: 2, profitableMarkets: 0, learnTrades: 100, learnR: -20, unseenTrades: 40, unseenR: -9, unseenPf: 0.4 };
-    expect(judgeIndicator("testing", losing, { real: 2, matched: 0, copyTrades: 50, rate: 0 }).status).toBe("testing");
-    expect(judgeIndicator("testing", losing, { real: 10, matched: 2, copyTrades: 50, rate: 0.2 }).reason).toMatch(/held back/);
-    expect(judgeIndicator("testing", losing, { real: 10, matched: 9, copyTrades: 50, rate: 0.9 }).status).toBe("rejected");
+    expect(judgeIndicator("testing", losing, { real: 2, matched: 0, copyTrades: 50, rate: 0, copyInSpan: 4 }).status).toBe("testing");
+    expect(judgeIndicator("testing", losing, { real: 10, matched: 2, copyTrades: 50, rate: 0.2, copyInSpan: 20 }).reason).toMatch(/held back/);
+    expect(judgeIndicator("testing", losing, { real: 10, matched: 9, copyTrades: 50, rate: 0.9, copyInSpan: 20 }).status).toBe("rejected");
+    // Finds the real entries but trades far more often than the bot: no verdict.
+    const over = judgeIndicator("rejected", losing, { real: 30, matched: 17, copyTrades: 443, rate: 0.57, copyInSpan: 300 });
+    expect(over.status).toBe("testing");
+    expect(over.reason).toMatch(/10\.0 times as often/);
   });
 
   it("shows the village board: each house, and what it hands to the next", async () => {

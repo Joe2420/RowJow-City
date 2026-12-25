@@ -178,6 +178,7 @@ describe("joe's indicator rules", () => {
       { t: bars[150]!.t, side: "short" as const },
       { t: bars[0]!.t - 100 * step, side: "long" as const },
     ];
-    expect(matchEntries(real, trades, bars, 15)).toEqual({ real: 3, matched: 1, copyTrades: 2, rate: 0.33 });
+    // Real entries span bars 52..150 (plus 6 candles each side): both copy trades fall inside.
+    expect(matchEntries(real, trades, bars, 15)).toEqual({ real: 3, matched: 1, copyTrades: 2, rate: 0.33, copyInSpan: 2 });
   });
 });

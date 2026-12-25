@@ -41,6 +41,12 @@ export const LIBRARY_PASS = {
   /** An indicator copy must find this share of the bots' real entries before its verdict counts. */
   minEntryMatch: 0.4,
   minRealEntriesToCompare: 5,
+  /**
+   * A copy that trades more than this many times as often as the bot over the
+   * same stretch is missing a filter the bot uses (first real pass: one copy
+   * took 443 trades where the bots took 30), so its result isn't the bot's.
+   */
+  maxCopyPerReal: 3,
 } as const;
 
 interface LibRow { key: string; name: string; kind: "recipe" | "indicator"; recipe: unknown; origin: string; source: string | null; parent_key: string | null; status: LibraryStatus | null; checks: number }
@@ -112,6 +118,10 @@ export function judgeIndicator(before: LibraryStatus, sel: Aggregate, match: Ent
   // Without enough real entries the copy can't be checked, so neither verdict would be about your indicator.
   if (match.real < L.minRealEntriesToCompare) {
     return { status: before === "approved" ? "approved" : "testing", reason: `No verdict yet: ${matchText}, and at least ${L.minRealEntriesToCompare} are needed to check the copy. ${base.reason}` };
+  }
+  const perReal = match.real ? match.copyInSpan / match.real : 0;
+  if (perReal > L.maxCopyPerReal) {
+    return { status: before === "approved" ? "approved" : "testing", reason: `Verdict held back: ${matchText}, but the copy trades ${perReal.toFixed(1)} times as often as your bots over the same days, so it is missing a filter your bot uses (for example its setup score). The result would be about the copy, not your indicator. ${base.reason}` };
   }
   if ((match.rate ?? 0) < L.minEntryMatch) {
     return { status: before === "approved" ? "approved" : "testing", reason: `Verdict held back: ${matchText}, so the result would be about the Town's copy, not your indicator. ${base.reason}` };
@@ -256,7 +266,7 @@ export async function runLibraryPass(db: Db, prices: PriceSource, opts: { now?: 
   for (const ind of indicators) {
     const checks: Array<{ full: BacktestResult }> = [];
     const perMarket: Array<Record<string, unknown>> = [];
-    let real = 0, matched = 0, copy = 0;
+    let real = 0, matched = 0, copy = 0, copySpan = 0;
     const untested = new Set<string>();
     const assumed = new Set<string>();
     let realTrades = 0, realR = 0, realWins = 0;
@@ -278,7 +288,7 @@ export async function runLibraryPass(db: Db, prices: PriceSource, opts: { now?: 
       const realR_ = onCoin.filter((t) => typeof t.r === "number");
       const coinR = Math.round(realR_.reduce((a, t) => a + (t.r as number), 0) * 100) / 100;
       realTrades += realR_.length; realR += coinR; realWins += realR_.filter((t) => (t.r as number) > 0).length;
-      real += mm.real; matched += mm.matched; copy += mm.copyTrades;
+      real += mm.real; matched += mm.matched; copy += mm.copyTrades; copySpan += mm.copyInSpan;
       checks.push({ full: rep });
       const v = marketVerdict(learn, unseen);
       const notes = [rep.untested.length ? `not testable: ${rep.untested.join(", ")}` : "", rep.assumed.length ? `assumed met (no data): ${rep.assumed.join(", ")}` : ""].filter(Boolean).join("; ");
@@ -291,7 +301,7 @@ export async function runLibraryPass(db: Db, prices: PriceSource, opts: { now?: 
     }
     if (!checks.length) continue;
     const sel = aggregate(checks);
-    const match: EntryMatch = { real, matched, copyTrades: copy, rate: real ? Math.round((matched / real) * 100) / 100 : null };
+    const match: EntryMatch = { real, matched, copyTrades: copy, rate: real ? Math.round((matched / real) * 100) / 100 : null, copyInSpan: copySpan };
     const before = statusOf.get(ind.key) ?? "testing";
     const decision = judgeIndicator(before, sel, match);
     const extra = [untested.size ? `Could not test: ${[...untested].join(", ")}.` : "", assumed.size ? `Treated as met for lack of data: ${[...assumed].join(", ")}.` : ""].filter(Boolean).join(" ");

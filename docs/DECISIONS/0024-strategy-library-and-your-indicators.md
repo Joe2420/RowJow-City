@@ -53,3 +53,9 @@ Nothing was approved. All 6 new recipes and every replayed indicator lost on at 
 - Each coin is tested on the candle length its bots actually used there (some "5min" indicators run on 30-minute charts), not only the rules' timeframe.
 - No verdict at all for an indicator with fewer than 5 real entries to compare (before, it could still be rejected).
 - The library shows what the bots really made on the same coins, in R, next to the copy's result.
+
+## After the second real pass (25 Dec 2026)
+
+With PR 44 no market failed (39 markets, about 3 minutes). Still nothing approved: 6 of joe's indicator versions rejected, 8 without a verdict; of 6 new recipes 5 rejected, and Supertrend 10/3 (good on the selection coins) lost on the hold-out coins. One rejection showed a gap: "30min ROWJOW 62% · v4 rejected" found 17 of 30 real entries, but the copy took 443 trades where the bots took 30, and the bots made +24.6R on those coins. The bots filter setups further (their setup score and judge, which the feed's rules don't include), so the copy was judging something else.
+
+Change: the match also counts the copy's trades over the same days as the real entries. When the copy trades more than 3 times as often as the bots, the verdict is held back, the same way as a low match. The library shows that ratio next to the match.
