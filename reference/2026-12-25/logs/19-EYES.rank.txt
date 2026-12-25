@@ -1,0 +1,39 @@
+== koda-screens: 69 takes, 26 pass, 16 listened to
+PICK new 22   cost   7.5 score   3.5 fade  3.4 slide  +0.4 flip -0.2 odd 0.65 end  -1.4 3.2 syl/s unlike 0.93 weak [] [] | Screens all day will do that. | dry and knowing, natural, every sentence
+PICK new 15   cost   8.3 score   3.3 fade  1.7 slide  -4.5 flip -4.0 odd 0.88 end  -9.6 4.0 syl/s unlike 0.78 weak ['Screens'] [] | Screens all day will DO that. | easy and conversational, one flowing tho
+PICK old 102  cost  11.1 score   6.2 fade  3.7 slide  +0.8 flip -5.3 odd 0.79 end  -6.7 4.3 syl/s unlike 0.52 weak [] [] | Screens all day will do that. | 18-EYES
+     old 11   cost  12.2 score   4.8 fade  3.2 slide  +2.8 flip -1.2 odd 0.79 end  -8.7 3.5 syl/s unlike 0.53 weak ['Screens', 'do'] [] | Screens all day will do that. | 18-EYES
+     new 21   cost  13.4 score   7.6 fade  1.9 slide  +6.0 flip +2.2 odd 0.85 end  -3.5 3.4 syl/s unlike 0.60 weak ['Screens'] [] | Screens all day will DO that. | relaxed and natural, talking to a friend
+     old 16   cost  13.4 score   9.3 fade  2.1 slide  +4.6 flip -2.7 odd 0.65 end  -2.4 3.5 syl/s unlike 0.58 weak ['Screens'] [] | Screens all day will do that. | 18-EYES
+     new 23   cost  14.4 score   8.8 fade  1.9 slide  +4.7 flip +3.2 odd 1.03 end  -9.1 3.5 syl/s unlike 0.72 weak [] [] | Screens all day will DO that. | easy and conversational, one flowing tho
+     old 2    cost  14.6 score   9.4 fade  5.2 slide  +0.1 flip -2.2 odd 0.50 end  -1.1 4.0 syl/s unlike 0.94 weak [] [] | Screens all day will do that. | 18-EYES
+     new 17   cost  15.6 score   9.1 fade  4.1 slide  +3.5 flip -2.9 odd 0.72 end  -3.1 3.9 syl/s unlike 0.79 weak ['Screens'] [] | Screens all day will DO that. | dry and knowing, natural, every sentence
+     old 0    cost  24.9 score   7.6 fade  4.7 slide  +4.2 flip -4.1 odd 0.77 end  -5.0 3.1 syl/s unlike 0.70 weak ['do'] ['unclear'] | Screens all day will do that. | 18-EYES
+     new 18   cost  59.5 score   4.8 fade  4.1 slide  +3.5 flip +0.0 odd 0.65 end  -1.0 2.9 syl/s unlike 0.92 weak [] ['misheard', 'unclear'] | Screens all day will do that. | relaxed and natural, talking to a friend
+     old 17   cost  59.8 score   4.4 fade  2.9 slide  +0.8 flip +1.3 odd 0.69 end  -2.3 4.0 syl/s unlike 1.03 weak ['Screens'] ['misheard', 'unclear'] | Screens all day will do that. | 18-EYES
+== rex-look: 61 takes, 21 pass, 16 listened to
+PICK new 20   cost   9.8 score   7.0 fade  1.8 slide  +1.9 flip -2.1 odd 0.69 end  -3.6 5.0 syl/s unlike 0.60 weak [] [] | Every twenty minutes, look at something far away. | relaxed and natural, a friend giving a t
+PICK old 3    cost  10.5 score   7.9 fade  0.0 slide  +1.6 flip -1.3 odd 0.66 end  -1.7 4.8 syl/s unlike 0.71 weak [] [] | Every twenty *minutes*, look at something far away. | 18-EYES
+     new 15   cost  11.4 score   6.9 fade  1.1 slide  +3.5 flip +1.4 odd 1.06 end  -6.2 5.1 syl/s unlike 0.97 weak [] [] | Every twenty minutes: look at something far away. | easy and conversational, one flowing tho
+     old 22   cost  11.8 score   8.8 fade  1.6 slide  +1.1 flip -0.4 odd 0.75 end -12.6 4.8 syl/s unlike 0.65 weak [] [] | Every twenty *minutes*, look at something far away. | 18-EYES
+     new 01   cost  11.9 score   5.8 fade  4.3 slide  +2.5 flip +0.0 odd 0.94 end  -5.8 5.2 syl/s unlike 0.70 weak [] [] | Every twenty minutes, look at something faraway. | easy and conversational, one flowing tho
+PICK old 21   cost  11.9 score   6.8 fade  0.0 slide  +2.8 flip +0.0 odd 0.91 end  -5.1 6.2 syl/s unlike 0.57 weak ['something'] [] | Every twenty *minutes*, look at something far away. | 18-EYES
+     new 28   cost  12.0 score   7.6 fade  2.0 slide  -8.2 flip -6.8 odd 1.10 end  -1.4 4.4 syl/s unlike 0.87 weak [] [] | Every twenty minutes, look at something far away. | relaxed and natural, a friend giving a t
+     new 21   cost  12.5 score   9.5 fade  0.0 slide  +0.1 flip +0.8 odd 0.74 end  -1.1 5.3 syl/s unlike 0.73 weak [] [] | Every twenty minutes, look at something faraway. | easy and conversational, one flowing tho
+     new 29   cost  12.5 score   6.4 fade  3.8 slide  +4.4 flip -15.4 odd 1.10 end  -5.1 4.2 syl/s unlike 0.82 weak [] [] | Every twenty minutes, look at something faraway. | easy and conversational, one flowing tho
+     old 10   cost  12.6 score   8.7 fade  2.4 slide  +2.2 flip +0.9 odd 0.87 end  -5.5 4.6 syl/s unlike 0.65 weak [] [] | Every twenty *minutes*, look at something far away. | 18-EYES
+     new 25   cost  13.4 score   9.0 fade  0.0 slide  +3.3 flip -6.8 odd 1.09 end -10.7 3.9 syl/s unlike 0.44 weak [] [] | Every twenty minutes, look at something faraway. | relaxed and natural, a friend giving a t
+     new 19   cost  13.7 score   9.4 fade  0.2 slide  +4.0 flip +2.2 odd 0.86 end  -1.3 4.9 syl/s unlike 0.72 weak [] [] | Every twenty minutes: look at something far away. | light and warm, stress on look and on fa
+== rex-screens: 69 takes, 7 pass, 16 listened to
+PICK new 03   cost   6.7 score   2.5 fade  2.6 slide  +4.9 flip -7.3 odd 0.89 end -11.9 3.6 syl/s unlike 0.80 weak [] [] | SCREENS all day will do that. | dry and knowing, natural
+PICK old 20   cost   8.8 score   3.4 fade  3.7 slide  -3.0 flip -6.8 odd 0.92 end -11.8 3.4 syl/s unlike 0.73 weak [] [] | Screens all day will do that. | 18-EYES
+PICK new 00   cost  10.6 score   5.6 fade  3.5 slide  +1.6 flip +2.3 odd 0.64 end  -3.2 3.3 syl/s unlike 0.89 weak [] [] | Screens all day will do that. | dry and knowing, natural
+     old 0    cost  22.1 score  10.3 fade  6.3 slide  +1.6 flip -11.3 odd 1.51 end  -2.6 2.7 syl/s unlike 0.93 weak ['Screens'] [] | Screens all day will do that. | 18-EYES
+     old 16   cost  24.5 score  13.4 fade  6.0 slide  +6.2 flip -8.1 odd 1.02 end  -5.8 3.5 syl/s unlike 0.84 weak ['will', 'do'] [] | Screens all day will do that. | 18-EYES
+     old 12   cost  32.5 score  23.5 fade  5.8 slide  +5.0 flip -0.9 odd 0.53 end  -7.0 2.4 syl/s unlike 0.97 weak ['Screens', 'will'] [] | Screens all day will do that. | 18-EYES
+     old 10   cost  34.8 score  28.7 fade  5.2 slide  +6.8 flip -1.8 odd 0.72 end  -9.6 3.3 syl/s unlike 1.15 weak [] [] | Screens all day will do that. | 18-EYES
+     old 110  cost  47.9 score  23.6 fade  8.4 slide  +0.6 flip -6.4 odd 1.60 end  -5.2 3.1 syl/s unlike 0.69 weak ['will'] ['fades'] | Screens all day will do that. | 18-EYES
+     old 11   cost  49.1 score  27.2 fade  8.7 slide  -1.6 flip -8.9 odd 1.30 end  -6.8 1.6 syl/s unlike 0.78 weak [] ['fades'] | Screens all day will do that. | 18-EYES
+     old 9    cost  50.8 score  30.4 fade  9.3 slide  +4.0 flip -6.0 odd 0.78 end  -9.6 2.9 syl/s unlike 0.84 weak [] ['fades'] | Screens all day will do that. | 18-EYES
+     new 11   cost  58.6 score   5.7 fade  1.0 slide  +5.8 flip -9.9 odd 0.72 end  -1.1 3.6 syl/s unlike 1.13 weak [] ['misheard', 'unclear'] | SCREENS all day will do that. | matter-of-fact, stress on screens, the e
+     new 16   cost  67.2 score  11.2 fade  0.0 slide  +4.0 flip +1.1 odd 1.12 end  -4.1 3.2 syl/s unlike 0.74 weak ['will'] ['misheard', 'unclear'] | Screens all day will do that. | relaxed and natural, talking to a friend

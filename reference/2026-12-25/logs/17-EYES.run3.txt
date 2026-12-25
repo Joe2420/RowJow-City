@@ -1,0 +1,58 @@
+14:13:04 ==== rex: videos\motion\eye-break-rex
+14:13:05 > pictures of the character
+14:14:23 < pictures of the character: 78.8 s
+14:14:23 > cut-outs
+14:14:30 < cut-outs: 6.5 s
+14:14:30 ==== koda: videos\motion\eye-break-koda
+14:14:30 > pictures of the character
+14:15:49 < pictures of the character: 79.3 s
+14:15:49 > cut-outs
+14:15:56 < cut-outs: 7.2 s
+14:16:15 ==== rex: videos\motion\eye-break-rex
+14:16:16 > arm gestures
+14:16:49 < arm gestures: 33.6 s
+14:16:52 > 3D props
+14:17:39   PROP clock-76a86fd624ab 54 frames 7.9 s
+14:17:39   PROP notify-9a7b5a66603e 55 frames 8.1 s
+14:17:39   PROP word-fa2dbc178e17 39 frames 4.3 s
+14:17:39   PROP sunrise-5271a5ba51dc 70 frames 7.8 s
+14:17:39   PROP word-94764631a831 43 frames 4.8 s
+14:17:39   PROP sparks-5dd8d09f7c15 31 frames 3.8 s
+14:17:39   PROP stopwatch-0cc8c908ae25 45 frames 4.8 s
+14:17:39   PROP checks-a459a8e438c8 48 frames 4.6 s
+14:17:43   8 rendered, 0 from the library
+14:17:43 < 3D props: 51.5 s
+14:17:43 > editing
+14:18:07 < editing: 24.0 s
+14:18:07 > sound
+14:18:08   -14.0 LUFS
+14:18:08 < sound: 1.3 s
+14:18:08 > listening to the video
+14:18:19   2 of 42 words not clear: ['twenty (misheard, heard 20)', 'twenty (misheard, heard 20)']; misheard under the music: ['twenty (misheard, heard 20)', 'twenty (misheard, heard 20)']; weak: ['Try', 'twenty']
+14:18:19 < listening to the video: 10.8 s
+14:18:19 total 7.0 min; videos\motion\eye-break-rex\video.mp4
+14:18:19 video: videos\studio-samples\2026-12-25\17-EYES-REX.mp4
+14:18:19 ==== koda: videos\motion\eye-break-koda
+14:18:19 > arm gestures
+14:19:03 < arm gestures: 43.5 s
+14:19:05 > 3D props
+14:19:48   PROP clock-82a9948c947d 53 frames 6.9 s
+14:19:48   PROP notify-271362e5ba3b 60 frames 8.8 s
+14:19:48   PROP word-3d06c835773b 37 frames 4.0 s
+14:19:48   PROP sunrise-b7f64f142b7a 67 frames 7.4 s
+14:19:48   PROP word-ec918327bba1 36 frames 3.9 s
+14:19:48   PROP sparks-4510ef9a2bfc 23 frames 2.8 s
+14:19:48   PROP stopwatch-24b7f7f72f50 35 frames 3.7 s
+14:19:48   PROP checks-3f5749819685 49 frames 4.7 s
+14:19:52   8 rendered, 0 from the library
+14:19:52 < 3D props: 47.1 s
+14:19:52 > editing
+14:20:15 < editing: 22.9 s
+14:20:15 > sound
+14:20:16   -14.0 LUFS
+14:20:16 < sound: 1.2 s
+14:20:16 > listening to the video
+14:20:27   2 of 42 words not clear: ['twenty (misheard, heard 20)', 'twenty (misheard, heard 20)']; misheard under the music: ['twenty (misheard, heard 20)', 'twenty (misheard, heard 20)', 'a (misheard, heard it)']; weak: ['will', 'twenty', 'twenty', 'a']
+14:20:27 < listening to the video: 10.8 s
+14:20:27 total 37.4 min; videos\motion\eye-break-koda\video.mp4
+14:20:27 video: videos\studio-samples\2026-12-25\17-EYES-KODA.mp4

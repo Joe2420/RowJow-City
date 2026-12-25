@@ -1,6 +1,142 @@
-{"title":"Rest Your Eyes","versions":["rex","koda"],"music":{"rex":"punchy funk-pop at 104 bpm, slap bass, bright brass, claps","koda":"lo-fi chillhop at 78 bpm, warm Rhodes, soft vinyl, light drums"},"target_seconds":22,"scenes":[
-{"heading":"Tired eyes?","narration":"Eyes tired by the afternoon? Screens all day will do that."},
-{"heading":"The 20 rule","narration":"Try this. Every twenty *minutes*, look at something far away."},
-{"heading":"Twenty seconds","narration":"Hold it for twenty *seconds*. Out of the window is perfect."},
-{"heading":"Set a timer","narration":"Set a *timer* now. Your eyes will thank you tonight."}
-]}
+{
+  "title": "Rest Your Eyes",
+  "versions": [
+    "rex",
+    "koda"
+  ],
+  "music": {
+    "rex": "punchy funk-pop at 104 bpm, slap bass, bright brass, claps",
+    "koda": "lo-fi chillhop at 78 bpm, warm Rhodes, soft vinyl, light drums"
+  },
+  "target_seconds": 22,
+  "scenes": [
+    {
+      "heading": "Tired eyes?",
+      "narration": "Eyes tired by the afternoon? Screens all day will do that.",
+      "keys": [
+        "afternoon",
+        "all day"
+      ],
+      "emotion": "calm",
+      "set": "A quiet room with a desk, a computer, and a window",
+      "shots": [
+        {
+          "gesture": "The character tilts their head slightly, looking at the screen with a tired expression",
+          "prop": "a water drop",
+          "camera": "medium close-up"
+        },
+        {
+          "gesture": "raises one open hand at chest height, palm up, explaining with a warm smile",
+          "prop": "",
+          "camera": "medium close-up"
+        }
+      ],
+      "delivery": [
+        {
+          "kind": "question",
+          "say": "curious and a little teasing, rising at the end, stress on afternoon"
+        },
+        {
+          "kind": "fact",
+          "say": "dry and knowing, falling, stress on all day"
+        }
+      ]
+    },
+    {
+      "heading": "The 20 rule",
+      "narration": "Try this. Every twenty *minutes*, look at something far away.",
+      "keys": [
+        null,
+        "twenty minutes"
+      ],
+      "emotion": "playful",
+      "set": "The same room with the desk, computer, and window",
+      "shots": [
+        {
+          "gesture": "The character raises an eyebrow and points toward the window with a playful smile",
+          "prop": "a scroll",
+          "camera": "medium close-up"
+        },
+        {
+          "gesture": "points one finger towards the camera with a confident, friendly look",
+          "prop": "",
+          "camera": "medium close-up"
+        }
+      ],
+      "delivery": [
+        {
+          "kind": "advice",
+          "say": "light and friendly, short"
+        },
+        {
+          "kind": "advice",
+          "say": "warm and steady, falling, clear on twenty, stress on minutes"
+        }
+      ]
+    },
+    {
+      "heading": "Twenty seconds",
+      "narration": "Hold it for twenty *seconds*. Out of the window is perfect.",
+      "keys": [
+        "twenty seconds",
+        "perfect"
+      ],
+      "emotion": "excited",
+      "set": "The same room with the desk, computer, and window",
+      "shots": [
+        {
+          "gesture": "The character stretches their arms up and looks out the window with a bright smile",
+          "prop": "a sunrise",
+          "camera": "medium close-up"
+        },
+        {
+          "gesture": "taps one finger on his temple with a knowing smile",
+          "prop": "",
+          "camera": "medium close-up"
+        }
+      ],
+      "delivery": [
+        {
+          "kind": "advice",
+          "say": "calm, falling, clear on twenty, stress on seconds"
+        },
+        {
+          "kind": "fact",
+          "say": "light and warm, falling, stress on perfect"
+        }
+      ]
+    },
+    {
+      "heading": "Set a timer",
+      "narration": "Set a *timer* now. Your eyes will thank you tonight.",
+      "keys": [
+        "timer",
+        "thank you"
+      ],
+      "emotion": "serious",
+      "set": "The same room with the desk, computer, and window",
+      "shots": [
+        {
+          "gesture": "The character presses a button on a small device and looks at the character with a warm smile",
+          "prop": "a stopwatch",
+          "camera": "medium close-up"
+        },
+        {
+          "gesture": "holds both hands up at chest height, palms out, with raised eyebrows",
+          "prop": "",
+          "camera": "medium close-up"
+        }
+      ],
+      "delivery": [
+        {
+          "kind": "advice",
+          "say": "firm and friendly, stress on timer, falling on now"
+        },
+        {
+          "kind": "punchline",
+          "say": "short beat before it, warm and certain, stress on thank, falling"
+        }
+      ]
+    }
+  ]
+}

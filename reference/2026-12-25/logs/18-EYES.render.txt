@@ -1,0 +1,50 @@
+17:25:30 ==== rex: C:\Users\joep0\Desktop\CODE\Rowjow City fact\videos\motion\eye-break-rex
+17:25:33 > moving backgrounds
+17:25:51 Loading weights:   0%|          | 0/287 [00:00<?, ?it/s]Loading weights: 100%|██████████| 287/287 [00:00<00:00, 4103.68it/s]
+17:26:07 < moving backgrounds: 33.3 s
+17:26:07 > 3D props
+17:26:54   PROP clock-499e7bf9cfd4 68 frames 9.3 s
+17:26:54   PROP notify-b95e45c85fbf 76 frames 11.1 s
+17:26:54   PROP word-7cb9415e8268 38 frames 4.3 s
+17:26:54   PROP sunrise-d9a78089bc37 68 frames 7.6 s
+17:26:54   PROP word-305ac5797091 40 frames 4.5 s
+17:26:54   PROP sparks-13d1439c3e1b 28 frames 3.5 s
+17:26:54   PROP stopwatch-8d08786dc196 40 frames 4.3 s
+17:26:58   7 rendered, 1 from the library
+17:26:58 < 3D props: 51.5 s
+17:26:58 > editing
+17:27:23 < editing: 25.1 s
+17:27:23 > sound
+17:27:25   -14.0 LUFS
+17:27:25 < sound: 1.4 s
+17:27:25 > listening to the video
+17:27:36   0 of 42 words not clear: []; misheard under the music: []; weak: []
+17:27:36 < listening to the video: 11.0 s
+17:27:36 total 10.5 min; C:\Users\joep0\Desktop\CODE\Rowjow City fact\videos\motion\eye-break-rex\video.mp4
+17:27:36 video: C:\Users\joep0\Desktop\CODE\Rowjow City fact\videos\studio-samples\2026-12-25\18-EYES-REX.mp4
+17:27:36 ==== koda: C:\Users\joep0\Desktop\CODE\Rowjow City fact\videos\motion\eye-break-koda
+17:27:38 > moving backgrounds
+17:27:38 Loading weights:   0%|          | 0/287 [00:00<?, ?it/s]Loading weights: 100%|██████████| 287/287 [00:00<00:00, 4694.80it/s]
+17:27:52 < moving backgrounds: 14.3 s
+17:27:52 > 3D props
+17:28:40   PROP clock-4c168e47ad9e 57 frames 7.5 s
+17:28:40   PROP notify-dbd302dbb69a 67 frames 9.9 s
+17:28:40   PROP word-d9946660aa13 48 frames 5.4 s
+17:28:40   PROP sunrise-2e9ab50c273e 65 frames 7.3 s
+17:28:40   PROP word-53a5ffca4e59 32 frames 3.6 s
+17:28:40   PROP sparks-3d2295246469 25 frames 3.1 s
+17:28:40   PROP stopwatch-0a5eb08f09d0 41 frames 4.5 s
+17:28:40   PROP checks-fab82926b617 56 frames 5.4 s
+17:28:44   8 rendered, 0 from the library
+17:28:44 < 3D props: 52.3 s
+17:28:44 > editing
+17:29:09 < editing: 24.9 s
+17:29:09 > sound
+17:29:11   -14.0 LUFS
+17:29:11 < sound: 1.4 s
+17:29:11 > listening to the video
+17:29:22   0 of 42 words not clear: []; misheard under the music: []; weak: ['Screens', 'Out']
+17:29:22 < listening to the video: 11.2 s
+17:29:22 total 14.1 min; C:\Users\joep0\Desktop\CODE\Rowjow City fact\videos\motion\eye-break-koda\video.mp4
+17:29:22 video: C:\Users\joep0\Desktop\CODE\Rowjow City fact\videos\studio-samples\2026-12-25\18-EYES-KODA.mp4
+exit 0

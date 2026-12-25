@@ -1,0 +1,41 @@
+==== rex: C:\Users\joep0\Desktop\CODE\Rowjow City fact\videos\motion\eye-break-rex
+> moving backgrounds
+Loading weights:   0%|          | 0/287 [00:00<?, ?it/s]Loading weights:  88%|████████▊ | 252/287 [00:00<00:00, 2518.21it/s]Loading weights: 100%|██████████| 287/287 [00:00<00:00, 2817.05it/s]
+< moving backgrounds: 26.7 s
+> 3D props
+  PROP notify-62c9dee9c9d1 62 frames 13.0 s
+  PROP word-04b1f87dbe47 36 frames 4.5 s
+  PROP sunrise-0b74afe35f2f 56 frames 6.8 s
+  PROP word-24f780161f10 39 frames 4.7 s
+  4 rendered, 4 from the library
+< 3D props: 33.0 s
+> editing
+< editing: 29.9 s
+> sound
+  -14.0 LUFS
+< sound: 1.5 s
+> listening to the video
+  0 of 42 words not clear: []; misheard under the music: []; weak: ['do']; fading away: []
+< listening to the video: 11.2 s
+total 10.2 min; C:\Users\joep0\Desktop\CODE\Rowjow City fact\videos\motion\eye-break-rex\video.mp4
+video: C:\Users\joep0\Desktop\CODE\Rowjow City fact\videos\studio-samples\2026-12-25\19-EYES-REX.mp4
+==== koda: C:\Users\joep0\Desktop\CODE\Rowjow City fact\videos\motion\eye-break-koda
+> moving backgrounds
+Loading weights:   0%|          | 0/287 [00:00<?, ?it/s]Loading weights: 100%|██████████| 287/287 [00:00<00:00, 4125.52it/s]
+< moving backgrounds: 14.8 s
+> 3D props
+  PROP notify-ed486f675952 66 frames 15.1 s
+  PROP word-39dd02f4da99 47 frames 6.2 s
+  PROP sunrise-f4b622cd19ce 66 frames 8.0 s
+  3 rendered, 5 from the library
+< 3D props: 32.9 s
+> editing
+< editing: 26.2 s
+> sound
+  -14.0 LUFS
+< sound: 1.3 s
+> listening to the video
+  0 of 42 words not clear: []; misheard under the music: []; weak: ['Out']; fading away: []
+< listening to the video: 12.4 s
+total 13.9 min; C:\Users\joep0\Desktop\CODE\Rowjow City fact\videos\motion\eye-break-koda\video.mp4
+video: C:\Users\joep0\Desktop\CODE\Rowjow City fact\videos\studio-samples\2026-12-25\19-EYES-KODA.mp4

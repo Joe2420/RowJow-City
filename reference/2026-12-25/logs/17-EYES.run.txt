@@ -1,0 +1,29 @@
+12:39:46   staged by qwen3:8b
+12:39:46   plan: 4 poses, 4 shots, props glass, scroll, sunrise, stopwatch
+12:39:46 ==== rex: videos\motion\eye-break-rex
+12:39:47 > voice
+12:47:08   round 2, 4 takes: Eyes tired by the afternoon? Screens all day will do that.; Try this. Every twenty *minutes*, look at something far away.; Hold it for twenty *seconds*. Out of the window is perfect.; Set a *timer* now. Your eyes will thank you tonight.
+12:53:37   round 3, 4 takes: Eyes tired by the afternoon? Screens all day will do that.; Try this. Every twenty *minutes*, look at something far away.; Hold it for twenty *seconds*. Out of the window is perfect.; Set a *timer* now. Your eyes will thank you tonight.
+13:00:51   on their own, 4 lines: Every twenty *minutes*, look at something far away.; Hold it for twenty *seconds*.; Set a *timer* now.; Your eyes will thank you tonight.
+13:04:28   on their own, 4 lines: Every twenty *minutes*, look at something far away.; Hold it for twenty *seconds*.; Set a *timer* now.; Your eyes will thank you tonight.
+13:08:23   clearer, round 1: Screens all day will do that.; Every twenty *minutes*, look at something far away.; Hold it for twenty *seconds*.; Out of the window is perfect.; Your eyes will thank you tonight.
+13:14:26   clearer, round 2: Screens all day will do that.; Every twenty *minutes*, look at something far away.; Hold it for twenty *seconds*.; Out of the window is perfect.; Your eyes will thank you tonight.
+13:18:56   clearer, round 3: Every twenty *minutes*, look at something far away.; Hold it for twenty *seconds*.
+13:20:59   question take  7   192 Hz, end  +6.0, 4.8 syl/s, -19 dB, unlike the voice 1.25, misheard 0, score   3.8, small word +0.4, hesitations 0, 15+0 takes: Eyes tired by the afternoon?
+13:20:59   plain    take  3   175 Hz, end -11.5, 3.9 syl/s, -25 dB, unlike the voice 0.83, misheard 0, score   2.9, small word -1.3, hesitations 0, 15+10 takes: Screens all day will do that.
+13:20:59   advice   take  5   179 Hz, end  -8.7, 2.3 syl/s, -26 dB, unlike the voice 0.94, misheard 0, score   4.8, small word +0.1, hesitations 0, 15+0 takes: Try this.
+13:20:59   advice   take 119   174 Hz, end -13.5, 4.4 syl/s, -22 dB, unlike the voice 0.56, misheard 1, score  45.3, small word -1.6, hesitations 2, 15+25 takes: Every twenty *minutes*, look at something far away.
+13:20:59   plain    take  7   210 Hz, end  -9.4, 4.4 syl/s, -23 dB, unlike the voice 0.70, misheard 1, score  42.8, small word -3.8, hesitations 0, 15+25 takes: Hold it for twenty *seconds*.
+13:20:59   plain    take 13   217 Hz, end  -0.1, 5.7 syl/s, -17 dB, unlike the voice 0.90, misheard 0, score   4.9, small word -3.3, hesitations 2, 15+10 takes: Out of the window is perfect.
+13:20:59   advice   take  3   132 Hz, end  -3.6, 4.3 syl/s, -22 dB, unlike the voice 1.06, misheard 0, score   6.2, small word -2.6, hesitations 0, 15+10 takes: Set a *timer* now.
+13:20:59   plain    take  1   194 Hz, end -12.2, 4.6 syl/s, -22 dB, unlike the voice 0.52, misheard 0, score   7.0, small word +1.1, hesitations 0, 15+20 takes: Your eyes will thank you tonight.
+13:21:05   ok   tired            -3.8 st  +2.3 dB  question: Eyes tired by the afternoon?
+13:21:05   ok   Screens          +1.1 st  +2.6 dB  plain: Screens all day will do that.
+13:21:06   ok   Try              +0.1 st  +2.1 dB  advice: Try this.
+13:21:06   ok   minutes          -4.6 st  +2.8 dB  advice: Every twenty *minutes*, look at something far away.
+13:21:06   ok   seconds          -9.0 st  +3.1 dB  plain: Hold it for twenty *seconds*.
+13:21:06   ok   perfect          +0.6 st  +7.6 dB  plain: Out of the window is perfect.
+13:21:06   ok   timer            +8.8 st  +4.4 dB  advice: Set a *timer* now.
+13:21:06   ok   tonight          +0.8 st  +3.0 dB  plain: Your eyes will thank you tonight.
+13:21:06   16.3 s; misheard words per scene: [0, 1, 1, 0]
+13:21:06   rhythm of eye-break-rex: 15.5 s, phrase 4x median 0.17 (0.16-0.20), scene 3x median 0.41 (0.38-0.44), inside 11x median 0.11 (0.08-0.20); silent 31% of the time, digital zero 0.00 s
