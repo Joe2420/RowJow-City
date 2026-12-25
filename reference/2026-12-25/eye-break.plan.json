@@ -1,0 +1,627 @@
+{
+ "poses": [
+  {
+   "id": "p1",
+   "pose": "He rests one open hand against his cheek, both eyebrows raised, with a small tired closed-mouth smile. Both eyes are wide open and bright, looking straight at the camera, with a clear, lively expression.",
+   "light": "warm golden light from behind and a soft orange rim light",
+   "backdrop": "warm brown",
+   "seed": 7
+  },
+  {
+   "id": "p2",
+   "pose": "He raises one open hand at chest height, palm up, explaining with a warm smile. Both eyes are wide open and bright, looking straight at the camera, with a clear, lively expression.",
+   "light": "warm golden light from behind and a soft orange rim light",
+   "backdrop": "warm brown",
+   "seed": 7
+  },
+  {
+   "id": "p3",
+   "pose": "He points one finger up beside his shoulder, both eyebrows raised, with a playful open smile. Both eyes are wide open and bright, looking straight at the camera, with a clear, lively expression.",
+   "light": "a warm soft spotlight and a pink rim light",
+   "backdrop": "warm plum",
+   "seed": 7
+  },
+  {
+   "id": "p4",
+   "pose": "He points one finger towards the camera with a confident, friendly look. Both eyes are wide open and bright, looking straight at the camera, with a clear, lively expression.",
+   "light": "a warm soft spotlight and a pink rim light",
+   "backdrop": "warm plum",
+   "seed": 7
+  },
+  {
+   "id": "p5",
+   "pose": "He holds both open hands up at shoulder height beside him, palms forward, with a big bright open smile. Both eyes are wide open and bright, looking straight at the camera, with a clear, lively expression.",
+   "light": "bright sunny light and a yellow rim light",
+   "backdrop": "sunny orange",
+   "seed": 7
+  },
+  {
+   "id": "p6",
+   "pose": "He taps one finger on his temple with a knowing smile. Both eyes are wide open and bright, looking straight at the camera, with a clear, lively expression.",
+   "light": "bright sunny light and a yellow rim light",
+   "backdrop": "sunny orange",
+   "seed": 7
+  },
+  {
+   "id": "p7",
+   "pose": "He presses a button on a small device and looks at the character with a warm smile. Both eyes are wide open and bright, looking straight at the camera, with a clear, lively expression.",
+   "light": "cool blue light from above and a cyan rim light",
+   "backdrop": "deep navy",
+   "seed": 7
+  },
+  {
+   "id": "p8",
+   "pose": "He holds both hands up at chest height, palms out, with raised eyebrows. Both eyes are wide open and bright, looking straight at the camera, with a clear, lively expression.",
+   "light": "cool blue light from above and a cyan rim light",
+   "backdrop": "deep navy",
+   "seed": 7
+  }
+ ],
+ "moves": [
+  {
+   "x": 0.05,
+   "push": 0.1
+  },
+  {
+   "x": -0.04,
+   "push": 0.12
+  },
+  {
+   "y": 0.02,
+   "push": 0.16
+  },
+  {
+   "x": 0.04,
+   "push": 0.09
+  }
+ ],
+ "shots": [
+  {
+   "pose": "p1",
+   "scene": 0,
+   "at": 0,
+   "props": [
+    {
+     "prop": "clock",
+     "at": 0,
+     "until": 99,
+     "size": [
+      540,
+      540
+     ],
+     "height": 5.7,
+     "color": "#ffd25e",
+     "color2": "#ff7a3c",
+     "x": 540,
+     "y": 330
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "p2",
+   "scene": 0,
+   "at": 5,
+   "props": [
+    {
+     "prop": "notify",
+     "at": 5,
+     "until": 99,
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "lead": 0.15,
+     "sfx": [
+      [
+       "buzz",
+       5.5
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "p3",
+   "scene": 1,
+   "at": 0,
+   "props": [
+    {
+     "prop": "word",
+     "text": "20 MIN",
+     "at": 3,
+     "until": 99,
+     "size": [
+      1040,
+      440
+     ],
+     "height": 4.2,
+     "fit": 8.6,
+     "tall": 4.2,
+     "color": "#ffe04a",
+     "color2": "#ff4d8d",
+     "x": 540,
+     "y": 365
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "p4",
+   "scene": 1,
+   "at": 5,
+   "props": [
+    {
+     "prop": "sunrise",
+     "at": 5,
+     "until": 99,
+     "size": [
+      700,
+      590
+     ],
+     "height": 7.6,
+     "x": 540,
+     "y": 290,
+     "when": {
+      "at": 6
+     },
+     "lead": 0.1,
+     "sfx": [
+      [
+       "sparkle",
+       8
+      ]
+     ],
+     "run": 0.9
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "p5",
+   "scene": 2,
+   "at": 0,
+   "props": [
+    {
+     "prop": "word",
+     "text": "20 SEC",
+     "at": 3,
+     "until": 99,
+     "size": [
+      1040,
+      440
+     ],
+     "height": 4.2,
+     "fit": 8.6,
+     "tall": 4.2,
+     "color": "#fff06a",
+     "color2": "#ff9a2e",
+     "x": 540,
+     "y": 365
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "p6",
+   "scene": 2,
+   "at": 5,
+   "props": [
+    {
+     "prop": "sparks",
+     "at": 10,
+     "until": 99,
+     "size": [
+      1080,
+      900
+     ],
+     "height": 9,
+     "color": "#fff06a",
+     "color2": "#ff9a2e",
+     "x": 540,
+     "y": 350,
+     "layer": "back"
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "p7",
+   "scene": 3,
+   "at": 0,
+   "props": [
+    {
+     "prop": "stopwatch",
+     "at": 0,
+     "until": 99,
+     "size": [
+      620,
+      620
+     ],
+     "height": 7.6,
+     "color": "#38e1ff",
+     "color2": "#3f6bff",
+     "x": 540,
+     "y": 340
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "p8",
+   "scene": 3,
+   "at": 4,
+   "props": [
+    {
+     "prop": "checks",
+     "at": 7,
+     "until": 99,
+     "stops": [
+      7
+     ],
+     "size": [
+      520,
+      440
+     ],
+     "height": 4.4,
+     "x": 540,
+     "y": 330
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  }
+ ],
+ "music_quiet_scene": null,
+ "versions": {
+  "rex": {
+   "character": {
+    "name": "Rex",
+    "look": "Rex, a neon-green cartoon raptor dinosaur with a big rounded head, huge yellow eyes and small white teeth, wearing a plain open black bomber jacket and a thick gold chain",
+    "parts": "both arms and both hands"
+   },
+   "sets": [
+    {
+     "id": "s1",
+     "set_prompt": "A scene inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns: A quiet room with a desk, a computer, and a window, in soft warm lamp light, amber and brown.",
+     "seed": 5
+    },
+    {
+     "id": "s2",
+     "set_prompt": "A scene inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns: The same room with the desk, computer, and window, in the evening, plum and pink light.",
+     "seed": 5
+    },
+    {
+     "id": "s3",
+     "set_prompt": "A scene inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns: The same room with the desk, computer, and window, in bright sunlight, yellow and orange.",
+     "seed": 5
+    },
+    {
+     "id": "s4",
+     "set_prompt": "A scene inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns: The same room with the desk, computer, and window, at night, cool blue light.",
+     "seed": 5
+    }
+   ],
+   "palettes": [
+    {
+     "accent": "#ffb52e",
+     "accent2": "#ff7a3c",
+     "dark": "#3a1d0a",
+     "pop": "#ffd25e"
+    },
+    {
+     "accent": "#ff4d8d",
+     "accent2": "#ffd23a",
+     "dark": "#33102c",
+     "pop": "#ffe04a"
+    },
+    {
+     "accent": "#ff9a2e",
+     "accent2": "#ffe04a",
+     "dark": "#3a1a05",
+     "pop": "#fff06a"
+    },
+    {
+     "accent": "#3f6bff",
+     "accent2": "#38e1ff",
+     "dark": "#0b1533",
+     "pop": "#7ad7ff"
+    }
+   ],
+   "poses": {
+    "p1": {
+     "nudge": [
+      {
+       "x": 0.29,
+       "y": 0.63,
+       "r": 0.12,
+       "dx": 0,
+       "dy": -0.014,
+       "turn": 3
+      }
+     ]
+    },
+    "p2": {
+     "nudge": [
+      {
+       "x": 0.19,
+       "y": 0.63,
+       "r": 0.12,
+       "dx": 0,
+       "dy": -0.03,
+       "turn": 7
+      }
+     ]
+    },
+    "p3": {
+     "nudge": [
+      {
+       "x": 0.21,
+       "y": 0.6,
+       "r": 0.11,
+       "dx": 0,
+       "dy": -0.03,
+       "turn": 7
+      }
+     ]
+    },
+    "p4": {
+     "nudge": [
+      {
+       "x": 0.39,
+       "y": 0.7,
+       "r": 0.11,
+       "dx": 0,
+       "dy": -0.022,
+       "turn": 4
+      }
+     ]
+    },
+    "p5": {
+     "nudge": [
+      {
+       "x": 0.145,
+       "y": 0.57,
+       "r": 0.1,
+       "dx": 0,
+       "dy": -0.03,
+       "turn": 7
+      },
+      {
+       "x": 0.86,
+       "y": 0.57,
+       "r": 0.1,
+       "dx": 0,
+       "dy": -0.03,
+       "turn": -7
+      }
+     ]
+    },
+    "p6": {
+     "nudge": [
+      {
+       "x": 0.26,
+       "y": 0.54,
+       "r": 0.09,
+       "dx": 0,
+       "dy": -0.014,
+       "turn": 4
+      }
+     ]
+    },
+    "p7": {
+     "nudge": [
+      {
+       "x": 0.53,
+       "y": 0.8,
+       "r": 0.16,
+       "dx": 0,
+       "dy": -0.022,
+       "turn": 3
+      }
+     ]
+    },
+    "p8": {
+     "nudge": [
+      {
+       "x": 0.21,
+       "y": 0.6,
+       "r": 0.1,
+       "dx": 0,
+       "dy": -0.03,
+       "turn": 6
+      },
+      {
+       "x": 0.81,
+       "y": 0.6,
+       "r": 0.1,
+       "dx": 0,
+       "dy": -0.03,
+       "turn": -6
+      }
+     ]
+    }
+   }
+  },
+  "koda": {
+   "character": {
+    "name": "Koda",
+    "look": "Koda, a chunky cartoon red panda with thin round glasses with clear lenses and big dark brown eyes, a plain backwards orange cap, a plain purple hoodie and orange-red fur with cream cheeks"
+   },
+   "sets": [
+    {
+     "id": "s1",
+     "set_prompt": "A scene inside a cosy modern cartoon flat, soft furniture, plants, warm lamps: A quiet room with a desk, a computer, and a window, in soft warm lamp light, amber and brown.",
+     "seed": 5
+    },
+    {
+     "id": "s2",
+     "set_prompt": "A scene inside a cosy modern cartoon flat, soft furniture, plants, warm lamps: The same room with the desk, computer, and window, in the evening, plum and pink light.",
+     "seed": 5
+    },
+    {
+     "id": "s3",
+     "set_prompt": "A scene inside a cosy modern cartoon flat, soft furniture, plants, warm lamps: The same room with the desk, computer, and window, in bright sunlight, yellow and orange.",
+     "seed": 5
+    },
+    {
+     "id": "s4",
+     "set_prompt": "A scene inside a cosy modern cartoon flat, soft furniture, plants, warm lamps: The same room with the desk, computer, and window, at night, cool blue light.",
+     "seed": 5
+    }
+   ],
+   "palettes": [
+    {
+     "accent": "#ffb52e",
+     "accent2": "#ff7a3c",
+     "dark": "#3a1d0a",
+     "pop": "#ffd25e"
+    },
+    {
+     "accent": "#ff4d8d",
+     "accent2": "#ffd23a",
+     "dark": "#33102c",
+     "pop": "#ffe04a"
+    },
+    {
+     "accent": "#ff9a2e",
+     "accent2": "#ffe04a",
+     "dark": "#3a1a05",
+     "pop": "#fff06a"
+    },
+    {
+     "accent": "#3f6bff",
+     "accent2": "#38e1ff",
+     "dark": "#0b1533",
+     "pop": "#7ad7ff"
+    }
+   ],
+   "poses": {
+    "p1": {
+     "nudge": [
+      {
+       "x": 0.31,
+       "y": 0.66,
+       "r": 0.11,
+       "dx": 0,
+       "dy": -0.012,
+       "turn": 3
+      }
+     ]
+    },
+    "p2": {
+     "nudge": [
+      {
+       "x": 0.24,
+       "y": 0.72,
+       "r": 0.11,
+       "dx": 0,
+       "dy": -0.03,
+       "turn": 7
+      }
+     ]
+    },
+    "p3": {
+     "nudge": [
+      {
+       "x": 0.19,
+       "y": 0.68,
+       "r": 0.11,
+       "dx": 0,
+       "dy": -0.03,
+       "turn": 7
+      }
+     ]
+    },
+    "p4": {
+     "nudge": [
+      {
+       "x": 0.39,
+       "y": 0.715,
+       "r": 0.11,
+       "dx": 0,
+       "dy": -0.022,
+       "turn": 4
+      }
+     ]
+    },
+    "p5": {
+     "nudge": [
+      {
+       "x": 0.145,
+       "y": 0.67,
+       "r": 0.1,
+       "dx": 0,
+       "dy": -0.03,
+       "turn": 7
+      },
+      {
+       "x": 0.88,
+       "y": 0.67,
+       "r": 0.1,
+       "dx": 0,
+       "dy": -0.03,
+       "turn": -7
+      }
+     ]
+    },
+    "p6": {
+     "nudge": [
+      {
+       "x": 0.22,
+       "y": 0.66,
+       "r": 0.1,
+       "dx": 0,
+       "dy": -0.014,
+       "turn": 4
+      }
+     ]
+    },
+    "p7": {
+     "nudge": [
+      {
+       "x": 0.51,
+       "y": 0.84,
+       "r": 0.16,
+       "dx": 0,
+       "dy": -0.022,
+       "turn": 3
+      }
+     ]
+    },
+    "p8": {
+     "nudge": [
+      {
+       "x": 0.26,
+       "y": 0.74,
+       "r": 0.1,
+       "dx": 0,
+       "dy": -0.03,
+       "turn": 6
+      },
+      {
+       "x": 0.79,
+       "y": 0.745,
+       "r": 0.1,
+       "dx": 0,
+       "dy": -0.03,
+       "turn": -6
+      }
+     ]
+    }
+   }
+  }
+ },
+ "auto": true
+}

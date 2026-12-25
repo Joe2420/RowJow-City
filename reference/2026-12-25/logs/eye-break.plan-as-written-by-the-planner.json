@@ -1,0 +1,361 @@
+{
+ "poses": [
+  {
+   "id": "p1",
+   "pose": "He tilts their head slightly, looking at the screen with a tired expression. Both eyes are wide open and bright, looking straight at the camera, with a clear, lively expression.",
+   "light": "warm golden light from behind and a soft orange rim light",
+   "backdrop": "warm brown",
+   "seed": 7
+  },
+  {
+   "id": "p2",
+   "pose": "He raises one open hand at chest height, palm up, explaining with a warm smile. Both eyes are wide open and bright, looking straight at the camera, with a clear, lively expression.",
+   "light": "warm golden light from behind and a soft orange rim light",
+   "backdrop": "warm brown",
+   "seed": 7
+  },
+  {
+   "id": "p3",
+   "pose": "He raises an eyebrow and points toward the window with a playful smile. Both eyes are wide open and bright, looking straight at the camera, with a clear, lively expression.",
+   "light": "a warm soft spotlight and a pink rim light",
+   "backdrop": "warm plum",
+   "seed": 7
+  },
+  {
+   "id": "p4",
+   "pose": "He points one finger towards the camera with a confident, friendly look. Both eyes are wide open and bright, looking straight at the camera, with a clear, lively expression.",
+   "light": "a warm soft spotlight and a pink rim light",
+   "backdrop": "warm plum",
+   "seed": 7
+  },
+  {
+   "id": "p5",
+   "pose": "He stretches their arms up and looks out the window with a bright smile. Both eyes are wide open and bright, looking straight at the camera, with a clear, lively expression.",
+   "light": "bright sunny light and a yellow rim light",
+   "backdrop": "sunny orange",
+   "seed": 7
+  },
+  {
+   "id": "p6",
+   "pose": "He taps one finger on his temple with a knowing smile. Both eyes are wide open and bright, looking straight at the camera, with a clear, lively expression.",
+   "light": "bright sunny light and a yellow rim light",
+   "backdrop": "sunny orange",
+   "seed": 7
+  },
+  {
+   "id": "p7",
+   "pose": "He presses a button on a small device and looks at the character with a warm smile. Both eyes are wide open and bright, looking straight at the camera, with a clear, lively expression.",
+   "light": "cool blue light from above and a cyan rim light",
+   "backdrop": "deep navy",
+   "seed": 7
+  },
+  {
+   "id": "p8",
+   "pose": "He holds both hands up at chest height, palms out, with raised eyebrows. Both eyes are wide open and bright, looking straight at the camera, with a clear, lively expression.",
+   "light": "cool blue light from above and a cyan rim light",
+   "backdrop": "deep navy",
+   "seed": 7
+  }
+ ],
+ "moves": [
+  {
+   "x": 0.05,
+   "push": 0.1
+  },
+  {
+   "x": -0.04,
+   "push": 0.12
+  },
+  {
+   "y": 0.02,
+   "push": 0.16
+  },
+  {
+   "x": 0.04,
+   "push": 0.09
+  }
+ ],
+ "shots": [
+  {
+   "pose": "p1",
+   "scene": 0,
+   "at": 0,
+   "props": [
+    {
+     "prop": "glass",
+     "at": 0,
+     "until": 99,
+     "size": [
+      560,
+      660
+     ],
+     "height": 6.6,
+     "x": 540,
+     "y": 330,
+     "when": {
+      "at": 1
+     },
+     "run": 0.7,
+     "lead": 0.1,
+     "sfx": [
+      [
+       "swish",
+       0.3
+      ]
+     ],
+     "fill": 0
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "p2",
+   "scene": 0,
+   "at": 6,
+   "props": [
+    {
+     "prop": "word",
+     "text": "SCREENS",
+     "at": 6,
+     "until": 99,
+     "size": [
+      1040,
+      440
+     ],
+     "height": 4.2,
+     "fit": 8.6,
+     "tall": 4.2,
+     "color": "#ffd25e",
+     "color2": "#ffb52e",
+     "x": 540,
+     "y": 365
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "p3",
+   "scene": 1,
+   "at": 0,
+   "props": [
+    {
+     "prop": "scroll",
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "lead": 0.1,
+     "at": 0,
+     "until": 99,
+     "when": {
+      "run": 4
+     },
+     "sfx": [
+      [
+       "flutter",
+       0.3
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "p4",
+   "scene": 1,
+   "at": 6,
+   "props": [],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "p5",
+   "scene": 2,
+   "at": 0,
+   "props": [
+    {
+     "prop": "sunrise",
+     "at": 0,
+     "until": 99,
+     "size": [
+      900,
+      760
+     ],
+     "height": 7.6,
+     "x": 540,
+     "y": 345,
+     "when": {
+      "run": 5
+     },
+     "lead": 0.1,
+     "sfx": [
+      [
+       "sparkle",
+       4
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "p6",
+   "scene": 2,
+   "at": 6,
+   "props": [],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "p7",
+   "scene": 3,
+   "at": 0,
+   "props": [
+    {
+     "prop": "stopwatch",
+     "at": 0,
+     "until": 99,
+     "size": [
+      620,
+      620
+     ],
+     "height": 7.6,
+     "color": "#38e1ff",
+     "color2": "#3f6bff",
+     "x": 540,
+     "y": 340
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "p8",
+   "scene": 3,
+   "at": 5,
+   "props": [],
+   "scale": 1.05,
+   "y": 305
+  }
+ ],
+ "music_quiet_scene": null,
+ "versions": {
+  "rex": {
+   "character": {
+    "name": "Rex",
+    "look": "Rex, a neon-green cartoon raptor dinosaur with a big rounded head, huge yellow eyes and small white teeth, wearing a plain open black bomber jacket and a thick gold chain",
+    "parts": "both arms and both hands"
+   },
+   "sets": [
+    {
+     "id": "s1",
+     "set_prompt": "A scene inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns: A quiet room with a desk, a computer, and a window, in soft warm lamp light, amber and brown.",
+     "seed": 5
+    },
+    {
+     "id": "s2",
+     "set_prompt": "A scene inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns: The same room with the desk, computer, and window, in the evening, plum and pink light.",
+     "seed": 5
+    },
+    {
+     "id": "s3",
+     "set_prompt": "A scene inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns: The same room with the desk, computer, and window, in bright sunlight, yellow and orange.",
+     "seed": 5
+    },
+    {
+     "id": "s4",
+     "set_prompt": "A scene inside a friendly prehistoric cartoon stone cave house, chunky stone and wood furniture, big ferns: The same room with the desk, computer, and window, at night, cool blue light.",
+     "seed": 5
+    }
+   ],
+   "palettes": [
+    {
+     "accent": "#ffb52e",
+     "accent2": "#ff7a3c",
+     "dark": "#3a1d0a",
+     "pop": "#ffd25e"
+    },
+    {
+     "accent": "#ff4d8d",
+     "accent2": "#ffd23a",
+     "dark": "#33102c",
+     "pop": "#ffe04a"
+    },
+    {
+     "accent": "#ff9a2e",
+     "accent2": "#ffe04a",
+     "dark": "#3a1a05",
+     "pop": "#fff06a"
+    },
+    {
+     "accent": "#3f6bff",
+     "accent2": "#38e1ff",
+     "dark": "#0b1533",
+     "pop": "#7ad7ff"
+    }
+   ]
+  },
+  "koda": {
+   "character": {
+    "name": "Koda",
+    "look": "Koda, a chunky cartoon red panda with thin round glasses with clear lenses and big dark brown eyes, a plain backwards orange cap, a plain purple hoodie and orange-red fur with cream cheeks"
+   },
+   "sets": [
+    {
+     "id": "s1",
+     "set_prompt": "A scene inside a cosy modern cartoon flat, soft furniture, plants, warm lamps: A quiet room with a desk, a computer, and a window, in soft warm lamp light, amber and brown.",
+     "seed": 5
+    },
+    {
+     "id": "s2",
+     "set_prompt": "A scene inside a cosy modern cartoon flat, soft furniture, plants, warm lamps: The same room with the desk, computer, and window, in the evening, plum and pink light.",
+     "seed": 5
+    },
+    {
+     "id": "s3",
+     "set_prompt": "A scene inside a cosy modern cartoon flat, soft furniture, plants, warm lamps: The same room with the desk, computer, and window, in bright sunlight, yellow and orange.",
+     "seed": 5
+    },
+    {
+     "id": "s4",
+     "set_prompt": "A scene inside a cosy modern cartoon flat, soft furniture, plants, warm lamps: The same room with the desk, computer, and window, at night, cool blue light.",
+     "seed": 5
+    }
+   ],
+   "palettes": [
+    {
+     "accent": "#ffb52e",
+     "accent2": "#ff7a3c",
+     "dark": "#3a1d0a",
+     "pop": "#ffd25e"
+    },
+    {
+     "accent": "#ff4d8d",
+     "accent2": "#ffd23a",
+     "dark": "#33102c",
+     "pop": "#ffe04a"
+    },
+    {
+     "accent": "#ff9a2e",
+     "accent2": "#ffe04a",
+     "dark": "#3a1a05",
+     "pop": "#fff06a"
+    },
+    {
+     "accent": "#3f6bff",
+     "accent2": "#38e1ff",
+     "dark": "#0b1533",
+     "pop": "#7ad7ff"
+    }
+   ]
+  }
+ },
+ "auto": true
+}

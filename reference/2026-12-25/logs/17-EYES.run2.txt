@@ -1,0 +1,132 @@
+13:21:36   staged by qwen3:8b
+13:21:36   plan: 8 poses, 8 shots, props glass, word, scroll, -, sunrise, -, stopwatch, -
+13:21:36 ==== rex: videos\motion\eye-break-rex
+13:21:37 > pictures of the character
+13:25:01 < pictures of the character: 204.6 s
+13:25:01 > pictures of the sets
+13:27:10 < pictures of the sets: 128.2 s
+13:27:10 > cut-outs
+13:27:27 < cut-outs: 17.8 s
+13:27:27 > arm gestures
+13:29:33 < arm gestures: 125.7 s
+13:29:35 > moving backgrounds
+13:30:05 < moving backgrounds: 29.7 s
+13:30:05 > 3D props
+13:30:47   PROP glass-194882d4c9be 64 frames 8.5 s
+13:30:47   PROP word-ec2a22df3b2a 45 frames 5.5 s
+13:30:47   PROP scroll-1a9d379bd9c9 91 frames 12.3 s
+13:30:47   PROP sunrise-d55930950e0b 63 frames 8.3 s
+13:30:47   PROP stopwatch-3aa0283364d7 51 frames 5.7 s
+13:30:51   5 rendered, 0 from the library
+13:30:51 < 3D props: 46.5 s
+13:30:51 > music
+13:31:50 < music: 58.2 s
+13:31:50 > editing
+13:32:15 < editing: 25.7 s
+13:32:15 > sound
+13:32:17   -14.0 LUFS
+13:32:17 < sound: 1.9 s
+13:32:17 > listening to the video
+13:32:28   2 of 42 words not clear: ['twenty (misheard, heard 20)', 'twenty (misheard, heard 20)']; misheard under the music: ['twenty (misheard, heard 20)', 'twenty (misheard, heard 20)']; weak: ['Try', 'twenty']
+13:32:28 < listening to the video: 10.8 s
+13:32:28 total 10.8 min; videos\motion\eye-break-rex\video.mp4
+13:32:28 video: videos\studio-samples\2026-12-25\17-EYES-REX.mp4
+13:32:28 ==== koda: videos\motion\eye-break-koda
+13:32:28 > voice
+13:38:12   round 2, 4 takes: Eyes tired by the afternoon? Screens all day will do that.; Try this. Every twenty *minutes*, look at something far away.; Hold it for twenty *seconds*. Out of the window is perfect.; Set a *timer* now. Your eyes will thank you tonight.
+13:43:44   round 3, 4 takes: Eyes tired by the afternoon? Screens all day will do that.; Try this. Every twenty *minutes*, look at something far away.; Hold it for twenty *seconds*. Out of the window is perfect.; Set a *timer* now. Your eyes will thank you tonight.
+13:49:25   on their own, 5 lines: Every twenty *minutes*, look at something far away.; Hold it for twenty *seconds*.; Out of the window is perfect.; Set a *timer* now.; Your eyes will thank you tonight.
+13:53:16   on their own, 4 lines: Every twenty *minutes*, look at something far away.; Hold it for twenty *seconds*.; Set a *timer* now.; Your eyes will thank you tonight.
+13:56:41   clearer, round 1: Every twenty *minutes*, look at something far away.; Hold it for twenty *seconds*.
+13:58:34   clearer, round 2: Every twenty *minutes*, look at something far away.; Hold it for twenty *seconds*.
+14:00:21   clearer, round 3: Every twenty *minutes*, look at something far away.; Hold it for twenty *seconds*.
+14:02:10   question take 12   145 Hz, end  +7.0, 4.8 syl/s, -19 dB, unlike the voice 0.95, misheard 0, score   4.1, small word +2.0, hesitations 0, 15+0 takes: Eyes tired by the afternoon?
+14:02:10   plain    take  1   162 Hz, end  -2.6, 3.5 syl/s, -17 dB, unlike the voice 0.72, misheard 0, score   4.0, small word -1.0, hesitations 0, 15+0 takes: Screens all day will do that.
+14:02:10   advice   take  8   131 Hz, end -11.7, 3.5 syl/s, -17 dB, unlike the voice 1.23, misheard 0, score   4.0, small word -1.6, hesitations 0, 15+0 takes: Try this.
+14:02:10   advice   take 114   159 Hz, end  -4.3, 4.6 syl/s, -21 dB, unlike the voice 0.53, misheard 1, score  45.8, small word -2.4, hesitations 2, 15+25 takes: Every twenty *minutes*, look at something far away.
+14:02:10   plain    take  7   165 Hz, end -12.8, 5.0 syl/s, -19 dB, unlike the voice 0.76, misheard 1, score  46.2, small word +0.8, hesitations 1, 15+25 takes: Hold it for twenty *seconds*.
+14:02:10   plain    take 103   140 Hz, end -16.4, 5.3 syl/s, -16 dB, unlike the voice 0.76, misheard 0, score   3.8, small word -0.1, hesitations 0, 15+5 takes: Out of the window is perfect.
+14:02:10   advice   take  0   153 Hz, end  -6.8, 5.4 syl/s, -18 dB, unlike the voice 0.89, misheard 0, score   8.0, small word +1.3, hesitations 0, 15+10 takes: Set a *timer* now.
+14:02:10   plain    take  0   119 Hz, end  +0.3, 5.1 syl/s, -19 dB, unlike the voice 0.84, misheard 0, score  17.8, small word +2.2, hesitations 0, 15+10 takes: Your eyes will thank you tonight.
+14:02:16   ok   tired            -3.3 st  +3.1 dB  question: Eyes tired by the afternoon?
+14:02:16   ok   Screens          +3.6 st  +3.0 dB  plain: Screens all day will do that.
+14:02:16   ok   Try              +1.2 st  +4.3 dB  advice: Try this.
+14:02:16   ok   minutes          -0.2 st  +3.0 dB  advice: Every twenty *minutes*, look at something far away.
+14:02:16   ok   seconds          -5.1 st  +3.6 dB  plain: Hold it for twenty *seconds*.
+14:02:16   ok   perfect          -1.3 st  +3.3 dB  plain: Out of the window is perfect.
+14:02:16   ok   timer            +3.4 st  +5.1 dB  advice: Set a *timer* now.
+14:02:16   WEAK tonight          -5.1 st  +1.5 dB  plain: Your eyes will thank you tonight.
+14:02:16   15.4 s; misheard words per scene: [0, 1, 1, 2]
+14:02:16   rhythm of eye-break-koda: 14.6 s, phrase 4x median 0.19 (0.16-0.21), scene 3x median 0.36 (0.35-0.40), inside 6x median 0.17 (0.08-0.20); silent 27% of the time, digital zero 0.00 s
+14:02:25   track 1: 2 of 42 words not clear, 1 lines with the wrong stress, 4 weak (Every, twenty, twenty, a); twenty misheard (heard 20); twenty misheard (heard 20)
+14:02:28   question take 12   145 Hz, end  +7.0, 4.8 syl/s, -19 dB, unlike the voice 0.95, misheard 0, score   4.1, small word +2.0, hesitations 0, 15+0 takes: Eyes tired by the afternoon?
+14:02:28   plain    take  1   162 Hz, end  -2.6, 3.5 syl/s, -17 dB, unlike the voice 0.72, misheard 0, score   4.0, small word -1.0, hesitations 0, 15+0 takes: Screens all day will do that.
+14:02:28   advice   take  8   131 Hz, end -11.7, 3.5 syl/s, -17 dB, unlike the voice 1.23, misheard 0, score   4.0, small word -1.6, hesitations 0, 15+0 takes: Try this.
+14:02:28   advice   take 114   159 Hz, end  -4.3, 4.6 syl/s, -21 dB, unlike the voice 0.53, misheard 1, score  45.8, small word -2.4, hesitations 2, 15+25 takes: Every twenty *minutes*, look at something far away.
+14:02:28   plain    take  7   165 Hz, end -12.8, 5.0 syl/s, -19 dB, unlike the voice 0.76, misheard 1, score  46.2, small word +0.8, hesitations 1, 15+25 takes: Hold it for twenty *seconds*.
+14:02:28   plain    take 103   140 Hz, end -16.4, 5.3 syl/s, -16 dB, unlike the voice 0.76, misheard 0, score   3.8, small word -0.1, hesitations 0, 15+5 takes: Out of the window is perfect.
+14:02:28   advice   take  0   153 Hz, end  -6.8, 5.4 syl/s, -18 dB, unlike the voice 0.89, misheard 0, score   8.0, small word +1.3, hesitations 0, 15+10 takes: Set a *timer* now.
+14:02:28   plain    take  9   141 Hz, end  -6.8, 4.3 syl/s, -16 dB, unlike the voice 0.72, misheard 0, score  16.0, small word +9.6, hesitations 0, 15+10 takes: Your eyes will thank you tonight.
+14:02:35   ok   tired            -3.3 st  +3.1 dB  question: Eyes tired by the afternoon?
+14:02:35   ok   Screens          +3.6 st  +3.0 dB  plain: Screens all day will do that.
+14:02:35   ok   Try              +1.2 st  +4.3 dB  advice: Try this.
+14:02:35   ok   minutes          -0.2 st  +3.0 dB  advice: Every twenty *minutes*, look at something far away.
+14:02:35   ok   seconds          -5.1 st  +3.6 dB  plain: Hold it for twenty *seconds*.
+14:02:35   ok   perfect          -1.3 st  +3.3 dB  plain: Out of the window is perfect.
+14:02:35   ok   timer            +3.5 st  +5.5 dB  advice: Set a *timer* now.
+14:02:35   ok   tonight         -10.6 st  +2.9 dB  plain: Your eyes will thank you tonight.
+14:02:35   15.6 s; misheard words per scene: [0, 1, 1, 0]
+14:02:35   rhythm of eye-break-koda: 14.7 s, phrase 4x median 0.17 (0.15-0.19), scene 3x median 0.35 (0.35-0.40), inside 8x median 0.15 (0.08-0.20); silent 27% of the time, digital zero 0.00 s
+14:02:43   track 2: 2 of 42 words not clear, 0 lines with the wrong stress, 4 weak (will, twenty, twenty, a); twenty misheard (heard 20); twenty misheard (heard 20)
+14:02:43   question take 12   145 Hz, end  +7.0, 4.8 syl/s, -19 dB, unlike the voice 0.95, misheard 0, score   4.1, small word +2.0, hesitations 0, 15+0 takes: Eyes tired by the afternoon?
+14:02:43   plain    take  1   162 Hz, end  -2.6, 3.5 syl/s, -17 dB, unlike the voice 0.72, misheard 0, score   4.0, small word -1.0, hesitations 0, 15+0 takes: Screens all day will do that.
+14:02:43   advice   take  8   131 Hz, end -11.7, 3.5 syl/s, -17 dB, unlike the voice 1.23, misheard 0, score   4.0, small word -1.6, hesitations 0, 15+0 takes: Try this.
+14:02:43   advice   take 114   159 Hz, end  -4.3, 4.6 syl/s, -21 dB, unlike the voice 0.53, misheard 1, score  45.8, small word -2.4, hesitations 2, 15+25 takes: Every twenty *minutes*, look at something far away.
+14:02:43   plain    take  7   165 Hz, end -12.8, 5.0 syl/s, -19 dB, unlike the voice 0.76, misheard 1, score  46.2, small word +0.8, hesitations 1, 15+25 takes: Hold it for twenty *seconds*.
+14:02:43   plain    take 103   140 Hz, end -16.4, 5.3 syl/s, -16 dB, unlike the voice 0.76, misheard 0, score   3.8, small word -0.1, hesitations 0, 15+5 takes: Out of the window is perfect.
+14:02:43   advice   take  0   153 Hz, end  -6.8, 5.4 syl/s, -18 dB, unlike the voice 0.89, misheard 0, score   8.0, small word +1.3, hesitations 0, 15+10 takes: Set a *timer* now.
+14:02:43   plain    take  9   141 Hz, end  -6.8, 4.3 syl/s, -16 dB, unlike the voice 0.72, misheard 0, score  16.0, small word +9.6, hesitations 0, 15+10 takes: Your eyes will thank you tonight.
+14:02:49   ok   tired            -3.3 st  +3.1 dB  question: Eyes tired by the afternoon?
+14:02:49   ok   Screens          +3.6 st  +3.0 dB  plain: Screens all day will do that.
+14:02:49   ok   Try              +1.2 st  +4.3 dB  advice: Try this.
+14:02:49   ok   minutes          -0.2 st  +3.0 dB  advice: Every twenty *minutes*, look at something far away.
+14:02:49   ok   seconds          -5.1 st  +3.6 dB  plain: Hold it for twenty *seconds*.
+14:02:49   ok   perfect          -1.3 st  +3.3 dB  plain: Out of the window is perfect.
+14:02:49   ok   timer            +3.5 st  +5.5 dB  advice: Set a *timer* now.
+14:02:49   ok   tonight         -10.6 st  +2.9 dB  plain: Your eyes will thank you tonight.
+14:02:49   15.6 s; misheard words per scene: [0, 1, 1, 0]
+14:02:49   rhythm of eye-break-koda: 14.7 s, phrase 4x median 0.17 (0.15-0.19), scene 3x median 0.35 (0.35-0.40), inside 8x median 0.15 (0.08-0.20); silent 27% of the time, digital zero 0.00 s
+14:02:57   track 3: 2 of 42 words not clear, 0 lines with the wrong stress, 4 weak (will, twenty, twenty, a); twenty misheard (heard 20); twenty misheard (heard 20)
+14:02:57 < voice: 1829.4 s
+14:02:57 > pictures of the character
+14:06:26 < pictures of the character: 208.1 s
+14:06:26 > pictures of the sets
+14:08:36 < pictures of the sets: 130.2 s
+14:08:36 > cut-outs
+14:08:53 < cut-outs: 17.4 s
+14:08:53 > arm gestures
+14:09:01   p1: the hand was not found (off the body: 0.00, 0.00), a typical place is used
+14:09:33   p6: the hand was not found (off the body: 0.00, 0.00), a typical place is used
+14:10:26 < arm gestures: 93.1 s
+14:10:28 > moving backgrounds
+14:10:42 < moving backgrounds: 13.4 s
+14:10:42 > 3D props
+14:11:19   PROP glass-3e9a92e1333b 63 frames 8.0 s
+14:11:19   PROP word-e5c1c2c8e5b7 50 frames 6.0 s
+14:11:19   PROP scroll-7d410522b797 72 frames 9.9 s
+14:11:19   PROP sunrise-38c0ee625a05 59 frames 7.8 s
+14:11:19   PROP stopwatch-9f77a3fad54e 42 frames 4.5 s
+14:11:22   5 rendered, 0 from the library
+14:11:22 < 3D props: 40.9 s
+14:11:23 > music
+14:12:21 < music: 58.3 s
+14:12:21 > editing
+14:12:45 < editing: 24.1 s
+14:12:45 > sound
+14:12:46   -14.0 LUFS
+14:12:46 < sound: 1.3 s
+14:12:46 > listening to the video
+14:12:57   2 of 42 words not clear: ['twenty (misheard, heard 20)', 'twenty (misheard, heard 20)']; misheard under the music: ['twenty (misheard, heard 20)', 'twenty (misheard, heard 20)', 'a (misheard, heard it)']; weak: ['will', 'twenty', 'twenty', 'a']
+14:12:57 < listening to the video: 11.1 s
+14:12:57 total 40.5 min; videos\motion\eye-break-koda\video.mp4
+14:12:57 video: videos\studio-samples\2026-12-25\17-EYES-KODA.mp4

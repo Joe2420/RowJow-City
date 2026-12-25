@@ -1,0 +1,238 @@
+diff --git a/sandbox/motion/autoplan.py b/sandbox/motion/autoplan.py
+index 44bffa7..7e8ec27 100644
+--- a/sandbox/motion/autoplan.py
++++ b/sandbox/motion/autoplan.py
+@@ -9,7 +9,8 @@ Until now every plan was written by hand: poses, sets, props and their timing. T
+ - Each shot gets one 3D prop from the library in ../blender/props.py, picked from the words of its "prop" line. A prop needs no
+   more than a text, a colour and spoken-word times, which this fills in. Anything it can't match becomes a big 3D word with the
+   scene's idea: that always works.
+-- Characters hold their pose (no arm clips: they take the card 2-3 minutes each). The camera moves and punches in on idea words.
++- Nobody stands still (joe, 25 Dec 2026: "he looks more like a picture than an actual character"): the first pose of a scene gets an arm
++  clip with a blink, every other one sways and moves its arms ("nudge": "auto"). Two shots per scene, and props keep off the face.
+ 
+     python autoplan.py <repo>/reference/<date>/<name>.json            writes <name>.plan.json next to it (and fills in the script)
+ """
+@@ -42,13 +43,14 @@ EMOTIONS = tuple(MOODS)
+ MOVES = [{"x": 0.05, "push": 0.1}, {"x": -0.04, "push": 0.12}, {"y": 0.02, "push": 0.16}, {"x": 0.04, "push": 0.09}, {"y": -0.02, "push": 0.11}]
+ TOP = {"size": [1080, 620], "height": 6.2, "x": 540, "y": 330, "lead": 0.1}  # the space above the head
+ 
+-# The props a plan can use without hand work: the words that call each, and how to fill it in. "hit" is the shot's idea word.
++# The props a plan can use without hand work: the words that call each, and how to fill it in. The first match wins,
++# so the narrower words come first ("a water drop" before water, "a notepad" before note). "hit" is the shot's idea word.
+ LIBRARY = [
+     (("phone", "notification", "feed", "scroll through", "buzz"), lambda t, a, hit, pal: {"prop": "notify", **TOP, "at": a, "until": 99, "sfx": [["buzz", a + 0.5]]}),
+     (("speech bubble", "says", "bubble"), lambda t, a, hit, pal: {"prop": "speech", **TOP, "at": a, "until": 99, "text": t[:16]}),
+     (("chat", "message", "text message"), lambda t, a, hit, pal: {"prop": "bubble", **TOP, "at": a, "until": 99, "text": t[:10]}),
+-    (("sticky note", "note"), lambda t, a, hit, pal: {"prop": "note", "text": t[:10], "at": a, "until": 99, "size": [620, 560], "height": 7.0, "color": pal["accent2"], "x": 250, "y": 330, "side": -1}),
+     (("notepad", "notebook", "paper", "list", "writes"), lambda t, a, hit, pal: {"prop": "notepad", "at": a, "until": 99, "opens": hit, "size": [620, 640], "height": 8.4, "x": 540, "y": 330}),
++    (("sticky note", "note"), lambda t, a, hit, pal: {"prop": "note", "text": t[:10], "at": a, "until": 99, "size": [620, 560], "height": 7.0, "color": pal["accent2"], "x": 250, "y": 330, "side": -1}),
+     (("stopwatch", "timer", "minutes", "seconds"), lambda t, a, hit, pal: {"prop": "stopwatch", "at": a, "until": 99, "size": [620, 620], "height": 7.6, "color": pal["accent2"], "color2": pal["accent"], "x": 540, "y": 340}),
+     (("clock", "time", "late"), lambda t, a, hit, pal: {"prop": "clock", "at": a, "until": 99, "size": [560, 560], "height": 5.7, "color": "#a9c8ff", "color2": pal["accent2"], "x": 760, "y": 400}),
+     (("check", "tick", "done", "complete"), lambda t, a, hit, pal: {"prop": "checks", "at": a, "until": 99, "stops": sorted({a, hit}), "size": [760, 440], "height": 4.4, "x": 540, "y": 340}),
+@@ -62,8 +64,8 @@ LIBRARY = [
+     (("scroll", "long list", "to do", "to-do"), lambda t, a, hit, pal: {"prop": "scroll", **TOP, "at": a, "until": 99, "when": {"run": hit}, "sfx": [["flutter", a + 0.3]]}),
+     (("boulder", "rock", "heavy", "weight"), lambda t, a, hit, pal: {"prop": "boulder", "text": t[:8], "at": a, "until": 99, "hit": hit, "size": [860, 620], "height": 6.4, "x": 540, "y": 310}),
+     (("shatter", "crack", "break"), lambda t, a, hit, pal: {"prop": "shatter", "text": t[:9], "at": a, "until": 99, "hit": hit, "size": [1080, 620], "height": 6, "fit": 8.8, "color": "#ffffff", "color2": pal["accent"], "x": 540, "y": 360}),
+-    (("glass", "water", "drink", "hydrat"), lambda t, a, hit, pal: {"prop": "glass", "at": a, "until": 99, "size": [560, 660], "height": 6.6, "x": 540, "y": 330, "when": {"at": hit}, "run": 0.7, "lead": 0.1, "sfx": [["swish", a + 0.3]], **({} if re.search(r"water|drink|glass|hydrat", t, re.I) else {"fill": 0})}),
+     (("droplet", "drop", "thirst", "dry", "rain"), lambda t, a, hit, pal: {"prop": "droplet", "at": a, "until": 99, "size": [600, 700], "height": 7.4, "x": 540, "y": 330, "when": {"at": hit}, "sfx": [["tap", hit]]}),
++    (("glass", "water", "drink", "hydrat"), lambda t, a, hit, pal: {"prop": "glass", "at": a, "until": 99, "size": [560, 660], "height": 6.6, "x": 540, "y": 330, "when": {"at": hit}, "run": 0.7, "lead": 0.1, "sfx": [["swish", a + 0.3]], **({} if re.search(r"water|drink|glass|hydrat", t, re.I) else {"fill": 0})}),
+     (("sunrise", "sun", "dawn", "morning", "new day"), lambda t, a, hit, pal: {"prop": "sunrise", "at": a, "until": 99, "size": [900, 760], "height": 7.6, "x": 540, "y": 345, "when": {"run": hit + 1}, "lead": 0.1, "sfx": [["sparkle", hit]]}),
+     (("ember", "anger", "angry", "fire", "flame"), lambda t, a, hit, pal: {"prop": "ember", "at": a, "until": 99, "size": [700, 640], "height": 6.6, "x": 540, "y": 330, "when": {"at": a + 0.8, "end": hit + 1}, "lead": 0.1}),
+ ]
+@@ -79,6 +81,11 @@ def words(narration):
+     return re.sub(r"\*", "", narration).split()
+ 
+ 
++def sentences(narration):
++    """The word index at which every sentence starts."""
++    ws = words(narration); return [0] + [i + 1 for i, w in enumerate(ws[:-1]) if w[-1] in ".!?"]
++
++
+ def starred(narration):
+     return [m.strip() for m in re.findall(r"\*([^*]+)\*", narration)]
+ 
+@@ -91,6 +98,18 @@ def guess_emotion(sc, i, n):
+     return "playful" if i % 2 else "calm"
+ 
+ 
++# A pose for a sentence the model gave no shot for.
++REST = {
++    "curious": "raises one hand with the palm up at shoulder height and lifts one eyebrow, with a small questioning smile",
++    "playful": "points one finger up beside the shoulder with a cheeky closed-mouth smile",
++    "tense": "holds both open hands up in front of the chest with worried raised eyebrows and a tight mouth",
++    "serious": "holds one open hand flat in front of the chest with a calm, serious closed mouth",
++    "calm": "rests one hand on the chest with a soft closed-mouth smile",
++    "excited": "holds both open hands up at shoulder height with a big open smile",
++    "warm": "gives a thumbs up in front of the chest with a warm smile",
++}
++
++
+ def ask_model(prompt):
+     body = json.dumps({"model": MODEL, "prompt": prompt, "stream": False, "format": "json", "think": False, "keep_alive": 0, "options": {"temperature": 0.4}}).encode()
+     req = urllib.request.Request(f"{OLLAMA}/api/generate", data=body, headers={"content-type": "application/json"})
+@@ -99,12 +118,14 @@ def ask_model(prompt):
+ 
+ 
+ STAGE = """You stage a 20-second vertical cartoon video. A cartoon character (a small dinosaur or a red panda) says the lines below.
++The picture model draws each gesture as ONE still picture, so describe a pose, not a sequence.
+ For EACH scene give: "emotion" (one of: {emotions}), "set" (one sentence: the room and what is in it, nobody in it, no text),
+-"keys" (one or two words from that scene's line that carry the idea), and "shots": one or two shots, each with
+-"gesture" (what the character does with face and hands while standing still, one sentence, no walking, no jumping) and
+-"prop" (one simple 3D object that pops up above the character's head and shows the idea, for example: a phone, a sticky note,
+-a notepad, a stopwatch, a clock, check marks, coins, sparks, a dumbbell, a door, a wall, footprints, scissors, a scroll, a boulder,
+-a glass of water, a water drop, a sunrise, a chat bubble, an angry ember). Choose ONLY from that list: anything else becomes a plain word.
++"keys" (one word from each sentence of that scene's line that carries the idea), and "shots": one shot for each sentence, at most two, each with
++"gesture" (one sentence: what both hands do, the shape of the mouth and the eyebrows; the character faces the camera and looks into it with open eyes;
++no walking, no jumping, no blinking, no looking away) and
++"prop" (one simple 3D object that pops up above the character's head and shows what that sentence says: a phone with notifications, a sticky note,
++a notepad, a stopwatch, a clock, check marks, coins, sparks, a dumbbell, a door, a wall, footprints, scissors, a to-do scroll, a boulder,
++a glass of water, a chat bubble, an angry ember). Choose ONLY from that list and use each at most once; if none of them really fits, write "word".
+ Answer as JSON: {{"scenes": [{{"emotion": "...", "set": "...", "keys": ["..."], "shots": [{{"gesture": "...", "prop": "..."}}]}}]}}
+ 
+ The lines:
+@@ -133,7 +154,9 @@ def stage(script, log=print):
+             s["keys"] = (k or caps or [max(ws, key=len)])[:2]
+         if not s.get("shots"):
+             sh = [x for x in (g.get("shots") or []) if isinstance(x, dict) and x.get("gesture")][:2]
+-            s["shots"] = sh or [{"gesture": "looks into the camera with a friendly, knowing smile", "prop": ""}]
++            while len(sh) < min(2, len(sentences(s["narration"]))) or not sh:  # one shot per sentence: a single pose for a whole scene looks like a picture
++                sh.append({"gesture": REST[s["emotion"] if not sh else "warm" if i == len(sc) - 1 else "curious" if s["emotion"] == "calm" else "calm"], "prop": ""})
++            s["shots"] = sh
+         for x in s["shots"]: x.setdefault("camera", "medium close-up"); x.setdefault("prop", "")
+     return script
+ 
+@@ -146,13 +169,20 @@ def key_index(ws, key):
+     return max(0, len(ws) - 1)
+ 
+ 
++EYES = " Both eyes are wide open, bright and lively with clear highlights, and look straight into the camera."
++
++
+ def he(gesture, name):
+     g = re.sub(rf"^\s*({name}|the character|he|she|they)\s+", "", gesture.strip(), flags=re.I).rstrip(".")
+-    return f"He {g[0].lower() + g[1:]}." if g else "He looks into the camera with a friendly smile."
++    g = re.sub(r",?\s*\b(?:while |and |as |then )*(?:\w+ly )?blink\w*(?: \w+ly)?", "", g, flags=re.I)  # in a still picture a blink is a half-shut eye for the whole shot
++    for a, b in (("their", "his"), ("them", "him"), ("they", "he")): g = re.sub(rf"\b{a}\b", b, g, flags=re.I)
++    g = g.strip(" ,"); out = f"He {g[0].lower() + g[1:]}." if g else "He looks into the camera with a friendly smile."
++    return out if re.search(r"\b(clos|shut|wink|rub|squint|sleep)\w*", re.sub(r"clos\w*[- ]mouth\w*|mouth clos\w*", "", out), re.I) else out + EYES
+ 
+ 
+ def pick(prop, text, a, hit, pal):
+-    low = prop.lower()
++    low = prop.lower().strip()
++    if low == "word": return word(text, hit, pal)
+     for calls, make in LIBRARY:
+         if any(c in low for c in calls): return make(text, a, hit, pal)
+     for calls, make in LIBRARY:  # the model named something we don't have: maybe the idea word itself has a prop
+@@ -165,15 +195,17 @@ def plan(script):
+     for i, sc in enumerate(script["scenes"]):
+         light, backdrop, set_light, pal = MOODS.get(sc["emotion"], MOODS["calm"]); palettes.append(pal)
+         for w in WHO: sets[w].append({"id": f"s{i + 1}", "set_prompt": f"A scene {WORLD[w]}: {sc['set'].rstrip('.')}, {set_light}.", "seed": 5})
+-        ws = words(sc["narration"]); n = len(sc["shots"]); keys = sc["keys"]
++        ws = words(sc["narration"]); n = len(sc["shots"]); keys = sc["keys"]; heads = sentences(sc["narration"])
++        starts = heads[:n] if len(heads) >= n else [round(len(ws) * k / n) for k in range(n)]
+         for k, sh in enumerate(sc["shots"]):
+-            pid = f"p{len(poses) + 1}"; a = 0 if k == 0 else round(len(ws) * k / n)
+-            key = keys[min(k, len(keys) - 1)]; hit = max(a, key_index(ws, key))
+-            if k + 1 < n: hit = max(a, min(hit, round(len(ws) * (k + 1) / n) - 1))  # inside its own shot
+-            poses.append({"id": pid, "pose": he(sh["gesture"], "rex|koda"), "light": light, "backdrop": backdrop, "seed": 7})
++            pid = f"p{len(poses) + 1}"; a = starts[k]; b = starts[k + 1] if k + 1 < n else len(ws)
++            key = next((x for x in keys if a <= key_index(ws, x) < b), None) or max((w.strip(".,!?\"'") for w in ws[a:b]), key=len)  # this shot's own idea word
++            hit = next((j for j in range(a, b) if ws[j].lower().strip(".,!?\"'") == key.lower().split()[0].strip(".,!?\"'")), a)
++            poses.append({"id": pid, "pose": he(sh["gesture"], "rex|koda"), "light": light, "backdrop": backdrop, "seed": 7, "nudge": "auto"})
++            if k == 0 and not re.search(r"thumb|clos|shut|wink|rub|squint|sleep|cross", sh["gesture"], re.I): poses[-1].pop("nudge"); poses[-1]["gesture"] = "His hands move a little with his words."
+             shots.append({"pose": pid, "scene": i, "at": a, "props": [pick(sh.get("prop", ""), key, a, max(a, hit), pal)], "scale": 1.05, "y": 305})
+     return {"poses": poses, "moves": [MOVES[i % len(MOVES)] for i in range(len(script["scenes"]))], "shots": shots, "music_quiet_scene": None,
+-            "versions": {w: {"character": CHARACTERS[w], "sets": sets[w], "palettes": palettes} for w in WHO}, "auto": True}
++            "versions": {w: {"character": CHARACTERS[w], "face": "auto", "sets": sets[w], "palettes": palettes} for w in WHO}, "auto": True}
+ 
+ 
+ def check(p, script):
+diff --git a/sandbox/motion/clips.py b/sandbox/motion/clips.py
+index d31ded7..311a78b 100644
+--- a/sandbox/motion/clips.py
++++ b/sandbox/motion/clips.py
+@@ -35,12 +35,31 @@ def clip(job, pose, gesture, seed, steps=4):
+     return out
+ 
+ 
++def head(job, pose):
++    """The middle of the head (x) and its top edge (y), as shares of the picture, from the cut-out's outline; a raised hand at the side does not count."""
++    a = np.asarray(Image.open(os.path.join(job, f"cut_{pose}.png")).getchannel("A")) > 128; h, w = a.shape
++    top = int(np.argmax(a[:, int(w * 0.42):int(w * 0.58)].any(1))); row = a[top + int(h * 0.06)]
++    l = r = w // 2
++    if row[w // 2]:
++        while l > 0 and row[l - 1]: l -= 1
++        while r < w - 1 and row[r + 1]: r += 1
++    return min(0.6, max(0.4, (l + r) / 2 / w)), top / h
++
++
++def sway(job, pose):
++    """Movement for a pose nobody looked at: the head tips a little, and the arms at both sides lift one after the other. Small, so nothing tears."""
++    x, y = head(job, pose); side = -1 if sum(map(ord, pose)) % 2 else 1
++    return [{"x": x, "y": y + 0.15, "r": 0.24, "dx": 0.008 * side, "dy": -0.006, "turn": 2.6 * side},
++            {"x": 0.2, "y": 0.72, "r": 0.15, "dx": 0.004, "dy": -0.028, "turn": 4}, {"x": 0.8, "y": 0.72, "r": 0.15, "dx": -0.004, "dy": 0.02, "turn": 3}]
++
++
+ def nudge(job, pose, moves, n=22):
+     """A gesture without a video model: round areas of the still (a paw, a book) lift and turn as one solid piece and the cloth around them
+     gives way softly. The hand itself cannot change shape, so a thumbs up stays a thumbs up. moves: [{"x", "y", "r", "dx", "dy", "turn"}],
+     shares of the picture's width (y: of its height), turn in degrees. The editor plays it forwards and back."""
+     import torch
+     import torch.nn.functional as F
++    if moves == "auto": moves = sway(job, pose)
+     im = np.asarray(Image.open(os.path.join(job, f"cut_{pose}.png")).convert("RGBA"), np.float32) / 255
+     im[..., :3] *= im[..., 3:]; h, w = im.shape[:2]; t = torch.from_numpy(im).permute(2, 0, 1)[None]
+     ys, xs = torch.meshgrid(torch.arange(h, dtype=torch.float32), torch.arange(w, dtype=torch.float32), indexing="ij"); out = []
+@@ -59,6 +78,10 @@ def nudge(job, pose, moves, n=22):
+ def faces(job, plan):
+     """Where the face is in every pose, as shares of the picture [left, top, right, bottom]: the face marked in one pose of the plan
+     ("face": {"pose", "box"}) is looked for in the others, at a few sizes."""
++    marked = {}
++    if plan["face"] == "auto":  # no pose was marked: the face sits just below the top of the head
++        for p in plan["poses"]: x, y = head(job, p["id"]); marked[p["id"]] = [round(v, 4) for v in (x - 0.2, y + 0.03, x + 0.2, y + 0.29, 1.0)]
++        return marked
+     from scipy.signal import fftconvolve
+     W = 208; ref = plan["face"]; l, t, r, b = ref["box"]; out = {}
+     def grey(p):
+diff --git a/sandbox/motion/make.py b/sandbox/motion/make.py
+index 40dfe5c..b4f2ef6 100644
+--- a/sandbox/motion/make.py
++++ b/sandbox/motion/make.py
+@@ -42,7 +42,7 @@ def characters(plan, job, redo):
+         print(f"  {p['id']}: {time.time() - t:.0f} s, head moved {moved:.1%}, colours {shift:.1f}: {'used' if info['used'] else 'NOT used, the still stands in'}", flush=True)
+     for p in todo:
+         d, info = fresh(os.path.join(job, "public", "char", p["id"])), notes[p["id"]]
+-        frames = clips.cut(job, p["id"], p.get("clip_frames"), p.get("keep") == "all") if info.get("used") else clips.nudge(job, p["id"], p["nudge"]) if p.get("nudge") else [Image.open(os.path.join(job, f"cut_{p['id']}.png"))]
++        frames = clips.cut(job, p["id"], p.get("clip_frames"), p.get("keep") == "all") if info.get("used") else clips.nudge(job, p["id"], p.get("nudge") or "auto") if p.get("nudge") or plan.get("auto") else [Image.open(os.path.join(job, f"cut_{p['id']}.png"))]
+         info["n"] = len(frames)
+         for i, im in enumerate(frames): im.save(os.path.join(d, f"{i:04d}.webp"), "WEBP", quality=92, method=1)
+         with open(os.path.join(d, "done.json"), "w") as o: json.dump(info, o)
+diff --git a/sandbox/motion/test_autoplan.py b/sandbox/motion/test_autoplan.py
+index a3e937f..945b29d 100644
+--- a/sandbox/motion/test_autoplan.py
++++ b/sandbox/motion/test_autoplan.py
+@@ -50,3 +50,23 @@ def test_write_fills_in_the_script_and_puts_the_plan_next_to_it(tmp_path, monkey
+     f = tmp_path / "x.json"; f.write_text(json.dumps(bare()))
+     out = autoplan.write(str(f), log=lambda *_: None)
+     assert os.path.exists(out) and json.loads(f.read_text())["versions"] == ["rex", "koda"]
++
++
++def test_every_prop_the_prompt_offers_finds_its_own_prop():
++    want = {"a phone": "notify", "a sticky note": "note", "a notepad": "notepad", "a stopwatch": "stopwatch", "a clock": "clock", "check marks": "checks", "coins": "coins",
++            "sparks": "sparks", "a dumbbell": "dumbbell", "a door": "door", "a wall": "wall", "footprints": "footprints", "scissors": "snip", "a scroll": "scroll",
++            "a boulder": "boulder", "a glass of water": "glass", "a water drop": "droplet", "a sunrise": "sunrise", "an angry ember": "ember"}
++    pal = autoplan.MOODS["calm"][3]
++    assert {k: autoplan.pick(k, "idea", 0, 1, pal)["prop"] for k in want} == want
++    assert autoplan.pick("a chat bubble", "idea", 0, 1, pal)["prop"] in ("speech", "bubble")
++
++
++def test_nobody_stands_still_and_eyes_look_at_the_viewer(monkeypatch):
++    got = {"scenes": [{"emotion": "calm", "set": "a room", "keys": ["coffee"], "shots": [{"gesture": "raises a hand to their forehead, as if thinking, while blinking slowly", "prop": "word"}]}]}
++    monkeypatch.setattr(autoplan, "ask_model", lambda p: got)
++    s = autoplan.stage({"title": "t", "scenes": [{"heading": "a", "narration": "Skip the second *coffee* today. Go outside instead."}]}, log=lambda *_: None); p = autoplan.check(autoplan.plan(s), s)
++    assert [x["at"] for x in p["shots"]] == [0, 5]  # one shot per sentence, though the model gave one
++    assert all(x.get("gesture") or x.get("nudge") for x in p["poses"])
++    assert p["poses"][0]["pose"] == "He raises a hand to his forehead, as if thinking." + autoplan.EYES
++    assert [x["props"][0]["text"] for x in p["shots"]] == ["COFFEE", "OUTSIDE"]  # each shot its own idea word
++    assert p["versions"]["rex"]["face"] == "auto"
