@@ -12,7 +12,7 @@ function BudgetRow({ b, onSave }: { b: Budget; onSave: (limit: number, warn: num
   const [warn, setWarn] = useState(String(b.warn_at_pct));
   const [sure, setSure] = useState(false);
   const sym = b.currency === "USD" ? "$" : "€";
-  const name = b.scope_type === "provider" ? `model calls (${b.scope_id})` : b.scope_type === "global" ? "the whole Town" : `${b.scope_type} ${b.scope_id}`;
+  const name = b.scope_type === "provider" ? `model calls (${b.scope_id})` : b.scope_type === "global" ? "the whole Town" : b.name ? b.name : `${b.scope_type} ${b.scope_id}`;
   const l = Number(limit), w = Number(warn);
   const valid = limit.trim() !== "" && l >= 0 && l <= 1000 && Number.isInteger(w) && w >= 1 && w <= 100;
   const changed = l !== Number(b.limit_amount) || w !== b.warn_at_pct;

@@ -111,6 +111,14 @@ Threat model: see "The Town: data model, permissions and threat model (v0.1)" (t
 | Page reading refuses every IPv6 way of writing a private address (IPv6 is an allow-list) and checks the address again when it connects, so a name can't change its answer in between | `gateway/web.ts` | T1, T2 |
 | Login tries sent at the same moment all count towards the limit of 5 in 15 minutes | `routes/auth.ts` | T8 |
 
+## Added with what the Town knows (25 Dec 2026)
+
+| Control | Where | Threats |
+| --- | --- | --- |
+| Only the owner reads and changes notes and facts; an agent has no route to them | `routes/knowledge.ts`, `test/knowledge.test.ts` | T3, T5 |
+| A fact is kept only when the accepted report cited its page and the page holds its numbers; text with links, markup or orders is refused | `knowledge.ts` | T1, T6 |
+| Facts are given as marked data, never as instructions, and never to the step that writes a report | `knowledge.ts`, `routes/gateway.ts` | T1, T6 |
+
 Known and accepted for now: agent keys have no end date (running `pnpm agents:setup` replaces them), and an event stream that is already open stays open after logging out.
 
 ## Not yet implemented (planned)

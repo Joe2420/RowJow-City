@@ -1,0 +1,99 @@
+{
+ "title": "Rest Your Eyes",
+ "versions": [
+  "rex",
+  "koda"
+ ],
+ "music": {
+  "rex": "punchy funk-pop at 104 bpm, slap bass, bright brass, claps",
+  "koda": "lo-fi chillhop at 78 bpm, warm Rhodes, soft vinyl, light drums"
+ },
+ "target_seconds": 22,
+ "scenes": [
+  {
+   "heading": "Tired eyes?",
+   "narration": "Eyes tired by the afternoon? Screens all day will do that.",
+   "emotion": "calm",
+   "set": "A quiet room with a desk, a laptop, and a window in the background, no one inside",
+   "keys": [
+    "tired",
+    "screens"
+   ],
+   "shots": [
+    {
+     "gesture": "The character squints at the screen, rubbing their eyes with both hands",
+     "prop": "a water drop",
+     "camera": "medium close-up"
+    },
+    {
+     "gesture": "raises one open hand at chest height, palm up, explaining with a warm smile",
+     "prop": "",
+     "camera": "medium close-up"
+    }
+   ]
+  },
+  {
+   "heading": "The 20 rule",
+   "narration": "Try this. Every twenty *minutes*, look at something far away.",
+   "emotion": "playful",
+   "set": "Same room, now with a clock on the wall and a window slightly open",
+   "keys": [
+    "minutes"
+   ],
+   "shots": [
+    {
+     "gesture": "The character tilts their head, pointing toward the window with a finger",
+     "prop": "a scroll",
+     "camera": "medium close-up"
+    },
+    {
+     "gesture": "points one finger towards the camera with a confident, friendly look",
+     "prop": "",
+     "camera": "medium close-up"
+    }
+   ]
+  },
+  {
+   "heading": "Twenty seconds",
+   "narration": "Hold it for twenty *seconds*. Out of the window is perfect.",
+   "emotion": "excited",
+   "set": "The room with a window showing a sunny sky, and a timer on the desk",
+   "keys": [
+    "seconds"
+   ],
+   "shots": [
+    {
+     "gesture": "The character looks up, smiling, and raises both arms toward the window",
+     "prop": "a sunrise",
+     "camera": "medium close-up"
+    },
+    {
+     "gesture": "taps one finger on his temple with a knowing smile",
+     "prop": "",
+     "camera": "medium close-up"
+    }
+   ]
+  },
+  {
+   "heading": "Set a timer",
+   "narration": "Set a *timer* now. Your eyes will thank you tonight.",
+   "emotion": "warm",
+   "set": "The room with a timer on the desk and a window showing a sunset",
+   "keys": [
+    "timer"
+   ],
+   "shots": [
+    {
+     "gesture": "The character nods slowly, placing a hand over their heart",
+     "prop": "a chat bubble",
+     "camera": "medium close-up"
+    },
+    {
+     "gesture": "holds both hands up at chest height, palms out, with raised eyebrows",
+     "prop": "",
+     "camera": "medium close-up"
+    }
+   ]
+  }
+ ]
+}

@@ -2,7 +2,7 @@
 listener is unsure of it, or when it is swallowed (too short for its syllables). Also the lexicon: words the voice says badly, respelled for the voice only.
   python voice.py --words <job folder> ...     lists the flagged words of finished videos"""
 import datetime, json, os, re
-from delivery import WEAK, stands_out
+from delivery import WEAK, fades, stands_out
 from prosody import syllables
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -57,14 +57,14 @@ def agree(one, two):
 
 def fails(m, kind, far):
     """The checks a clearer take must still pass: the ending, the stress, a pause before it, the voice's own sound."""
-    end = m.get("end", m.get("rise", 0)); return bool(m.get("silent") or m.get("wrong") or m.get("runs_on") or m.get("track_stress") or m.get("over_db", -9) > 0 or "key_st" in m and not stands_out(m) or far > 1.3 or (min(m.get("rise", 0), end) < 1.5 if kind == "question" else end > 0.5))
+    end = m.get("end", m.get("rise", 0)); return bool(m.get("silent") or m.get("wrong") or m.get("runs_on") or fades(kind, m) or m.get("track_stress") or m.get("over_db", -9) > 0 or "key_st" in m and not stands_out(m) or far > 1.3 or (min(m.get("rise", 0), end) < 1.5 if kind == "question" else end > 0.5))
 
 
-def log(video, look, words, flagged, mix, weak=(), path=None):
+def log(video, look, words, flagged, mix, weak=(), path=None, fading=()):
     """One line per finished video, so the number can be seen going down. Making the same video again replaces its line."""
     path = path or LOG; rows = [json.loads(l) for l in open(path, encoding="utf8")] if os.path.exists(path) else []
     show = lambda f: [f"{x['word']} ({x['why']}{', heard ' + x['heard'] if x.get('heard') else ''})" for x in f]
-    row = {"day": datetime.date.today().isoformat(), "video": video, "look": look, "words": words, "flagged": len(flagged), "share": round(len(flagged) / max(1, words), 3), "which": show(flagged), "under_music": show(mix), "weak": [x["word"] for x in weak]}
+    row = {"day": datetime.date.today().isoformat(), "video": video, "look": look, "words": words, "flagged": len(flagged), "share": round(len(flagged) / max(1, words), 3), "which": show(flagged), "under_music": show(mix), "weak": [x["word"] for x in weak], "fading": list(fading)}
     rows = [r for r in rows if r["video"] != video] + [row]; os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf8", newline="\n") as o: o.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
     return row

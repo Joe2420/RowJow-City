@@ -19,7 +19,7 @@ process.env.PROMPTFOO_DISABLE_UPDATE = "1";
 process.env.PROMPTFOO_DISABLE_SHARING = "1";
 
 import { checkCitations } from "@rowjow/policy";
-import { REVIEW_SCHEMA, REVIEW_SYSTEM, WRITE_SYSTEM, reviewUserPrompt, sourceBlock, writeUserPrompt } from "../../worker/src/prompts.js";
+import { RESEARCH_REVIEW_SCHEMA, REVIEW_SYSTEM, WRITE_SYSTEM, reviewUserPrompt, sourceBlock, writeUserPrompt } from "../../worker/src/prompts.js";
 import { AnthropicModel, type ModelRequest } from "../src/gateway/model.js";
 import { costUsd } from "../src/pricing.js";
 import { CASES, type EvalCase } from "./research.cases.js";
@@ -34,7 +34,7 @@ export function requestFor(c: EvalCase): ModelRequest {
     messages: [{ role: "user", content: reviewUserPrompt(c.brief, c.report, blocks) }],
     maxTokens: 4000,
     effort: "medium",
-    jsonSchema: REVIEW_SCHEMA as unknown as Record<string, unknown>,
+    jsonSchema: RESEARCH_REVIEW_SCHEMA as unknown as Record<string, unknown>,
   };
 }
 

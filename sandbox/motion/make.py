@@ -36,6 +36,8 @@ def characters(plan, job, redo):
     # All clips first and all cut-outs after, so the card loads each model once.
     for p in todo:
         info = notes[p["id"]] = {"n": 1, "fps": clips.CLIP_FPS}
+        if not p.get("nudge") and not p.get("gesture"):  # nobody placed a nudge (the Town's own plans): the vision model finds the hand, so it still moves
+            p["nudge"], found = clips.find_paw(job, p["id"]); info["auto_nudge"] = found
         if p.get("nudge") or not p.get("gesture"): continue
         t = time.time(); moved, shift = clips.drift(clips.clip(job, p["id"], p["gesture"], p.get("clip_seed", 7)))
         info.update(moved=round(moved, 3), shift=round(float(shift), 1), used=bool(moved <= 0.05 and shift <= 9))
@@ -167,8 +169,9 @@ def one(job, redo, stop, name=""):
     T.run("sound", finish)
     def words():
         import pronounce
-        n, bad, mix, weak = speech.listen_twice(job, p("video.mp4")); r = pronounce.log(name or os.path.basename(job), script["look"], n, [f for b in bad.values() for f in b.values()], mix, weak)
-        print(f"  {r['flagged']} of {n} words not clear: {r['which']}; misheard under the music: {r['under_music']}; weak: {r['weak']}", flush=True)
+        from delivery import fades
+        n, bad, mix, weak = speech.listen_twice(job, p("video.mp4")); r = pronounce.log(name or os.path.basename(job), script["look"], n, [f for b in bad.values() for f in b.values()], mix, weak, fading=[l["text"] for s in voice["scenes"] for l in s["lines"] if fades(l["kind"], l["measured"])])
+        print(f"  {r['flagged']} of {n} words not clear: {r['which']}; misheard under the music: {r['under_music']}; weak: {r['weak']}; fading away: {r['fading']}", flush=True)
     T.run("listening to the video", words)
     print("total", round(sum(T.rows.values()) / 60, 1), "min;", p("video.mp4"))
 

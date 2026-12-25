@@ -1,0 +1,62 @@
+14:20:30 ==== rex: videos\motion\one-glass-v2-rex
+14:20:31 > pictures of the character
+14:24:00 < pictures of the character: 209.2 s
+14:24:00 > cut-outs
+14:24:17 < cut-outs: 17.1 s
+14:24:17 ==== koda: videos\motion\one-glass-v2-koda
+14:24:17 > pictures of the character
+14:27:47 < pictures of the character: 209.9 s
+14:27:47 > cut-outs
+14:28:07 < cut-outs: 20.1 s
+14:28:26 ==== rex: videos\motion\one-glass-v2-rex
+14:28:27 > arm gestures
+14:29:00 < arm gestures: 33.5 s
+14:29:02 > moving backgrounds
+14:29:29 < moving backgrounds: 26.6 s
+14:29:29 > 3D props
+14:30:09   PROP clock-d3ceae89b2fb 39 frames 5.1 s
+14:30:09   PROP word-ac2aae9db564 40 frames 4.5 s
+14:30:09   PROP glass-8d28774e9d89 57 frames 6.0 s
+14:30:09   PROP word-a451df757aa3 36 frames 3.9 s
+14:30:09   PROP notify-f0699fd68fd1 28 frames 3.9 s
+14:30:09   PROP sparks-b5c51b70aaee 26 frames 3.2 s
+14:30:10   PROP checks-167c190c9d86 35 frames 3.4 s
+14:30:10   PROP sunrise-f1e0574bf520 79 frames 8.8 s
+14:30:13   8 rendered, 0 from the library
+14:30:13 < 3D props: 44.0 s
+14:30:13 > editing
+14:30:37 < editing: 24.1 s
+14:30:37 > sound
+14:30:39   -14.0 LUFS
+14:30:39 < sound: 1.5 s
+14:30:39 > listening to the video
+14:30:49   0 of 37 words not clear: []; misheard under the music: []; weak: ['clearer']
+14:30:49 < listening to the video: 10.8 s
+14:30:49 total 6.1 min; videos\motion\one-glass-v2-rex\video.mp4
+14:30:49 video: videos\studio-samples\2026-12-25\17-ONEGLASS-REX.mp4
+14:30:49 ==== koda: videos\motion\one-glass-v2-koda
+14:30:49 > arm gestures
+14:31:32 < arm gestures: 42.8 s
+14:31:34 > moving backgrounds
+14:31:47 < moving backgrounds: 13.0 s
+14:31:47 > 3D props
+14:32:25   PROP clock-69a56c3df596 41 frames 5.1 s
+14:32:25   PROP word-cdd881aa24d5 36 frames 4.1 s
+14:32:25   PROP glass-5f880f2e1b01 55 frames 5.9 s
+14:32:25   PROP word-5bcebae41791 33 frames 3.5 s
+14:32:25   PROP notify-742274906892 36 frames 5.0 s
+14:32:25   PROP sparks-ca4da47577b8 24 frames 3.0 s
+14:32:25   PROP checks-804575ad0c79 36 frames 3.4 s
+14:32:25   PROP sunrise-d222e6203bbd 69 frames 7.5 s
+14:32:29   8 rendered, 0 from the library
+14:32:29 < 3D props: 41.4 s
+14:32:29 > editing
+14:32:53 < editing: 24.0 s
+14:32:53 > sound
+14:32:54   -14.0 LUFS
+14:32:54 < sound: 1.5 s
+14:32:54 > listening to the video
+14:33:05   0 of 37 words not clear: []; misheard under the music: ['eight (misheard, heard 8)']; weak: ['had', 'You', 'clearer']
+14:33:05 < listening to the video: 11.1 s
+14:33:05 total 6.1 min; videos\motion\one-glass-v2-koda\video.mp4
+14:33:05 video: videos\studio-samples\2026-12-25\17-ONEGLASS-KODA.mp4

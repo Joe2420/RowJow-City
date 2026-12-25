@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { api, type SearchHit } from "../api";
 import { useTown } from "../store";
 
-const KIND: Record<SearchHit["kind"], string> = { task: "Tasks", report: "Reports", source: "Pages read", project: "Projects", idea: "Ideas", decision: "Townhall decisions", lesson: "Lessons", comment: "Your comments", file: "Your files" };
+const KIND: Record<SearchHit["kind"], string> = { task: "Tasks", report: "Reports", source: "Pages read", project: "Projects", idea: "Ideas", decision: "Townhall decisions", lesson: "Lessons", knowledge: "What the Town knows", comment: "Your comments", file: "Your files" };
 const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
 
 /** One box over everything the Town wrote down. Results appear as you type; a click opens the thing itself. */
-export function Search({ onProjects }: { onProjects: () => void }) {
+export function Search({ onProjects, onKnowledge }: { onProjects: () => void; onKnowledge: () => void }) {
   const select = useTown((s) => s.select);
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
@@ -31,6 +31,7 @@ export function Search({ onProjects }: { onProjects: () => void }) {
   const go = (h: SearchHit) => {
     setOpen(false);
     if (h.open.kind === "projects") onProjects();
+    else if (h.open.kind === "knowledge") onKnowledge();
     else select(h.open);
   };
   const kinds = found ? (Object.keys(KIND) as SearchHit["kind"][]).filter((k) => found.hits.some((h) => h.kind === k)) : [];

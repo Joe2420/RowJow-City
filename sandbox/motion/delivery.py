@@ -220,6 +220,39 @@ def swallowed_start(m):
     return 6.0 if ws[0] is None else min(6.0, max(0.0, known[len(known) // 2] - 6.0 - ws[0]))
 
 
+def swallowed_words(m):
+    """How many dB the softest word is too soft: more than 10 under the line's middle word. In the two videos joe liked no word was more than 7 under;
+    in Rex's "Hold it for twenty seconds" (25 Dec 2026) "for" was 16 under and hardly there."""
+    vs = [w[0] for w in m.get("words") or []]; known = sorted(v for v in vs if v is not None)
+    return max(0.0, known[len(known) // 2] - 10.0 - known[0]) if len(known) > 2 else 0.0
+
+
+def rises(kind, m):
+    """A statement that goes up at its end: it sounds like a question."""
+    return bool(m) and kind != "question" and m.get("end", m.get("rise", 0)) > 0.5
+
+
+FADE = 6.7  # dB. Measured on 39 lines (25 Dec 2026): the three joe named were 6.9 to 15.2 dB softer on their last word than on their loudest one. In the statements he liked it was 0 in the middle case and 6.5 at most
+SLIDE = 9.0  # semitones a first word may climb: 6.7 at most in the liked lines, 11.9 in Rex's "Screens"
+
+
+def line_shape(words):
+    """From the words of shape.py ([seconds, dB, pitch, pitch at its start, at its end] each): "fade" is how many dB the last word is under the loudest one, "slide"
+    how far the first word climbs. Empty for one or two words."""
+    if not words or len(words) < 3: return {}
+    a, b = words[0][3:5]; return {"fade": round(max(w[1] for w in words) - words[-1][1], 2), "slide": round(b - a, 2) if a is not None and b is not None else 0.0}
+
+
+def fades(kind, m):
+    """The line trails off: its last word is nearly gone. A call to action may ("Comment LAZY if you'll try it"): there the word to type is the peak."""
+    return bool(m) and kind != "cta" and m.get("fade", 0) > FADE
+
+
+def lift(up, m, last):
+    """How many dB louder the idea word may be made. If the line does not end on it (`last`), the last word must stay near: the lift took up to 1.3 dB more from it."""
+    return up if last or "fade" not in m else min(up, max(0.5, FADE - 0.7 - m["fade"]))
+
+
 def score(m, kind, vp, wrong, key_gap=None, level=None, pace=1.0, middle=None, opening=False):
     """0 is perfect. opening: a line of the first scene. A misheard word costs more than anything else. level: how loud the plain statements were spoken, in dB. vp: the voice print."""
     if m is None: return 999.0
@@ -238,6 +271,10 @@ def score(m, kind, vp, wrong, key_gap=None, level=None, pace=1.0, middle=None, o
     if k.get("peak"): p += 4.0 * (m.get("key_st", 0) < 0.5) + 4.0 * (m.get("key_db", 0) < 0.5) + 2.0 * max(0, m.get("key_turn", 0) + 2.0)
     for name, w in (("over_db", 1.5), ("over_st", 0.7)):  # a small word is never the peak of a line (a question's last word goes up, small or not)
         if m.get(name, -9) > 0 and not (kind == "question" and name == "over_st"): p += 3.0 + w * m[name]
+    p += 1.5 * min(6.0, swallowed_words(m))
+    if kind != "cta": p += 0.8 * max(0, m.get("fade", 0) - 3.0)
+    if fades(kind, m): p += 12.0 + 2.0 * (m["fade"] - FADE)
+    p += 1.5 * max(0, m.get("slide", 0) - SLIDE)
     if "hush" in k and level is not None: p += 0.7 * max(0, m["db"] - (level - k["hush"]))
     if "key_st" in m and not stands_out(m): p += 1.5
     p += 0.8 * m.get("dips", 0) + 3.0 * bool(m.get("runs_on"))  # hesitations inside the line; no silence at all before it

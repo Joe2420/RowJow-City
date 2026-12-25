@@ -128,6 +128,21 @@ export function describe(e: TownEvent, names: ReadonlyMap<string, string>): stri
     case "agent.instructions": return args.version
       ? `${who} gave ${target || "an agent"} version ${String(args.version)} of your instructions${refused}`
       : `${who} took your instructions for ${target || "an agent"} away${refused}`;
+    case "knowledge.fact": return `${who} kept a checked fact${refused}`;
+    case "knowledge.note": return `${who} added a note for the agents${refused}`;
+    case "knowledge.edit": return `${who} corrected what the Town knows${refused}`;
+    case "knowledge.confirm": return `${who} confirmed a fact${refused}`;
+    case "knowledge.remove": return `${who} removed something from what the Town knows${refused}`;
+    case "knowledge.restore": return `${who} brought back something the Town knew${refused}`;
+    case "paper.open": return `${who} opened a paper trade${refused}`;
+    case "media.render": return `${who} rendered a video${refused}`;
+    case "agent.limit": return args.usd == null ? `${who} took ${target || "an agent"}'s own limit away${refused}` : `${who} limited ${target || "an agent"} to $${String(args.usd)} a month${refused}`;
+    case "permission.grant": return `${who} gave ${target || "an agent"} a right: ${String(args.capability ?? "?")}${refused}`;
+    case "permission.revoke": return `${who} took a right away from an agent${refused}`;
+    case "gateway.model.invoke": return `${who} asked ${args.local ? "the free local model" : "a model"}: ${String(args.purpose ?? "a step")}${refused}`;
+    case "gateway.web.search": return `${who} searched the web${refused}`;
+    case "gateway.web.fetch": return `${who} read a web page${refused}`;
+    case "report.submit": return `${who} handed in a report${refused}`;
     case "ledger.record": return `${who} booked ${String(args.kind ?? "money").replace("_", " ")} of ${String(args.currency ?? "EUR")} ${String(args.amount ?? "?")} for ${target || "the Town"}${refused}`;
     case "ledger.internal": return `${who} booked an internal payment of EUR ${String(args.amount ?? "?")}${refused}`;
     case "ledger.reverse": return `${who} reversed a ledger entry${refused}`;

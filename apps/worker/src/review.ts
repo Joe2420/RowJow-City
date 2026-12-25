@@ -1,8 +1,9 @@
 import { checkCitations } from "@rowjow/policy";
-import { REVIEW_SCHEMA, REVIEW_SYSTEM, briefText, citedSources, reviewUserPrompt, sourceBlock } from "./prompts.js";
+import { RESEARCH_REVIEW_SCHEMA, REVIEW_SCHEMA, REVIEW_SYSTEM, briefText, citedSources, reviewUserPrompt, sourceBlock } from "./prompts.js";
+import { checkPaper } from "./paper-check.js";
 import type { Town } from "./town.js";
 
-export interface ReviewResult { verdict: "accepted" | "changes_requested" | "rejected"; notes: string; issues: string[]; costUsd: number; /** One rule for the author's next tasks, when the work goes back. */ lesson?: string }
+export interface ReviewResult { verdict: "accepted" | "changes_requested" | "rejected"; notes: string; issues: string[]; costUsd: number; /** One rule for the author's next tasks, when the work goes back. */ lesson?: string; /** What the Town may remember from accepted research. */ facts?: Array<{ text: string; url: string }> }
 
 /**
  * Independent review by the Audit & Review office. The deterministic
@@ -67,9 +68,15 @@ async function reviewPaper(town: Town, taskId: string, task: { title: string; pu
     return { verdict: "accepted", notes: "No paper trades were opened, so there was nothing to check.", issues: [], costUsd: 0 };
   }
   const brief = await town.paperBrief(taskId);
+  // The desk picks by a fixed rule in code, so code can check it. The model is only asked about what that cannot confirm.
+  const open = checkPaper(brief, report.body_md);
+  if (!open.length) {
+    const trades = brief.mine.map((p) => `${p.asset} ${p.direction}`).join(", ");
+    return { verdict: "accepted", notes: `Checked by fixed rules, without a model: ${trades}. Each setup was on the Lab's list, trend, stop and target follow the desk's rule at the prices of that moment, and the note is paper only.`, issues: [], costUsd: 0 };
+  }
   const setups = brief.setups.map((s) => `- ${s.asset} | ${s.indicators} | ${s.verdict} | ${s.trades} trades, expectancy ${s.expectancy} ${s.unit}`).join("\n");
   const markets = brief.markets.map((m) => `${m.asset}: candles 1h ${JSON.stringify(m.candles1h.slice(-48))}`).join("\n");
-  const user = `${briefText(task)}\n\nThe Lab's setups:\n<setups>\n${setups || "(none)"}\n</setups>\n\nRecent prices:\n<markets>\n${markets || "(none)"}\n</markets>\n\nHand-in under review:\n<report>\n${report.body_md}\n</report>`;
+  const user = `${briefText(task)}\n\nThe fixed checks could not confirm these points, so look at them first:\n<unconfirmed>\n${open.map((x) => `- ${x}`).join("\n")}\n</unconfirmed>\n\nThe Lab's setups:\n<setups>\n${setups || "(none)"}\n</setups>\n\nRecent prices:\n<markets>\n${markets || "(none)"}\n</markets>\n\nHand-in under review:\n<report>\n${report.body_md}\n</report>`;
   const r = await town.model({ taskId, purpose: "paper desk review", system: PAPER_REVIEW_SYSTEM, user, maxTokens: 3000, effort: "medium", jsonSchema: REVIEW_SCHEMA as unknown as Record<string, unknown> });
   return { ...(JSON.parse(r.text) as Omit<ReviewResult, "costUsd">), costUsd: r.costUsd };
 }
@@ -112,17 +119,19 @@ export async function runReview(town: Town, taskId: string): Promise<ReviewResul
     result = { verdict: "changes_requested", notes: "The citation check failed, so the report goes back to the researcher.", issues: check.problems, costUsd: 0 };
   } else {
     // Number sources in the order the report lists them, so [n] lines up.
-    const blocks = citedSources(report.body_md, sources)
+    const cited = citedSources(report.body_md, sources);
+    const blocks = cited
       .map(({ n, url, source }) => sourceBlock(n, source.title, url, source.untrusted_text, 12_000))
       .join("\n\n");
     const user = reviewUserPrompt(task, report.body_md, blocks);
-    const r = await town.model({ taskId, purpose: "audit review", system: REVIEW_SYSTEM, user, maxTokens: 4000, effort: "medium", jsonSchema: REVIEW_SCHEMA as unknown as Record<string, unknown> });
-    const v = JSON.parse(r.text) as Omit<ReviewResult, "costUsd">;
-    result = { ...v, costUsd: r.costUsd };
+    const r = await town.model({ taskId, purpose: "audit review", system: REVIEW_SYSTEM, user, maxTokens: 4000, effort: "medium", jsonSchema: RESEARCH_REVIEW_SCHEMA as unknown as Record<string, unknown> });
+    const { facts, ...v } = JSON.parse(r.text) as Omit<ReviewResult, "costUsd" | "facts"> & { facts?: Array<{ text: string; source: number }> };
+    const known = (facts ?? []).flatMap((f) => { const c = cited.find((x) => x.n === f.source); return c ? [{ text: f.text, url: c.url }] : []; });
+    result = { ...v, facts: known, costUsd: r.costUsd };
   }
 
   const notes = [result.notes, ...result.issues.map((i) => `- ${i}`)].join("\n").slice(0, 3900);
   const to = result.verdict === "accepted" ? "approved" : result.verdict === "rejected" ? "rejected" : "in_progress";
-  await town.move(taskId, to, { verdict: result.verdict, notes }, result.verdict === "accepted" ? undefined : result.lesson);
+  await town.move(taskId, to, { verdict: result.verdict, notes }, result.verdict === "accepted" ? undefined : result.lesson, result.verdict === "accepted" ? result.facts : undefined);
   return result;
 }

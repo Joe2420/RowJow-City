@@ -58,6 +58,28 @@ export const REVIEW_SCHEMA = {
   },
 } as const;
 
+/** A research review also names what the Town may remember. The Town checks each one against its page again before it keeps it. */
+export const RESEARCH_REVIEW_SCHEMA = {
+  ...REVIEW_SCHEMA,
+  required: [...REVIEW_SCHEMA.required, "facts"],
+  properties: {
+    ...REVIEW_SCHEMA.properties,
+    facts: {
+      type: "array",
+      description: "Only if you accept: up to 3 findings worth remembering for later work, each of which you saw stated in the source text. Empty if you send the work back or nothing is worth keeping.",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["text", "source"],
+        properties: {
+          text: { type: "string", description: "One plain sentence, at most 40 words, that is clear without the report: name what it is about. Numbers written as in the source. No links, no advice, no opinion." },
+          source: { type: "integer", description: "The number of the source that states it." },
+        },
+      },
+    },
+  },
+} as const;
+
 /** Untrusted page text, fenced so the model can tell it apart from instructions. */
 export function sourceBlock(n: number, title: string, url: string, text: string, maxChars: number): string {
   const body = text.length > maxChars ? `${text.slice(0, maxChars)}\n[…truncated]` : text;

@@ -9,6 +9,7 @@ import { rollMonthlyBudgets } from "../budgets.js";
 import { requireAgent, requireOwner } from "../auth.js";
 import { withTransaction } from "../db.js";
 import { loadPolicyInput } from "../facts.js";
+import { dropFactsOf, storeFacts } from "../knowledge.js";
 import { storeLesson } from "../lessons.js";
 import { stopFileExists } from "../stop.js";
 
@@ -33,7 +34,7 @@ const NewTask = z.object({
 const Assign = z.object({ leadAgentId: z.string().uuid().nullable().optional(), assignees: z.array(z.string().uuid()).min(1).max(20) });
 
 const ReviewerOutcome = z.object({ verdict: z.enum(["accepted", "changes_requested", "rejected"]), notes: z.string().max(4000).default("") });
-const Transition = z.object({ to: z.enum(TASK_STATES), reviewerOutcome: ReviewerOutcome.optional(), note: z.string().max(500).optional(), /** The Auditor's rule for next time, when it sends work back. */ lesson: z.string().max(1000).optional() });
+const Transition = z.object({ to: z.enum(TASK_STATES), reviewerOutcome: ReviewerOutcome.optional(), note: z.string().max(500).optional(), /** The Auditor's rule for next time, when it sends work back. */ lesson: z.string().max(1000).optional(), /** What the Auditor confirmed in the cited pages, when it accepts research. */ facts: z.array(z.object({ text: z.string().max(1000), url: z.string().max(2000) })).max(10).optional() });
 
 interface TaskRow {
   id: string;
@@ -148,6 +149,7 @@ async function transition(
       `${actorAudit.actorType}:${actorAudit.actorId}`,
     ]);
   }
+  if (overrules) await dropFactsOf(tx, taskId);
   // A fresh trip into review needs a fresh review; an old verdict never carries over.
   if (to === "review") await tx.query("UPDATE tasks SET reviewer_outcome = NULL, reviewed_by = NULL WHERE id = $1", [taskId]);
   const statusNote = to === "blocked" ? (note ?? "").slice(0, 500) : "";
@@ -193,7 +195,8 @@ export function taskRoutes({ config, db }: AppDeps): FastifyPluginAsync {
     app.get("/costs", async () => {
       await rollMonthlyBudgets(db);
       const budgets = await db.query(
-        "SELECT scope_type, scope_id, period, currency, limit_amount, spent_actual, committed, warn_at_pct, hard_stop, period_start, reset_at FROM budgets WHERE status = 'active' ORDER BY scope_type, scope_id",
+        `SELECT b.scope_type, b.scope_id, a.display_name AS name, b.period, b.currency, b.limit_amount, b.spent_actual, b.committed, b.warn_at_pct, b.hard_stop, b.period_start, b.reset_at
+           FROM budgets b LEFT JOIN agents a ON b.scope_type = 'agent' AND a.id::text = b.scope_id WHERE b.status = 'active' ORDER BY b.scope_type, b.scope_id`,
       );
       // From the cost records, so it still counts what was spent before a reset.
       const month = await db.query<{ usd: string }>(
@@ -309,6 +312,7 @@ export function agentTaskRoutes({ config, db }: AppDeps): FastifyPluginAsync {
           b.note,
         );
         if (moved.ok && moved.from === "review" && b.reviewerOutcome && b.reviewerOutcome.verdict !== "accepted") await storeLesson(tx, agentId, id, b.lesson);
+        if (moved.ok && moved.from === "review" && b.reviewerOutcome?.verdict === "accepted") await storeFacts(tx, agentId, id, b.facts ?? []);
         return moved;
       });
       return result.ok ? result : reply.code(result.status).send({ error: result.reason });
