@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import CHATTERBOX, VOICE, WHISPER, http, multipart, wait_for_player
-from delivery import KINDS, MIDDLE, PACE, choose, groups, leans_on, lines, pause, rises, score, small_words, speed, stands_out, together, tokens, unlike, voice_print
+from delivery import KINDS, MIDDLE, PACE, choose, fades, groups, leans_on, lift, line_shape, lines, pause, rises, score, small_words, speed, stands_out, together, tokens, unlike, voice_print
 from pronounce import agree, bare, fails, rejoin, respell, why
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -159,6 +159,13 @@ def tool(python, script, job, name, spec, out=None):
     return json.load(open(out)) if out else None
 
 
+def shapes(job, name, spec):
+    """Per line {"fade", "slide"} (shape.py: word lengths, loudness and pitch, with exact word borders). Without the Kokoro server it is empty and the run goes on."""
+    try: got = tool(LISTEN, "shape.py", job, name + "-shape", spec, os.path.join(job, "takes", name + "-shape-out.json"))
+    except RuntimeError as e: print(f"  NOT checked for fading endings: {str(e).strip().splitlines()[-1]}", flush=True); return [{} for _ in spec]
+    return [line_shape(g["words"]) if g else {} for g in got]
+
+
 def spoken(text, cta=False):
     """The words for the voice: no stars and a real ellipsis (the server would cut the line at three dots)."""
     if cta: text = re.sub(r"\*?\b([A-Z]{3,})\b\*?", lambda m: f'"{m[1].lower()}"', text)  # "Comment CLOSED" ran together as "comment slow" in every take
@@ -253,8 +260,9 @@ def key_span(words, key, end=0):
 
 def stress(l, src, dst):
     """A short held breath in front of the scene's main idea, and the idea word a little louder. Returns the word's new place."""
-    x, sr = read_wav(open(src, "rb").read()); x = x.copy(); (a, b), m = l["best"]["key"], l["best"]; up = float(np.clip(3.0 - m.get("key_db", 0), 0.5, 5.5))
-    j = l["key"]["at"] + l["key"]["n"]
+    x, sr = read_wav(open(src, "rb").read()); x = x.copy()
+    if l["best"].get("as_is"): l["softened"] = []; write_wav(dst, x, sr); return l["best"]["key"], 0.0  # joe picked this sound by ear: it stays exactly so
+    (a, b), m = l["best"]["key"], l["best"]; j = l["key"]["at"] + l["key"]["n"]; up = lift(float(np.clip(3.0 - m.get("key_db", 0), 0.5, 5.5)), {} if l.get("pinned") else m, j == len(tokens(l["text"])))
     if j == len(m.get("small", [])) - 1 and m["small"][j] and (k := last_border(x, sr, m["spans"][j - 1][0], audible(x, sr)[1])):
         n = sr // 100; e = np.convolve(np.sqrt((x[:len(x) // n * n].reshape(-1, n) ** 2).mean(1)), np.ones(5) / 5, "same"); b = k; m = {**m, "spans": [list(p) for p in m["spans"]], "words": [list(w) for w in m["words"]]}
         m["spans"][j - 1][1], m["spans"][j] = k, [k, audible(x, sr)[1]]
@@ -334,6 +342,7 @@ def record(script, job, seed=int(os.environ.get("VOICE_SEED", 11)), takes=int(os
                     made.append((row, t, ears.submit(check, f, row, t)))
         cut = [(l, t, h) for row, t, c in made for l, h in zip(row, c.result())]
         found = tool(LISTEN, "prosody.py", job, name, [{"file": h["file"], "text": l["text"].replace("*", ""), "key": h["key"], "words": h["spans"]} for l, _, h in cut], os.path.join(d, name + "-out.json"))
+        for (_, _, h), z in zip(cut, shapes(job, name, [{"file": h["file"], "text": l["text"]} for l, _, h in cut])): h.update(z)
         if level[0] is None: level[0] = float(np.median([m["db"] for (l, *_), m in zip(cut, found) if m and l["kind"] == "plain"] or [-20]))
         for (l, t, h), m in zip(cut, found): l.setdefault("solo" if alone_ else "takes", []).append({"take": t, **h, **({**m, "small": small_words(l["text"], l["key"])} if m else {"silent": True}), **({"clear": True} if clear else {})})
         rate(); save()
@@ -359,6 +368,10 @@ def record(script, job, seed=int(os.environ.get("VOICE_SEED", 11)), takes=int(os
         files = {f: [l] if os.path.basename(f).startswith("solo") else row for row, l, _, f in old_ones}
         with ThreadPoolExecutor(4) as ears: again = dict(zip(files, ears.map(lambda f: word_times(f, " ".join(starred(l["text"]) for l in files[f]))[0], files)))
         for row, l, t, f in old_ones: k = next(i for i, x in enumerate(files[f]) if x is l); n = [len(tokens(x["text"])) for x in files[f]]; t["heard1"] = faults(again[f][sum(n[:k]):sum(n[:k + 1])])
+        save()
+    blind = [(l, t) for l in todo for t in l.get("takes", []) + l.get("solo", []) if "fade" not in t and len(tokens(l["text"])) > 2 and os.path.exists(t["file"])]
+    if blind:  # takes from before the check for fading endings
+        for (_, t), z in zip(blind, shapes(job, "old", [{"file": t["file"], "text": l["text"]} for l, t in blind])): t.update(z)
         save()
     known = [t["db"] for l in todo if l["kind"] == "plain" for t in l.get("takes", []) if "db" in t]
     if known: level[0] = float(np.median(known))
@@ -414,6 +427,7 @@ def emphasis(rows, scenes, job):
     f = os.path.join(job, "voice.wav"); spec = []; ls = [x for s in scenes for x in s["lines"]]
     for x in ls: spec.append({"file": f, "start": x["start"], "end": x["end"], "text": x["text"].replace("*", ""), "key": [x["key"][0] - x["start"], x["key"][1] - x["start"]], "words": [[w["start"] - x["start"], w["end"] - x["start"]] for s in scenes for w in s["words"] if x["start"] <= w["start"] < x["end"]]})
     found = tool(LISTEN, "prosody.py", job, "track", spec, os.path.join(job, "takes", "track-out.json")); by = {id(x): m for x, m in zip(ls, found)}
+    for m, z in zip(found, shapes(job, "track", [{"file": f, "start": max(0, x["start"] - 0.06), "end": x["end"] + 0.08, "text": x["text"]} for x in ls])): m.update(z) if m else None
     loud = lambda x: max([v[0] for v in by[id(x)]["words"][x["at"]["at"]:x["at"]["at"] + x["at"]["n"]] if v[0] is not None] or [-99])
     for s in scenes:
         main = max(s["lines"], key=lambda x: (x["at"]["big"], not x["at"].get("quiet"), loud(x)))
@@ -422,6 +436,7 @@ def emphasis(rows, scenes, job):
             x["small_word"] = {**own, "over_main": round(max(small)[0] - loud(main), 2)} if small else {}
             if own.get("over_db", -9) > 0 or x["small_word"].get("over_main", -9) > 0: print(f"  LEANS on \"{max(small)[1]}\": {x['text']} {x['small_word']}", flush=True)
     for x, m in zip(ls, found):
+        if fades(x["kind"], m): print(f"  FADES AWAY, the last word is {m['fade']:.1f} dB under the loudest: {x['text']}", flush=True)
         whole = len(x["idea"].split()) == len(x["text"].split()); x.update(measured=m, stands_out=whole or stands_out(m)); print(f"  {'line' if whole else 'ok  ' if x['stands_out'] else 'WEAK'} {x['idea']:15} {m.get('key_st', 0):+5.1f} st {m.get('key_db', 0):+5.1f} dB  {x['kind']}: {x['text']}", flush=True)
 
 
@@ -495,7 +510,7 @@ def make(script, job, rounds=3):
     best, keep = None, ("voice.wav", "voice.json"); d = os.path.join(job, "takes"); rep = os.path.join(d, "report.json")
     for n in range(rounds):
         record(script, job); assemble(script, job); words, bad, _, weak = listen_twice(job); v = json.load(open(os.path.join(job, "voice.json"), encoding="utf8"))
-        off = {(i, r) for i, s in enumerate(v["scenes"]) for r, l in enumerate(s["lines"]) if not l["stands_out"] or rises(l["kind"], l["measured"]) or max(l["small_word"].get("over_db", -9), l["small_word"].get("over_main", -9)) > 0}  # the stress or the ending went wrong in the finished track
+        off = {(i, r) for i, s in enumerate(v["scenes"]) for r, l in enumerate(s["lines"]) if not l["stands_out"] or rises(l["kind"], l["measured"]) or fades(l["kind"], l["measured"]) or max(l["small_word"].get("over_db", -9), l["small_word"].get("over_main", -9)) > 0}  # the stress or the ending went wrong in the finished track
         count = (sum(len(f) for f in bad.values()) + len(off), len(weak))
         print(f"  track {n + 1}: {sum(len(f) for f in bad.values())} of {words} words not clear, {len(off)} lines with the wrong stress, {count[1]} weak ({', '.join(f['word'] for f in weak)})" + "".join(f"; {f['word']} {f['why']}" + (f" (heard {f['heard']})" if f.get("heard") else "") for q in bad.values() for f in q.values()), flush=True)
         if best is None or count < best:

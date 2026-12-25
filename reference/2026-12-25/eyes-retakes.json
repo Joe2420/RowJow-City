@@ -1,0 +1,92 @@
+{
+ "job": "eye-break",
+ "lines": {
+  "rex-look": {
+   "look": "rex",
+   "scene": 1,
+   "n": 1,
+   "speak": [
+    "Every twenty minutes, look at something far away.",
+    "Every twenty minutes, look at something faraway.",
+    "Every twenty minutes... look at something far away.",
+    "Every twenty minutes: look at something far away."
+   ],
+   "say": [
+    "relaxed and natural, a friend giving a tip",
+    "easy and conversational, one flowing thought, the end as clear as the start",
+    "light and warm, stress on look and on far"
+   ],
+   "rejected": [
+    100
+   ]
+  },
+  "rex-screens": {
+   "look": "rex",
+   "scene": 0,
+   "n": 1,
+   "speak": [
+    "Screens all day will do that.",
+    "Screens all day will DO that."
+   ],
+   "say": [
+    "relaxed and natural, talking to a friend",
+    "dry and knowing, natural, every sentence clear to its last word",
+    "easy and conversational, one flowing thought"
+   ],
+   "rejected": [
+    100
+   ],
+   "kind": "plain",
+   "tried first": {
+    "speak": [
+     "Screens all day will do that.",
+     "Screens, all day... will do that.",
+     "Screens, all day, will do that.",
+     "SCREENS all day will do that."
+    ],
+    "say": [
+     "dry and knowing, natural",
+     "a casual remark to a friend, clear from the very first word",
+     "matter-of-fact, stress on screens, the end clear"
+    ],
+    "why stopped": "read alone the line trails off, and commas or dots made it slow and often still fading"
+   },
+   "before": "Eyes tired by the afternoon?",
+   "after": "Try this."
+  },
+  "koda-screens": {
+   "look": "koda",
+   "scene": 0,
+   "n": 1,
+   "speak": [
+    "Screens all day will do that.",
+    "Screens all day will DO that."
+   ],
+   "say": [
+    "relaxed and natural, talking to a friend",
+    "dry and knowing, natural, every sentence clear to its last word",
+    "easy and conversational, one flowing thought"
+   ],
+   "rejected": [
+    20
+   ],
+   "kind": "plain",
+   "tried first": {
+    "speak": [
+     "Screens all day will do that.",
+     "Screens, all day... will do that.",
+     "Screens, all day, will do that.",
+     "SCREENS all day will do that."
+    ],
+    "say": [
+     "dry and knowing, natural",
+     "a casual remark to a friend, clear from the very first word",
+     "matter-of-fact, stress on screens, the end clear"
+    ],
+    "why stopped": "read alone the line trails off, and commas or dots made it slow and often still fading"
+   },
+   "before": "Eyes tired by the afternoon?",
+   "after": "Try this."
+  }
+ }
+}

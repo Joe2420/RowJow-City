@@ -75,6 +75,17 @@ joe on round 10: "getting way better, some small pronouncing errors". `pronounce
 - A small word that is as loud as the word it leads to ("of proud") is turned down, at most 5 dB.
 - The studio starts no new take while a full-screen game is in front.
 
+## The end of a line
+
+joe on round 18 (25 Dec 2026): Rex's "look at something far away" and both "Screens all day will do that" are "not accurate enough". Every check had passed them. Measured: the last word faded away, 7 to 15 dB under the loudest word. In the statements he liked the last word is usually the loudest one, and 6.5 dB under it at most.
+
+- `shape.py` lays every take over four plain readings of the same words (Kokoro, port 8880), which come with exact word times. The listener's own word times are too rough: it counted part of "far" as "away". Readings are kept in `videos/motion/_readings`. Without Kokoro the run goes on and says that endings were NOT checked.
+- `fades`: a last word more than 6.7 dB under the loudest (`FADE`) costs 12 points or more in a take, and gets the line another take when it happens in the finished track. The limit comes from only three bad lines, so watch it. A call to action is exempt.
+- The louder idea word took up to 1.3 dB more from the ending; `lift` now holds it back when the line does not end on it.
+- A first word that climbs more than 9 semitones (Rex's "Screeeens") loses points.
+- A short dry line often fades when it is read alone, and commas or "..." only make it slow. Reading it between its neighbours helped Koda (1 of 16 takes faded, 8 of 14 alone) but not Rex (9 of 15), so make many takes.
+- `retake.py` makes many takes of only the lines joe names, ranks them together with the old ones, and writes "candidate 1, 2, 3" for him to hear. `use` puts one in the finished job exactly as heard. Example: `reference/2026-12-25/eyes-retakes.json`. `voices/liked.json` holds what is usual in his liked lines; being far from it does not mean he dislikes a line (tested), so it only orders good takes.
+
 ## The opening line
 
 joe on round 11: Rex's habits start is "a bit iffy". Measured: two stops inside the line (0.34 and 0.27 s), "never" was its lowest word, and the end shot up 12 semitones. All other checks had passed it.

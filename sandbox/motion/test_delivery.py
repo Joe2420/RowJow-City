@@ -178,6 +178,30 @@ def test_twenty_heard_as_digits_is_right():
     assert misheard(["every", "twenty", "minutes"], ["every", "20", "minutes"]) == [0, 0, 0] and sum(misheard(["twenty"], ["30"])) > 0
 
 
+def test_a_line_that_fades_away_is_a_fault():
+    from delivery import fades, line_shape
+    # Seconds, dB and semitones per word (middle, start, end) as measured in 18-EYES, the three lines joe named, and in two lines he liked.
+    row = lambda *db: [[0.3, d, 8.0, 8.0, 8.0] for d in db]
+    rex, koda, look = line_shape(row(-2.3, 7.6, 5.4, 2.3, -3.3, -7.6)), line_shape(row(0.0, 3.0, 3.7, -2.2, 0.0, -3.2)), line_shape(row(-0.9, 3.0, 2.0, 2.7, -4.9, -2.2, 0.9, -10.8))
+    typing, door = line_shape(row(-2.1, 0.0, 0.2, 4.1, -2.4)), line_shape(row(-1.6, 2.2, 1.7, -3.7, -3.1, 5.0))
+    assert all(fades("fact", m) for m in (rex, koda, look)) and not fades("fact", typing) and not fades("advice", door)
+    assert not fades("cta", line_shape(row(10.7, 7.3, -0.9, 0.3, -0.3, -4.3))) and not fades("fact", {}) and not fades("fact", None)  # "Comment LAZY if you'll try it."
+    assert score({**BASE, **rex}, "fact", None, 0) > score({**BASE, **typing}, "fact", None, 0) + 10 and fails({"end": -3.0, "rise": -2.0, **look}, "advice", 0.8)
+    assert line_shape(row(-3, 1)) == {}  # two words: too short to say
+
+
+def test_a_first_word_that_slides_up_costs():
+    from delivery import line_shape
+    line = lambda start, end: line_shape([[0.5, 0.0, 10.0, start, end], [0.3, 2.0, 8.0, 8.0, 8.0], [0.3, 0.0, 6.0, 6.0, 5.0]])
+    assert line(0.0, 11.9)["slide"] == 11.9 and line(None, None)["slide"] == 0.0  # Rex's "Screens"
+    assert score({**BASE, **line(0.0, 11.9)}, "fact", None, 0) > score({**BASE, **line(2.0, 8.0)}, "fact", None, 0)
+
+
+def test_the_louder_idea_does_not_bury_the_ending():
+    from delivery import lift
+    assert lift(3.0, {"fade": 0.0}, False) == 3.0 and lift(3.0, {"fade": 5.0}, False) == 1.0 and lift(3.0, {"fade": 9.0}, False) == 0.5 and lift(3.0, {"fade": 5.0}, True) == 3.0 and lift(3.0, {}, False) == 3.0
+
+
 if __name__ == "__main__":
     for k, f in list(globals().items()):
         if k.startswith("test_"): f(); print("ok", k)
