@@ -1,6 +1,6 @@
 # 0026 Instructions per agent, with versions
 
-Date: 25 Dec 2026. Status: proposed.
+Date: 25 Dec 2026. Status: merged (PR 51).
 
 ## Context
 

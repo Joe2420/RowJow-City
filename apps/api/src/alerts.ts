@@ -68,21 +68,24 @@ export async function townAlerts(db: Db, stopFile: string): Promise<Alert[]> {
   if (waiting.n) out.push({ id: `townhall:${waiting.last}`, level: "warn", title: many(waiting.n, "A Townhall decision waits for you", "Townhall decisions wait for you"), detail: "The Townhall didn't decide this by itself.", open: { kind: "hall" } });
 
   let broke = false;
-  const budgets = (await db.query<{ scope_type: string; scope_id: string; currency: string; spent: number; lim: number; warn: number; month: string }>(
-    `SELECT scope_type, scope_id, currency, (spent_actual + committed)::float AS spent, limit_amount::float AS lim, warn_at_pct AS warn, to_char(now(), 'YYYY-MM') AS month
+  const budgets = (await db.query<{ scope_type: string; scope_id: string; currency: string; spent: number; lim: number; warn: number; month: string; agent: string | null }>(
+    `SELECT scope_type, scope_id, currency, (spent_actual + committed)::float AS spent, limit_amount::float AS lim, warn_at_pct AS warn, to_char(now(), 'YYYY-MM') AS month,
+            (SELECT display_name FROM agents a WHERE scope_type = 'agent' AND a.id::text = scope_id) AS agent
        FROM budgets WHERE status = 'active' AND limit_amount > 0 AND (period <> 'monthly' OR period_start >= date_trunc('month', now() AT TIME ZONE 'utc')::date)`)).rows;
   for (const b of budgets) {
     const share = b.spent / b.lim;
     if (share * 100 < b.warn) continue;
-    const name = b.scope_type === "provider" ? "model budget" : `${b.scope_type} budget`;
+    const name = b.scope_type === "provider" ? "the model budget" : b.agent ? `${b.agent}'s own budget` : `the ${b.scope_type} budget`;
+    const start = name[0]!.toUpperCase() + name.slice(1);
     const sym = b.currency === "USD" ? "$" : "€";
     const used = `${sym}${b.spent.toFixed(2)} of ${sym}${b.lim.toFixed(2)} this month.`;
     const full = share >= USED_UP;
     if (full && b.scope_type === "provider") broke = true;
     out.push({
       id: `budget:${b.scope_type}:${b.scope_id}:${b.month}:${b.lim}:${full ? "full" : "warn"}`, level: "warn",
-      title: full ? `The ${name} is used up` : `${Math.round(share * 100)}% of the ${name} is used`,
-      detail: full ? `${used} Paid work waits until next month, or until you change the limit.` : used, open: { kind: "settings" },
+      title: full ? `${start} is used up` : `${Math.round(share * 100)}% of ${name} is used`,
+      detail: full ? `${used} Paid work waits until next month, or until you change the limit.` : used,
+      open: b.agent ? { kind: "agent", id: b.scope_id } : { kind: "settings" },
     });
   }
 

@@ -193,7 +193,8 @@ export function taskRoutes({ config, db }: AppDeps): FastifyPluginAsync {
     app.get("/costs", async () => {
       await rollMonthlyBudgets(db);
       const budgets = await db.query(
-        "SELECT scope_type, scope_id, period, currency, limit_amount, spent_actual, committed, warn_at_pct, hard_stop, period_start, reset_at FROM budgets WHERE status = 'active' ORDER BY scope_type, scope_id",
+        `SELECT b.scope_type, b.scope_id, a.display_name AS name, b.period, b.currency, b.limit_amount, b.spent_actual, b.committed, b.warn_at_pct, b.hard_stop, b.period_start, b.reset_at
+           FROM budgets b LEFT JOIN agents a ON b.scope_type = 'agent' AND a.id::text = b.scope_id WHERE b.status = 'active' ORDER BY b.scope_type, b.scope_id`,
       );
       // From the cost records, so it still counts what was spent before a reset.
       const month = await db.query<{ usd: string }>(
