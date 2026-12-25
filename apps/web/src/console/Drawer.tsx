@@ -1,3 +1,4 @@
+import { Repeats } from "./Repeats";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { boardHouse, useVillageBoard, useVillagePolling } from "../town/villageBoard";
 import { api, type Task } from "../api";
@@ -136,6 +137,7 @@ function WorkTab({ departmentId }: { departmentId: string }) {
           <ul className="task-list">{list.map((t) => <TaskRow key={t.id} t={t} />)}</ul>
         </div>
       )) : <Empty>No open tasks. Add one above, or let the Townhall hand out work.</Empty>}
+      <Repeats departmentId={departmentId} />
       {done.length ? (
         <details className="group">
           <summary><h3>Recently finished <span className="muted">{done.length}</span></h3></summary>

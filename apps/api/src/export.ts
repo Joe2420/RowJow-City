@@ -26,6 +26,7 @@ export function csv(rows: Array<Record<string, unknown>>): string {
 
 const LISTS: Array<[file: string, sql: string]> = [
   ["tasks.csv", "SELECT t.id, t.title, d.name AS department, p.name AS project, t.status, t.purpose, t.acceptance_criteria, t.requested_by, t.reviewer_outcome, t.status_note, t.created_at, t.updated_at FROM tasks t JOIN departments d ON d.id = t.department_id LEFT JOIN projects p ON p.id = t.project_id ORDER BY t.created_at"],
+  ["repeats.csv", "SELECT r.id, r.title, r.purpose, d.name AS department, p.name AS project, r.every, r.first_on::text AS first_on, r.next_on::text AS next_on, r.active, r.runs, r.last_task_id, r.created_at, r.removed_at FROM task_repeats r JOIN departments d ON d.id = r.department_id LEFT JOIN projects p ON p.id = r.project_id ORDER BY r.created_at"],
   ["comments.csv", "SELECT c.task_id, t.title AS task, c.body, c.created_at FROM task_comments c JOIN tasks t ON t.id = c.task_id ORDER BY c.created_at"],
   ["pages-read.csv", "SELECT s.task_id, t.title AS task, s.title, s.final_url, s.fetched_at FROM task_sources s JOIN tasks t ON t.id = s.task_id ORDER BY s.fetched_at"],
   ["departments.csv", "SELECT id, name, purpose, success_metrics::text AS success_metrics, operating_rules, risk_notes, status, created_at FROM departments ORDER BY name"],

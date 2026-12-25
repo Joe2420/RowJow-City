@@ -7,6 +7,8 @@ import { DepartmentSettings, DepartmentsPanel } from "../src/console/Departments
 import { MoneyPanel } from "../src/console/Money";
 import { Alerts } from "../src/console/Alerts";
 import { Knowledge } from "../src/console/Knowledge";
+import { TaskDetailView, TaskRow } from "../src/console/Panels";
+import { Repeats } from "../src/console/Repeats";
 import { Settings } from "../src/console/Settings";
 import { TaskNotes } from "../src/console/TaskNotes";
 import { ProjectsPanel } from "../src/console/Projects";
@@ -106,6 +108,63 @@ describe("settings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Back up now" }));
     await waitFor(() => expect(calls).toContain("POST /api/backups"));
     expect(await screen.findByText(/Backup made/)).toBeTruthy();
+  });
+});
+
+describe("repeating tasks and tasks that wait", () => {
+  const dept = { id: "d1", name: "Research and Strategy", status: "active" };
+  const rep = { id: "r1", title: "Check prices", purpose: "", departmentId: "d1", projectId: null, project: null, every: "week", firstOn: "2027-01-04", nextOn: "2027-01-04", active: true, lastTaskId: "t1", runs: 2, waits: "its last task isn't finished yet" };
+  const task = (o: Record<string, unknown>) => ({ id: "t1", title: "First", status: "ready", department_id: "d1", lead_agent_id: null, assignees: [], priority: 3, risk_level: "low", required_gates: [], reviewer_outcome: null, updated_at: "2026-12-25T10:00:00Z", dependencies: [], start_when_ready: false, ...o });
+  beforeEach(() => useTown.setState({ departments: [dept] as never, agents: [], tasks: [] }));
+
+  it("plans a repeating task for this department", async () => {
+    let sent: unknown = null;
+    routes = { "/api/repeats": () => [200, []], "POST /api/repeats": (_m, b) => { sent = b; return [201, { id: "r2" }]; } };
+    render(<Repeats departmentId="d1" />);
+    fireEvent.change(await screen.findByLabelText("Repeating task"), { target: { value: "Check prices" } });
+    fireEvent.change(screen.getByLabelText("How often"), { target: { value: "month" } });
+    fireEvent.change(screen.getByLabelText("First on"), { target: { value: "2027-01-31" } });
+    fireEvent.click(screen.getByRole("button", { name: "Plan it" }));
+    await waitFor(() => expect(sent).toEqual({ title: "Check prices", purpose: "", departmentId: "d1", every: "month", firstOn: "2027-01-31" }));
+  });
+
+  it("shows what comes next and why one waits, and pauses or removes it", async () => {
+    const sent: unknown[] = [];
+    routes = { "/api/repeats": () => [200, [rep, { ...rep, id: "r9", title: "Elsewhere", departmentId: "d2" }]], "PATCH /api/repeats/r1": (_m, b) => { sent.push(b); return [200, { ok: true }]; }, "DELETE /api/repeats/r1": () => [200, { ok: true }] };
+    render(<Repeats departmentId="d1" />);
+    expect(await screen.findByText(/every week/)).toBeTruthy();
+    expect(screen.getByText(/its last task isn't finished yet/)).toBeTruthy();
+    expect(screen.queryByText("Elsewhere")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Pause: Check prices" }));
+    await waitFor(() => expect(sent).toEqual([{ active: false }]));
+    fireEvent.click(screen.getByRole("button", { name: "Remove: Check prices" }));
+    await waitFor(() => expect(calls).toContain("DELETE /api/repeats/r1"));
+  });
+
+  it("lets a task wait for another one, and shows the wait", async () => {
+    const sent: unknown[] = [];
+    let waitsFor: unknown[] = [];
+    useTown.setState({ tasks: [task({}), task({ id: "t2", title: "Second" }), task({ id: "t3", title: "Stopped", status: "cancelled" })] as never });
+    routes = {
+      "/api/tasks": () => [200, useTown.getState().tasks],
+      "/api/tasks/t2": () => [200, { task: task({ id: "t2", title: "Second" }), waitsFor, report: null, sources: [], cost: { usd: 0, modelCalls: 0 } }],
+      "/api/tasks/t2/notes": () => [200, { comments: [], files: [] }],
+      "PUT /api/tasks/t2/waits-for": (_m, b) => { sent.push(b); waitsFor = (b as { taskIds: string[] }).taskIds.map((id) => ({ id, title: "First", state: "stopped" })); return [200, { ok: true }]; },
+    };
+    render(<TaskDetailView id="t2" />);
+    const pick = await screen.findByLabelText("Start after");
+    expect([...(pick as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(["Choose a task…", "First"]);
+    fireEvent.change(pick, { target: { value: "t1" } });
+    await waitFor(() => expect(sent).toEqual([{ taskIds: ["t1"] }]));
+    expect(await screen.findByText(/was stopped/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Don't wait for: First" }));
+    await waitFor(() => expect(sent[1]).toEqual({ taskIds: [] }));
+  });
+
+  it("says in the list what a task waits for", () => {
+    useTown.setState({ tasks: [task({}), task({ id: "t2", title: "Second", dependencies: ["t1"], start_when_ready: true })] as never });
+    render(<ul><TaskRow t={useTown.getState().tasks[1]!} /></ul>);
+    expect(screen.getByText(/starts by itself after "First"/)).toBeTruthy();
   });
 });
 

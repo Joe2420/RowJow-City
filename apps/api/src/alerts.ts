@@ -2,6 +2,7 @@ import type { Db } from "./db.js";
 import { betterBefore } from "./instructions.js";
 import { AUTOPILOT } from "./routes/townhall.js";
 import { readStop } from "./stop.js";
+import { stuckWaits } from "./waits.js";
 
 /**
  * What needs the owner, or went wrong, right now. Worked out from the Town's
@@ -102,6 +103,10 @@ export async function townAlerts(db: Db, stopFile: string): Promise<Alert[]> {
     "SELECT id, title, status_note, updated_at::text AS at FROM tasks WHERE status = 'blocked' ORDER BY updated_at DESC")).rows;
   if (blocked.length > EACH) out.push({ id: `blocked:${blocked[0]!.at}`, level: "warn", title: `${blocked.length} tasks are blocked`, detail: `The latest: ${blocked[0]!.title}`, open: { kind: "task", id: blocked[0]!.id } });
   else for (const t of blocked) out.push({ id: `blocked:${t.id}:${t.at}`, level: "warn", title: `Blocked: ${t.title}`, detail: t.status_note || "No reason was given.", open: { kind: "task", id: t.id } });
+
+  for (const w of await stuckWaits(db)) {
+    out.push({ id: `waits:${w.id}:${w.otherId}`, level: "warn", title: `Can't start: ${w.title}`, detail: `It waits for "${w.other}", which was stopped. Take the wait away, or cancel this task too.`, open: { kind: "task", id: w.id } });
+  }
 
   const projects = (await db.query<{ id: string; name: string; status: string; status_note: string }>(
     "SELECT id, name, status, status_note FROM projects WHERE status IN ('paused', 'proposed') ORDER BY status, created_at")).rows;

@@ -48,6 +48,13 @@ input, select, textarea { background: #0f1324; border: 2px solid var(--line); pa
 .alerts-list small { display: block; margin-top: 2px; }
 .settings table { width: 100%; }
 .settings input[type="number"] { width: 90px; }
+.repeats form input:not([type="date"]), .repeats form textarea { width: 100%; font: inherit; color: inherit; margin-bottom: 6px; }
+.repeats summary h3 { display: inline; }
+.repeats form { margin-top: 8px; }
+.repeats input[type="date"] { color-scheme: dark; }
+.repeats .plain { list-style: none; margin: 0 0 8px; padding: 0; overflow-wrap: anywhere; }
+.repeats select, .waits select { max-width: 100%; }
+.waits ul { margin: 4px 0; padding-left: 18px; }
 .knowledge textarea { width: 100%; font: inherit; color: inherit; resize: vertical; margin-bottom: 6px; }
 .knowledge .plain { list-style: none; margin: 0; padding: 0; overflow-wrap: anywhere; }
 .knowledge li .row { margin-top: 8px; }

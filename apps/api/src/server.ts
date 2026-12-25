@@ -10,6 +10,7 @@ import { settleOpen } from "./paper/desk.js";
 import { BybitPrices } from "./paper/prices.js";
 import { releaseHolds } from "./budgets.js";
 import { autopilotTick } from "./autopilot.js";
+import { scheduleTick } from "./repeats.js";
 import { judgeLessons } from "./lessons.js";
 import { applyResearchResults } from "./project-fill.js";
 import { checkStopRules } from "./projects.js";
@@ -40,7 +41,10 @@ let ticking = false;
 const autopilot = setInterval(() => {
   if (ticking) return;
   ticking = true;
-  autopilotTick(db, config.STOP_FILE, config.USD_PER_EUR)
+  // First what the owner planned: repeating tasks, and tasks that waited for another one. If it fails, the autopilot still runs.
+  scheduleTick(db, config.STOP_FILE)
+    .then((r) => { if (r.started.length || r.released.length) app.log.info({ schedule: r }, "planned tasks started"); }, (err) => app.log.error(err, "planned tasks failed"))
+    .then(() => autopilotTick(db, config.STOP_FILE, config.USD_PER_EUR))
     .then((r) => { if (r.approved.length || r.calledMeeting || r.closedMeeting || r.idleTasks.length || r.completed.length || r.projectSteps.length || r.ideaResearched) app.log.info({ autopilot: r }, "townhall autopilot"); })
     // Projects whose stop rule is hit are paused (a kill switch on the project); the owner resumes or kills them.
     .then(() => checkStopRules(db, config.USD_PER_EUR))

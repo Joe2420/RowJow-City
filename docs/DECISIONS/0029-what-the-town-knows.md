@@ -1,6 +1,6 @@
 # 0029 What the Town knows: joe's notes and checked facts
 
-Date: 25 Dec 2026. Status: proposed.
+Date: 25 Dec 2026. Status: merged 25 Dec 2026 (PR 55).
 
 ## Context
 

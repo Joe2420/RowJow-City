@@ -12,6 +12,7 @@ import { loadPolicyInput } from "../facts.js";
 import { dropFactsOf, storeFacts } from "../knowledge.js";
 import { storeLesson } from "../lessons.js";
 import { stopFileExists } from "../stop.js";
+import { MAX_WAITS, mustWait, setWaits, waitsFor } from "../waits.js";
 
 const Uuid = z.object({ id: z.string().uuid() });
 const Gate = z.enum(["G1", "G2", "G3", "G4", "G5", "G7"]);
@@ -109,6 +110,8 @@ async function transition(
   const task = r.rows[0];
   if (!task) return { ok: false, status: 404, reason: "task_not_found" };
   const who = typeof actor === "function" ? actor(task) : actor;
+  // A task that waits for another one isn't handed out before that one is accepted.
+  if (task.status === "ready" && to === "assigned" && await mustWait(tx, taskId)) return { ok: false, status: 409, reason: "waits_for_another_task" };
   const gates = await tx.query<{ gate: string }>(
     "SELECT DISTINCT gate FROM approval_requests WHERE task_id = $1 AND (status = 'consumed' OR (status = 'approved' AND expires_at > now()))",
     [taskId],
@@ -153,7 +156,7 @@ async function transition(
   // A fresh trip into review needs a fresh review; an old verdict never carries over.
   if (to === "review") await tx.query("UPDATE tasks SET reviewer_outcome = NULL, reviewed_by = NULL WHERE id = $1", [taskId]);
   const statusNote = to === "blocked" ? (note ?? "").slice(0, 500) : "";
-  await tx.query("UPDATE tasks SET status = $2, status_note = $3, updated_at = now() WHERE id = $1", [taskId, to, statusNote]);
+  await tx.query("UPDATE tasks SET status = $2, status_note = $3, start_when_ready = false, updated_at = now() WHERE id = $1", [taskId, to, statusNote]);
   await recordAudit(tx, { ...actorAudit, action: "task.transition", targetType: "task", targetId: taskId, args: { from: task.status, to, review: reviewerOutcome ?? undefined, note: statusNote || undefined }, outcome: "succeeded" });
   return { ok: true, from: task.status, to };
 }
@@ -188,7 +191,7 @@ export function taskRoutes({ config, db }: AppDeps): FastifyPluginAsync {
       const report = await db.query("SELECT id, version, author_id, body_md, checks, created_at FROM task_reports WHERE task_id = $1 ORDER BY version DESC LIMIT 1", [id]);
       const sources = await db.query("SELECT id, url, final_url, title, length(content) AS chars, fetched_at FROM task_sources WHERE task_id = $1 ORDER BY fetched_at", [id]);
       const cost = await db.query<{ usd: string; calls: string }>("SELECT COALESCE(sum(amount), 0) AS usd, count(*) AS calls FROM cost_entries WHERE task_id = $1 AND kind = 'actual' AND currency = 'USD'", [id]);
-      return { task: t.rows[0], report: report.rows[0] ?? null, sources: sources.rows, cost: { usd: Number(cost.rows[0]!.usd), modelCalls: Number(cost.rows[0]!.calls) } };
+      return { task: t.rows[0], waitsFor: await waitsFor(db, id), report: report.rows[0] ?? null, sources: sources.rows, cost: { usd: Number(cost.rows[0]!.usd), modelCalls: Number(cost.rows[0]!.calls) } };
     });
 
     // Spend this month against every budget, plus the most expensive tasks.
@@ -252,9 +255,27 @@ export function taskRoutes({ config, db }: AppDeps): FastifyPluginAsync {
         const active = await tx.query("SELECT count(*)::int AS n FROM agents WHERE id = ANY($1::uuid[]) AND status = 'active'", [b.assignees]);
         if (active.rows[0].n !== b.assignees.length) return { ok: false as const, status: 400, reason: "assignees_must_be_active_agents" };
         await tx.query("UPDATE tasks SET assignees = $2, lead_agent_id = COALESCE($3, lead_agent_id) WHERE id = $1", [id, b.assignees, b.leadAgentId ?? null]);
+        const ready = (await tx.query("SELECT 1 FROM tasks WHERE id = $1 AND status = 'ready'", [id])).rowCount;
+        if (ready && await mustWait(tx, id)) {
+          await tx.query("UPDATE tasks SET start_when_ready = true, updated_at = now() WHERE id = $1", [id]);
+          await recordAudit(tx, { actorType: "owner", actorId: owner(req), action: "task.assign_later", targetType: "task", targetId: id, args: { assignees: b.assignees }, outcome: "succeeded" });
+          return { ok: true as const, waiting: true };
+        }
         return transition(tx, config.STOP_FILE, id, "assigned", { kind: "owner" }, { actorType: "owner", actorId: owner(req) });
       });
       return result.ok ? result : reply.code(result.status).send({ error: result.reason });
+    });
+
+    // Which tasks must be accepted before this one starts; an empty list takes the wait away.
+    app.put("/tasks/:id/waits-for", async (req, reply) => {
+      const { id } = Uuid.parse(req.params);
+      const { taskIds } = z.object({ taskIds: z.array(z.string().uuid()).max(MAX_WAITS) }).parse(req.body);
+      const r = await withTransaction(db, async (tx) => {
+        const done = await setWaits(tx, id, taskIds);
+        if (done === "ok") await recordAudit(tx, { actorType: "owner", actorId: owner(req), action: "task.waits_for", targetType: "task", targetId: id, args: { taskIds }, outcome: "succeeded" });
+        return done;
+      });
+      return r === "ok" ? { ok: true } : reply.code(r === "task_not_found" ? 404 : 409).send({ error: r });
     });
 
     app.post("/tasks/:id/transition", async (req, reply) => {

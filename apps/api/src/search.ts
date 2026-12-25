@@ -83,7 +83,9 @@ export async function searchTown(q: Q, text: string): Promise<Hit[]> {
 
 /** Words that say what kind of work it is, not what it is about. */
 const GENERIC = new Set(["research", "report", "check", "find", "compare", "best", "list", "study", "opportunity", "project", "plan", "fill", "new", "how", "what", "which", "are", "is", "do", "does"]);
-export const subject = (title: string) => new Set([...words(title)].filter((w) => !GENERIC.has(w)));
+/** A repeating task carries the day of its run (repeats.ts); that says nothing about its subject. */
+const undated = (title: string) => title.replace(/ · \d{1,2} \p{L}+ \d{4}$/u, "");
+export const subject = (title: string) => new Set([...words(undated(title))].filter((w) => !GENERIC.has(w)));
 const sharedWords = (a: Set<string>, b: Set<string>) => [...a].filter((w) => b.has(w)).length;
 
 const EARLIER_DAYS = 180;
@@ -93,16 +95,19 @@ const EARLIER_CHARS = 5000;
 /** Accepted, cited research on the same subject from the last half year, closest first. */
 export async function earlierReports(q: Q, taskId: string, title: string): Promise<Array<{ title: string; date: string; untrustedText: string; sources: Array<{ title: string; url: string }> }>> {
   const mine = subject(title);
-  const known = (await q.query<{ id: string; title: string; report_id: string }>(
-    `SELECT t.id, t.title, r.id AS report_id
+  // The last run of the same repeating task counts whatever its title says.
+  const known = (await q.query<{ id: string; title: string; report_id: string; again: boolean }>(
+    `SELECT t.id, t.title, r.id AS report_id, COALESCE(t.inputs->>'repeatId' = (SELECT inputs->>'repeatId' FROM tasks WHERE id = $1), false) AS again
        FROM tasks t JOIN LATERAL (SELECT id, checks, created_at FROM task_reports WHERE task_id = t.id ORDER BY version DESC LIMIT 1) r ON true
       WHERE t.id <> $1 AND t.status IN ('approved','completed','archived') AND t.reviewer_outcome->>'verdict' = 'accepted'
         AND r.checks->>'kind' IS NULL AND r.created_at > now() - $2 * interval '1 day'
       ORDER BY r.created_at DESC`, [taskId, EARLIER_DAYS])).rows;
-  const close = known
+  const last = known.find((k) => k.again);
+  const close = [...(last ? [last] : []), ...known
+    .filter((k) => !k.again)
     .map((k) => { const w = subject(k.title); const n = sharedWords(mine, w); return { ...k, n, share: n / Math.max(1, Math.min(mine.size, w.size)) }; })
     .filter((k) => k.n >= 2 && k.share >= 0.6)
-    .sort((a, b) => b.share - a.share || b.n - a.n)
+    .sort((a, b) => b.share - a.share || b.n - a.n)]
     .slice(0, MAX_EARLIER);
   const out = [];
   for (const k of close) {
@@ -120,11 +125,11 @@ const REPEAT_DAYS = 14;
 
 /** Why a follow-up would repeat a recent task of the same department, or null. Work that was cancelled or turned down may be tried again. */
 export async function sameWork(q: Q, departmentId: string, title: string): Promise<string | null> {
-  const mine = words(title);
+  const mine = words(undated(title));
   const recent = (await q.query<{ title: string; status: string }>(
     `SELECT title, status FROM tasks WHERE department_id = $1 AND status NOT IN ('cancelled','rejected') AND created_at > now() - $2 * interval '1 day' ORDER BY created_at DESC`,
     [departmentId, REPEAT_DAYS])).rows;
-  const twin = recent.find((t) => { const w = words(t.title); return mine.size > 0 && sharedWords(mine, w) / new Set([...mine, ...w]).size >= 0.8; });
+  const twin = recent.find((t) => { const w = words(undated(t.title)); return mine.size > 0 && sharedWords(mine, w) / new Set([...mine, ...w]).size >= 0.8; });
   if (!twin) return null;
   return ["approved", "completed", "archived"].includes(twin.status)
     ? `The Town already did this in the last ${REPEAT_DAYS} days: "${twin.title}".`
