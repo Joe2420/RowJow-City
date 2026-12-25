@@ -207,10 +207,21 @@ export interface TaskNotesView {
   files: { id: string; name: string; bytes: number; readable: boolean; created_at: string }[];
 }
 
+export interface KnownFact {
+  id: string; text: string; sourceUrl: string; sourceTitle: string | null; sourceTaskId: string; sourceTask: string;
+  checkedAt: string; /** Checked too long ago: agents no longer get it. */ stale: boolean; corrected: boolean;
+}
+export interface KnowledgeView {
+  maxNotes: number;
+  notes: { id: string; text: string; department: string | null; project: string | null; createdAt: string }[];
+  facts: KnownFact[];
+  removed: { id: string; kind: "note" | "fact"; text: string; why: string; removedAt: string }[];
+}
+
 export interface SearchHit {
-  kind: "task" | "report" | "source" | "project" | "idea" | "decision" | "lesson" | "comment" | "file";
+  kind: "task" | "report" | "source" | "project" | "idea" | "decision" | "lesson" | "knowledge" | "comment" | "file";
   id: string; title: string; snippet: string; status: string; at: string;
-  open: { kind: "task" | "agent"; id: string } | { kind: "hall" } | { kind: "projects" };
+  open: { kind: "task" | "agent"; id: string } | { kind: "hall" } | { kind: "projects" } | { kind: "knowledge" };
 }
 
 /** Trading village: the backtest agent's runs and the village board. Everything here is simulated; nothing trades. */
@@ -286,6 +297,10 @@ export const api = {
   instructions: (agentId: string) => call<InstructionsView>("GET", `/api/agents/${agentId}/instructions`),
   saveInstructions: (agentId: string, text: string) => call<{ version: number }>("POST", `/api/agents/${agentId}/instructions`, { text }),
   switchInstructions: (agentId: string, versionId: string | null) => call<{ version: number | null }>("POST", `/api/agents/${agentId}/instructions/use`, { versionId }),
+  knowledge: () => call<KnowledgeView>("GET", "/api/knowledge"),
+  addNote: (n: { text: string; departmentId: string | null; projectId: string | null }) => call<{ id: string }>("POST", "/api/knowledge", n),
+  editKnowledge: (id: string, text: string) => call<{ ok: true }>("PATCH", `/api/knowledge/${id}`, { text }),
+  knowledgeAction: (id: string, what: "confirm" | "remove" | "restore") => call<{ ok: true }>("POST", `/api/knowledge/${id}/${what}`, {}),
   lessons: (agentId: string) => call<Lesson[]>("GET", `/api/lessons?agentId=${agentId}`),
   switchLesson: (id: string, on: boolean) => call<{ ok: true }>("POST", `/api/lessons/${id}/switch`, { on }),
   moveTask: (id: string, to: string, note?: string) => call("POST", `/api/tasks/${id}/transition`, note ? { to, note } : { to }),

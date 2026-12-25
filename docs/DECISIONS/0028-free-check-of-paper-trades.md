@@ -1,6 +1,6 @@
 # 0028 Paper trades are checked by fixed rules, for free
 
-Date: 25 Dec 2026. Status: proposed.
+Date: 25 Dec 2026. Status: merged 25 Dec 2026 (PR 53).
 
 ## Context
 

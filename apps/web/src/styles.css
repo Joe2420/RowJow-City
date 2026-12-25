@@ -32,7 +32,7 @@ input, select, textarea { background: #0f1324; border: 2px solid var(--line); pa
 .app { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; }
 .top { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: var(--panel); border-bottom: 3px solid var(--line); flex-wrap: wrap; }
 .top h1 { font-size: 16px; margin: 0 12px 0 0; color: var(--warn); letter-spacing: 2px; }
-.top nav { display: flex; gap: 6px; margin-right: auto; }
+.top nav { display: flex; gap: 6px; margin-right: auto; flex-wrap: wrap; }
 .task-notes ul { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
 .task-notes li { display: flex; justify-content: space-between; align-items: start; gap: 8px; border: 2px solid var(--line); padding: 6px 8px; overflow-wrap: anywhere; }
 .task-notes a { color: var(--accent); }
@@ -48,6 +48,11 @@ input, select, textarea { background: #0f1324; border: 2px solid var(--line); pa
 .alerts-list small { display: block; margin-top: 2px; }
 .settings table { width: 100%; }
 .settings input[type="number"] { width: 90px; }
+.knowledge textarea { width: 100%; font: inherit; color: inherit; resize: vertical; margin-bottom: 6px; }
+.knowledge .plain { list-style: none; margin: 0; padding: 0; overflow-wrap: anywhere; }
+.knowledge li .row { margin-top: 8px; }
+.knowledge a { color: var(--accent); }
+.knowledge select { max-width: 100%; }
 .state-ok { color: var(--ok); }
 .state-bad { color: var(--warn); }
 a.button { display: inline-block; color: inherit; text-decoration: none; background: #232a45; border: 2px solid #3a4470; padding: 6px 12px; box-shadow: 2px 2px 0 #000; }

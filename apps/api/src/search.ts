@@ -5,7 +5,7 @@ import { words } from "./ideas.js";
 /**
  * The Town's memory of its own work:
  *   - the owner's search over tasks, reports, pages read, projects, ideas,
- *     Townhall decisions and lessons;
+ *     Townhall decisions, lessons and what the Town knows;
  *   - earlier accepted reports, offered to an agent that starts on the same subject;
  *   - a check that stops the Townhall from paying for the same task twice.
  * All of it is plain Postgres text search and word matching; no model is asked.
@@ -14,14 +14,14 @@ import { words } from "./ideas.js";
 type Q = Db | pg.PoolClient;
 
 export interface Hit {
-  kind: "task" | "report" | "source" | "project" | "idea" | "decision" | "lesson" | "comment" | "file";
+  kind: "task" | "report" | "source" | "project" | "idea" | "decision" | "lesson" | "knowledge" | "comment" | "file";
   id: string;
   title: string;
   snippet: string;
   status: string;
   at: Date;
   /** What the console opens for it. */
-  open: { kind: "task" | "agent"; id: string } | { kind: "hall" } | { kind: "projects" };
+  open: { kind: "task" | "agent"; id: string } | { kind: "hall" } | { kind: "projects" } | { kind: "knowledge" };
 }
 
 const PER_KIND = 8;
@@ -54,6 +54,10 @@ const PARTS: Array<{ kind: Hit["kind"]; open: Hit["open"]["kind"]; text: string;
   },
   { kind: "comment", open: "task", text: "c.body", cols: "c.id, t.title, '' AS status, c.created_at AS at, t.id AS ref", from: "task_comments c JOIN tasks t ON t.id = c.task_id" },
   { kind: "file", open: "task", text: "f.name || ' ' || f.text", cols: "f.id, f.name AS title, '' AS status, f.created_at AS at, f.task_id AS ref", from: "task_files f" },
+  {
+    kind: "knowledge", open: "knowledge", text: "k.text",
+    cols: "k.id, CASE k.kind WHEN 'note' THEN 'Your note' ELSE 'Checked fact' END AS title, '' AS status, coalesce(k.checked_at, k.created_at) AS at, k.id AS ref", from: "(SELECT * FROM knowledge WHERE removed_at IS NULL) k",
+  },
   { kind: "lesson", open: "agent", text: "l.text", cols: "l.id, a.display_name AS title, l.status, l.created_at AS at, l.agent_id AS ref", from: "agent_lessons l JOIN agents a ON a.id = l.agent_id" },
 ];
 
@@ -79,7 +83,7 @@ export async function searchTown(q: Q, text: string): Promise<Hit[]> {
 
 /** Words that say what kind of work it is, not what it is about. */
 const GENERIC = new Set(["research", "report", "check", "find", "compare", "best", "list", "study", "opportunity", "project", "plan", "fill", "new", "how", "what", "which", "are", "is", "do", "does"]);
-const subject = (title: string) => new Set([...words(title)].filter((w) => !GENERIC.has(w)));
+export const subject = (title: string) => new Set([...words(title)].filter((w) => !GENERIC.has(w)));
 const sharedWords = (a: Set<string>, b: Set<string>) => [...a].filter((w) => b.has(w)).length;
 
 const EARLIER_DAYS = 180;

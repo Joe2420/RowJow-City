@@ -21,6 +21,7 @@ Agent roles have ceilings in `packages/policy/src/roles.ts`; an owner grant can 
 - **Pause.** Owner, or a kill switch on the agent, its project, its department or the model provider. A paused agent can do nothing.
 - **Retire.** Owner only. Tokens and grants are revoked at once; its records stay. In the console the button waits until the agent has no open task.
 - **Instructions.** The built-in ones live in `apps/worker/src` and change only through a reviewed code change. On top, the owner can write his own per agent, as versions he can compare and go back to ([0026](DECISIONS/0026-instructions-with-versions.md)). Also, an agent gets short lessons from its own sent-back work; each is tested on its next tasks and kept only if less comes back ([0016](DECISIONS/0016-agents-learn-from-sent-back-work.md)).
+- **Notes for everyone.** The owner's notes on the Knowledge page hold for the whole Town, a department or a project. They steer how work is done and never add a right ([0029](DECISIONS/0029-what-the-town-knows.md)).
 
 ## Permissions
 

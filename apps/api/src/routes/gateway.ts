@@ -12,6 +12,7 @@ import { requireAgent } from "../auth.js";
 import { withTransaction, type Db } from "../db.js";
 import { loadPolicyInput } from "../facts.js";
 import { instructionsFor, recordVersion, withInstructions } from "../instructions.js";
+import { factsFor, notesFor, withFacts, withNotes } from "../knowledge.js";
 import { activeLessons, recordUses, withLessons } from "../lessons.js";
 import { ModelUnavailable, providerProblem, type ModelResult } from "../gateway/model.js";
 import { LocalDown } from "../gateway/local.js";
@@ -226,11 +227,14 @@ export function gatewayRoutes({ config, db, model, local, search, fetchPage, tra
       const agentId = me(req);
       const b = ModelBody.parse(req.body);
       if (!b.taskId === !b.meetingId) return reply.code(400).send({ error: "give_task_or_meeting" });
-      // The owner's instructions and what the agent learned from work that was sent back go in here, so an agent can neither skip nor change them.
+      // The owner's notes and instructions, and what the agent learned from work that was sent back go in here, so an agent can neither skip nor change them.
       const told = await instructionsFor(db, agentId, b.taskId, REVIEW_PURPOSES.has(b.purpose));
       const lessons = b.taskId ? await activeLessons(db, agentId, b.purpose) : [];
-      const system = withLessons(withInstructions(b.system, told), lessons);
-      const inputChars = system.length + b.messages.reduce((n, m) => n + m.content.length, 0);
+      const notes = await notesFor(db, b.taskId);
+      const facts = await factsFor(db, b.taskId, b.purpose);
+      const system = withLessons(withInstructions(withNotes(b.system, notes), told), lessons);
+      const messages = withFacts(b.messages, facts);
+      const inputChars = system.length + messages.reduce((n, m) => n + m.content.length, 0);
       const sentBack = b.taskId && (LOCAL_FIRST_PURPOSES.has(b.purpose) || HARD_PURPOSES.has(b.purpose))
         ? Number((await db.query<{ n: string }>("SELECT count(*) AS n FROM task_reports WHERE task_id = $1", [b.taskId])).rows[0]?.n ?? 0)
         : 0;
@@ -258,7 +262,7 @@ export function gatewayRoutes({ config, db, model, local, search, fetchPage, tra
         if (!pre.ok) return refuse(reply, pre.reason);
         const started = Date.now();
         try {
-          const r = await local.complete({ system, messages: b.messages, maxTokens: b.maxTokens, effort: b.effort, jsonSchema: b.jsonSchema });
+          const r = await local.complete({ system, messages, maxTokens: b.maxTokens, effort: b.effort, jsonSchema: b.jsonSchema });
           await withTransaction(db, async (tx) => {
             if (b.taskId) {
               await recordUses(tx, lessons, b.taskId);
@@ -271,11 +275,11 @@ export function gatewayRoutes({ config, db, model, local, search, fetchPage, tra
             );
             await recordAudit(tx, {
               actorType: "agent", actorId: agentId, action: "gateway.model.invoke", targetType: b.taskId ? "task" : "townhall", targetId: (b.taskId ?? b.meetingId)!,
-              args: { purpose: b.purpose, model: r.model, local: true, ...(told.own ? { instructions: told.own.no } : {}), ...(lessons.length ? { lessons: lessons.map((l) => l.id) } : {}), costUsd: 0, tokensOut: r.usage.output_tokens },
+              args: { purpose: b.purpose, model: r.model, local: true, ...(told.own ? { instructions: told.own.no } : {}), ...(lessons.length ? { lessons: lessons.map((l) => l.id) } : {}), ...(notes.length ? { notes: notes.length } : {}), ...(facts.length ? { facts: facts.map((f) => f.id) } : {}), costUsd: 0, tokensOut: r.usage.output_tokens },
               outcome: "succeeded",
             });
           });
-          if (tracer.enabled) tracer.record({ agentId, taskId: b.taskId ?? null, meetingId: b.meetingId ?? null, purpose: b.purpose, start: started, end: Date.now(), input: { system, messages: b.messages }, model: r.model, usage: { input: r.usage.input_tokens, output: r.usage.output_tokens, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, output: r.text });
+          if (tracer.enabled) tracer.record({ agentId, taskId: b.taskId ?? null, meetingId: b.meetingId ?? null, purpose: b.purpose, start: started, end: Date.now(), input: { system, messages }, model: r.model, usage: { input: r.usage.input_tokens, output: r.usage.output_tokens, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, output: r.text });
           return { text: r.text, model: r.model, stopReason: r.stopReason, costUsd: 0, local: true };
         } catch (e) {
           // Not there, or no usable answer: say so in the log, then do the step on Claude as before.
@@ -321,7 +325,7 @@ export function gatewayRoutes({ config, db, model, local, search, fetchPage, tra
       let down: ReturnType<typeof providerProblem> = null;
       /** Declined calls are billed too; they are booked alongside the answer. */
       const declined: Array<{ model: string; usage: ModelResult["usage"] }> = [];
-      const ask = (m: string | undefined) => model.complete({ system, messages: b.messages, maxTokens: b.maxTokens, effort: b.effort, jsonSchema: b.jsonSchema, model: m, cacheChars: b.cacheChars });
+      const ask = (m: string | undefined) => model.complete({ system, messages, maxTokens: b.maxTokens, effort: b.effort, jsonSchema: b.jsonSchema, model: m, cacheChars: b.cacheChars });
       for (const m of routed ? [routed, undefined] : [undefined]) {
         try {
           result = await ask(m);
@@ -370,13 +374,13 @@ export function gatewayRoutes({ config, db, model, local, search, fetchPage, tra
         }
         await recordAudit(tx, {
           actorType: "agent", actorId: agentId, action: "gateway.model.invoke", targetType: b.taskId ? "task" : "townhall", targetId: (b.taskId ?? b.meetingId)!,
-          args: { purpose: b.purpose, model: result?.model ?? routed ?? model.model, ...(told.own ? { instructions: told.own.no } : {}), ...(lessons.length ? { lessons: lessons.map((l) => l.id) } : {}), ...(declined.length ? { declinedOn: declined.map((d) => d.model) } : {}), costUsd: Number(actual.toFixed(6)), tokensOut: result?.usage.output_tokens ?? 0, ...(failure ? { error: failure } : {}), ...(down ? { provider: down.cause } : {}) },
+          args: { purpose: b.purpose, model: result?.model ?? routed ?? model.model, ...(told.own ? { instructions: told.own.no } : {}), ...(lessons.length ? { lessons: lessons.map((l) => l.id) } : {}), ...(notes.length ? { notes: notes.length } : {}), ...(facts.length ? { facts: facts.map((f) => f.id) } : {}), ...(declined.length ? { declinedOn: declined.map((d) => d.model) } : {}), costUsd: Number(actual.toFixed(6)), tokensOut: result?.usage.output_tokens ?? 0, ...(failure ? { error: failure } : {}), ...(down ? { provider: down.cause } : {}) },
           outcome: result ? "succeeded" : "failed",
         });
       });
       if (tracer.enabled) {
         const ended = Date.now();
-        const base = { agentId, taskId: b.taskId ?? null, meetingId: b.meetingId ?? null, purpose: b.purpose, start: started, end: ended, input: { system, messages: b.messages } };
+        const base = { agentId, taskId: b.taskId ?? null, meetingId: b.meetingId ?? null, purpose: b.purpose, start: started, end: ended, input: { system, messages } };
         const usage = (u: ModelResult["usage"]) => ({ input: u.input_tokens, output: u.output_tokens, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 });
         for (const d of declined) tracer.record({ ...base, model: d.model, usage: usage(d.usage), costUsd: costUsd(d.model, d.usage), declined: true });
         if (result) tracer.record({ ...base, model: result.model, usage: usage(result.usage), costUsd: costUsd(result.model, result.usage), output: result.text });

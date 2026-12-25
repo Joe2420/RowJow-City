@@ -87,7 +87,7 @@ export interface Town {
   hasty?: Town;
   myTasks(): Promise<Array<{ id: string; title: string; status: string }>>;
   task(id: string): Promise<TaskInfo>;
-  move(id: string, to: string, reviewerOutcome?: { verdict: "accepted" | "changes_requested" | "rejected"; notes: string }, lesson?: string): Promise<void>;
+  move(id: string, to: string, reviewerOutcome?: { verdict: "accepted" | "changes_requested" | "rejected"; notes: string }, lesson?: string, facts?: Array<{ text: string; url: string }>): Promise<void>;
   /** Park a task with a plain-language reason the owner can read. */
   block(id: string, note: string): Promise<void>;
   /** Townhall meetings waiting for this agent: the Chief of Staff's to prepare, the Auditor's to review. */
@@ -142,8 +142,8 @@ export function townClient(baseUrl: string, token: string, f: typeof fetch = fet
   return {
     myTasks: () => call("GET", "/agent/tasks"),
     task: (id) => call("GET", `/agent/tasks/${id}`),
-    move: async (id, to, reviewerOutcome, lesson) => {
-      await call("POST", `/agent/tasks/${id}/transition`, { to, ...(reviewerOutcome ? { reviewerOutcome } : {}), ...(lesson ? { lesson: lesson.slice(0, 1000) } : {}) });
+    move: async (id, to, reviewerOutcome, lesson, facts) => {
+      await call("POST", `/agent/tasks/${id}/transition`, { to, ...(reviewerOutcome ? { reviewerOutcome } : {}), ...(lesson ? { lesson: lesson.slice(0, 1000) } : {}), ...(facts?.length ? { facts: facts.slice(0, 10).filter((f) => f.text.length <= 1000 && f.url.length <= 2000) } : {}) });
     },
     block: async (id, note) => {
       await call("POST", `/agent/tasks/${id}/transition`, { to: "blocked", note: note.slice(0, 500) });
