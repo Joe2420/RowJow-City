@@ -220,7 +220,7 @@ export function ollamaDirector(baseUrl: string, model: string, opts: { fetchImpl
 
 /**
  * The picture check (joe, 21 Dec: the pictures must show what is said). A small vision model on the PC
- * (Qwen2.5-VL 3B via Ollama, Apache-2.0) looks at each drawn picture and scores 0-10 how well it shows the
+ * (Qwen3-VL 4B via Ollama, Apache-2.0; until 25 Dec Qwen2.5-VL 3B, whose licence is research and non-commercial only) looks at each drawn picture and scores 0-10 how well it shows the
  * line; a picture under 7 is drawn again with a new seed and the judge's note. Scores are kept with the
  * video, so the Town can see which kinds of shots the picture model gets right and plan better ones.
  * 21 Dec evening: the first run scored every picture 0 ("a dinosaur, not a human"), so the judge is now
@@ -347,7 +347,8 @@ const FACE_FORMAT = { type: "object", required: ["bbox_2d"], properties: { bbox_
  * The size at which Qwen2.5-VL really sees a picture, which its boxes are measured in: sides in steps of 28,
  * and small pictures enlarged to 1024 patches (measured on 22 Dec: a 480x832 frame gives boxes in 700x1204).
  */
-export function seenSize(w: number, h: number): { w: number; h: number } {
+export function seenSize(w: number, h: number, model = ""): { w: number; h: number } {
+  if (!/2\.5/.test(model)) return { w: 1000, h: 1000 }; // Qwen3-VL gives boxes on a 0-1000 scale whatever the picture's size
   const least = 1024 * 28 * 28;
   if (w * h >= least) return { w: Math.round(w / 28) * 28, h: Math.round(h / 28) * 28 };
   const k = Math.sqrt(least / (w * h));
@@ -450,7 +451,7 @@ export function ollamaJudge(baseUrl: string, model: string, fetchImpl: typeof fe
     return { score: judgeScore(answers), note: judgeNote(answers, text), answers };
   };
   const faceIn = async (png: Buffer): Promise<Box | null> => {
-    const { w, h } = seenSize(png.readUInt32BE(16), png.readUInt32BE(20));
+    const { w, h } = seenSize(png.readUInt32BE(16), png.readUInt32BE(20), model);
     const b = (await chat<{ bbox_2d?: number[] }>(model, FACE_QUESTION, FACE_FORMAT, png)).bbox_2d;
     if (b?.length !== 4) return null;
     const box = { x0: Math.max(0, b[0]! / w), y0: Math.max(0, b[1]! / h), x1: Math.min(1, b[2]! / w), y1: Math.min(1, b[3]! / h) };

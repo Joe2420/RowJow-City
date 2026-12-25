@@ -56,7 +56,7 @@ def nudge(job, pose, moves, n=22):
     return out
 
 
-VISION = os.environ.get("VISION_MODEL", "qwen2.5vl:3b")
+VISION = os.environ.get("VISION_MODEL", "qwen3-vl:4b")  # Apache-2.0 (qwen2.5vl:3b is research, non-commercial only: 25 Dec)
 PAW = """This is a cartoon character on a plain background. Where is the hand or paw that is doing something (raised, pointing, holding or waving)?
 Answer as JSON: {"x": 0.0, "y": 0.0, "size": 0.0} with x and y the middle of that hand as shares of the picture's width and height (0 to 1),
 and size its width as a share of the picture's width. If no hand is raised, give the hand that is easiest to see."""
@@ -73,7 +73,8 @@ def find_paw(job, pose, ask=None):
         im = Image.open(os.path.join(job, f"cut_{pose}.png")).convert("RGBA"); bg = Image.new("RGB", im.size, (235, 235, 235)); bg.paste(im, (0, 0), im); buf = io.BytesIO(); bg.convert("RGB").resize((416, round(416 * im.height / im.width))).save(buf, "JPEG", quality=88)
         a = (ask or vision)(base64.b64encode(buf.getvalue()).decode())
         x, y, size = float(a["x"]), float(a["y"]), float(a.get("size", 0.15))
-        if x > 1.5 or y > 1.5: x, y = x / 416, y / round(416 * im.height / im.width)  # pixels instead of shares
+        if (x > 1.5 or y > 1.5) and "2.5" not in VISION: x, y, size = x / 1000, y / 1000, size / 1000 if size > 1.5 else size  # Qwen3-VL's own 0-1000 scale
+        elif x > 1.5 or y > 1.5: x, y = x / 416, y / round(416 * im.height / im.width)  # pixels instead of shares
         if not (0.05 < x < 0.95 and 0.25 < y < 0.95): raise ValueError(f"off the body: {x:.2f}, {y:.2f}")
         found = True
     except Exception as e:

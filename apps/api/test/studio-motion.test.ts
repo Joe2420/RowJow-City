@@ -144,8 +144,9 @@ describe("the clip check", () => {
     expect(clipFaults(ok, [ok, ok, ok], 0.01)).toEqual(["it hardly moves"]);
   });
   it("knows the size the vision model measures its boxes in", () => {
-    expect(seenSize(480, 832)).toEqual({ w: 700, h: 1204 });
-    expect(seenSize(768, 1344)).toEqual({ w: 756, h: 1344 });
+    expect(seenSize(480, 832, "qwen2.5vl:3b")).toEqual({ w: 700, h: 1204 });
+    expect(seenSize(768, 1344, "qwen2.5vl:3b")).toEqual({ w: 756, h: 1344 });
+    expect(seenSize(480, 832, "qwen3-vl:4b")).toEqual({ w: 1000, h: 1000 }); // Qwen3-VL: 0-1000 whatever the size
   });
   it("finds thin marks that stand at the edge, not a bright wall that moves in", () => {
     const at = (mark: boolean, wall: number) => shrinkPng(png(60, 104, (x, y) => (mark && y === 100 && x > 5 && x < 20 ? [255, 255, 255] : x < wall ? [200, 200, 200] : [30, 20, 40])), 60, 104);
