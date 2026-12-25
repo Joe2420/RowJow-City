@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import CHATTERBOX, VOICE, WHISPER, http, multipart, wait_for_player
-from delivery import KINDS, MIDDLE, PACE, choose, groups, leans_on, lines, pause, score, small_words, speed, stands_out, together, tokens, unlike, voice_print
+from delivery import KINDS, MIDDLE, PACE, choose, groups, leans_on, lines, pause, rises, score, small_words, speed, stands_out, together, tokens, unlike, voice_print
 from pronounce import agree, bare, fails, rejoin, respell, why
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -281,7 +281,7 @@ def stress(l, src, dst):
     return [round(a, 3), round(b, 3)], round(up, 1)
 
 
-def record(script, job, seed=11, takes=5, most=15):
+def record(script, job, seed=int(os.environ.get("VOICE_SEED", 11)), takes=int(os.environ.get("VOICE_TAKES", 5)), most=int(os.environ.get("VOICE_MOST", 15))):
     """The best take of every group of sentences; all numbers go to takes/report.json. Takes whose words, kinds and directions did not change since the last
     report are used again. Takes are made in rounds of five: a group stops as soon as it has a good one."""
     d = os.path.join(job, "takes"); os.makedirs(d, exist_ok=True); look = script["look"]; vp = voice_print(look); todo, sets = [], []
@@ -375,6 +375,9 @@ def record(script, job, seed=11, takes=5, most=15):
     for n in (1, 2):  # sentences that are still weak get takes of their own
         weak = [[l] for row in sets if pinned(row) is None and len(row) > 1 for l, t in zip(row, pick(row)[0]) if t["score"] > 6 and len(l.get("solo", [])) < 5 * n] if most else []
         if weak: print(f"  on their own, {len(weak)} lines:", "; ".join(l["text"] for l, in weak), flush=True); batch(weak, f"solo{n}", True)
+    again = [w.strip().lower() for w in os.environ.get("VOICE_AGAIN", "").split("|") if w.strip()]  # "out of the window|try this": more slow, clear takes of these lines, however many there are
+    weak = [[l] for row in sets if pinned(row) is None for l in row if any(w in l["text"].replace("*", "").lower() for w in again)]
+    if weak: print(f"  asked again, {len(weak)} lines:", "; ".join(l["text"] for l, in weak), flush=True); batch(weak, "again", True, True)
     def alone(l, t):
         """Listens to one cut-out sentence by itself: a word of its neighbour left in it would be heard twice next to another take."""
         ws, _, off = word_times(t["file"], starred(l["text"])); t["wrong_alone"] = sum(off); t["heard2"] = faults(ws); t["weak"] = weak_words(t["file"], starred(l["text"])); t["wrong"] = max(t["wrong"], t["wrong_alone"])
@@ -492,7 +495,7 @@ def make(script, job, rounds=3):
     best, keep = None, ("voice.wav", "voice.json"); d = os.path.join(job, "takes"); rep = os.path.join(d, "report.json")
     for n in range(rounds):
         record(script, job); assemble(script, job); words, bad, _, weak = listen_twice(job); v = json.load(open(os.path.join(job, "voice.json"), encoding="utf8"))
-        off = {(i, r) for i, s in enumerate(v["scenes"]) for r, l in enumerate(s["lines"]) if not l["stands_out"] or max(l["small_word"].get("over_db", -9), l["small_word"].get("over_main", -9)) > 0}  # the stress went wrong in the finished track
+        off = {(i, r) for i, s in enumerate(v["scenes"]) for r, l in enumerate(s["lines"]) if not l["stands_out"] or rises(l["kind"], l["measured"]) or max(l["small_word"].get("over_db", -9), l["small_word"].get("over_main", -9)) > 0}  # the stress or the ending went wrong in the finished track
         count = (sum(len(f) for f in bad.values()) + len(off), len(weak))
         print(f"  track {n + 1}: {sum(len(f) for f in bad.values())} of {words} words not clear, {len(off)} lines with the wrong stress, {count[1]} weak ({', '.join(f['word'] for f in weak)})" + "".join(f"; {f['word']} {f['why']}" + (f" (heard {f['heard']})" if f.get("heard") else "") for q in bad.values() for f in q.values()), flush=True)
         if best is None or count < best:

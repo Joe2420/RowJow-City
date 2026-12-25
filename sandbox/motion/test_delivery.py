@@ -166,6 +166,18 @@ def test_the_log_keeps_one_line_per_video():
         assert [l.count('"flagged": 0') for l in open(f, encoding="utf8")] == [1, 1]
 
 
+def test_a_swallowed_small_word_and_a_rising_statement_are_faults():
+    from delivery import rises, swallowed_words
+    line = lambda soft: {"words": [[-15, 5.0], [-19, 5.0], [soft, None], [-13, 6.0], [-12, 6.0]]}
+    assert swallowed_words(line(-31)) == 6.0 and swallowed_words(line(-22)) == 0.0 and swallowed_words({}) == 0.0  # "Hold it FOR twenty seconds"
+    assert score({**BASE, **line(-31)}, "advice", None, 0) > score({**BASE, **line(-22)}, "advice", None, 0)
+    assert rises("advice", {"end": 1.6}) and not rises("advice", {"end": -3.0}) and not rises("question", {"end": 6.0}) and not rises("fact", None)  # "Set a timer now" went up
+
+
+def test_twenty_heard_as_digits_is_right():
+    assert misheard(["every", "twenty", "minutes"], ["every", "20", "minutes"]) == [0, 0, 0] and sum(misheard(["twenty"], ["30"])) > 0
+
+
 if __name__ == "__main__":
     for k, f in list(globals().items()):
         if k.startswith("test_"): f(); print("ok", k)
