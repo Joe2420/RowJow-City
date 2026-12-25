@@ -44,7 +44,7 @@ TOP = {"size": [1080, 620], "height": 6.2, "x": 540, "y": 330, "lead": 0.1}  # t
 
 # The props a plan can use without hand work: the words that call each, and how to fill it in. "hit" is the shot's idea word.
 LIBRARY = [
-    (("phone", "notification", "feed", "scroll through", "buzz"), lambda t, a, hit, pal: {"prop": "notify", **TOP, "at": a, "until": 99, "sfx": [["buzz", a + 0.5]]}),
+    (("phone", "notification", "feed", "scroll through", "buzz", "screen"), lambda t, a, hit, pal: {"prop": "notify", **TOP, "at": a, "until": 99, "sfx": [["buzz", a + 0.5]]}),
     (("speech bubble", "says", "bubble"), lambda t, a, hit, pal: {"prop": "speech", **TOP, "at": a, "until": 99, "text": t[:16]}),
     (("chat", "message", "text message"), lambda t, a, hit, pal: {"prop": "bubble", **TOP, "at": a, "until": 99, "text": t[:10]}),
     (("sticky note", "note"), lambda t, a, hit, pal: {"prop": "note", "text": t[:10], "at": a, "until": 99, "size": [620, 560], "height": 7.0, "color": pal["accent2"], "x": 250, "y": 330, "side": -1}),
@@ -186,7 +186,7 @@ def pick(prop, text, a, hit, pal, said=""):
     low = prop.lower()
     for where in (text.lower(), said.lower()):
         for calls, make in LIBRARY:
-            if any(re.search(rf"\b{re.escape(c)}", where) for c in calls): return make(text, a, hit, pal)
+            if any(re.search(rf"\b{re.escape(c)}" + (r"(s|es)?\b" if len(c) <= 5 else ""), where) for c in calls): return make(text, a, hit, pal)  # "win" is not "window"
     for calls, make in LIBRARY:
         if any(c in low for c in calls): return make(text, a, hit, pal)
     return word(text, hit, pal)  # it pops on its own word
