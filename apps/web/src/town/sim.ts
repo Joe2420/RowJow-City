@@ -128,6 +128,13 @@ export function describe(e: TownEvent, names: ReadonlyMap<string, string>): stri
     case "agent.instructions": return args.version
       ? `${who} gave ${target || "an agent"} version ${String(args.version)} of your instructions${refused}`
       : `${who} took your instructions for ${target || "an agent"} away${refused}`;
+    case "task.waits_for": return `${who} changed what a task waits for${refused}`;
+    case "task.assign_later": return `${who} planned a task to start after another one${refused}`;
+    case "repeat.add": return `${who} planned a repeating task: ${String(args.title ?? "")}${refused}`;
+    case "repeat.edit": return `${who} changed a repeating task${refused}`;
+    case "repeat.pause": return `${who} paused a repeating task${refused}`;
+    case "repeat.resume": return `${who} resumed a repeating task${refused}`;
+    case "repeat.remove": return `${who} removed a repeating task: ${String(args.title ?? "")}${refused}`;
     case "knowledge.fact": return `${who} kept a checked fact${refused}`;
     case "knowledge.note": return `${who} added a note for the agents${refused}`;
     case "knowledge.edit": return `${who} corrected what the Town knows${refused}`;

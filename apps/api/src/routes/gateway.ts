@@ -1,4 +1,5 @@
 import { ownerNotes } from "../task-notes.js";
+import { waitedResults } from "../waits.js";
 import { earlierReports } from "../search.js";
 import { checkCitations, checkPolicy, actionPayloadHash, type BudgetFacts, type ScopeType } from "@rowjow/policy";
 import { createHash } from "node:crypto";
@@ -473,7 +474,7 @@ export function gatewayRoutes({ config, db, model, local, search, fetchPage, tra
       const fb = await db.query<{ reviewer_outcome: unknown }>("SELECT reviewer_outcome FROM tasks WHERE id = $1", [id]);
       // The built-in departments' agents know their job; a department the owner made has to be explained.
       const d = (await db.query<{ name: string; purpose: string; success_metrics: string[]; operating_rules: string }>("SELECT name, purpose, success_metrics, operating_rules FROM departments WHERE id = $1", [task.department_id])).rows[0]!;
-      return { ...(BUILT_IN.has(d.name) ? {} : { department: { name: d.name, purpose: brief(d) } }), id: task.id, title: task.title, purpose: `${task.purpose ?? ""}${await ownerNotes(db, id)}`, acceptanceCriteria: task.acceptance_criteria, status: task.status, reviewing: on.reviewing, reviewerOutcome: fb.rows[0]?.reviewer_outcome ?? null };
+      return { ...(BUILT_IN.has(d.name) ? {} : { department: { name: d.name, purpose: brief(d) } }), id: task.id, title: task.title, purpose: `${task.purpose ?? ""}${await ownerNotes(db, id)}${await waitedResults(db, id)}`, acceptanceCriteria: task.acceptance_criteria, status: task.status, reviewing: on.reviewing, reviewerOutcome: fb.rows[0]?.reviewer_outcome ?? null };
     });
 
     // What the Town already found out on this subject, so the agent looks for what is still missing.

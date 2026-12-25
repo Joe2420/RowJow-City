@@ -7,6 +7,7 @@ import { DepartmentsPanel } from "./Departments";
 import { MoneyPanel } from "./Money";
 import { TaskNotes } from "./TaskNotes";
 import { ProjectsPanel } from "./Projects";
+import { Repeats } from "./Repeats";
 import { LabEvidence } from "./Lab";
 
 export const ROLE: Record<string, string> = {
@@ -54,7 +55,7 @@ function AssignControl({ t }: { t: Task }) {
   const agents = useTown((s) => s.agents);
   const workers = agents.filter((a) => a.status === "active" && a.department_id === t.department_id && (a.role === "specialist" || a.role === "project_lead"));
   const [who, setWho] = useState("");
-  if (t.status !== "ready") return null;
+  if (t.status !== "ready" || t.start_when_ready) return null;
   if (!workers.length) return <small className="muted">No agent in this department can take it yet.</small>;
   const pick = who || workers[0]!.id;
   return (
@@ -67,8 +68,46 @@ function AssignControl({ t }: { t: Task }) {
   );
 }
 
+const OVER = ["approved", "completed", "rejected", "cancelled", "archived"];
+
+/** The tasks this one must wait for: pick one, or take a wait away. Only before work starts. */
+function WaitsFor({ t, waits, onDone }: { t: Task; waits: NonNullable<TaskDetail["waitsFor"]>; onDone: () => void }) {
+  const act = useAct();
+  const tasks = useTown((s) => s.tasks);
+  const before = ["proposed", "awaiting_approval", "ready"].includes(t.status);
+  if (!before && !waits.length) return null;
+  const save = (ids: string[]) => void act(() => api.setWaits(t.id, ids), ["tasks"]).then(onDone);
+  const ids = waits.map((w) => w.id);
+  const choice = tasks.filter((x) => x.id !== t.id && !ids.includes(x.id) && !OVER.includes(x.status) && !x.dependencies?.includes(t.id));
+  const left = waits.some((w) => w.state !== "done");
+  return (
+    <div className="waits">
+      {waits.length ? (
+        <ul>{waits.map((w) => (
+          <li key={w.id}>
+            Starts after "{w.title}" {w.state === "done" ? <small className="muted">(accepted)</small> : w.state === "stopped" ? <small className="error">This one was stopped, so take the wait away or cancel this task.</small> : null}{" "}
+            {before ? <button className="small" aria-label={`Don't wait for: ${w.title}`} onClick={() => save(ids.filter((x) => x !== w.id))}>Don't wait</button> : null}
+          </li>
+        ))}</ul>
+      ) : null}
+      {before && waits.length < 5 && choice.length ? (
+        <label>Start after{" "}
+          <select aria-label="Start after" value="" onChange={(e) => { if (e.target.value) save([...ids, e.target.value]); }}>
+            <option value="">Choose a task…</option>
+            {choice.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}
+          </select>
+        </label>
+      ) : null}
+      {before && left ? <p className="muted">{t.start_when_ready ? "It starts by itself once these are accepted." : `${t.status === "ready" ? "Assign it" : "Mark it ready and assign it"}: it then starts by itself once these are accepted.`} The agent gets their results.</p> : null}
+    </div>
+  );
+}
+
 export function TaskRow({ t }: { t: Task }) {
   const act = useAct();
+  const tasks = useTown((s) => s.tasks);
+  const waits = t.dependencies?.length && ["proposed", "awaiting_approval", "ready"].includes(t.status)
+    ? tasks.filter((x) => t.dependencies!.includes(x.id) && !["approved", "completed", "archived"].includes(x.status)).map((x) => `"${x.title}"`) : [];
   const select = useTown((s) => s.select);
   const next: Record<string, string[]> = {
     proposed: ["ready", "cancelled"], awaiting_approval: ["ready", "rejected"], ready: ["cancelled"], assigned: ["ready", "cancelled"],
@@ -79,6 +118,7 @@ export function TaskRow({ t }: { t: Task }) {
       <button className="link" onClick={() => select({ kind: "task", id: t.id })}>{t.title}</button>
       {t.status === "blocked" && t.status_note ? <small className="error"> {t.status_note}</small> : null}
       {t.status === "in_progress" && t.status_note ? <small className="muted"> {t.status_note}…</small> : null}
+      {waits.length ? <small className="muted"> {t.start_when_ready ? "starts by itself after" : "waits for"} {waits.join(" and ")}</small> : null}
       {t.reviewer_outcome ? <small className="muted"> review: {t.reviewer_outcome.verdict.replace("_", " ")}</small> : null}
       {t.required_gates.length ? <small className="muted"> needs {t.required_gates.join(", ")}</small> : null}
       <span className="row">
@@ -177,11 +217,13 @@ export function TaskDetailView({ id, inDrawer = false }: { id: string; inDrawer?
   const [d, setD] = useState<TaskDetail | null>(null);
   const [err, setErr] = useState("");
   const stamp = tasks.find((t) => t.id === id)?.updated_at;
+  const waitStamp = tasks.filter((t) => d?.task.dependencies?.includes(t.id)).map((t) => t.status).join();
+  const [again, setAgain] = useState(0);
   useEffect(() => {
     let live = true;
     api.task(id).then((x) => { if (live) setD(x); }, (e: Error) => { if (live) setErr(e.message); });
     return () => { live = false; };
-  }, [id, stamp]);
+  }, [id, stamp, waitStamp, again]);
   if (err) return <p className="error">{err.replace(/_/g, " ")}</p>;
   if (!d) return <p className="muted">Loading…</p>;
   const t = d.task;
@@ -203,6 +245,7 @@ export function TaskDetailView({ id, inDrawer = false }: { id: string; inDrawer?
       {t.purpose ? <p className="lede">Why: {t.purpose}</p> : null}
       {t.status === "blocked" && t.status_note ? <p className="error">Blocked: {t.status_note}</p> : null}
       {t.status === "in_progress" && t.status_note ? <p className="muted">Now: {t.status_note}…</p> : null}
+      <WaitsFor t={t} waits={d.waitsFor ?? []} onDone={() => setAgain((n) => n + 1)} />
       <div className="row"><AssignControl t={t} /></div>
       <TaskNotes taskId={t.id} status={t.status} />
       {t.status === "approved" ? (
@@ -525,6 +568,7 @@ export function Console() {
           </div>
         ))}
         {!tasks.length ? <p className="muted">No tasks yet.</p> : null}
+        <Repeats />
       </section>
       <section className="agents">
         <h2>Agents ({views.length})</h2>

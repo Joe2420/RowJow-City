@@ -28,6 +28,13 @@ export interface Task {
   assignees: string[]; priority: number; risk_level: string; required_gates: string[];
   reviewer_outcome: { verdict: string; notes?: string } | null; updated_at: string;
   status_note?: string;
+  /** Tasks this one waits for, and whether it starts by itself once they are accepted. */
+  dependencies?: string[]; start_when_ready?: boolean;
+}
+export interface Repeat {
+  id: string; title: string; purpose: string; departmentId: string; projectId: string | null; project: string | null;
+  every: "day" | "week" | "month"; firstOn: string; nextOn: string; active: boolean; lastTaskId: string | null; runs: number;
+  /** Why it hasn't started although its day has come. */ waits: string | null;
 }
 export interface Approval {
   id: string; task_id: string | null; requested_by_agent_id: string; gate: string; capability: string;
@@ -45,6 +52,7 @@ export interface Citations { ok: boolean; cited?: number[]; problems: string[]; 
 export interface CodeInfo { workspace: { branch: string; base_sha: string; pushed_sha: string | null; push_url: string | null; pushed_at: string | null } }
 export interface TaskDetail {
   task: Task & { purpose?: string | null; reviewed_by?: string | null };
+  waitsFor?: { id: string; title: string; state: "done" | "stopped" | "waiting" }[];
   report: { id: string; version: number; author_id: string; body_md: string; checks: Citations; created_at: string } | null;
   sources: { id: string; url: string; final_url: string; title: string | null; chars: number; fetched_at: string }[];
   cost: { usd: number; modelCalls: number };
@@ -317,6 +325,11 @@ export const api = {
   costs: () => call<Costs>("GET", "/api/costs"),
   resetModelBudget: () => call<{ ok: true; spentBefore: number; limit: number }>("POST", "/api/costs/reset", {}),
   assign: (id: string, agentId: string) => call("POST", `/api/tasks/${id}/assign`, { assignees: [agentId] }),
+  setWaits: (id: string, taskIds: string[]) => call<{ ok: true }>("PUT", `/api/tasks/${id}/waits-for`, { taskIds }),
+  repeats: () => call<Repeat[]>("GET", "/api/repeats"),
+  addRepeat: (r: Pick<Repeat, "title" | "purpose" | "departmentId" | "every" | "firstOn">) => call<{ id: string }>("POST", "/api/repeats", r),
+  changeRepeat: (id: string, r: Partial<Pick<Repeat, "title" | "purpose" | "every" | "active">>) => call<{ ok: true }>("PATCH", `/api/repeats/${id}`, r),
+  removeRepeat: (id: string) => call<{ ok: true }>("DELETE", `/api/repeats/${id}`),
   createTask: (title: string, departmentId: string) => call<Task>("POST", "/api/tasks", { title, departmentId }),
   code: (id: string) => call<CodeInfo>("GET", `/api/tasks/${id}/code`),
   styleGuide: () => call<{ current: { taskId: string; title: string } | null; latest: { task_id: string; title: string; status: string } | null }>("GET", "/api/media/style-guide"),
