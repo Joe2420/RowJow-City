@@ -77,7 +77,8 @@ def norm(w):
 
 
 SAME = {"wanna": "want to", "gonna": "going to"}  # the listener's spelling of the same words
-NUMBERS = {"40": "forty", "1": "one", "2": "two", "3": "three", "10": "ten", "100": "hundred"}
+from pronounce import two as _two
+NUMBERS = {**{str(n): _two(n) for n in range(100) if " " not in _two(n)}, "100": "hundred"}  # the listener writes "20" for "twenty" (25 Dec: flagged as misheard)
 
 
 def misheard(a, b):

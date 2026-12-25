@@ -137,7 +137,27 @@ def stage(script, log=print):
             if len(s["shots"]) == 1 and len(ws) > 6:  # a cut mid-line keeps it alive (the hand-made plans had about two shots a scene)
                 s["shots"].append({"gesture": SECOND[i % len(SECOND)], "prop": ""})
         for x in s["shots"]: x.setdefault("camera", "medium close-up"); x.setdefault("prop", "")
+    directions(script)
     return script
+
+
+SAYS = {"question": ("question", "curious, light, rising at the end"), "hook": ("hook", "confident and bright, falling"), "plain": ("fact", "calm and certain, falling"),
+        "advice": ("advice", "warm and steady, falling"), "punch": ("punchline", "short beat before it, warm and certain, falling"), "cta": ("cta", "friendly, falling")}
+
+
+def directions(script):
+    """How each sentence is said, written like the hand-made scripts joe liked (round 11 on): a kind, falling at the end unless it asks,
+    and the one word to lean on, so the voice never stresses "that" or "will" (25 Dec: the plan-free videos had none, and joe heard it)."""
+    import delivery
+    for sc, row in zip(script["scenes"], delivery.kinds(script)):
+        if sc.get("delivery"): continue
+        keys = [k.lower() for k in sc.get("keys") or []] + [k.lower() for k in starred(sc["narration"])]; out = []
+        for line, kind in zip(delivery.sentences(sc["narration"]), row):
+            ws = [w.strip(".,!?\"'*") for w in line.split()]; low = [w.lower() for w in ws]
+            lean = next((w for w, l in zip(ws, low) if any(l == k.split()[0] for k in keys)), None) or max((w for w, l in zip(ws, low) if l not in SMALL), key=len, default="")
+            if kind not in SAYS: out.append(None); continue
+            name, say = SAYS[kind]; out.append({"kind": name, "say": say + (f", stress on {lean}" if lean and len(ws) > 2 else "")})
+        sc["delivery"] = out
 
 
 def sh_talk(sh):
