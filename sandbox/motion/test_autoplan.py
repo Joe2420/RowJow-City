@@ -33,7 +33,7 @@ def test_every_prop_waits_for_its_shot_and_pops_on_its_word(monkeypatch):
     monkeypatch.setattr(autoplan, "ask_model", lambda p: {})
     s = autoplan.stage(bare(), log=lambda *_: None); p = autoplan.check(autoplan.plan(s), s)
     w = p["shots"][1]["props"][0]
-    assert w["prop"] == "glass" and w["when"] == {"run": 7}  # the glass fills until just after "water", word 6 (from 0) of scene 2
+    assert w["prop"] == "glass" and w["when"] == {"at": 6} and w["run"] == 0.7  # the glass fills on "water", word 6 (from 0) of scene 2
     assert p["shots"][0]["props"][0]["prop"] == "sunrise"  # "morning"
 
 
