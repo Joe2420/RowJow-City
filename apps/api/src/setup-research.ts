@@ -164,8 +164,9 @@ export async function setupResearchDepartment(db: Queryable): Promise<StaffResul
       const scopeType = g.scope === "department" ? "department" : g.scope === "anthropic" ? "provider" : g.scope === "global" ? "global" : g.scope === "repo" ? "repo" : null;
       const scopeId = g.scope === "department" ? deptOf(s) : g.scope === "anthropic" ? "anthropic" : g.scope === "global" ? "*" : g.scope === "repo" ? TOWN_REPO : null;
       const has = await db.query(
+        // One the owner took away stays away: only he gives it back.
         `SELECT 1 FROM permission_grants WHERE agent_id = $1 AND capability = $2 AND scope_type IS NOT DISTINCT FROM $3 AND scope_id IS NOT DISTINCT FROM $4
-            AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())`,
+            AND (revoked_at IS NOT NULL OR expires_at IS NULL OR expires_at > now())`,
         [id, g.capability, scopeType, scopeId],
       );
       if (has.rowCount) continue;

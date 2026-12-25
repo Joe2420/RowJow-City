@@ -476,7 +476,7 @@ export function CostsPanel() {
         const sym = b.currency === "USD" ? "$" : b.currency === "EUR" ? "€" : `${b.currency} `;
         return (
           <div key={`${b.scope_type}:${b.scope_id}`} className="budget">
-            <div>{b.scope_type === "provider" ? `Model calls (${b.scope_id})` : `${b.scope_type} ${b.scope_id}`}: <strong>{sym}{spent.toFixed(2)}</strong> of {sym}{lim.toFixed(2)}{held > 0 ? `, ${sym}${held.toFixed(2)} on hold for running calls` : ""}</div>
+            <div>{b.scope_type === "provider" ? `Model calls (${b.scope_id})` : b.name ?? `${b.scope_type} ${b.scope_id}`}: <strong>{sym}{spent.toFixed(2)}</strong> of {sym}{lim.toFixed(2)}{held > 0 ? `, ${sym}${held.toFixed(2)} on hold for running calls` : ""}</div>
             <div className="bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} aria-label="Budget used"><i style={{ width: `${pct}%`, background: pct >= b.warn_at_pct ? "#e05050" : "#4caf50" }} /></div>
             {b.scope_type === "provider" && b.reset_at && new Date(b.reset_at).toISOString().slice(0, 7) === new Date().toISOString().slice(0, 7)
               ? <p className="muted">Counted since your reset on {new Date(b.reset_at).toLocaleDateString()}. All model calls this month: ${(c.modelUsdThisMonth ?? 0).toFixed(2)}.</p> : null}

@@ -101,6 +101,44 @@ describe("details window", () => {
     await waitFor(() => expect(calls).toContain('POST /api/agents/a1/instructions {"text":"Use a table and a chart."}'));
   });
 
+  it("shows an agent's results, and lets the owner change its rights and limit or retire it", async () => {
+    const calls: string[] = [];
+    const profile = {
+      results: { finished: 9, reviewed: 10, back: 2, costUsd: 3.5, reviewsDone: 0, reviewsBack: 0 },
+      weeks: [{ week: "2026-12-15", finished: 4, back: 1, costUsd: 1.5 }, { week: "2026-12-22", finished: 5, back: 1, costUsd: 2 }],
+      rights: [
+        { capability: "web.search", description: "Run a web search", gate: null, scope: null, scopeType: null, scopeId: null, grantId: "g1" },
+        { capability: "media.publish", description: "Upload or publish media", gate: "External communication", scope: "Research and Strategy", scopeType: "department", scopeId: "d1", grantId: null },
+      ],
+      limit: { usd: 5, spentUsd: 3.5 },
+      recent: [{ seq_no: "9", occurred_at: "2026-12-25T10:00:00Z", actor_type: "agent", actor_id: "a1", action: "gateway.web.search", target_type: "task", target_id: "t2", outcome: "succeeded", args_summary: {} }],
+    };
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method !== "GET") calls.push(`${init?.method} ${url} ${init?.body ?? ""}`);
+      return new Response(JSON.stringify(String(url).endsWith("/profile") ? profile : String(url) === "/api/agents" ? useTown.getState().agents : []));
+    }));
+    vi.stubGlobal("confirm", () => true);
+    render(<SidePanel />);
+    useTown.getState().select({ kind: "agent", id: "a1" });
+    fireEvent.click(await screen.findByRole("tab", { name: "Results" }));
+    expect(await screen.findByText("2 of 10")).toBeTruthy();
+    expect(screen.getByText(/searched the web/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Rights" }));
+    expect(await screen.findByText(/asks you each time/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Take away: Run a web search" }));
+    await waitFor(() => expect(calls).toContain("POST /api/grants/g1/revoke {}"));
+    fireEvent.click(screen.getByRole("button", { name: "Give back: Upload or publish media" }));
+    await waitFor(() => expect(calls).toContain('POST /api/agents/a1/grants {"capability":"media.publish","scopeType":"department","scopeId":"d1"}'));
+    fireEvent.change(screen.getByLabelText("Its own limit, $ a month"), { target: { value: "8" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save limit" }));
+    await waitFor(() => expect(calls).toContain('POST /api/agents/a1/limit {"usd":8}'));
+    fireEvent.click(screen.getByRole("button", { name: "Remove limit" }));
+    await waitFor(() => expect(calls).toContain('POST /api/agents/a1/limit {"usd":null}'));
+    useTown.setState({ tasks: [] });
+    fireEvent.click(await screen.findByRole("button", { name: "Retire this agent" }));
+    await waitFor(() => expect(calls).toContain('POST /api/agents/a1/status {"status":"retired"}'));
+  });
+
   it("lets the owner change, staff and close a department of their own, but not a built-in one", async () => {
     const calls: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {

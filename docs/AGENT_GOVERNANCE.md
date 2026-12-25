@@ -19,12 +19,12 @@ Agent roles have ceilings in `packages/policy/src/roles.ts`; an owner grant can 
 - **Hire.** `pnpm agents:setup` creates the staff with the narrowest grants (`apps/api/src/setup-research.ts`), or the owner creates one. Other states: draft, active, paused, retired.
 - **Clone.** Owner only. A clone copies only grants that are still valid, starts with the original's current instructions and keeps a link to it.
 - **Pause.** Owner, or a kill switch on the agent, its project, its department or the model provider. A paused agent can do nothing.
-- **Retire.** Owner only. Tokens and grants are revoked at once; its records stay.
+- **Retire.** Owner only. Tokens and grants are revoked at once; its records stay. In the console the button waits until the agent has no open task.
 - **Instructions.** The built-in ones live in `apps/worker/src` and change only through a reviewed code change. On top, the owner can write his own per agent, as versions he can compare and go back to ([0026](DECISIONS/0026-instructions-with-versions.md)). Also, an agent gets short lessons from its own sent-back work; each is tested on its next tasks and kept only if less comes back ([0016](DECISIONS/0016-agents-learn-from-sent-back-work.md)).
 
 ## Permissions
 
-Every action goes through one check (`packages/policy/src/check.ts`): emergency stop, agent status, known capability, role ceiling, a valid grant in scope, budgets, and an approval where a gate asks for one. Refusals are logged.
+Every action goes through one check (`packages/policy/src/check.ts`): emergency stop, agent status, known capability, role ceiling, a valid grant in scope, budgets, and an approval where a gate asks for one. Refusals are logged. The Rights tab of an agent lists its grants in plain words; the owner takes one away or gives it back there, and `pnpm agents:setup` leaves a right he took away alone.
 
 | Gate | Covers |
 | --- | --- |
