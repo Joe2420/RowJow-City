@@ -41,13 +41,25 @@ dB and st (semitones) are against the middle word of the same line. No person ha
 3. **Two faults that no check looked at.** A statement that only rises in the finished track (Rex's "Set a timer now"), and a small word
    that is nearly gone ("for"). Both are now checked (`delivery.rises`, `delivery.swallowed_words`).
 
-## New voices (18-EYES): where it stands, 25 Dec 16:18 (paused, joe is playing)
+## New voices (18-EYES): before and after
 
-- **Rex: recorded.** 0 of 42 words not clear, 2 weak ("tired", "Every"). "Set a timer now" ends -8.7 st (was +1.6), "for" is 4 dB under (was 16).
-  Still a fault: "Out of the window is perfect" is 6.3 syllables a second (was 5.8, the aim is 4.5), and none of its 40 takes is good.
-- **Koda: stopped part way.** All 24 group takes are kept. The first round of single-line takes was running: 8 of 8 for "Hold it for twenty
-  seconds", 3 of 8 for "Out of the window is perfect", 0 of 8 for "Set a timer now". No new voice track is joined yet: voice.wav is still round 17's.
-- **Go on** (from sandbox/motion, with VOICE_SEED=2512 VOICE_TAKES=8 VOICE_MOST=24; one at a time):
-  1. `make.py ../../reference/2026-12-25/eye-break.json --only koda --redo voice --stop voice --name 18-EYES` (uses the takes it has)
-  2. the same with `--only rex` and VOICE_AGAIN="out of the window": more slow, clear takes of that line
-  3. check every word, then `--redo plates --name 18-EYES` for both, then the old-against-new sound files
+Measured by the program; nobody has listened yet. The words and the voices are the same, only the takes are new.
+
+| | 17-EYES | 18-EYES |
+|---|---|---|
+| Rex: words not clear, in the finished video | 0 of 42 (log said 2: "twenty" heard as "20", a false alarm) | 0 of 42 |
+| Rex: weak under soft noise | Try, twenty | none |
+| Koda: words not clear | 0 of 42 (log said 2, the same false alarm) | 0 of 42 |
+| Koda: misheard under the music | "a" heard as "it" | none |
+| Koda: weak under soft noise | will, a | Screens, Out |
+| Rex "Set a timer now", end of the line | +1.6 st (goes up, like a question) | -8.7 st |
+| Rex "for" in "Hold it for twenty seconds" | 16 dB under its line | 4 dB under |
+| Rex "Out of the window is perfect" | 5.8 syllables a second, end -1.0 st | 4.7, end -4.5 st |
+| Koda "Your eyes will thank you tonight" | "eyes" +7 st, "will" +6 st, "thank" -2 st | "eyes" +1, "will" -1, "thank" -1 |
+
+Not better: Koda's "far" is as long as before (560 ms) and Rex's is now 540 ms (was 190). A drawn-out word like this is also in the videos
+joe liked ("slow", 459 ms). Rex's "Screens" is soft (8 dB under its line) and that line is slow (2.8 syllables a second).
+Koda's first new "Every" was swallowed (66 ms); 24 more slow takes gave one that is clear (119 ms).
+
+`VOICE_AGAIN="part of a line"` makes more slow, clear takes of the lines that contain it, however many there are.
+To go back to the old voices: videos/motion/_before-2026-12-25-voice18/ on joe's PC holds the full round-17 job folders.

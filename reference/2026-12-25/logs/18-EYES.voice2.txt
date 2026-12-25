@@ -1,0 +1,92 @@
+16:55:24 ==== koda: C:\Users\joep0\Desktop\CODE\Rowjow City fact\videos\motion\eye-break-koda
+16:55:25 > voice
+16:55:25   on their own, 3 lines: Hold it for twenty *seconds*.; Out of the window is perfect.; Set a *timer* now.
+16:57:32   on their own, 3 lines: Hold it for twenty *seconds*.; Out of the window is perfect.; Set a *timer* now.
+17:01:48   clearer, round 1: Eyes tired by the afternoon?; Screens all day will do that.; Out of the window is perfect.
+17:06:10   clearer, round 2: Screens all day will do that.; Out of the window is perfect.
+17:09:07   question take 103   146 Hz, end  +7.0, 4.7 syl/s, -18 dB, unlike the voice 0.84, misheard 0, score   1.9, small word -1.0, hesitations 0, 24+8 takes: Eyes tired by the afternoon?
+17:09:07   fact     take 20   164 Hz, end  -9.6, 3.0 syl/s, -16 dB, unlike the voice 0.54, misheard 0, score   5.8, small word -2.2, hesitations 0, 24+16 takes: Screens all day will do that.
+17:09:07   advice   take 17   132 Hz, end -12.5, 3.4 syl/s, -19 dB, unlike the voice 1.17, misheard 0, score   3.4, small word -0.1, hesitations 0, 24+0 takes: Try this.
+17:09:07   advice   take 17   132 Hz, end  -4.9, 5.0 syl/s, -21 dB, unlike the voice 0.67, misheard 0, score   5.9, small word -5.4, hesitations 2, 24+0 takes: Every twenty *minutes*, look at something far away.
+17:09:07   advice   take 12   175 Hz, end -10.7, 5.2 syl/s, -18 dB, unlike the voice 0.42, misheard 0, score   9.8, small word +0.4, hesitations 0, 24+16 takes: Hold it for twenty *seconds*.
+17:09:07   fact     take 115   190 Hz, end -14.2, 4.2 syl/s, -14 dB, unlike the voice 0.96, misheard 0, score   2.5, small word -0.1, hesitations 1, 24+32 takes: Out of the window is perfect.
+17:09:07   advice   take 111   166 Hz, end -10.8, 4.9 syl/s, -16 dB, unlike the voice 1.10, misheard 0, score  10.0, small word +3.2, hesitations 0, 24+16 takes: Set a *timer* now.
+17:09:07   punch    take  2   152 Hz, end  -8.9, 4.1 syl/s, -21 dB, unlike the voice 0.74, misheard 0, score   1.9, small word -0.4, hesitations 0, 24+0 takes: Your eyes will thank you tonight.
+17:09:14   ok   afternoon        +5.1 st  +4.2 dB  question: Eyes tired by the afternoon?
+17:09:14   ok   all day          +4.9 st  +3.5 dB  fact: Screens all day will do that.
+17:09:14   ok   Try              +1.0 st  +4.0 dB  advice: Try this.
+17:09:14   ok   twenty minutes   +4.7 st  +3.3 dB  advice: Every twenty *minutes*, look at something far away.
+17:09:14   ok   twenty seconds   -2.5 st  +3.8 dB  advice: Hold it for twenty *seconds*.
+17:09:14   ok   perfect          +4.2 st  +5.4 dB  fact: Out of the window is perfect.
+17:09:14   ok   timer            -3.2 st  +3.3 dB  advice: Set a *timer* now.
+17:09:14   ok   thank you        -0.4 st  +2.3 dB  punch: Your eyes will thank you tonight.
+17:09:14   15.9 s; misheard words per scene: [0, 0, 0, 0]
+17:09:14   rhythm of eye-break-koda: 15.1 s, phrase 3x median 0.18 (0.15-0.21), beat 1x median 0.37 (0.37-0.37), scene 3x median 0.36 (0.35-0.38), inside 5x median 0.12 (0.09-0.20); silent 27% of the time, digital zero 0.00 s
+17:09:22   track 1: 1 of 42 words not clear, 0 lines with the wrong stress, 3 weak (Screens, Every, Out); Every swallowed
+17:09:22   on their own, 1 lines: Every twenty *minutes*, look at something far away.
+17:11:34   on their own, 1 lines: Every twenty *minutes*, look at something far away.
+17:14:01   question take 103   146 Hz, end  +7.0, 4.7 syl/s, -18 dB, unlike the voice 0.84, misheard 0, score   1.9, small word -1.0, hesitations 0, 24+8 takes: Eyes tired by the afternoon?
+17:14:01   fact     take 20   164 Hz, end  -9.6, 3.0 syl/s, -16 dB, unlike the voice 0.54, misheard 0, score   5.8, small word -2.2, hesitations 0, 24+16 takes: Screens all day will do that.
+17:14:01   advice   take  1   134 Hz, end  -8.9, 3.6 syl/s, -19 dB, unlike the voice 1.35, misheard 0, score   4.7, small word -1.5, hesitations 0, 24+0 takes: Try this.
+17:14:01   advice   take  9   175 Hz, end  -8.9, 5.2 syl/s, -14 dB, unlike the voice 0.55, misheard 0, score   6.5, small word -1.3, hesitations 2, 24+16 takes: Every twenty *minutes*, look at something far away.
+17:14:01   advice   take 12   175 Hz, end -10.7, 5.2 syl/s, -18 dB, unlike the voice 0.42, misheard 0, score   9.8, small word +0.4, hesitations 0, 24+16 takes: Hold it for twenty *seconds*.
+17:14:01   fact     take 115   190 Hz, end -14.2, 4.2 syl/s, -14 dB, unlike the voice 0.96, misheard 0, score   2.5, small word -0.1, hesitations 1, 24+32 takes: Out of the window is perfect.
+17:14:01   advice   take 111   166 Hz, end -10.8, 4.9 syl/s, -16 dB, unlike the voice 1.10, misheard 0, score  10.0, small word +3.2, hesitations 0, 24+16 takes: Set a *timer* now.
+17:14:01   punch    take  2   152 Hz, end  -8.9, 4.1 syl/s, -21 dB, unlike the voice 0.74, misheard 0, score   1.9, small word -0.4, hesitations 0, 24+0 takes: Your eyes will thank you tonight.
+17:14:08   ok   afternoon        +5.1 st  +4.2 dB  question: Eyes tired by the afternoon?
+17:14:08   ok   all day          +4.9 st  +3.5 dB  fact: Screens all day will do that.
+17:14:08   ok   Try              +2.8 st  +3.0 dB  advice: Try this.
+17:14:08   ok   twenty minutes   +6.1 st  +3.3 dB  advice: Every twenty *minutes*, look at something far away.
+17:14:08   ok   twenty seconds   -2.5 st  +3.8 dB  advice: Hold it for twenty *seconds*.
+17:14:08   ok   perfect          +4.1 st  +5.4 dB  fact: Out of the window is perfect.
+17:14:08   ok   timer            -3.2 st  +3.4 dB  advice: Set a *timer* now.
+17:14:08   ok   thank you        -0.4 st  +2.4 dB  punch: Your eyes will thank you tonight.
+17:14:08   15.8 s; misheard words per scene: [0, 0, 0, 0]
+17:14:08   rhythm of eye-break-koda: 15.0 s, phrase 3x median 0.17 (0.15-0.18), beat 1x median 0.37 (0.37-0.37), scene 3x median 0.37 (0.36-0.39), inside 6x median 0.12 (0.09-0.20); silent 27% of the time, digital zero 0.00 s
+17:14:16   track 2: 1 of 42 words not clear, 0 lines with the wrong stress, 4 weak (Screens, Every, something, Out); Every swallowed
+17:14:16   question take 103   146 Hz, end  +7.0, 4.7 syl/s, -18 dB, unlike the voice 0.84, misheard 0, score   1.9, small word -1.0, hesitations 0, 24+8 takes: Eyes tired by the afternoon?
+17:14:16   fact     take 20   164 Hz, end  -9.6, 3.0 syl/s, -16 dB, unlike the voice 0.54, misheard 0, score   5.8, small word -2.2, hesitations 0, 24+16 takes: Screens all day will do that.
+17:14:16   advice   take  1   134 Hz, end  -8.9, 3.6 syl/s, -19 dB, unlike the voice 1.35, misheard 0, score   4.7, small word -1.5, hesitations 0, 24+0 takes: Try this.
+17:14:16   advice   take  3   120 Hz, end  -2.2, 5.2 syl/s, -20 dB, unlike the voice 0.82, misheard 0, score   8.3, small word -7.6, hesitations 2, 24+16 takes: Every twenty *minutes*, look at something far away.
+17:14:17   advice   take 12   175 Hz, end -10.7, 5.2 syl/s, -18 dB, unlike the voice 0.42, misheard 0, score   9.8, small word +0.4, hesitations 0, 24+16 takes: Hold it for twenty *seconds*.
+17:14:17   fact     take 115   190 Hz, end -14.2, 4.2 syl/s, -14 dB, unlike the voice 0.96, misheard 0, score   2.5, small word -0.1, hesitations 1, 24+32 takes: Out of the window is perfect.
+17:14:17   advice   take 111   166 Hz, end -10.8, 4.9 syl/s, -16 dB, unlike the voice 1.10, misheard 0, score  10.0, small word +3.2, hesitations 0, 24+16 takes: Set a *timer* now.
+17:14:17   punch    take  2   152 Hz, end  -8.9, 4.1 syl/s, -21 dB, unlike the voice 0.74, misheard 0, score   1.9, small word -0.4, hesitations 0, 24+0 takes: Your eyes will thank you tonight.
+17:14:23   ok   afternoon        +5.1 st  +4.2 dB  question: Eyes tired by the afternoon?
+17:14:23   ok   all day          +4.9 st  +3.5 dB  fact: Screens all day will do that.
+17:14:23   ok   Try              +2.8 st  +3.0 dB  advice: Try this.
+17:14:23   ok   twenty minutes   +7.0 st  +4.8 dB  advice: Every twenty *minutes*, look at something far away.
+17:14:23   ok   twenty seconds   -2.5 st  +3.7 dB  advice: Hold it for twenty *seconds*.
+17:14:23   ok   perfect          +4.2 st  +5.4 dB  fact: Out of the window is perfect.
+17:14:23   ok   timer            -3.2 st  +3.3 dB  advice: Set a *timer* now.
+17:14:23   ok   thank you        -0.4 st  +2.4 dB  punch: Your eyes will thank you tonight.
+17:14:23   15.8 s; misheard words per scene: [0, 0, 0, 0]
+17:14:23   rhythm of eye-break-koda: 15.0 s, phrase 3x median 0.17 (0.15-0.18), beat 1x median 0.37 (0.37-0.37), scene 3x median 0.35 (0.35-0.39), inside 5x median 0.12 (0.08-0.22); silent 27% of the time, digital zero 0.00 s
+17:14:32   track 3: 1 of 42 words not clear, 0 lines with the wrong stress, 2 weak (Screens, Every); Every swallowed
+17:14:32 < voice: 1146.6 s
+17:14:32 koda exit 0
+17:14:32 ==== rex: C:\Users\joep0\Desktop\CODE\Rowjow City fact\videos\motion\eye-break-rex
+17:14:33 > voice
+17:14:33   asked again, 1 lines: Out of the window is perfect.
+17:16:17   clearer, round 1: Out of the window is perfect.
+17:17:39   question take 107   138 Hz, end  +9.4, 3.9 syl/s, -24 dB, unlike the voice 1.26, misheard 0, score   9.8, small word +0.2, hesitations 0, 24+16 takes: Eyes tired by the afternoon?
+17:17:39   fact     take 100   145 Hz, end  -7.6, 2.6 syl/s, -21 dB, unlike the voice 0.97, misheard 0, score  11.6, small word -1.0, hesitations 0, 24+16 takes: Screens all day will do that.
+17:17:39   advice   take 109   172 Hz, end  -5.0, 2.2 syl/s, -26 dB, unlike the voice 1.00, misheard 0, score   1.8, small word -0.5, hesitations 0, 24+16 takes: Try this.
+17:17:39   advice   take 100   170 Hz, end  -4.2, 4.0 syl/s, -22 dB, unlike the voice 0.66, misheard 0, score   2.6, small word -0.4, hesitations 1, 24+8 takes: Every twenty *minutes*, look at something far away.
+17:17:39   advice   take 23   213 Hz, end -11.0, 3.8 syl/s, -25 dB, unlike the voice 0.82, misheard 0, score   6.8, small word -0.4, hesitations 0, 24+16 takes: Hold it for twenty *seconds*.
+17:17:39   fact     take 131   206 Hz, end  -4.5, 4.7 syl/s, -20 dB, unlike the voice 0.81, misheard 0, score   9.2, small word +0.6, hesitations 0, 24+32 takes: Out of the window is perfect.
+17:17:39   advice   take 10   177 Hz, end  -9.7, 4.8 syl/s, -21 dB, unlike the voice 1.01, misheard 0, score   7.1, small word +0.2, hesitations 0, 24+16 takes: Set a *timer* now.
+17:17:39   punch    take 13   147 Hz, end  -1.6, 4.2 syl/s, -22 dB, unlike the voice 0.75, misheard 0, score   1.9, small word -2.2, hesitations 0, 24+0 takes: Your eyes will thank you tonight.
+17:17:46   ok   afternoon        +6.4 st  +3.4 dB  question: Eyes tired by the afternoon?
+17:17:46   ok   all day          -2.4 st  +7.3 dB  fact: Screens all day will do that.
+17:17:46   ok   Try              +1.6 st  +3.8 dB  advice: Try this.
+17:17:46   ok   twenty minutes   +0.6 st  +3.6 dB  advice: Every twenty *minutes*, look at something far away.
+17:17:46   ok   twenty seconds   -0.9 st  +2.9 dB  advice: Hold it for twenty *seconds*.
+17:17:46   ok   perfect          +4.3 st  +5.9 dB  fact: Out of the window is perfect.
+17:17:46   ok   timer            +1.3 st  +6.1 dB  advice: Set a *timer* now.
+17:17:46   ok   thank you        +2.5 st  +3.0 dB  punch: Your eyes will thank you tonight.
+17:17:46   17.4 s; misheard words per scene: [0, 0, 0, 0]
+17:17:46   rhythm of eye-break-rex: 16.6 s, phrase 3x median 0.17 (0.17-0.20), beat 1x median 0.38 (0.38-0.38), scene 3x median 0.38 (0.38-0.42), inside 13x median 0.10 (0.08-0.23); silent 30% of the time, digital zero 0.00 s
+17:17:54   track 1: 0 of 42 words not clear, 0 lines with the wrong stress, 0 weak ()
+17:17:54 < voice: 201.4 s
+17:17:54 rex exit 0
