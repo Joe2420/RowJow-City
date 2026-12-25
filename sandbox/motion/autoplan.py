@@ -64,7 +64,7 @@ LIBRARY = [
     (("shatter", "crack", "break"), lambda t, a, hit, pal: {"prop": "shatter", "text": t[:9], "at": a, "until": 99, "hit": hit, "size": [1080, 620], "height": 6, "fit": 8.8, "color": "#ffffff", "color2": pal["accent"], "x": 540, "y": 360}),
     (("glass", "water", "drink", "hydrat"), lambda t, a, hit, pal: {"prop": "glass", "at": a, "until": 99, "size": [560, 660], "height": 6.6, "x": 540, "y": 330, "when": {"at": hit}, "run": 0.7, "lead": 0.1, "sfx": [["swish", a + 0.3]], **({} if re.search(r"water|drink|glass|hydrat", t, re.I) else {"fill": 0})}),
     (("droplet", "drop", "thirst", "dry", "rain"), lambda t, a, hit, pal: {"prop": "droplet", "at": a, "until": 99, "size": [600, 700], "height": 7.4, "x": 540, "y": 330, "when": {"at": hit}, "sfx": [["tap", hit]]}),
-    (("sunrise", "sun", "dawn", "morning", "new day"), lambda t, a, hit, pal: {"prop": "sunrise", "at": a, "until": 99, "size": [900, 760], "height": 7.6, "x": 540, "y": 345, "when": {"run": hit + 1}, "lead": 0.1, "sfx": [["sparkle", hit]]}),
+    (("sunrise", "sun", "dawn", "new day"), lambda t, a, hit, pal: {"prop": "sunrise", "at": a, "until": 99, "size": [900, 760], "height": 7.6, "x": 540, "y": 345, "when": {"run": hit + 1}, "lead": 0.1, "sfx": [["sparkle", hit]]}),
     (("ember", "anger", "angry", "fire", "flame"), lambda t, a, hit, pal: {"prop": "ember", "at": a, "until": 99, "size": [700, 640], "height": 6.6, "x": 540, "y": 330, "when": {"at": a + 0.8, "end": hit + 1}, "lead": 0.1}),
 ]
 
@@ -144,6 +144,9 @@ def sh_talk(sh):
     return sh.get("gesture") in SECOND and not sh.get("prop")
 
 
+SMALL = set("a an the and or but so to of in on at for with your you yours my me i it its is are was be will can do does this that these those then than out up all every some any one now just more most very".split())
+
+
 # A second shot when a scene has only one: hands that talk, each easy to move with a nudge.
 SECOND = ["raises one open hand at chest height, palm up, explaining with a warm smile",
           "points one finger towards the camera with a confident, friendly look",
@@ -159,21 +162,33 @@ def key_index(ws, key):
     return max(0, len(ws) - 1)
 
 
+HANDS = re.compile(r"\b(hand|hands|paw|paws|finger|fingers|thumb|thumbs|palm|palms|arm|arms|wave|waves|waving|points?|pointing|holds?|holding|claps?|fist|taps?|tapping|shrugs?|counts?)\b", re.I)
+EYES = " Both eyes are wide open and bright, looking straight at the camera, with a clear, lively expression."
+
+
+def hands_first(gesture, i):
+    """Only a hand or paw can move in a still (a nudge), so a gesture of the head or the eyes becomes one of the hands."""
+    return gesture if HANDS.search(gesture or "") else SECOND[i % len(SECOND)]
+
+
 def he(gesture, name):
     """A pose text for one still picture: what the hands do, and always both eyes open on the camera (a "blink" or "wink" in a still
     becomes one half-shut eye for the whole shot)."""
     g = re.sub(rf"^\s*({name}|the character|he|she|they)\s+", "", gesture.strip(), flags=re.I).rstrip(".")
     g = re.sub(r",?\s*(and\s+)?(slowly\s+)?(blink|blinks|blinking|winks?|winking|closes? (his|her|its|their) eyes|eyes? (half[- ])?closed)[^,.]*", "", g, flags=re.I).strip(" ,")
+    g = re.sub(r"\btheir\b", "his", re.sub(r"\bthey\b", "he", g, flags=re.I), flags=re.I)
     g = f"He {g[0].lower() + g[1:]}." if g else "He looks into the camera with a friendly smile."
-    return g + " Both eyes are wide open and bright, looking straight at the camera, with a clear, lively expression."
+    return g + EYES
 
 
-def pick(prop, text, a, hit, pal):
+def pick(prop, text, a, hit, pal, said=""):
+    """said: the words of the shot. What is said wins over what the model imagined (it once gave "eyes tired" a glass of water)."""
     low = prop.lower()
+    for where in (text.lower(), said.lower()):
+        for calls, make in LIBRARY:
+            if any(re.search(rf"\b{re.escape(c)}", where) for c in calls): return make(text, a, hit, pal)
     for calls, make in LIBRARY:
         if any(c in low for c in calls): return make(text, a, hit, pal)
-    for calls, make in LIBRARY:  # the model named something we don't have: maybe the idea word itself has a prop
-        if any(re.search(rf"\b{re.escape(c)}", text.lower()) for c in calls): return make(text, a, hit, pal)
     return word(text, hit, pal)  # it pops on its own word
 
 
@@ -184,13 +199,20 @@ def plan(script):
         for w in WHO: sets[w].append({"id": f"s{i + 1}", "set_prompt": f"A scene {WORLD[w]}: {sc['set'].rstrip('.')}, {set_light}.", "seed": 5})
         ws = words(sc["narration"]); n = len(sc["shots"]); keys = sc["keys"]
         talk = n == 2 and sh_talk(sc["shots"][1])  # an added talking shot: cut after the idea word, so its prop gets its moment
-        cuts = [0, min(len(ws) - 2, max(round(len(ws) / 2), key_index(ws, keys[0]) + 2))] if talk else [round(len(ws) * k / n) for k in range(n)]
+        ends = [j + 1 for j, w in enumerate(ws[:-1]) if w.rstrip("\"'*)").endswith((".", "!", "?"))]  # a cut at the end of a sentence reads best
+        even = lambda k: min(ends, key=lambda e: abs(e - len(ws) * k / n)) if ends else round(len(ws) * k / n)
+        cuts = [0, min(len(ws) - 2, max(even(1), key_index(ws, keys[0]) + 2))] if talk else [0] + sorted({even(k) for k in range(1, n)})
+        if len(cuts) < n: sc["shots"] = sc["shots"][:len(cuts)]; n = len(cuts)
         for k, sh in enumerate(sc["shots"]):
             pid = f"p{len(poses) + 1}"; a = cuts[k]
             key = keys[min(k, len(keys) - 1)]; hit = max(a, key_index(ws, key))
             if k + 1 < n: hit = max(a, min(hit, cuts[k + 1] - 1))  # inside its own shot
-            poses.append({"id": pid, "pose": he(sh["gesture"], "rex|koda"), "light": light, "backdrop": backdrop, "seed": 7})
-            props = [] if talk and k == 1 and len(keys) < 2 else [pick(sh.get("prop", ""), key, a, max(a, hit), pal)]
+            poses.append({"id": pid, "pose": he(hands_first(sh["gesture"], len(poses)), "rex|koda"), "light": light, "backdrop": backdrop, "seed": 7})
+            end = cuts[k + 1] if k + 1 < n else len(ws); said = " ".join(ws[a:end])
+            if k >= len(keys):  # a shot past the scene's idea words shows its own idea: its longest real word
+                own = [(j, w.strip(".,!?\"'")) for j, w in enumerate(ws[a:end], a) if w.strip(".,!?\"'").lower() not in SMALL]
+                if own: hit, key = max(own, key=lambda q: len(q[1])); key = key
+            props = [pick(sh.get("prop", ""), key, a, max(a, hit), pal, said)]
             shots.append({"pose": pid, "scene": i, "at": a, "props": props, "scale": 1.05, "y": 305})
     return {"poses": poses, "moves": [MOVES[i % len(MOVES)] for i in range(len(script["scenes"]))], "shots": shots, "music_quiet_scene": None,
             "versions": {w: {"character": CHARACTERS[w], "sets": sets[w], "palettes": palettes} for w in WHO}, "auto": True}

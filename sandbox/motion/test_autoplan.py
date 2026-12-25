@@ -23,8 +23,8 @@ def test_a_model_answer_is_used_and_props_come_from_the_library(monkeypatch):
                       {"emotion": "nonsense", "set": "a hall", "keys": ["nothing-said"], "shots": []}]}
     monkeypatch.setattr(autoplan, "ask_model", lambda p: got)
     s = autoplan.stage(bare(), log=lambda *_: None); p = autoplan.check(autoplan.plan(s), s)
-    assert [x["props"][0]["prop"] for x in p["shots"]] == ["clock", "sparks", "note", "glass"]  # scene 3 had no shots: its idea word WATER finds the glass
-    assert p["poses"][0]["pose"].startswith("He yawns and rubs his eyes. Both eyes are wide open")
+    assert [x["props"][0]["prop"] for x in p["shots"]] == ["clock", "glass", "note", "glass"]  # what is said wins: "drink one glass of water" shows the glass, whatever the model imagined
+    assert p["poses"][0]["pose"].startswith("He raises one open hand") and p["poses"][1]["pose"] == "He holds up a glass." + autoplan.EYES  # only hands can move in a still
     assert s["scenes"][2]["emotion"] == "warm" and s["scenes"][2]["keys"] == ["WATER"]  # a bad answer falls back to the rules
     assert set(p["versions"]) == {"rex", "koda"} and len(p["versions"]["koda"]["sets"]) == 3
 
@@ -34,7 +34,7 @@ def test_every_prop_waits_for_its_shot_and_pops_on_its_word(monkeypatch):
     s = autoplan.stage(bare(), log=lambda *_: None); p = autoplan.check(autoplan.plan(s), s)
     w = p["shots"][1]["props"][0]
     assert w["prop"] == "glass" and w["when"] == {"at": 6} and w["run"] == 0.7  # the glass fills on "water", word 6 (from 0) of scene 2
-    assert p["shots"][0]["props"][0]["prop"] == "sunrise"  # "morning"
+    assert p["shots"][0]["props"][0]["prop"] == "word"  # "morning" alone is no sunrise
 
 
 def test_a_prop_we_do_not_have_becomes_the_idea_word(monkeypatch):
