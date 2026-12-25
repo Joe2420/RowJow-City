@@ -125,6 +125,9 @@ export function describe(e: TownEvent, names: ReadonlyMap<string, string>): stri
     case "agent.create": return `${who} hired ${String(args.displayName ?? "an agent")}${refused}`;
     case "agent.clone": return `${who} cloned an agent${refused}`;
     case "agent.status": return `${who} set ${target || "an agent"} to ${String(args.status ?? "?")}${refused}`;
+    case "agent.instructions": return args.version
+      ? `${who} gave ${target || "an agent"} version ${String(args.version)} of your instructions${refused}`
+      : `${who} took your instructions for ${target || "an agent"} away${refused}`;
     case "ledger.record": return `${who} booked ${String(args.kind ?? "money").replace("_", " ")} of ${String(args.currency ?? "EUR")} ${String(args.amount ?? "?")} for ${target || "the Town"}${refused}`;
     case "ledger.internal": return `${who} booked an internal payment of EUR ${String(args.amount ?? "?")}${refused}`;
     case "ledger.reverse": return `${who} reversed a ledger entry${refused}`;

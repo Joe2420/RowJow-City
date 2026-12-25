@@ -161,7 +161,7 @@ describe("export", () => {
     expect(res.headers["content-disposition"]).toMatch(/^attachment; filename="rowjow-export-\d{4}-\d\d-\d\d\.zip"$/);
     const zip = unzipSync(new Uint8Array(res.rawPayload));
     const names = Object.keys(zip);
-    for (const f of ["README.txt", "tasks.csv", "comments.csv", "projects.csv", "ideas.csv", "decisions.csv", "lessons.csv", "costs.csv", "money.csv", "bot-trades.csv", "activity.csv"]) expect(names).toContain(f);
+    for (const f of ["README.txt", "tasks.csv", "comments.csv", "projects.csv", "ideas.csv", "decisions.csv", "lessons.csv", "instructions.csv", "costs.csv", "money.csv", "bot-trades.csv", "activity.csv"]) expect(names).toContain(f);
     expect(names.every((n) => !n.includes("..") && !n.startsWith("/"))).toBe(true);
     expect(strFromU8(zip["tasks.csv"]!)).toContain(`"'=HYPERLINK(""http://evil"")"`);
     expect(strFromU8(zip["comments.csv"]!)).toContain('"Only spot, ""please"""');

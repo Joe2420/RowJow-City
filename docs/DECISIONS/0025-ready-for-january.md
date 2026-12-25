@@ -1,6 +1,6 @@
 # 0025 Ready for January: waiting instead of giving up, and starting by itself
 
-Date: 24 Dec 2026. Status: proposed.
+Date: 24 Dec 2026. Status: merged (PR 45).
 
 ## Context
 
