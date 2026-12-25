@@ -2,7 +2,7 @@ import { TownError, type Town } from "./town.js";
 import { explain } from "./work.js";
 
 /** Reasons that have nothing to do with the task and pass by themselves, or once the owner acts. */
-const PASSES = new Set(["model_unavailable", "budget_exhausted"]);
+const PASSES = new Set(["model_unavailable", "budget_exhausted", "daily_pace_reached"]);
 const FIRST_MS = 60_000;
 const MAX_MS = 15 * 60_000; // it can last for weeks, and every refusal is written to the audit log
 

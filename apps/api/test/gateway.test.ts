@@ -52,10 +52,12 @@ const tracer: Tracer = { enabled: true, record: (x) => { traced.push(x); }, flus
 let ctx: TestCtx;
 let cookie: string;
 let dept: string;
+/** The gateway's clock for the daily pace; null = now. */
+let gwNow: Date | null = null;
 const owner = (method: "GET" | "POST", url: string, payload?: Record<string, unknown>) => ctx.app.inject({ method, url, headers: { cookie }, ...(payload ? { payload } : {}) });
 
 beforeAll(async () => {
-  ctx = await setup(`/tmp/rowjow-test-stop-gw-${process.pid}`, { model, local, search, fetchPage, tracer });
+  ctx = await setup(`/tmp/rowjow-test-stop-gw-${process.pid}`, { model, local, search, fetchPage, tracer, clock: () => gwNow ?? new Date() });
   cookie = await login(ctx.app);
   dept = (await owner("GET", "/api/departments")).json().find((d: { name: string }) => d.name === "Research and Strategy").id;
 });
@@ -129,12 +131,15 @@ describe("tool gateway: model calls", () => {
       const r = await agent("specialist", researcherGrants());
       jobs.push({ token: r.token, taskId: await taskFor(r.id) });
     }
-    // Room for one worst case (about USD 0.32), not for two.
+    // Room for one worst case (about USD 0.32), not for two. The month's last hour, so the whole cap is today's share.
+    const now = new Date();
+    gwNow = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0, 23));
     await ctx.ownerDb.query("UPDATE budgets SET spent_actual = 14.6, committed = 0 WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
     // Open the API's database connections first, so the calls really overlap.
     await Promise.all(jobs.map(() => ctx.db.query("SELECT pg_sleep(0.2)")));
     const all = await Promise.all(jobs.map((j) => call(j.token, "/agent/model", { taskId: j.taskId, purpose: "write", system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 16000 })));
     expect(all.map((x) => x.statusCode).sort()).toEqual([200, 409, 409, 409, 409, 409]);
+    gwNow = null;
     const b = await ctx.ownerDb.query("SELECT spent_actual, committed FROM budgets WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
     expect(Number(b.rows[0].spent_actual)).toBeLessThanOrEqual(15);
     expect(Number(b.rows[0].committed)).toBe(0);
@@ -467,6 +472,36 @@ describe("PDF reading", () => {
     const fallback = await safeFetch("https://example.org/guide.pdf", { resolve: publicDns, fetchImpl: serve(pdf, "application/pdf"), readPdf: down });
     expect(fallback.reader).toBe("pdf.js");
     expect(fallback.text).toContain("Fines reach 7 percent");
+  });
+});
+
+describe("tool gateway: the day's share of the monthly budget", () => {
+  it("lets paid calls wait once the month's spending passes the day's share, and never stops free local work", async () => {
+    const now = new Date();
+    gwNow = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 7)); // the 1st, 07:00 UTC: about $0.66 of $15
+    localState.on = true;
+    try {
+      const r = await agent("specialist", researcherGrants());
+      const taskId = await taskFor(r.id);
+      await ctx.ownerDb.query("UPDATE budgets SET spent_actual = 0.40, committed = 0 WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
+      const ask = (purpose: string) => call(r.token, "/agent/model", { taskId, purpose, system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 8000 });
+      // Under the share: a big call still fits, though its own worst case is more than what is left of the share.
+      expect((await ask("write report")).statusCode).toBe(200);
+      await ctx.ownerDb.query("UPDATE budgets SET spent_actual = 0.70 WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
+      const waits = await ask("write report");
+      expect(waits.statusCode, waits.body).toBe(409);
+      expect(waits.json()).toEqual({ error: "daily_pace_reached" });
+      expect((await lastAudit(ctx.ownerDb)).args_summary).toMatchObject({ reason: "daily_pace_reached", purpose: "write report", spent: 0.7 });
+      // Free work goes on.
+      expect((await ask("plan")).json()).toMatchObject({ local: true, costUsd: 0 });
+      // Later in the month the share has grown, and the same spending is fine again.
+      gwNow = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 3, 7));
+      expect((await ask("write report")).statusCode).toBe(200);
+    } finally {
+      gwNow = null;
+      localState.on = false;
+      await ctx.ownerDb.query("UPDATE budgets SET spent_actual = 0, committed = 0 WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
+    }
   });
 });
 

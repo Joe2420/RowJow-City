@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { runResearch } from "../src/research.js";
 import { runReview } from "../src/review.js";
 import { TownError, type StoredReport, type StoredSource, type TaskInfo, type Town } from "../src/town.js";
-import { workPass } from "../src/work.js";
+import { explain, workPass } from "../src/work.js";
 import { departmentPass, haltWait, lanePass, retryWait } from "../src/serve.js";
 import { patient } from "../src/patient.js";
 import { PAPER_BODY_HEADING, checkPaper } from "../src/paper-check.js";
@@ -183,6 +183,7 @@ describe("work pass (auto-start)", () => {
     const budget = "Stopped: the monthly model budget (USD 15) would be exceeded.";
     expect([1, 2, 3, 4, 5, 500].map((n) => haltWait(budget, n) / 60_000)).toEqual([1, 2, 4, 8, 15, 15]);
     expect(haltWait("Stopped: the emergency stop or a kill switch is on.", 9)).toBe(60_000);
+    expect(haltWait(explain(new TownError(409, "daily_pace_reached", "x")), 3) / 60_000).toBe(4);
   });
 
   it("stops the pass on an emergency stop or the budget cap, without blocking the task", async () => {

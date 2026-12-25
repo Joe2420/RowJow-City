@@ -9,6 +9,7 @@ import { z } from "zod";
 import type { AppDeps } from "../app.js";
 import { recordAudit } from "../audit.js";
 import { rollMonthlyBudgets } from "../budgets.js";
+import { budgetPace } from "../autopilot.js";
 import { requireAgent } from "../auth.js";
 import { withTransaction, type Db } from "../db.js";
 import { loadPolicyInput } from "../facts.js";
@@ -212,11 +213,11 @@ export async function authorise(
 }
 
 export function refuse(reply: FastifyReply, reason: string) {
-  const status = reason === "task_not_found_or_not_yours" ? 404 : reason === "budget_exhausted" || reason === "project_budget_used_up" || reason === "emergency_stop" || reason === "task_limit_reached" ? 409 : 403;
+  const status = reason === "task_not_found_or_not_yours" ? 404 : reason === "budget_exhausted" || reason === "daily_pace_reached" || reason === "project_budget_used_up" || reason === "emergency_stop" || reason === "task_limit_reached" ? 409 : 403;
   return reply.code(status).send({ error: reason });
 }
 
-export function gatewayRoutes({ config, db, model, local, search, fetchPage, tracer }: AppDeps): FastifyPluginAsync {
+export function gatewayRoutes({ config, db, model, local, clock, search, fetchPage, tracer }: AppDeps): FastifyPluginAsync {
   const usdPerEur = config.USD_PER_EUR;
   const limits = { maxCalls: config.TASK_MAX_CALLS, maxUsd: config.TASK_MAX_USD };
   return async (app) => {
@@ -312,6 +313,18 @@ export function gatewayRoutes({ config, db, model, local, search, fetchPage, tra
           target, provider: "anthropic", costUsd: estimate,
         });
         if (!auth.ok) return auth;
+        // The day's share: what is spent and held this month is compared with what the month allows by now,
+        // before this call's own hold, so one big call still fits on the 1st. Free local calls never get here.
+        if (config.DAILY_PACE === "on") {
+          const pace = await budgetPace(tx, clock());
+          if (!pace.ok) {
+            await recordAudit(tx, {
+              actorType: "agent", actorId: agentId, action: "gateway.model.invoke", targetType: target.type, targetId: target.id,
+              args: { reason: "daily_pace_reached", purpose: b.purpose, spent: pace.spent, allowedByNow: pace.allowedByToday }, outcome: "refused",
+            });
+            return { ok: false as const, reason: "daily_pace_reached" };
+          }
+        }
         for (const bud of auth.value.budgets) {
           await tx.query("UPDATE budgets SET committed = committed + $2, updated_at = now() WHERE id = $1", [bud.id, bud.currency === "USD" ? estimate : estimate / usdPerEur]);
         }
