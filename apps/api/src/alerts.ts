@@ -1,4 +1,5 @@
 import type { Db } from "./db.js";
+import { betterBefore } from "./instructions.js";
 import { AUTOPILOT } from "./routes/townhall.js";
 import { readStop } from "./stop.js";
 
@@ -12,7 +13,7 @@ export interface Alert {
   level: "urgent" | "warn" | "info";
   title: string;
   detail: string;
-  open: { kind: "task"; id: string } | { kind: "hall" } | { kind: "projects" } | { kind: "settings" };
+  open: { kind: "task"; id: string } | { kind: "agent"; id: string } | { kind: "hall" } | { kind: "projects" } | { kind: "settings" };
 }
 
 const EACH = 3; // up to this many of one kind get a line each; more are counted in one line
@@ -105,6 +106,15 @@ export async function townAlerts(db: Db, stopFile: string): Promise<Alert[]> {
     out.push(p.status === "paused"
       ? { id: `project:${p.id}:paused`, level: "warn", title: `Project paused: ${p.name}`, detail: p.status_note, open: { kind: "projects" } }
       : { id: `project:${p.id}:proposed`, level: "info", title: `Project waiting for your approval: ${p.name}`, detail: "It spends nothing until you approve it.", open: { kind: "projects" } });
+  }
+
+  const named = (no: number | null) => (no ? `version ${no}` : "no instructions");
+  for (const b of await betterBefore(db)) {
+    out.push({
+      id: `instructions:${b.agentId}:${b.versionId}`, level: "info", title: `${b.name} did better with other instructions`,
+      detail: `Sent back with ${named(b.current.no)}: ${b.current.back} of ${b.current.tasks} tasks. With ${named(b.best.no)}: ${b.best.back} of ${b.best.tasks}. You can go back in its Instructions tab.`,
+      open: { kind: "agent", id: b.agentId },
+    });
   }
 
   const order = { urgent: 0, warn: 1, info: 2 };
