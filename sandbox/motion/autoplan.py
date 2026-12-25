@@ -134,8 +134,21 @@ def stage(script, log=print):
         if not s.get("shots"):
             sh = [x for x in (g.get("shots") or []) if isinstance(x, dict) and x.get("gesture")][:2]
             s["shots"] = sh or [{"gesture": "looks into the camera with a friendly, knowing smile", "prop": ""}]
+            if len(s["shots"]) == 1 and len(ws) > 6:  # a cut mid-line keeps it alive (the hand-made plans had about two shots a scene)
+                s["shots"].append({"gesture": SECOND[i % len(SECOND)], "prop": ""})
         for x in s["shots"]: x.setdefault("camera", "medium close-up"); x.setdefault("prop", "")
     return script
+
+
+def sh_talk(sh):
+    return sh.get("gesture") in SECOND and not sh.get("prop")
+
+
+# A second shot when a scene has only one: hands that talk, each easy to move with a nudge.
+SECOND = ["raises one open hand at chest height, palm up, explaining with a warm smile",
+          "points one finger towards the camera with a confident, friendly look",
+          "taps one finger on his temple with a knowing smile",
+          "holds both hands up at chest height, palms out, with raised eyebrows"]
 
 
 def key_index(ws, key):
@@ -147,8 +160,12 @@ def key_index(ws, key):
 
 
 def he(gesture, name):
+    """A pose text for one still picture: what the hands do, and always both eyes open on the camera (a "blink" or "wink" in a still
+    becomes one half-shut eye for the whole shot)."""
     g = re.sub(rf"^\s*({name}|the character|he|she|they)\s+", "", gesture.strip(), flags=re.I).rstrip(".")
-    return f"He {g[0].lower() + g[1:]}." if g else "He looks into the camera with a friendly smile."
+    g = re.sub(r",?\s*(and\s+)?(slowly\s+)?(blink|blinks|blinking|winks?|winking|closes? (his|her|its|their) eyes|eyes? (half[- ])?closed)[^,.]*", "", g, flags=re.I).strip(" ,")
+    g = f"He {g[0].lower() + g[1:]}." if g else "He looks into the camera with a friendly smile."
+    return g + " Both eyes are wide open and bright, looking straight at the camera, with a clear, lively expression."
 
 
 def pick(prop, text, a, hit, pal):
@@ -166,12 +183,15 @@ def plan(script):
         light, backdrop, set_light, pal = MOODS.get(sc["emotion"], MOODS["calm"]); palettes.append(pal)
         for w in WHO: sets[w].append({"id": f"s{i + 1}", "set_prompt": f"A scene {WORLD[w]}: {sc['set'].rstrip('.')}, {set_light}.", "seed": 5})
         ws = words(sc["narration"]); n = len(sc["shots"]); keys = sc["keys"]
+        talk = n == 2 and sh_talk(sc["shots"][1])  # an added talking shot: cut after the idea word, so its prop gets its moment
+        cuts = [0, min(len(ws) - 2, max(round(len(ws) / 2), key_index(ws, keys[0]) + 2))] if talk else [round(len(ws) * k / n) for k in range(n)]
         for k, sh in enumerate(sc["shots"]):
-            pid = f"p{len(poses) + 1}"; a = 0 if k == 0 else round(len(ws) * k / n)
+            pid = f"p{len(poses) + 1}"; a = cuts[k]
             key = keys[min(k, len(keys) - 1)]; hit = max(a, key_index(ws, key))
-            if k + 1 < n: hit = max(a, min(hit, round(len(ws) * (k + 1) / n) - 1))  # inside its own shot
+            if k + 1 < n: hit = max(a, min(hit, cuts[k + 1] - 1))  # inside its own shot
             poses.append({"id": pid, "pose": he(sh["gesture"], "rex|koda"), "light": light, "backdrop": backdrop, "seed": 7})
-            shots.append({"pose": pid, "scene": i, "at": a, "props": [pick(sh.get("prop", ""), key, a, max(a, hit), pal)], "scale": 1.05, "y": 305})
+            props = [] if talk and k == 1 and len(keys) < 2 else [pick(sh.get("prop", ""), key, a, max(a, hit), pal)]
+            shots.append({"pose": pid, "scene": i, "at": a, "props": props, "scale": 1.05, "y": 305})
     return {"poses": poses, "moves": [MOVES[i % len(MOVES)] for i in range(len(script["scenes"]))], "shots": shots, "music_quiet_scene": None,
             "versions": {w: {"character": CHARACTERS[w], "sets": sets[w], "palettes": palettes} for w in WHO}, "auto": True}
 
@@ -195,7 +215,7 @@ def write(path, log=print):
     json.dump(script, open(path, "w", encoding="utf8"), indent=1, ensure_ascii=False)
     out = path[:-5] + ".plan.json"
     json.dump(p, open(out, "w", encoding="utf8"), indent=1, ensure_ascii=False)
-    log(f"  plan: {len(p['poses'])} poses, {len(p['shots'])} shots, props {', '.join(s['props'][0]['prop'] for s in p['shots'])}")
+    log(f"  plan: {len(p['poses'])} poses, {len(p['shots'])} shots, props {', '.join(s['props'][0]['prop'] if s['props'] else '-' for s in p['shots'])}")
     return out
 
 

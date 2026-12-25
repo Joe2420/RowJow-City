@@ -56,6 +56,32 @@ def nudge(job, pose, moves, n=22):
     return out
 
 
+VISION = os.environ.get("VISION_MODEL", "qwen2.5vl:3b")
+PAW = """This is a cartoon character on a plain background. Where is the hand or paw that is doing something (raised, pointing, holding or waving)?
+Answer as JSON: {"x": 0.0, "y": 0.0, "size": 0.0} with x and y the middle of that hand as shares of the picture's width and height (0 to 1),
+and size its width as a share of the picture's width. If no hand is raised, give the hand that is easiest to see."""
+
+
+def find_paw(job, pose, ask=None):
+    """The moving part for a nudge when no person placed one: the local vision model finds the hand; a typical place when it cannot."""
+    import base64, json as js, urllib.request
+    def vision(img):
+        body = js.dumps({"model": VISION, "prompt": PAW, "images": [img], "stream": False, "format": "json", "keep_alive": 0, "options": {"temperature": 0}}).encode()
+        req = urllib.request.Request(os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434") + "/api/generate", data=body, headers={"content-type": "application/json"})
+        with urllib.request.urlopen(req, timeout=180) as r: return js.loads(js.loads(r.read())["response"])
+    try:
+        im = Image.open(os.path.join(job, f"cut_{pose}.png")).convert("RGBA"); bg = Image.new("RGB", im.size, (235, 235, 235)); bg.paste(im, (0, 0), im); buf = io.BytesIO(); bg.convert("RGB").resize((416, round(416 * im.height / im.width))).save(buf, "JPEG", quality=88)
+        a = (ask or vision)(base64.b64encode(buf.getvalue()).decode())
+        x, y, size = float(a["x"]), float(a["y"]), float(a.get("size", 0.15))
+        if x > 1.5 or y > 1.5: x, y = x / 416, y / round(416 * im.height / im.width)  # pixels instead of shares
+        if not (0.05 < x < 0.95 and 0.25 < y < 0.95): raise ValueError(f"off the body: {x:.2f}, {y:.2f}")
+        found = True
+    except Exception as e:
+        print(f"  {pose}: the hand was not found ({str(e)[:60]}), a typical place is used", flush=True); x, y, size, found = 0.3, 0.66, 0.15, False
+    r = min(0.22, max(0.11, size))
+    return [{"x": round(x, 3), "y": round(y, 3), "r": round(r, 3), "dx": 0, "dy": -0.02 if y > 0.55 else -0.012, "turn": 5 if x < 0.5 else -5}], found
+
+
 def faces(job, plan):
     """Where the face is in every pose, as shares of the picture [left, top, right, bottom]: the face marked in one pose of the plan
     ("face": {"pose", "box"}) is looked for in the others, at a few sizes."""

@@ -36,6 +36,8 @@ def characters(plan, job, redo):
     # All clips first and all cut-outs after, so the card loads each model once.
     for p in todo:
         info = notes[p["id"]] = {"n": 1, "fps": clips.CLIP_FPS}
+        if not p.get("nudge") and not p.get("gesture"):  # nobody placed a nudge (the Town's own plans): the vision model finds the hand, so it still moves
+            p["nudge"], found = clips.find_paw(job, p["id"]); info["auto_nudge"] = found
         if p.get("nudge") or not p.get("gesture"): continue
         t = time.time(); moved, shift = clips.drift(clips.clip(job, p["id"], p["gesture"], p.get("clip_seed", 7)))
         info.update(moved=round(moved, 3), shift=round(float(shift), 1), used=bool(moved <= 0.05 and shift <= 9))

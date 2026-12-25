@@ -24,7 +24,7 @@ def test_a_model_answer_is_used_and_props_come_from_the_library(monkeypatch):
     monkeypatch.setattr(autoplan, "ask_model", lambda p: got)
     s = autoplan.stage(bare(), log=lambda *_: None); p = autoplan.check(autoplan.plan(s), s)
     assert [x["props"][0]["prop"] for x in p["shots"]] == ["clock", "sparks", "note", "glass"]  # scene 3 had no shots: its idea word WATER finds the glass
-    assert p["poses"][0]["pose"] == "He yawns and rubs his eyes."
+    assert p["poses"][0]["pose"].startswith("He yawns and rubs his eyes. Both eyes are wide open")
     assert s["scenes"][2]["emotion"] == "warm" and s["scenes"][2]["keys"] == ["WATER"]  # a bad answer falls back to the rules
     assert set(p["versions"]) == {"rex", "koda"} and len(p["versions"]["koda"]["sets"]) == 3
 
@@ -50,3 +50,19 @@ def test_write_fills_in_the_script_and_puts_the_plan_next_to_it(tmp_path, monkey
     f = tmp_path / "x.json"; f.write_text(json.dumps(bare()))
     out = autoplan.write(str(f), log=lambda *_: None)
     assert os.path.exists(out) and json.loads(f.read_text())["versions"] == ["rex", "koda"]
+
+
+def test_a_long_line_gets_a_second_shot(monkeypatch):
+    monkeypatch.setattr(autoplan, "ask_model", lambda p: {})
+    s = autoplan.stage(bare(), log=lambda *_: None)
+    assert len(s["scenes"][1]["shots"]) == 2 and len(s["scenes"][0]["shots"]) == 1  # "Tired every morning?" is too short to cut
+
+
+def test_the_vision_model_places_the_nudge(tmp_path):
+    from PIL import Image
+    import clips
+    Image.new("RGBA", (832, 1216), (200, 80, 40, 255)).save(tmp_path / "cut_p1.png")
+    moves, found = clips.find_paw(str(tmp_path), "p1", ask=lambda img: {"x": 0.7, "y": 0.6, "size": 0.3})
+    assert found and moves[0]["x"] == 0.7 and moves[0]["r"] == 0.22 and moves[0]["turn"] == -5
+    moves, found = clips.find_paw(str(tmp_path), "p1", ask=lambda img: {"x": 0.5, "y": 0.05})  # on the head: not a hand
+    assert not found and moves[0]["x"] == 0.3
