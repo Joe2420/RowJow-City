@@ -56,6 +56,15 @@ Nothing was approved. All 6 new recipes and every replayed indicator lost on at 
 
 ## After the second real pass (25 Dec 2026)
 
-With PR 44 no market failed (39 markets, about 3 minutes). Still nothing approved: 6 of joe's indicator versions rejected, 8 without a verdict; of 6 new recipes 5 rejected, and Supertrend 10/3 (good on the selection coins) lost on the hold-out coins. One rejection showed a gap: "30min ROWJOW 62% · v4 rejected" found 17 of 30 real entries, but the copy took 443 trades where the bots took 30, and the bots made +24.6R on those coins. The bots filter setups further (their setup score and judge, which the feed's rules don't include), so the copy was judging something else.
+With PR 44 no market failed (39 markets, about 3 minutes). Still nothing approved: 6 of joe's indicator versions rejected, 8 without a verdict; of 6 new recipes 5 rejected, and Supertrend 10/3 (good on the selection coins) lost on the hold-out coins. One rejection looked unfair: "30min ROWJOW 62% · v4 rejected" found 17 of 30 real entries, but the copy took 443 trades where the bots took 30, and the bots made +24.6R on those coins.
 
-Change: the match also counts the copy's trades over the same days as the real entries. When the copy trades more than 3 times as often as the bots, the verdict is held back, the same way as a low match. The library shows that ratio next to the match.
+The first guess (the bots skip low setup scores) was wrong: joe's app says the score only sizes trades (0.5 to 1x), it never skips one. The bigger part of the gap is time: the copy covers about 83 days of candles, while these bots traded for 13 days (12 to 25 Dec). Per day the copy trades about 2 to 3 times as often as the bots.
+
+Changes:
+- The match also counts the copy's trades, and their R, over the same days as the real entries, and every indicator reason now sets the copy's result over those days beside the bots' own.
+- When the copy still trades more than 3 times as often as the bots over the same days, the verdict is held back, like a low match.
+- The library shows that ratio next to the match.
+
+## Trades feed v2 (25 Dec 2026)
+
+joe's app rebuilt the feed: rules sit once per indicator in a top-level `indicators` list (required setup conditions, required and optional filters, setup-score rule, bot settings), and trades point to their indicator by id. The reader turns each v2 indicator into the rules shape the Town already stores. The bots' limit order life (`limit_bars`) comes along as `orderBars`, and the replay lets its limit orders wait that long instead of the whole setup window. Rows marked not placed, error, submitting or cancelled are skipped. Manual trades carry journal notes instead of an indicator name, and the notes that are ticked become their labels. A full reload only adds or updates trades: the Lab keeps every stored trade, including ones the feed no longer sends.

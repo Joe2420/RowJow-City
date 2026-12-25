@@ -31,6 +31,8 @@ export interface IndicatorRules {
   direction?: string;
   timeframe?: string | null;
   withinBars?: number;
+  /** How many candles the bots' limit order waits before it is cancelled (feed v2 limit_bars). Defaults to withinBars. */
+  orderBars?: number | null;
   ordered?: boolean;
   maxBars?: number | null;
   summary?: string;
@@ -183,6 +185,7 @@ export function replayRules(bars: readonly Bar[], rules: IndicatorRules, opts: {
   const R = BACKTEST_RULES;
   const n = bars.length;
   const within = Math.max(1, rules.withinBars ?? 30);
+  const orderLife = rules.orderBars && rules.orderBars > 0 ? Math.round(rules.orderBars) : within;
   const lookback = Math.max(5, rules.entry?.swingLookback ?? 30);
   const fib = rules.entry?.fibRatio ?? 0.618;
   const atrs = atr(bars, 14);
@@ -304,7 +307,7 @@ export function replayRules(bars: readonly Bar[], rules: IndicatorRules, opts: {
         const tv = rules.target?.value ?? 2;
         let target = long ? limit + tv * risk : limit - tv * risk;
         if (rules.target?.type === "liquidity" && Math.abs(far - limit) >= tv * risk) target = far;
-        order = { side, limit, stop, target, expires: i + within };
+        order = { side, limit, stop, target, expires: i + orderLife };
         break;
       }
     }
@@ -361,20 +364,26 @@ export interface EntryMatch {
   /**
    * Copy trades between the first and last real entry (plus the tolerance), so
    * a copy that trades far more often than the bot shows up even when it finds
-   * most real entries. Bots can filter setups further (score, judge), which the
-   * feed's rules don't include.
+   * most real entries. The bots usually ran for a few days while the copy
+   * covers months, so only this span is fair to compare.
    */
   copyInSpan: number;
+  /** The copy's result (R) over those same days, to set beside what the bots made then. */
+  copyInSpanR: number;
+  /** The bots' own result (R) on their real entries inside the candles, when the entries carry r. */
+  realR: number;
 }
 
 /** How many of the bot's real entries the copy reproduces (same side, within `tolBars` candles). */
-export function matchEntries(real: ReadonlyArray<{ t: number; side: Side }>, trades: readonly BacktestTrade[], bars: readonly Bar[], intervalMin: number, tolBars = 6): EntryMatch {
-  if (!bars.length) return { real: 0, matched: 0, copyTrades: trades.length, rate: null, copyInSpan: 0 };
+export function matchEntries(real: ReadonlyArray<{ t: number; side: Side; r?: number | null }>, trades: readonly BacktestTrade[], bars: readonly Bar[], intervalMin: number, tolBars = 6): EntryMatch {
+  if (!bars.length) return { real: 0, matched: 0, copyTrades: trades.length, rate: null, copyInSpan: 0, copyInSpanR: 0, realR: 0 };
   const from = bars[0]!.t, to = bars.at(-1)!.t + intervalMin * 60_000;
   const inside = real.filter((e) => e.t >= from && e.t < to);
   const tol = tolBars * intervalMin * 60_000;
   const matched = inside.filter((e) => trades.some((t) => t.side === e.side && Math.abs(t.entryT - e.t) <= tol)).length;
   const first = Math.min(...inside.map((e) => e.t)) - tol, last = Math.max(...inside.map((e) => e.t)) + tol;
-  const copyInSpan = inside.length ? trades.filter((t) => t.entryT >= first && t.entryT <= last).length : 0;
-  return { real: inside.length, matched, copyTrades: trades.length, rate: inside.length ? Math.round((matched / inside.length) * 100) / 100 : null, copyInSpan };
+  const span = inside.length ? trades.filter((t) => t.entryT >= first && t.entryT <= last) : [];
+  const copyInSpan = span.length;
+  const copyInSpanR = Math.round(span.reduce((a, t) => a + (t.r ?? 0), 0) * 100) / 100;
+  return { real: inside.length, matched, copyTrades: trades.length, rate: inside.length ? Math.round((matched / inside.length) * 100) / 100 : null, copyInSpan, copyInSpanR, realR: Math.round(inside.reduce((a, e) => a + (e.r ?? 0), 0) * 100) / 100 };
 }

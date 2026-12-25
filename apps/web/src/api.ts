@@ -242,7 +242,7 @@ export interface LibStrategy {
   status: LibStatus; reason: string | null; since: string | null; lastChecked: string | null; checks: number; description: string;
   evidence: {
     selection?: LibAggregate; holdout?: LibAggregate | null; markets?: LibMarket[];
-    match?: { real: number; matched: number; copyTrades: number; rate: number | null; copyInSpan?: number }; realTrades?: number;
+    match?: { real: number; matched: number; copyTrades: number; rate: number | null; copyInSpan?: number; copyInSpanR?: number; realR?: number }; realTrades?: number;
     real?: { trades: number; netR: number; avgR: number | null; winRate: number | null }; untested?: string[]; assumed?: string[];
   } | null;
 }
