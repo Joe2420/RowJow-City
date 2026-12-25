@@ -7,6 +7,9 @@ import { runReview } from "./review.js";
 import { TownError, type Town } from "./town.js";
 import { auditTownhall, prepareTownhall } from "./townhall.js";
 
+/** Refusals that pass by themselves (a busy model, the month's budget); patient.ts waits these out. */
+const PASSES: ReadonlySet<string> = new Set(["model_unavailable", "budget_exhausted"]);
+
 /**
  * One pass over all waiting work: the Researcher works its assigned tasks,
  * then the Auditor reviews what is in review, then the Chief of Staff
@@ -22,7 +25,7 @@ export interface PassResult {
 }
 
 /** Errors that mean "everyone stop", not "this task is broken". */
-const HALT = new Set(["budget_exhausted", "emergency_stop", "agent_not_active"]);
+const HALT = new Set(["budget_exhausted", "model_unavailable", "emergency_stop", "agent_not_active"]);
 export function isHalt(e: unknown): boolean {
   if (e instanceof TownError) return HALT.has(e.code);
   // The Town API itself is down: nothing to blame on the task.
@@ -47,6 +50,8 @@ export function explain(e: unknown): string {
   if (e instanceof TownError) {
     if (e.code === "budget_exhausted") return BUDGET_USED_UP;
     if (e.code === "emergency_stop") return "Stopped: the emergency stop or a kill switch is on.";
+    if (e.code === "model_unavailable") return `The models can't be used right now: ${e.message.replace(/^.*model_unavailable /, "")}`;
+    if (e.code === "project_budget_used_up") return "this project's own budget has no room for the next step. Raise the project's budget and send the task back to \"ready\", or leave it.";
     if (e.code === "model_failed") return `The model call failed: ${e.message}`;
     if (e.code === "task_limit_reached") return "Stopped: this task used up its own allowance of model calls or spend (TASK_MAX_CALLS / TASK_MAX_USD), so it waits for you instead of using more of the monthly budget. Its work so far is on the task; send it back to \"ready\" to give it a fresh allowance.";
     if (e.code === "awaiting_owner_approval") return "Waiting for your approval in the inbox before starting (the task needs an approval gate).";
@@ -60,6 +65,8 @@ export async function workPass(
   log: (line: string) => void,
   opts: {
     only?: string; skip?: ReadonlySet<string>; onFail?: (taskId: string) => void; onWait?: (taskId: string) => void;
+    /** A task, review or Townhall step went well: its earlier failures no longer count. */
+    onDone?: (id: string) => void;
     /** Hiccups per task so far (kept by the caller across passes); after MAX_RETRIES the task is parked, not retried. */
     retries?: Map<string, number>;
     /** Name of the agent in the researcher's place, when it is one hired for another department. */
@@ -77,6 +84,7 @@ export async function workPass(
       try {
         const r = await run(town, t.id);
         opts.retries?.delete(t.id);
+        opts.onDone?.(t.id);
         out.costUsd += r.costUsd;
         out.did++;
         for (const line of r.log) log(`  ${line}`);
@@ -128,12 +136,20 @@ export async function workPass(
     if ((opts.only && t.id !== opts.only) || opts.skip?.has(t.id)) continue;
     log(`Auditor: reviewing "${t.title}"...`);
     try {
-      const r = await runReview(auditor!, t.id);
+      // Without waiting: a review that needs Claude while the budget is used up is tried again
+      // later, and the reviews after it (some need no model at all) go ahead now.
+      const r = await runReview(auditor!.hasty ?? auditor!, t.id);
+      opts.onDone?.(t.id);
       out.costUsd += r.costUsd;
       out.did++;
       log(`  Verdict: ${r.verdict}. ${r.notes}`);
       for (const i of r.issues) log(`  - ${i}`);
     } catch (e) {
+      if (e instanceof TownError && PASSES.has(e.code)) {
+        log(`  ${explain(e)} This review waits; the next one goes ahead.`);
+        opts.onFail?.(t.id);
+        continue;
+      }
       log(`  ${explain(e)}`);
       if (isHalt(e)) return { ...out, halted: explain(e) };
       // A review cannot be "blocked"; try again later instead of in a tight loop.
@@ -153,6 +169,7 @@ export async function workPass(
       log(`${label} "${m.title}"...`);
       try {
         const r = await step(town, m.id);
+        opts.onDone?.(m.id);
         out.costUsd += r.costUsd;
         out.did++;
         log(`  ${r.did}. Cost: $${r.costUsd.toFixed(4)}`);

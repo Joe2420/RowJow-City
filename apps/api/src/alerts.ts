@@ -22,6 +22,16 @@ const USED_UP = 0.97;
 const QUEUED = ["the daily limit for automatic tasks is reached", "the month's model budget is ahead of pace"];
 const many = (n: number, one: string, more: string) => (n === 1 ? one : `${n} ${more}`);
 
+/** Why the agents wait on the model provider, and what the owner can do about it. */
+const PROVIDER: Record<string, { title: string; detail: string }> = {
+  credit: { title: "The agents wait: no model credit left", detail: "The Anthropic account has no credit, or reached its own spend limit. Add credit or raise the limit in the Anthropic Console; the agents go on by themselves." },
+  key: { title: "The agents wait: the model key is refused", detail: "Anthropic doesn't accept the Town's key. Put a working ANTHROPIC_API_KEY in .env and restart the Town." },
+  model: { title: "The agents wait: a model is gone", detail: "Anthropic doesn't know a model that the Town asks for. Check the AGENT_MODEL lines in .env." },
+  busy: { title: "The models have been too busy for a while", detail: "Nothing for you to do. The agents keep asking and go on by themselves." },
+  offline: { title: "The models can't be reached", detail: "Check the internet connection. The agents keep asking and go on by themselves." },
+};
+const PASSING = ["busy", "offline"]; // normal for a moment: only told when it lasts
+
 export async function townAlerts(db: Db, stopFile: string): Promise<Alert[]> {
   const out: Alert[] = [];
   const stop = await readStop(db, stopFile);
@@ -35,6 +45,18 @@ export async function townAlerts(db: Db, stopFile: string): Promise<Alert[]> {
     out.push({ id: "backup", level: "urgent", title: "The last backup failed", detail: `${backup.error || "No reason was recorded."} The Town tries again every hour.`, open: { kind: "settings" } });
   }
 
+  // Per model, whether its latest answer was "not for anyone", and since when it has been that way.
+  const down = (await db.query<{ cause: string; since: string; lasting: boolean }>(
+    `WITH calls AS (SELECT seq_no, occurred_at, outcome, args_summary->>'model' AS model, args_summary->>'provider' AS cause
+                      FROM audit_events WHERE action = 'gateway.model.invoke' AND outcome IN ('succeeded', 'failed') AND occurred_at > now() - interval '1 day'),
+          latest AS (SELECT DISTINCT ON (model) model, cause FROM calls ORDER BY model, seq_no DESC),
+          began AS (SELECT l.cause, min(c.occurred_at) AS since FROM latest l JOIN calls c ON c.model IS NOT DISTINCT FROM l.model AND c.cause IS NOT NULL
+                      AND c.seq_no > COALESCE((SELECT max(k.seq_no) FROM calls k WHERE k.model IS NOT DISTINCT FROM l.model AND k.cause IS NULL), 0)
+                     WHERE l.cause IS NOT NULL GROUP BY l.cause)
+     SELECT cause, since::text AS since, since < now() - interval '30 minutes' AS lasting FROM began`)).rows
+    .filter((d) => PROVIDER[d.cause] && (d.lasting || !PASSING.includes(d.cause)));
+  for (const d of down) out.push({ id: `provider:${d.cause}:${d.since}`, level: PASSING.includes(d.cause) ? "warn" : "urgent", ...PROVIDER[d.cause]!, open: { kind: "settings" } });
+
   const approvals = (await db.query<{ n: number; last: string | null }>(
     "SELECT count(*)::int AS n, max(created_at)::text AS last FROM approval_requests WHERE status = 'pending' AND expires_at > now()")).rows[0]!;
   if (approvals.n) out.push({ id: `approvals:${approvals.last}`, level: "warn", title: many(approvals.n, "A request needs your OK", "requests need your OK"), detail: "The work behind it waits until you decide.", open: { kind: "hall" } });
@@ -44,6 +66,7 @@ export async function townAlerts(db: Db, stopFile: string): Promise<Alert[]> {
       WHERE p.decision = 'pending' AND NOT (p.waiting_reason = ANY($2)) AND ((m.status = 'open' AND m.called_by <> $1) OR (m.status = 'closed' AND m.called_by = $1))`, [AUTOPILOT, QUEUED])).rows[0]!;
   if (waiting.n) out.push({ id: `townhall:${waiting.last}`, level: "warn", title: many(waiting.n, "A Townhall decision waits for you", "Townhall decisions wait for you"), detail: "The Townhall didn't decide this by itself.", open: { kind: "hall" } });
 
+  let broke = false;
   const budgets = (await db.query<{ scope_type: string; scope_id: string; currency: string; spent: number; lim: number; warn: number; month: string }>(
     `SELECT scope_type, scope_id, currency, (spent_actual + committed)::float AS spent, limit_amount::float AS lim, warn_at_pct AS warn, to_char(now(), 'YYYY-MM') AS month
        FROM budgets WHERE status = 'active' AND limit_amount > 0 AND (period <> 'monthly' OR period_start >= date_trunc('month', now() AT TIME ZONE 'utc')::date)`)).rows;
@@ -54,11 +77,21 @@ export async function townAlerts(db: Db, stopFile: string): Promise<Alert[]> {
     const sym = b.currency === "USD" ? "$" : "€";
     const used = `${sym}${b.spent.toFixed(2)} of ${sym}${b.lim.toFixed(2)} this month.`;
     const full = share >= USED_UP;
+    if (full && b.scope_type === "provider") broke = true;
     out.push({
       id: `budget:${b.scope_type}:${b.scope_id}:${b.month}:${b.lim}:${full ? "full" : "warn"}`, level: "warn",
       title: full ? `The ${name} is used up` : `${Math.round(share * 100)}% of the ${name} is used`,
       detail: full ? `${used} Paid work waits until next month, or until you change the limit.` : used, open: { kind: "settings" },
     });
+  }
+
+  // Work that should take minutes and got nowhere for a day. With the budget or the models gone, that is the reason and already said.
+  if (!broke && !down.length && !stop.globalStop && !stop.stopFile) {
+    const hall = (await db.query<{ id: string }>("SELECT id FROM townhall_meetings WHERE status IN ('preparing', 'auditing') AND created_at < now() - interval '1 day' LIMIT 1")).rows[0];
+    if (hall) out.push({ id: `hall-stuck:${hall.id}`, level: "warn", title: "The Townhall has been stuck for over a day", detail: "No new Townhall starts until this one is done. Check that the agents are running, or cancel it.", open: { kind: "hall" } });
+    const late = (await db.query<{ id: string; title: string; n: number }>(
+      "SELECT id, title, count(*) OVER ()::int AS n FROM tasks WHERE status = 'review' AND updated_at < now() - interval '1 day' ORDER BY updated_at LIMIT 1")).rows[0];
+    if (late) out.push({ id: `review-stuck:${late.id}:${late.n}`, level: "warn", title: many(late.n, "A report has waited over a day for the Auditor", "reports have waited over a day for the Auditor"), detail: `The oldest: ${late.title}`, open: { kind: "task", id: late.id } });
   }
 
   const blocked = (await db.query<{ id: string; title: string; status_note: string; at: string }>(

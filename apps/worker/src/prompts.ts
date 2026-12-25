@@ -16,7 +16,7 @@ export const PLAN_SCHEMA = {
   },
 } as const;
 
-export const PICK_SYSTEM = `You choose which search results to read for a research brief. Prefer primary, recent and authoritative pages and a spread of viewpoints; skip duplicates, link farms, forums and pages that only sell something. Return the numbers of the results to read, best first.`;
+export const PICK_SYSTEM = `You choose which search results to read for a research brief. Prefer primary, recent and authoritative pages and a spread of viewpoints; skip duplicates, link farms, forums and pages that only sell something. When the brief compares products or tools, prefer independent reviews, official documentation and open-source project pages: a company's own blog that ranks its own product first is an advert, so pick at most one such page. Return the numbers of the results to read, best first.`;
 
 export const PICK_SCHEMA = {
   type: "object",

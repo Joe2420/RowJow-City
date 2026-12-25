@@ -33,6 +33,19 @@ const Env = z.object({
    * Empty = reviews use AGENT_MODEL too.
    */
   AGENT_MODEL_REVIEW: z.string().default("claude-sonnet-5-5"),
+  /**
+   * The stronger model for redos of hard work: code the Auditor sent back is written again on it
+   * (see HARD_PURPOSES in routes/gateway.ts). About twice the Opus price, so it is used only where
+   * the main model already fell short. Empty = redos stay on AGENT_MODEL.
+   */
+  AGENT_MODEL_STRONG: z.string().default("claude-fable-5-2"),
+  /**
+   * The free local model (OLLAMA_URL / OLLAMA_MODEL) does the first try of basic work: research plans,
+   * picking sources, research reports and finance reports (LOCAL_FIRST_PURPOSES). "off" = Claude does it.
+   */
+  AGENT_LOCAL: z.enum(["on", "off"]).default("on"),
+  /** Let the local model also write first drafts of reports (off: qwen3:8b reports were poor in a real test). */
+  AGENT_LOCAL_WRITING: z.enum(["on", "off"]).default("off"),
   /** Self-hosted SearXNG for web search, e.g. http://127.0.0.1:8888. Empty = no search. */
   SEARXNG_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)),
   /**

@@ -53,6 +53,26 @@ export class ModelUnavailable extends Error {
   }
 }
 
+/** Why the provider answers nobody: no money left, key refused, model gone, too busy, or no connection. */
+export type ProviderCause = "credit" | "key" | "model" | "busy" | "offline";
+const SPEND_CODES = new Set(["enforced_spend_limit_reached", "contract_spend_limit_reached", "linked_organization_spend_limit_reached", "linked_organization_billing_unavailable"]);
+
+/**
+ * Whether a failed call means that no agent can work for now, in plain words.
+ * Null when it may be about this one request (too long, a one-off error, a
+ * timeout): then the task is tried again and parked, as for any other failure.
+ */
+export function providerProblem(e: unknown): { cause: ProviderCause; detail: string } | null {
+  if (e instanceof Anthropic.APIConnectionTimeoutError) return null;
+  if (e instanceof Anthropic.APIConnectionError) return { cause: "offline", detail: "Anthropic can't be reached. Is the internet on?" };
+  if (!(e instanceof Anthropic.APIError)) return null;
+  if (e.status === 402 || e.type === "billing_error" || SPEND_CODES.has(e.errorCode ?? "")) return { cause: "credit", detail: "The Anthropic account has no credit left, or reached its own spend limit." };
+  if (e.status === 401 || e.status === 403) return { cause: "key", detail: "Anthropic refused the Town's API key." };
+  if (e.status === 404) return { cause: "model", detail: "Anthropic doesn't know the model that the Town asked for." };
+  if (e.status === 429 || e.status === 529 || e.type === "overloaded_error") return { cause: "busy", detail: "Anthropic is too busy to answer right now." };
+  return null;
+}
+
 /** Models that take server-side fallbacks (a safety decline is retried on another model inside the call). */
 const HAS_SERVER_FALLBACK = /^claude-(opus-5-5|opus-5|sonnet-5-5|fable-5)/;
 

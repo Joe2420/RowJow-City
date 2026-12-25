@@ -12,7 +12,8 @@ import { requireAgent } from "../auth.js";
 import { withTransaction, type Db } from "../db.js";
 import { loadPolicyInput } from "../facts.js";
 import { activeLessons, recordUses, withLessons } from "../lessons.js";
-import { ModelUnavailable, type ModelResult } from "../gateway/model.js";
+import { ModelUnavailable, providerProblem, type ModelResult } from "../gateway/model.js";
+import { LocalDown } from "../gateway/local.js";
 import { brief } from "../department-draft.js";
 import { BUILT_IN } from "../departments.js";
 import { GatewayError } from "../gateway/web.js";
@@ -46,6 +47,45 @@ export function modelFor(purpose: string, cfg: { AGENT_MODEL_LIGHT?: string | un
   if (cfg.AGENT_MODEL_LIGHT && LIGHT_PURPOSES.has(purpose)) return cfg.AGENT_MODEL_LIGHT;
   if (cfg.AGENT_MODEL_REVIEW && REVIEW_PURPOSES.has(purpose)) return cfg.AGENT_MODEL_REVIEW;
   return undefined;
+}
+
+/**
+ * Basic work the free local model tries first (joe, 24 Dec 2026): planning searches and picking
+ * sources. A real test on the owner's PC (24 Dec) showed qwen3:8b writing poor reports (claims its
+ * sources didn't support, ads taken as facts, the same answer in every section), so writing stays on
+ * Claude unless AGENT_LOCAL_WRITING=on (for a stronger local model later). The Auditor still reviews
+ * every hand-in on Claude, and once it has sent a task's work back, the redo is written on Claude.
+ */
+export const LOCAL_FIRST_PURPOSES: ReadonlySet<string> = new Set(["plan", "pick sources"]);
+/** Writing the local model may do too, only with AGENT_LOCAL_WRITING=on. */
+export const LOCAL_WRITING_PURPOSES: ReadonlySet<string> = new Set(["write report", "revise report", "write finance report"]);
+/** Hard work: code. Once the Auditor has sent it back, the redo is written on the stronger model. */
+export const HARD_PURPOSES: ReadonlySet<string> = new Set(["plan code change", "write code change", "fix code change"]);
+
+export interface Route {
+  /** Try the free local model first. */
+  local: boolean;
+  /** The Claude model to use (or fall back to): undefined = the main model. */
+  claude: string | undefined;
+  why: string;
+}
+
+/**
+ * Who does one step. `sentBack` is how many of this task's hand-ins came before this call, so 0 is a
+ * first try and 1 or more is a redo after the Auditor (or the owner) sent the work back.
+ */
+export function routeFor(
+  purpose: string, sentBack: number,
+  cfg: { AGENT_MODEL_LIGHT?: string | undefined; AGENT_MODEL_REVIEW?: string | undefined; AGENT_MODEL_STRONG?: string | undefined; AGENT_LOCAL_WRITING?: string | undefined; localEnabled: boolean },
+): Route {
+  const claude = modelFor(purpose, cfg);
+  if (REVIEW_PURPOSES.has(purpose)) return { local: false, claude, why: "review" };
+  if (LOCAL_FIRST_PURPOSES.has(purpose) || (cfg.AGENT_LOCAL_WRITING === "on" && LOCAL_WRITING_PURPOSES.has(purpose))) {
+    if (sentBack === 0 && cfg.localEnabled) return { local: true, claude, why: "first try, basic work" };
+    return { local: false, claude, why: sentBack ? "redo after the work was sent back" : "no local model" };
+  }
+  if (HARD_PURPOSES.has(purpose) && sentBack > 0 && cfg.AGENT_MODEL_STRONG) return { local: false, claude: cfg.AGENT_MODEL_STRONG, why: "redo of hard work" };
+  return { local: false, claude, why: "main model" };
 }
 
 const ModelBody = z.object({
@@ -82,7 +122,7 @@ export async function taskFor(db: pg.PoolClient | Db, agentId: string, taskId: s
  * A task's own allowance: how many paid or outbound gateway calls it has made, and what its model
  * calls cost, since the owner last moved it. Past either limit the call is refused, so a task that
  * keeps going round (a review that never passes, a step that keeps failing) stops and waits for
- * the owner instead of spending the month's budget.
+ * the owner instead of spending the month's budget. Asking while the model provider is down doesn't count.
  */
 export async function taskAllowance(db: pg.PoolClient | Db, taskId: string, limits: { maxCalls: number; maxUsd: number }): Promise<{ calls: number; usd: number; over: boolean }> {
   const r = await db.query<{ calls: number; usd: string }>(
@@ -91,7 +131,8 @@ export async function taskAllowance(db: pg.PoolClient | Db, taskId: string, limi
         WHERE target_type = 'task' AND target_id = $1 AND action = 'task.transition' AND actor_type = 'owner' AND outcome = 'succeeded')
      SELECT (SELECT count(*)::int FROM audit_events, since
               WHERE target_type = 'task' AND target_id = $1 AND occurred_at > since.at
-                AND action IN ('gateway.model.invoke', 'gateway.web.search', 'gateway.web.fetch') AND outcome IN ('succeeded', 'failed')) AS calls,
+                AND action IN ('gateway.model.invoke', 'gateway.web.search', 'gateway.web.fetch') AND outcome IN ('succeeded', 'failed')
+                AND NOT args_summary ? 'provider') AS calls,
             (SELECT COALESCE(sum(amount), 0) FROM cost_entries, since
               WHERE task_id = $1::uuid AND kind = 'actual' AND occurred_at > since.at) AS usd`,
     [taskId],
@@ -144,7 +185,7 @@ export async function authorise(
     ...(req.costUsd !== undefined ? { costEstimate: req.costUsd } : {}),
     projectId: req.target.projectId, provider: req.provider ?? null,
   }, stopFile);
-  const cur = await tx.query<{ id: string; currency: string }>("SELECT id, currency FROM budgets WHERE id = ANY($1::uuid[])", [input.budgets.map((b) => b.id)]);
+  const cur = await tx.query<{ id: string; currency: string; scope_type: string }>("SELECT id, currency, scope_type FROM budgets WHERE id = ANY($1::uuid[])", [input.budgets.map((b) => b.id)]);
   const currency = new Map(cur.rows.map((r) => [r.id, r.currency]));
   // Express every budget in USD for the check (the estimate is in USD).
   const budgets = input.budgets.map((b) => {
@@ -154,7 +195,13 @@ export async function authorise(
   });
   const decision = checkPolicy({ ...input, budgets });
   if (decision.outcome !== "allow") {
-    const reason = decision.outcome === "deny" ? decision.reason : "needs_approval";
+    let reason: string = decision.outcome === "deny" ? decision.reason : "needs_approval";
+    // Only this project is out of money: that is about its own work, so the agent goes on with its other tasks.
+    if (reason === "budget_exhausted") {
+      const ofProject = new Set(cur.rows.filter((r) => r.scope_type === "project").map((r) => r.id));
+      const rest = checkPolicy({ ...input, budgets: budgets.filter((b) => !ofProject.has(b.id)) });
+      if (rest.outcome !== "deny") reason = "project_budget_used_up";
+    }
     await recordAudit(tx, { actorType: "agent", actorId: agentId, action: `gateway.${req.capability}`, targetType: req.target.type, targetId: req.target.id, args: { reason }, outcome: "refused" });
     return { ok: false, reason };
   }
@@ -162,11 +209,11 @@ export async function authorise(
 }
 
 export function refuse(reply: FastifyReply, reason: string) {
-  const status = reason === "task_not_found_or_not_yours" ? 404 : reason === "budget_exhausted" || reason === "emergency_stop" || reason === "task_limit_reached" ? 409 : 403;
+  const status = reason === "task_not_found_or_not_yours" ? 404 : reason === "budget_exhausted" || reason === "project_budget_used_up" || reason === "emergency_stop" || reason === "task_limit_reached" ? 409 : 403;
   return reply.code(status).send({ error: reason });
 }
 
-export function gatewayRoutes({ config, db, model, search, fetchPage, tracer }: AppDeps): FastifyPluginAsync {
+export function gatewayRoutes({ config, db, model, local, search, fetchPage, tracer }: AppDeps): FastifyPluginAsync {
   const usdPerEur = config.USD_PER_EUR;
   const limits = { maxCalls: config.TASK_MAX_CALLS, maxUsd: config.TASK_MAX_USD };
   return async (app) => {
@@ -182,7 +229,59 @@ export function gatewayRoutes({ config, db, model, search, fetchPage, tracer }: 
       const lessons = b.taskId ? await activeLessons(db, agentId, b.purpose) : [];
       const system = withLessons(b.system, lessons);
       const inputChars = system.length + b.messages.reduce((n, m) => n + m.content.length, 0);
-      const routed = modelFor(b.purpose, config);
+      const sentBack = b.taskId && (LOCAL_FIRST_PURPOSES.has(b.purpose) || HARD_PURPOSES.has(b.purpose))
+        ? Number((await db.query<{ n: string }>("SELECT count(*) AS n FROM task_reports WHERE task_id = $1", [b.taskId])).rows[0]?.n ?? 0)
+        : 0;
+      const route = routeFor(b.purpose, sentBack, { ...config, localEnabled: local.enabled });
+
+      // 0. Basic work: the free local model first. Nothing is reserved or spent; the agent's rights and the stop still apply.
+      if (route.local) {
+        if (await local.busy()) return reply.code(503).send({ error: "model_unavailable", detail: "The graphics card is busy with a video render; the local model waits for it." });
+        const pre = await withTransaction(db, async (tx) => {
+          let target: Target | null = null;
+          if (b.taskId) {
+            const on = await taskFor(tx, agentId, b.taskId);
+            target = on ? taskTarget(on.task) : null;
+            if (on && !on.reviewing) {
+              const allowed = await checkAllowance(tx, agentId, "model.invoke", b.taskId, limits);
+              if (!allowed.ok) return allowed;
+            }
+          } else target = await meetingFor(tx, agentId, b.meetingId!);
+          if (!target) return { ok: false as const, reason: "task_not_found_or_not_yours" };
+          return authorise(tx, agentId, config.STOP_FILE, usdPerEur, {
+            capability: "model.invoke", scope: { type: "provider", id: "anthropic" }, payload: { purpose: b.purpose, model: local.model },
+            target, provider: "ollama",
+          });
+        });
+        if (!pre.ok) return refuse(reply, pre.reason);
+        const started = Date.now();
+        try {
+          const r = await local.complete({ system, messages: b.messages, maxTokens: b.maxTokens, effort: b.effort, jsonSchema: b.jsonSchema });
+          await withTransaction(db, async (tx) => {
+            if (b.taskId) await recordUses(tx, lessons, b.taskId);
+            await tx.query(
+              `INSERT INTO cost_entries (kind, agent_id, task_id, meeting_id, provider, model, tokens_in, tokens_out, runtime_ms, amount, currency, source)
+               VALUES ('actual', $1, $2, $3, 'ollama', $4, $5, $6, $7, 0, 'USD', 'local model on the owner''s PC, free')`,
+              [agentId, b.taskId ?? null, b.meetingId ?? null, r.model, r.usage.input_tokens, r.usage.output_tokens, Date.now() - started],
+            );
+            await recordAudit(tx, {
+              actorType: "agent", actorId: agentId, action: "gateway.model.invoke", targetType: b.taskId ? "task" : "townhall", targetId: (b.taskId ?? b.meetingId)!,
+              args: { purpose: b.purpose, model: r.model, local: true, ...(lessons.length ? { lessons: lessons.map((l) => l.id) } : {}), costUsd: 0, tokensOut: r.usage.output_tokens },
+              outcome: "succeeded",
+            });
+          });
+          if (tracer.enabled) tracer.record({ agentId, taskId: b.taskId ?? null, meetingId: b.meetingId ?? null, purpose: b.purpose, start: started, end: Date.now(), input: { system, messages: b.messages }, model: r.model, usage: { input: r.usage.input_tokens, output: r.usage.output_tokens, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, output: r.text });
+          return { text: r.text, model: r.model, stopReason: r.stopReason, costUsd: 0, local: true };
+        } catch (e) {
+          // Not there, or no usable answer: say so in the log, then do the step on Claude as before.
+          await recordAudit(db, {
+            actorType: "agent", actorId: agentId, action: "gateway.model.invoke", targetType: b.taskId ? "task" : "townhall", targetId: (b.taskId ?? b.meetingId)!,
+            args: { purpose: b.purpose, model: local.model, local: true, costUsd: 0, error: (e as Error).message, fallback: route.claude ?? model.model, ...(e instanceof LocalDown ? { provider: "local_down" } : {}) },
+            outcome: "failed",
+          });
+        }
+      }
+      const routed = route.claude;
       // Worst case: a decline on a cheaper routed model (Haiku or Sonnet) is done again on the main model.
       const estimate = upperBoundUsd(model.model, inputChars, b.maxTokens) + (routed ? upperBoundUsd(routed, inputChars, b.maxTokens) : 0);
 
@@ -214,6 +313,7 @@ export function gatewayRoutes({ config, db, model, search, fetchPage, tracer }: 
       const started = Date.now();
       let result: Awaited<ReturnType<typeof model.complete>> | null = null;
       let failure: string | null = null;
+      let down: ReturnType<typeof providerProblem> = null;
       /** Declined calls are billed too; they are booked alongside the answer. */
       const declined: Array<{ model: string; usage: ModelResult["usage"] }> = [];
       const ask = (m: string | undefined) => model.complete({ system, messages: b.messages, maxTokens: b.maxTokens, effort: b.effort, jsonSchema: b.jsonSchema, model: m, cacheChars: b.cacheChars });
@@ -223,7 +323,8 @@ export function gatewayRoutes({ config, db, model, search, fetchPage, tracer }: 
           failure = null;
           break;
         } catch (e) {
-          failure = e instanceof ModelUnavailable ? e.message : `Model call failed: ${(e as Error).message}`;
+          down = providerProblem(e);
+          failure = down ? down.detail : e instanceof ModelUnavailable ? e.message : `Model call failed: ${(e as Error).message}`;
           if (e instanceof ModelUnavailable && e.spent) declined.push(e.spent);
           // Only a safety decline on the cheaper routed model moves the step up to the main model.
           if (!(m && e instanceof ModelUnavailable && e.refusal)) break;
@@ -261,7 +362,7 @@ export function gatewayRoutes({ config, db, model, search, fetchPage, tracer }: 
         }
         await recordAudit(tx, {
           actorType: "agent", actorId: agentId, action: "gateway.model.invoke", targetType: b.taskId ? "task" : "townhall", targetId: (b.taskId ?? b.meetingId)!,
-          args: { purpose: b.purpose, model: result?.model ?? routed ?? model.model, ...(lessons.length ? { lessons: lessons.map((l) => l.id) } : {}), ...(declined.length ? { declinedOn: declined.map((d) => d.model) } : {}), costUsd: Number(actual.toFixed(6)), tokensOut: result?.usage.output_tokens ?? 0, ...(failure ? { error: failure } : {}) },
+          args: { purpose: b.purpose, model: result?.model ?? routed ?? model.model, ...(lessons.length ? { lessons: lessons.map((l) => l.id) } : {}), ...(declined.length ? { declinedOn: declined.map((d) => d.model) } : {}), costUsd: Number(actual.toFixed(6)), tokensOut: result?.usage.output_tokens ?? 0, ...(failure ? { error: failure } : {}), ...(down ? { provider: down.cause } : {}) },
           outcome: result ? "succeeded" : "failed",
         });
       });
@@ -273,6 +374,8 @@ export function gatewayRoutes({ config, db, model, search, fetchPage, tracer }: 
         if (result) tracer.record({ ...base, model: result.model, usage: usage(result.usage), costUsd: costUsd(result.model, result.usage), output: result.text });
         else tracer.record({ ...base, model: routed ?? model.model, usage: { input: 0, output: 0 }, costUsd: 0, error: failure });
       }
+      // The provider answers nobody: the agent waits and asks again, and nothing is wrong with its task.
+      if (down) return reply.code(503).send({ error: "model_unavailable", detail: down.detail });
       if (!result) return reply.code(502).send({ error: "model_failed", detail: failure });
       return { text: result.text, model: result.model, stopReason: result.stopReason, costUsd: Number(actual.toFixed(6)) };
     });
@@ -331,17 +434,21 @@ export function gatewayRoutes({ config, db, model, search, fetchPage, tracer }: 
 
     // ---- Task context, sources and reports --------------------------------
     // Work waiting for this agent: tasks it leads or is assigned (open), or reviews (auditors).
+    // Work of a project that is paused or has spent its budget is held back: offered, it would only be
+    // refused, and an agent stops at a refusal, so all its other tasks would wait behind it.
+    const heldBack = `EXISTS (SELECT 1 FROM kill_switches k WHERE k.active AND k.scope_type = 'project' AND k.scope_id = project_id::text)
+        OR EXISTS (SELECT 1 FROM budgets b WHERE b.status = 'active' AND b.hard_stop AND b.scope_type = 'project' AND b.scope_id = project_id::text AND b.spent_actual >= b.limit_amount)`;
     app.get("/tasks", async (req) => {
       const agentId = me(req);
       const a = await db.query<{ role: string }>("SELECT role FROM agents WHERE id = $1", [agentId]);
       if (a.rows[0]?.role === "auditor") {
         return (await db.query(
-          "SELECT id, title, status FROM tasks WHERE status = 'review' AND NOT ($1 = ANY(assignees)) AND lead_agent_id IS DISTINCT FROM $1 ORDER BY priority, updated_at",
+          `SELECT id, title, status FROM tasks WHERE status = 'review' AND NOT ($1 = ANY(assignees)) AND lead_agent_id IS DISTINCT FROM $1 AND NOT (${heldBack}) ORDER BY priority, updated_at`,
           [agentId],
         )).rows;
       }
       return (await db.query(
-        "SELECT id, title, status FROM tasks WHERE status IN ('assigned','in_progress') AND $1 = ANY(assignees) ORDER BY priority, updated_at",
+        `SELECT id, title, status FROM tasks WHERE status IN ('assigned','in_progress') AND $1 = ANY(assignees) AND NOT (${heldBack}) ORDER BY priority, updated_at`,
         [agentId],
       )).rows;
     });

@@ -1,4 +1,5 @@
 import { loadAgents, loadDepartmentAgents, type AgentsConfig } from "./agents-config.js";
+import { patient, patienceMs } from "./patient.js";
 import { TownError, townClient, type Town } from "./town.js";
 import { BUDGET_USED_UP, explain, workPass, type PassResult } from "./work.js";
 
@@ -14,14 +15,20 @@ import { BUDGET_USED_UP, explain, workPass, type PassResult } from "./work.js";
  */
 const POLL_MS = Math.max(3, Number(process.env.AGENT_POLL_SECONDS ?? 5)) * 1000;
 const HALT_MS = 60_000; // after a stop: check again once a minute
-const BUDGET_MAX_MS = 15 * 60_000; // the budget can stay used up for weeks, and every refusal is written to the audit log
 const RETRY_MS = 10 * 60_000; // a review or model hiccup: try that task again after 10 minutes
+const RETRY_MAX_MS = 24 * 60 * 60_000;
 const WAIT_MS = 30_000; // waiting for the owner's approval: look again every 30 seconds
 
 /** How long to wait after the nth halt in a row. A used-up budget is asked about less and less often. */
 export function haltWait(reason: string, times: number): number {
-  return reason === BUDGET_USED_UP ? Math.min(BUDGET_MAX_MS, HALT_MS * 2 ** (times - 1)) : HALT_MS;
+  return reason === BUDGET_USED_UP ? patienceMs(times) : HALT_MS;
 }
+
+/**
+ * How long to leave one item after its nth failure in a row: 10 minutes, then four times longer each
+ * time, up to a day. A review or a Townhall can't be parked like a task, and every try is paid again.
+ */
+export const retryWait = (times: number): number => Math.min(RETRY_MAX_MS, RETRY_MS * 4 ** (times - 1));
 
 const stamp = () => new Date().toLocaleTimeString("en-GB", { hour12: false });
 const log = (line: string) => console.log(`[agents ${stamp()}] ${line}`);
@@ -36,7 +43,7 @@ type PassOpts = NonNullable<Parameters<typeof workPass>[3]>;
 export interface Hired { name: string; town: Town }
 
 /** The hired agents' waiting work, one agent after the other. Halted only when every one of them is. */
-export async function departmentPass(hired: Hired[], say: (line: string) => void, opts: Pick<PassOpts, "skip" | "onFail" | "onWait" | "retries"> = {}): Promise<PassResult> {
+export async function departmentPass(hired: Hired[], say: (line: string) => void, opts: Pick<PassOpts, "skip" | "onFail" | "onWait" | "onDone" | "retries"> = {}): Promise<PassResult> {
   const out: PassResult = { costUsd: 0, did: 0, halted: null };
   const halted: string[] = [];
   for (const h of hired) {
@@ -56,7 +63,7 @@ export async function departmentPass(hired: Hired[], say: (line: string) => void
 }
 
 /** One agent's own waiting work. */
-export async function lanePass(lane: Lane, staff: Staff, say: (line: string) => void, opts: Pick<PassOpts, "skip" | "onFail" | "onWait" | "retries"> & { departments?: Hired[] } = {}): Promise<PassResult> {
+export async function lanePass(lane: Lane, staff: Staff, say: (line: string) => void, opts: Pick<PassOpts, "skip" | "onFail" | "onWait" | "onDone" | "retries"> & { departments?: Hired[] } = {}): Promise<PassResult> {
   const me = staff[lane] ?? null;
   if (!me) return { costUsd: 0, did: 0, halted: null };
   // The Townhall discusses what the others finished, so the Chief of Staff prepares it once nobody has work left.
@@ -78,20 +85,23 @@ export async function lanePass(lane: Lane, staff: Staff, say: (line: string) => 
   });
 }
 
+/** An agent's own line to the Town, which waits out a used-up budget or a model provider that doesn't answer. */
+const client = (apiUrl: string, token: string, who: string): Town => patient(townClient(apiUrl, token), (l) => log(`(${who}) ${l}`));
+
 function staffOf(cfg: AgentsConfig): Staff {
   const apiUrl = process.env.TOWN_API ?? cfg.apiUrl;
   return Object.fromEntries(LANES.map((l) => {
     const key = cfg[l];
-    return [l, key ? townClient(apiUrl, key.token) : null];
+    return [l, key ? client(apiUrl, key.token, l) : null];
   }));
 }
 
 const hiredOf = (cfg: AgentsConfig): Hired[] => {
   const apiUrl = process.env.TOWN_API ?? cfg.apiUrl;
-  return loadDepartmentAgents().map((a) => ({ name: a.name, town: townClient(apiUrl, a.token) }));
+  return loadDepartmentAgents().map((a) => ({ name: a.name, town: client(apiUrl, a.token, a.name) }));
 };
 
-async function runLane(lane: Lane | "departments", retryAt: Map<string, number>, retries: Map<string, number>): Promise<never> {
+async function runLane(lane: Lane | "departments", retryAt: Map<string, number>, retries: Map<string, number>, failed: Map<string, number>): Promise<never> {
   let lastNote = "";
   let halts = 0;
   const note = (s: string) => {
@@ -113,7 +123,12 @@ async function runLane(lane: Lane | "departments", retryAt: Map<string, number>,
       const say = (line: string) => log(`(${lane}) ${line}`);
       const opts = {
         skip: new Set(retryAt.keys()),
-        onFail: (id: string) => retryAt.set(id, Date.now() + RETRY_MS),
+        onFail: (id: string) => {
+          const times = (failed.get(id) ?? 0) + 1;
+          failed.set(id, times);
+          retryAt.set(id, Date.now() + retryWait(times));
+        },
+        onDone: (id: string) => failed.delete(id),
         onWait: (id: string) => retryAt.set(id, Date.now() + WAIT_MS),
         retries,
       };
@@ -144,7 +159,8 @@ export async function serve(): Promise<void> {
   log("Watching for assigned tasks and Townhall meetings. Agents start on their own and work at the same time.");
   const retryAt = new Map<string, number>();
   const retries = new Map<string, number>();
-  await Promise.all(([...LANES, "departments"] as const).map((lane) => runLane(lane, retryAt, retries)));
+  const failed = new Map<string, number>();
+  await Promise.all(([...LANES, "departments"] as const).map((lane) => runLane(lane, retryAt, retries, failed)));
 }
 
 if (process.argv[1]?.match(/serve\.(ts|js)$/)) {

@@ -8,6 +8,7 @@ import { loadConfig } from "./config.js";
 import { createPool } from "./db.js";
 import { settleOpen } from "./paper/desk.js";
 import { BybitPrices } from "./paper/prices.js";
+import { releaseHolds } from "./budgets.js";
 import { autopilotTick } from "./autopilot.js";
 import { judgeLessons } from "./lessons.js";
 import { applyResearchResults } from "./project-fill.js";
@@ -28,6 +29,9 @@ const app = await buildApp({ config, db, backups });
 if (config.API_HOST !== "127.0.0.1" && config.API_HOST !== "localhost" && config.API_HOST !== "::1") {
   app.log.warn(`API_HOST is ${config.API_HOST}: the Town API should listen on localhost only until a hosted deployment is approved.`);
 }
+
+// Money still held for model calls that were cut off when the Town last stopped is free again.
+await releaseHolds(db).then((n) => { if (n) app.log.info(`released the holds of cut-off model calls on ${n} budget(s)`); }).catch((e) => app.log.warn(`budget holds: ${(e as Error).message}`));
 
 await app.listen({ host: config.API_HOST, port: config.API_PORT });
 
