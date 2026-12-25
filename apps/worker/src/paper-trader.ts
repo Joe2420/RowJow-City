@@ -32,11 +32,22 @@ export function fitIdeas(ideas: PaperIdea[], b: PaperBrief): PaperIdea[] {
  * - kept setups first, then by expectancy; never a pattern the Lab remembers as losing; one per coin.
  */
 export const RULE_RR = 2;
+/** A stop closer than the desk's minimum is set this much beyond it. */
+export const RULE_STOP_GAP = 1.05;
 const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const round = (x: number, price: number) => {
   const d = Math.max(2, 5 - Math.floor(Math.log10(Math.abs(price) || 1)));
   return Number(x.toFixed(d));
 };
+
+/** The reason the rule writes with a trade. The Auditor's free check (paper-check.ts) rebuilds it. */
+export function ruleThesis(direction: "long" | "short", average: string, swing: string, rr: number, s: Omit<PaperBrief["setups"][number], "recentExpectancy">): string {
+  const long = direction === "long";
+  return `Rule pick: price ${long ? "above" : "below"} a ${long ? "rising" : "falling"} 24-hour average (${average}); stop beyond the 24-hour ${long ? "low" : "high"} (${swing}), target ${rr}R. Setup record: ${s.trades} trades, win rate ${(s.winRate * 100).toFixed(0)}%, expectancy ${s.expectancy} ${s.unit} (${s.verdict}).`;
+}
+
+/** Every reason the rule gives for leaving a coin alone; keep in step with the skipped.push lines below. */
+export const SKIP_REASON = /^[A-Z0-9]+(?:: (?:no live price\.|not enough hourly candles \(\d+\)\.|no clear trend \(price [\d.e-]+, 24h average [\d.e-]+\); the rule waits\.|price is past the 24-hour (?:low|high)\.|the stop beyond the 24-hour swing would be [\d.]+% away, too wide\.)| (?:long|short): the Lab remembers this as a losing pattern\.)$/;
 
 export function pickByRules(b: PaperBrief): { ideas: PaperIdea[]; skipped: string[] } {
   const skipped: string[] = [];
@@ -64,7 +75,7 @@ export function pickByRules(b: PaperBrief): { ideas: PaperIdea[]; skipped: strin
     const last = c.slice(-24);
     const swing = direction === "long" ? Math.min(...last.map((k) => k[3])) : Math.max(...last.map((k) => k[2]));
     let stop = direction === "long" ? swing * 0.999 : swing * 1.001;
-    const minGap = price * b.rules.minStop * 1.05;
+    const minGap = price * b.rules.minStop * RULE_STOP_GAP;
     if (Math.abs(price - stop) < minGap) stop = direction === "long" ? price - minGap : price + minGap;
     const gap = Math.abs(price - stop);
     if ((direction === "long" && stop >= price) || (direction === "short" && stop <= price)) { skipped.push(`${s.asset}: price is past the 24-hour ${direction === "long" ? "low" : "high"}.`); continue; }
@@ -72,7 +83,7 @@ export function pickByRules(b: PaperBrief): { ideas: PaperIdea[]; skipped: strin
     const target = direction === "long" ? price + rr * gap : price - rr * gap;
     ideas.push({
       asset: s.asset, direction, indicators: s.indicators, stop: round(stop, price), target: round(target, price),
-      thesis: `Rule pick: price ${direction === "long" ? "above" : "below"} a ${direction === "long" ? "rising" : "falling"} 24-hour average (${round(now, price)}); stop beyond the 24-hour ${direction === "long" ? "low" : "high"} (${round(swing, price)}), target ${rr}R. Setup record: ${s.trades} trades, win rate ${(s.winRate * 100).toFixed(0)}%, expectancy ${s.expectancy} ${s.unit} (${s.verdict}).`,
+      thesis: ruleThesis(direction, String(round(now, price)), String(round(swing, price)), rr, s),
     });
   }
   return { ideas, skipped };

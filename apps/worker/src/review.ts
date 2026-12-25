@@ -1,5 +1,6 @@
 import { checkCitations } from "@rowjow/policy";
 import { REVIEW_SCHEMA, REVIEW_SYSTEM, briefText, citedSources, reviewUserPrompt, sourceBlock } from "./prompts.js";
+import { checkPaper } from "./paper-check.js";
 import type { Town } from "./town.js";
 
 export interface ReviewResult { verdict: "accepted" | "changes_requested" | "rejected"; notes: string; issues: string[]; costUsd: number; /** One rule for the author's next tasks, when the work goes back. */ lesson?: string }
@@ -67,9 +68,15 @@ async function reviewPaper(town: Town, taskId: string, task: { title: string; pu
     return { verdict: "accepted", notes: "No paper trades were opened, so there was nothing to check.", issues: [], costUsd: 0 };
   }
   const brief = await town.paperBrief(taskId);
+  // The desk picks by a fixed rule in code, so code can check it. The model is only asked about what that cannot confirm.
+  const open = checkPaper(brief, report.body_md);
+  if (!open.length) {
+    const trades = brief.mine.map((p) => `${p.asset} ${p.direction}`).join(", ");
+    return { verdict: "accepted", notes: `Checked by fixed rules, without a model: ${trades}. Each setup was on the Lab's list, trend, stop and target follow the desk's rule at the prices of that moment, and the note is paper only.`, issues: [], costUsd: 0 };
+  }
   const setups = brief.setups.map((s) => `- ${s.asset} | ${s.indicators} | ${s.verdict} | ${s.trades} trades, expectancy ${s.expectancy} ${s.unit}`).join("\n");
   const markets = brief.markets.map((m) => `${m.asset}: candles 1h ${JSON.stringify(m.candles1h.slice(-48))}`).join("\n");
-  const user = `${briefText(task)}\n\nThe Lab's setups:\n<setups>\n${setups || "(none)"}\n</setups>\n\nRecent prices:\n<markets>\n${markets || "(none)"}\n</markets>\n\nHand-in under review:\n<report>\n${report.body_md}\n</report>`;
+  const user = `${briefText(task)}\n\nThe fixed checks could not confirm these points, so look at them first:\n<unconfirmed>\n${open.map((x) => `- ${x}`).join("\n")}\n</unconfirmed>\n\nThe Lab's setups:\n<setups>\n${setups || "(none)"}\n</setups>\n\nRecent prices:\n<markets>\n${markets || "(none)"}\n</markets>\n\nHand-in under review:\n<report>\n${report.body_md}\n</report>`;
   const r = await town.model({ taskId, purpose: "paper desk review", system: PAPER_REVIEW_SYSTEM, user, maxTokens: 3000, effort: "medium", jsonSchema: REVIEW_SCHEMA as unknown as Record<string, unknown> });
   return { ...(JSON.parse(r.text) as Omit<ReviewResult, "costUsd">), costUsd: r.costUsd };
 }

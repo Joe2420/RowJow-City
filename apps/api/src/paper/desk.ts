@@ -3,7 +3,7 @@ import { recordAudit } from "../audit.js";
 import { withTransaction, type Db, type Queryable } from "../db.js";
 import { readStop } from "../stop.js";
 import { transitionTask } from "../routes/tasks.js";
-import { DESK_RULES, deskStats, playbookShadow, settle, type Candle } from "./engine.js";
+import { DESK_RULES, candidateSetups, deskStats, playbookShadow, settle, type Candle } from "./engine.js";
 import { PriceError, type PriceSource } from "./prices.js";
 
 /** Database side of the paper desk: positions, closes, and the background settle pass. */
@@ -39,6 +39,26 @@ export async function taskPositions(db: Queryable, taskId: string): Promise<Posi
 export async function allStats(db: Queryable) {
   const r = await db.query<{ r: string }>("SELECT r FROM paper_closes");
   return deskStats(r.rows.map((x) => Number(x.r)));
+}
+
+/** The playbook the Lab had at that moment. */
+async function playbookAt(db: Queryable, at: Date): Promise<Playbook | null> {
+  const r = await db.query<{ playbook: Playbook }>("SELECT playbook FROM trading_lab_playbooks WHERE created_at <= $1 ORDER BY id DESC LIMIT 1", [at]);
+  return r.rows[0]?.playbook ?? null;
+}
+
+const HOUR = 3_600_000;
+/** For the Auditor: the Lab's record of a trade's setup and the 48 hourly candles, as they were when the trade opened. */
+export async function tradeEvidence(db: Queryable, prices: PriceSource, p: PositionRow) {
+  const s = candidateSetups(await playbookAt(db, p.opened_at)).find((x) => x.asset === p.asset && x.indicators === p.indicators);
+  const hour = Math.floor(p.opened_at.getTime() / HOUR) * HOUR;
+  // No prices = no evidence: the Auditor then cannot confirm the trade by code.
+  const candles = prices.enabled ? await prices.candles(p.symbol, 60, { start: hour - 47 * HOUR, limit: 48 }).catch(() => []) : [];
+  return {
+    positionId: p.id,
+    setup: s ? { asset: s.asset, indicators: s.indicators, verdict: s.verdict, trades: s.trades, winRate: s.winRate, expectancy: s.expectancy, recentExpectancy: s.recentExpectancy, unit: s.unit } : null,
+    candles1h: candles.filter((c) => c.t <= hour).map((c): [number, number, number, number, number] => [c.t, c.o, c.h, c.l, c.c]),
+  };
 }
 
 export async function latestPlaybook(db: Queryable): Promise<Playbook | null> {

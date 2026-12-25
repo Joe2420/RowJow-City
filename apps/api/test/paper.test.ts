@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Playbook, SetupScore, Trade } from "@rowjow/trading-lab";
 import type { ModelClient } from "../src/gateway/model.js";
 import { checkIdea, playbookShadow, settle, symbolFor, type Candle } from "../src/paper/engine.js";
-import { settleOpen } from "../src/paper/desk.js";
+import { settleOpen, taskPositions, tradeEvidence } from "../src/paper/desk.js";
 import type { PriceSource } from "../src/paper/prices.js";
 import { setupResearchDepartment } from "../src/setup-research.js";
 import { townClient } from "../../worker/src/town.js";
@@ -45,7 +45,9 @@ const prices: PriceSource = {
     const d = interval === 60 ? (trend[symbol] ?? 0) : 0;
     return Array.from({ length: n }, (_, i) => {
       const c = p * (1 - (d * (n - 1 - i)) / Math.max(1, n - 1));
-      return { t: now - (opts.limit - i) * interval * 60_000, o: c, h: c * 1.01, l: c * 0.99, c };
+      // Like the exchange: the last candle is the one still running.
+      const step = interval * 60_000;
+      return { t: (Math.floor(now / step) - (n - 1 - i)) * step, o: c, h: c * 1.01, l: c * 0.99, c };
     });
   },
 };
@@ -169,7 +171,19 @@ describe("Phase 7: Trading OS paper desk", () => {
     expect(d.report.body_md).toMatch(/Paper only/);
     // SOL is falling, but a short there is a losing pattern the Lab remembers: the rule never proposes it.
     expect(d.report.body_md).toMatch(/SOLUSDT short: the Lab remembers this as a losing pattern/);
-    expect(auditorSaw).toContain("BTCUSDT | ROWJOW 30min | keep");
+    // The desk's trades follow its fixed rule, so the Auditor approves them in code, for free.
+    expect(auditorSaw).toBe("");
+    expect(JSON.stringify(d)).toContain("Checked by fixed rules, without a model: BTCUSDT long");
+    const paid = await ctx.ownerDb.query("SELECT 1 FROM audit_events WHERE action = 'model.invoke' AND target_id = $1", [id]);
+    expect(paid.rowCount).toBe(0);
+
+    // The evidence is the Lab's record from when the trade opened: a playbook written later changes nothing.
+    const newer = await ctx.ownerDb.query<{ id: string }>("INSERT INTO trading_lab_playbooks (trades_seen, playbook, created_at) VALUES (99, $1, now() + interval '1 hour') RETURNING id", [JSON.stringify({ ...PLAYBOOK, keep: [] })]);
+    const [mine] = await taskPositions(ctx.ownerDb, id);
+    const seen = await tradeEvidence(ctx.ownerDb, prices, mine!);
+    await ctx.ownerDb.query("DELETE FROM trading_lab_playbooks WHERE id = $1", [newer.rows[0]!.id]);
+    expect(seen.setup).toMatchObject({ asset: "BTCUSDT", indicators: "ROWJOW 30min", trades: 30 });
+    expect(seen.candles1h.at(-1)![0]).toBeLessThanOrEqual(mine!.opened_at.getTime());
 
     let desk = (await owner("GET", "/api/paper/desk")).json();
     expect(desk.open).toHaveLength(1);

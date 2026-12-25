@@ -7,6 +7,18 @@ export interface Agent {
   id: string; display_name: string; role: string; department_id: string | null; status: string;
   mission: string; parent_agent_id: string | null; runtime_agent_id: string | null;
 }
+export interface AgentRight { capability: string; description: string; gate: string | null; scope: string | null; scopeType: string | null; scopeId: string | null; grantId: string | null }
+export interface AgentProfile {
+  results: { finished: number; reviewed: number; back: number; costUsd: number; reviewsDone: number; reviewsBack: number };
+  weeks: { week: string; finished: number; back: number; costUsd: number }[];
+  rights: AgentRight[]; limit: { usd: number; spentUsd: number } | null; recent: TownEvent[];
+}
+/** Reviewed tasks: how many ever came back, and the agent's model cost per task. */
+export interface InstructionScore { tasks: number; back: number; costUsd: number | null }
+export interface InstructionsView {
+  usesModel: boolean; currentId: string | null; without: InstructionScore;
+  versions: Array<InstructionScore & { id: string; no: number; text: string; createdAt: string }>;
+}
 export interface Lesson {
   id: string; text: string; status: "waiting" | "testing" | "kept" | "dropped" | "off"; result: string; tried: number;
   before_tasks: number | null; before_back: number | null; source_task_id: string | null; source_title: string | null; created_at: string;
@@ -38,7 +50,7 @@ export interface TaskDetail {
   cost: { usd: number; modelCalls: number };
 }
 export interface Budget {
-  scope_type: string; scope_id: string; period: string; currency: string; limit_amount: string;
+  scope_type: string; scope_id: string; /** The agent's, for an agent's own limit. */ name?: string | null; period: string; currency: string; limit_amount: string;
   spent_actual: string; committed: string; warn_at_pct: number; hard_stop: boolean;
   /** When the owner last started this cap again after a top-up. */
   reset_at?: string | null;
@@ -180,7 +192,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 
 export interface TownAlert {
   id: string; level: "urgent" | "warn" | "info"; title: string; detail: string;
-  open: { kind: "task"; id: string } | { kind: "hall" } | { kind: "projects" } | { kind: "settings" };
+  open: { kind: "task"; id: string } | { kind: "agent"; id: string } | { kind: "hall" } | { kind: "projects" } | { kind: "settings" };
 }
 export interface SettingsView {
   models: { use: string; model: string }[];
@@ -267,6 +279,13 @@ export const api = {
   closeDepartment: (id: string, reason: string) => call<{ ok: true }>("POST", `/api/departments/${id}/close`, { reason }),
   closedDepartments: () => call<Department[]>("GET", "/api/departments?closed=true"),
   reopenDepartment: (id: string) => call<{ ok: true }>("POST", `/api/departments/${id}/reopen`, {}),
+  agentProfile: (agentId: string) => call<AgentProfile>("GET", `/api/agents/${agentId}/profile`),
+  setAgentLimit: (agentId: string, usd: number | null) => call<{ ok: true }>("POST", `/api/agents/${agentId}/limit`, { usd }),
+  revokeGrant: (grantId: string) => call("POST", `/api/grants/${grantId}/revoke`, {}),
+  grantAgain: (agentId: string, r: AgentRight) => call("POST", `/api/agents/${agentId}/grants`, { capability: r.capability, scopeType: r.scopeType, scopeId: r.scopeId }),
+  instructions: (agentId: string) => call<InstructionsView>("GET", `/api/agents/${agentId}/instructions`),
+  saveInstructions: (agentId: string, text: string) => call<{ version: number }>("POST", `/api/agents/${agentId}/instructions`, { text }),
+  switchInstructions: (agentId: string, versionId: string | null) => call<{ version: number | null }>("POST", `/api/agents/${agentId}/instructions/use`, { versionId }),
   lessons: (agentId: string) => call<Lesson[]>("GET", `/api/lessons?agentId=${agentId}`),
   switchLesson: (id: string, on: boolean) => call<{ ok: true }>("POST", `/api/lessons/${id}/switch`, { on }),
   moveTask: (id: string, to: string, note?: string) => call("POST", `/api/tasks/${id}/transition`, note ? { to, note } : { to }),

@@ -177,8 +177,8 @@ export function ownerRoutes({ config, db, runtime }: AppDeps): FastifyPluginAsyn
       const { id } = Uuid.parse(req.params);
       const body = Clone.parse(req.body);
       const clone = await withTransaction(db, async (tx) => {
-        const p = await tx.query<{ id: string; department_id: string; role: string; manager_agent_id: string | null; mission: string; data_scope: unknown }>(
-          "SELECT id, department_id, role, manager_agent_id, mission, data_scope FROM agents WHERE id = $1 AND status <> 'retired'",
+        const p = await tx.query<{ id: string; department_id: string; role: string; manager_agent_id: string | null; mission: string; data_scope: unknown; current_version_id: string | null }>(
+          "SELECT id, department_id, role, manager_agent_id, mission, data_scope, current_version_id FROM agents WHERE id = $1 AND status <> 'retired'",
           [id],
         );
         const parent = p.rows[0];
@@ -189,6 +189,15 @@ export function ownerRoutes({ config, db, runtime }: AppDeps): FastifyPluginAsyn
           [body.displayName, parent.department_id, parent.role, parent.manager_agent_id, body.mission ?? parent.mission, JSON.stringify(parent.data_scope), parent.id, `owner:${owner(req)}`],
         );
         const cloneRow = c.rows[0]!;
+        // The clone starts with the same instructions, as its own first version.
+        if (parent.current_version_id) {
+          await tx.query(
+            `WITH v AS (INSERT INTO agent_versions (agent_id, version_no, system_instructions, approved_by, created_by)
+                        SELECT $1, 1, system_instructions, $3, $3 FROM agent_versions WHERE id = $2 RETURNING id)
+             UPDATE agents SET current_version_id = (SELECT id FROM v) WHERE id = $1`,
+            [cloneRow.id, parent.current_version_id, `owner:${owner(req)}`],
+          );
+        }
         const copied = await tx.query(
           `INSERT INTO permission_grants (agent_id, capability, scope_type, scope_id, expires_at, granted_by)
            SELECT $1, capability, scope_type, scope_id, expires_at, $3 FROM permission_grants

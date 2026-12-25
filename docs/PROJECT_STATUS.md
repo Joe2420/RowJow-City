@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 24 Dec 2026.
+Last updated: 25 Dec 2026.
 
 | Phase | State | Evidence / gate |
 | --- | --- | --- |
@@ -12,11 +12,23 @@ Last updated: 24 Dec 2026.
 | 5. Research and Strategy | Done, merged 14 Dec 2026 (PR 3) | Tool gateway, a LangGraph research worker and the Audit & Review step. First real task run on joe's PC. See "Phase 5 acceptance" below. Since then agents start on their own when a task is assigned (PR 5). |
 | 6. Townhall and audit | Done, merged 14 Dec 2026 (PR 5) | joe ran a real Townhall on his PC: it created follow-up tasks from completed reports. See "Phase 6 acceptance" below. |
 | 7. More departments | Done, merged 15 Dec 2026 (PRs 6, 7, 11, 14) | Software and Engineering, Video and Media, the Trading OS paper desk, and Finance and Operations. See "Phase 7 acceptance" and [DECISIONS](DECISIONS/) 0005 to 0008. |
-| 8. Economic operations | **In progress** | Ideas and projects with budgets and stop rules merged 17 Dec 2026 (PR 19), projects that need only a name merged 22 Dec (PR 27), the Town's own ideas and project steps merged 22 Dec (PR 28), agents that learn from sent-back work merged 22 Dec (PR 30), income per project and budget suggestions merged 22 Dec (PR 31), departments added in the console merged 22 Dec (PR 32). Still to do: a first real income route. |
+| 8. Economic operations | **In progress** | Ideas and projects with budgets and stop rules merged 17 Dec 2026 (PR 19), projects that need only a name merged 22 Dec (PR 27), the Town's own ideas and project steps merged 22 Dec (PR 28), agents that learn from sent-back work merged 22 Dec (PR 30), income per project and budget suggestions merged 22 Dec (PR 31), departments added in the console merged 22 Dec (PR 32). Instructions per agent, with versions, merged 25 Dec (PR 51). Results, rights and an own limit per agent merged 25 Dec (PR 52). In review: a free check of paper trades. Still to do: a first real income route. |
 | 9. Hardening and scale | In progress | Security review, load test, restore test, failure drills. |
 | Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8, PR 9: bots' demo trades as paper results and evidence) | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
 
-## Ready for January (in review)
+## Paper trades checked for free (in review)
+
+The Auditor checks the paper desk's trades with fixed rules in code, at the prices and the Lab's record of the moment they opened. Claude is only asked about what the rules cannot confirm. No migration. See [DECISIONS/0028](DECISIONS/0028-free-check-of-paper-trades.md).
+
+## An agent's results, rights and own limit (merged 25 Dec 2026, PR 52)
+
+Each agent's window shows its results (30 days and week by week, with cost), what it did last, what it may do, and its own monthly limit. joe can take a right away or give it back, set a limit, and retire an agent. No migration. See [DECISIONS/0027](DECISIONS/0027-agent-results-and-rights.md).
+
+## Your own instructions for each agent (merged 25 Dec 2026, PR 51)
+
+joe can write how an agent should work, in its window. Each text is a version; the tab shows how much work came back with each one, and he can go back. The bell tells him when another version was clearly better. Migration `0050_agent_instructions.sql`. See [DECISIONS/0026](DECISIONS/0026-instructions-with-versions.md).
+
+## Ready for January (merged 24 Dec 2026, PR 45)
 
 Agents wait where they are when the models or the budget are gone, and the bell says why. A paused project no longer holds up the others, failed reviews are tried less often, and the Town starts by itself after a PC restart (`pnpm autostart on`). `apps/api/test/january.test.ts` rehearses the first morning. No migration. See [DECISIONS/0025](DECISIONS/0025-ready-for-january.md).
 

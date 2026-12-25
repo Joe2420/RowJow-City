@@ -1,4 +1,5 @@
 import type { Db } from "./db.js";
+import { betterBefore } from "./instructions.js";
 import { AUTOPILOT } from "./routes/townhall.js";
 import { readStop } from "./stop.js";
 
@@ -12,7 +13,7 @@ export interface Alert {
   level: "urgent" | "warn" | "info";
   title: string;
   detail: string;
-  open: { kind: "task"; id: string } | { kind: "hall" } | { kind: "projects" } | { kind: "settings" };
+  open: { kind: "task"; id: string } | { kind: "agent"; id: string } | { kind: "hall" } | { kind: "projects" } | { kind: "settings" };
 }
 
 const EACH = 3; // up to this many of one kind get a line each; more are counted in one line
@@ -67,21 +68,24 @@ export async function townAlerts(db: Db, stopFile: string): Promise<Alert[]> {
   if (waiting.n) out.push({ id: `townhall:${waiting.last}`, level: "warn", title: many(waiting.n, "A Townhall decision waits for you", "Townhall decisions wait for you"), detail: "The Townhall didn't decide this by itself.", open: { kind: "hall" } });
 
   let broke = false;
-  const budgets = (await db.query<{ scope_type: string; scope_id: string; currency: string; spent: number; lim: number; warn: number; month: string }>(
-    `SELECT scope_type, scope_id, currency, (spent_actual + committed)::float AS spent, limit_amount::float AS lim, warn_at_pct AS warn, to_char(now(), 'YYYY-MM') AS month
+  const budgets = (await db.query<{ scope_type: string; scope_id: string; currency: string; spent: number; lim: number; warn: number; month: string; agent: string | null }>(
+    `SELECT scope_type, scope_id, currency, (spent_actual + committed)::float AS spent, limit_amount::float AS lim, warn_at_pct AS warn, to_char(now(), 'YYYY-MM') AS month,
+            (SELECT display_name FROM agents a WHERE scope_type = 'agent' AND a.id::text = scope_id) AS agent
        FROM budgets WHERE status = 'active' AND limit_amount > 0 AND (period <> 'monthly' OR period_start >= date_trunc('month', now() AT TIME ZONE 'utc')::date)`)).rows;
   for (const b of budgets) {
     const share = b.spent / b.lim;
     if (share * 100 < b.warn) continue;
-    const name = b.scope_type === "provider" ? "model budget" : `${b.scope_type} budget`;
+    const name = b.scope_type === "provider" ? "the model budget" : b.agent ? `${b.agent}'s own budget` : `the ${b.scope_type} budget`;
+    const start = name[0]!.toUpperCase() + name.slice(1);
     const sym = b.currency === "USD" ? "$" : "€";
     const used = `${sym}${b.spent.toFixed(2)} of ${sym}${b.lim.toFixed(2)} this month.`;
     const full = share >= USED_UP;
     if (full && b.scope_type === "provider") broke = true;
     out.push({
       id: `budget:${b.scope_type}:${b.scope_id}:${b.month}:${b.lim}:${full ? "full" : "warn"}`, level: "warn",
-      title: full ? `The ${name} is used up` : `${Math.round(share * 100)}% of the ${name} is used`,
-      detail: full ? `${used} Paid work waits until next month, or until you change the limit.` : used, open: { kind: "settings" },
+      title: full ? `${start} is used up` : `${Math.round(share * 100)}% of ${name} is used`,
+      detail: full ? `${used} Paid work waits until next month, or until you change the limit.` : used,
+      open: b.agent ? { kind: "agent", id: b.scope_id } : { kind: "settings" },
     });
   }
 
@@ -105,6 +109,15 @@ export async function townAlerts(db: Db, stopFile: string): Promise<Alert[]> {
     out.push(p.status === "paused"
       ? { id: `project:${p.id}:paused`, level: "warn", title: `Project paused: ${p.name}`, detail: p.status_note, open: { kind: "projects" } }
       : { id: `project:${p.id}:proposed`, level: "info", title: `Project waiting for your approval: ${p.name}`, detail: "It spends nothing until you approve it.", open: { kind: "projects" } });
+  }
+
+  const named = (no: number | null) => (no ? `version ${no}` : "no instructions");
+  for (const b of await betterBefore(db)) {
+    out.push({
+      id: `instructions:${b.agentId}:${b.versionId}`, level: "info", title: `${b.name} did better with other instructions`,
+      detail: `Sent back with ${named(b.current.no)}: ${b.current.back} of ${b.current.tasks} tasks. With ${named(b.best.no)}: ${b.best.back} of ${b.best.tasks}. You can go back in its Instructions tab.`,
+      open: { kind: "agent", id: b.agentId },
+    });
   }
 
   const order = { urgent: 0, warn: 1, info: 2 };

@@ -34,6 +34,8 @@ import type { Dump } from "./auto-backup.js";
 import { settingsRoutes } from "./routes/settings.js";
 import { taskNoteRoutes } from "./routes/task-notes.js";
 import { searchRoutes } from "./routes/search.js";
+import { agentProfileRoutes } from "./routes/agent-profile.js";
+import { instructionRoutes } from "./routes/instructions.js";
 import { lessonRoutes } from "./routes/lessons.js";
 import { projectRoutes } from "./routes/projects.js";
 import { noFootage, PexelsFootage, PixabayFootage, type FootageSource } from "./media/footage.js";
@@ -200,6 +202,8 @@ export async function buildApp(input: {
   await app.register(projectRoutes(deps), { prefix: "/api" });
   await app.register(departmentRoutes(deps), { prefix: "/api" });
   await app.register(lessonRoutes(deps), { prefix: "/api" });
+  await app.register(agentProfileRoutes(deps), { prefix: "/api" });
+  await app.register(instructionRoutes(deps), { prefix: "/api" });
   await app.register(searchRoutes(deps), { prefix: "/api" });
   await app.register(taskNoteRoutes(deps), { prefix: "/api" });
   await app.register(settingsRoutes(deps), { prefix: "/api" });

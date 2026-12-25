@@ -78,7 +78,7 @@ export async function recordUses(tx: pg.PoolClient, lessons: ActiveLesson[], tas
 }
 
 /** One row per reviewed task: was it ever sent back or rejected, by the Auditor or the owner? */
-const REVIEWS = `SELECT e.target_id::uuid AS task_id, max(e.occurred_at) AS at, bool_or(e.args_summary->'review'->>'verdict' <> 'accepted') AS back
+export const REVIEWS = `SELECT e.target_id::uuid AS task_id, max(e.occurred_at) AS at, bool_or(e.args_summary->'review'->>'verdict' <> 'accepted') AS back
    FROM audit_events e
   WHERE e.target_type = 'task' AND e.action = 'task.transition' AND e.outcome = 'succeeded' AND e.args_summary->'review'->>'verdict' IS NOT NULL`;
 
