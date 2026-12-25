@@ -1,9 +1,9 @@
 import { checkCitations } from "@rowjow/policy";
-import { REVIEW_SCHEMA, REVIEW_SYSTEM, briefText, citedSources, reviewUserPrompt, sourceBlock } from "./prompts.js";
+import { RESEARCH_REVIEW_SCHEMA, REVIEW_SCHEMA, REVIEW_SYSTEM, briefText, citedSources, reviewUserPrompt, sourceBlock } from "./prompts.js";
 import { checkPaper } from "./paper-check.js";
 import type { Town } from "./town.js";
 
-export interface ReviewResult { verdict: "accepted" | "changes_requested" | "rejected"; notes: string; issues: string[]; costUsd: number; /** One rule for the author's next tasks, when the work goes back. */ lesson?: string }
+export interface ReviewResult { verdict: "accepted" | "changes_requested" | "rejected"; notes: string; issues: string[]; costUsd: number; /** One rule for the author's next tasks, when the work goes back. */ lesson?: string; /** What the Town may remember from accepted research. */ facts?: Array<{ text: string; url: string }> }
 
 /**
  * Independent review by the Audit & Review office. The deterministic
@@ -119,17 +119,19 @@ export async function runReview(town: Town, taskId: string): Promise<ReviewResul
     result = { verdict: "changes_requested", notes: "The citation check failed, so the report goes back to the researcher.", issues: check.problems, costUsd: 0 };
   } else {
     // Number sources in the order the report lists them, so [n] lines up.
-    const blocks = citedSources(report.body_md, sources)
+    const cited = citedSources(report.body_md, sources);
+    const blocks = cited
       .map(({ n, url, source }) => sourceBlock(n, source.title, url, source.untrusted_text, 12_000))
       .join("\n\n");
     const user = reviewUserPrompt(task, report.body_md, blocks);
-    const r = await town.model({ taskId, purpose: "audit review", system: REVIEW_SYSTEM, user, maxTokens: 4000, effort: "medium", jsonSchema: REVIEW_SCHEMA as unknown as Record<string, unknown> });
-    const v = JSON.parse(r.text) as Omit<ReviewResult, "costUsd">;
-    result = { ...v, costUsd: r.costUsd };
+    const r = await town.model({ taskId, purpose: "audit review", system: REVIEW_SYSTEM, user, maxTokens: 4000, effort: "medium", jsonSchema: RESEARCH_REVIEW_SCHEMA as unknown as Record<string, unknown> });
+    const { facts, ...v } = JSON.parse(r.text) as Omit<ReviewResult, "costUsd" | "facts"> & { facts?: Array<{ text: string; source: number }> };
+    const known = (facts ?? []).flatMap((f) => { const c = cited.find((x) => x.n === f.source); return c ? [{ text: f.text, url: c.url }] : []; });
+    result = { ...v, facts: known, costUsd: r.costUsd };
   }
 
   const notes = [result.notes, ...result.issues.map((i) => `- ${i}`)].join("\n").slice(0, 3900);
   const to = result.verdict === "accepted" ? "approved" : result.verdict === "rejected" ? "rejected" : "in_progress";
-  await town.move(taskId, to, { verdict: result.verdict, notes }, result.verdict === "accepted" ? undefined : result.lesson);
+  await town.move(taskId, to, { verdict: result.verdict, notes }, result.verdict === "accepted" ? undefined : result.lesson, result.verdict === "accepted" ? result.facts : undefined);
   return result;
 }

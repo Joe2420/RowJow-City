@@ -91,6 +91,22 @@ describe("research worker", () => {
     expect(out.log.join(" ")).toContain("1 earlier report");
   });
 
+  it("the auditor passes on facts with the page they came from, from accepted reports only", async () => {
+    for (const verdict of ["accepted", "changes_requested"]) {
+      const f = fakeTown([], true);
+      f.sources.push(...[1, 2].map((i) => ({ id: `${i}`, url: `https://s${i}.example/`, final_url: `https://s${i}.example/`, title: `T${i}`, untrusted_text: "Text" })));
+      f.setReport(GOOD);
+      let facts: unknown;
+      const town: Town = {
+        ...f.town,
+        move: async (_id, _to, _outcome, _lesson, given) => { facts = given; },
+        model: async () => ({ text: JSON.stringify({ verdict, notes: "Fine.", issues: [], lesson: "", facts: [{ text: "The second source says more.", source: 2 }, { text: "Nobody said this.", source: 9 }] }), costUsd: 0.02 }),
+      };
+      await runReview(town, "t");
+      expect(facts).toEqual(verdict === "accepted" ? [{ text: "The second source says more.", url: "https://s2.example/" }] : undefined);
+    }
+  });
+
   it("researches as before when the earlier reports can't be read", async () => {
     const f = fakeTown([GOOD]);
     const out = await runResearch({ ...f.town, earlier: async () => { throw new Error("older Town"); } }, "t");

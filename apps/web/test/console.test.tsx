@@ -6,6 +6,7 @@ import { VideoLab } from "../src/console/VideoLab";
 import { DepartmentSettings, DepartmentsPanel } from "../src/console/Departments";
 import { MoneyPanel } from "../src/console/Money";
 import { Alerts } from "../src/console/Alerts";
+import { Knowledge } from "../src/console/Knowledge";
 import { Settings } from "../src/console/Settings";
 import { TaskNotes } from "../src/console/TaskNotes";
 import { ProjectsPanel } from "../src/console/Projects";
@@ -105,6 +106,60 @@ describe("settings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Back up now" }));
     await waitFor(() => expect(calls).toContain("POST /api/backups"));
     expect(await screen.findByText(/Backup made/)).toBeTruthy();
+  });
+});
+
+describe("what the Town knows", () => {
+  const fact = { id: "f1", text: "The cheapest feeder costs 40 euros.", sourceUrl: "https://stats.example/feeders", sourceTitle: "Feeder prices", sourceTaskId: "t9", sourceTask: "Compare feeders", checkedAt: "2026-09-01T10:00:00Z", stale: true, corrected: false };
+  const view = { maxNotes: 40, notes: [{ id: "n1", text: "Write prices in euros.", department: null, project: null, createdAt: "2026-12-25T10:00:00Z" }], facts: [fact], removed: [{ id: "r1", kind: "note", text: "Old rule.", why: "You removed it.", removedAt: "2026-12-24T10:00:00Z" }] };
+  const base: Record<string, Handler> = {
+    "/api/knowledge": () => [200, view],
+    "/api/projects": () => [200, [{ id: "p1", name: "Shop", status: "active" }, { id: "p2", name: "Dropped", status: "killed" }]],
+  };
+  beforeEach(() => useTown.setState({ departments: [{ id: "d1", name: "Research and Strategy" }] as never }));
+
+  it("adds a note for everyone, one department or one project", async () => {
+    const sent: unknown[] = [];
+    routes = { ...base, "POST /api/knowledge": (_m, b) => { sent.push(b); return [201, { id: "n2" }]; } };
+    render(<Knowledge />);
+    const box = await screen.findByLabelText("New note");
+    const where = screen.getByLabelText("Where it holds");
+    await waitFor(() => expect([...(where as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(["The whole Town", "Research and Strategy", "Shop"]));
+    for (const to of ["", "d:d1", "p:p1"]) {
+      fireEvent.change(box, { target: { value: "Be brief." } });
+      fireEvent.change(where, { target: { value: to } });
+      fireEvent.click(screen.getByRole("button", { name: "Add note" }));
+      await waitFor(() => expect((box as HTMLTextAreaElement).value).toBe(""));
+    }
+    expect(sent).toEqual([{ text: "Be brief.", departmentId: null, projectId: null }, { text: "Be brief.", departmentId: "d1", projectId: null }, { text: "Be brief.", departmentId: null, projectId: "p1" }]);
+  });
+
+  it("shows where a fact comes from, and lets the owner confirm, correct, remove and bring back", async () => {
+    const sent: unknown[] = [];
+    routes = { ...base, "PATCH /api/knowledge/f1": (_m, b) => { sent.push(b); return [200, { ok: true }]; } };
+    for (const a of ["f1/confirm", "f1/remove", "r1/restore"]) routes[`POST /api/knowledge/${a}`] = () => [200, { ok: true }];
+    render(<Knowledge />);
+    expect((await screen.findByRole("link", { name: "Feeder prices" })).getAttribute("href")).toBe("https://stats.example/feeders");
+    expect(screen.getByText("May be out of date")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Compare feeders" }));
+    expect(useTown.getState().selection).toEqual({ kind: "task", id: "t9" });
+    fireEvent.click(screen.getByRole("button", { name: `Still true: ${fact.text}` }));
+    await waitFor(() => expect(calls).toContain("POST /api/knowledge/f1/confirm"));
+    fireEvent.click(screen.getByRole("button", { name: `Correct: ${fact.text}` }));
+    fireEvent.change(screen.getByLabelText("Corrected text"), { target: { value: "It costs 45 euros." } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent).toEqual([{ text: "It costs 45 euros." }]));
+    fireEvent.click(await screen.findByRole("button", { name: `Remove: ${fact.text}` }));
+    await waitFor(() => expect(calls).toContain("POST /api/knowledge/f1/remove"));
+    fireEvent.click(screen.getByRole("button", { name: "Bring back: Old rule." }));
+    await waitFor(() => expect(calls).toContain("POST /api/knowledge/r1/restore"));
+  });
+
+  it("never links to anything but a web page", async () => {
+    routes = { ...base, "/api/knowledge": () => [200, { ...view, facts: [{ ...fact, sourceUrl: "javascript:alert(1)" }] }] };
+    render(<Knowledge />);
+    expect(await screen.findByText("Feeder prices")).toBeTruthy();
+    expect(screen.queryByRole("link")).toBeNull();
   });
 });
 
