@@ -865,17 +865,20 @@ def droplet(root, n, p):
         elif 0 <= after < 0.5: key(d, f, (0, 0, -1.2), (0, 0, 0), max(0.001, 0.9 * (1 - after * 2)))
         else: key(d, f, (0, 0, 4.5), (0, 0, 0), 0.001)
         for i, o in enumerate(rings):
-            a = after - 0.12 * i; key(o, f, (0, -0.2, -2.3), (90, 0, 0), max(0.001, (0 if a < 0 else 0.4 + 3.2 * (1 - math.exp(-2.2 * a)))) * (1 if 0 <= a < 1.0 else 0.001))
+            a = after - 0.12 * i; key(o, f, (0, -0.2, -2.3), (90, 0, 0), max(0.001, (0 if a < 0 else 0.4 + 2.2 * (1 - math.exp(-2.2 * a)))) * (1 if 0 <= a < 1.0 else 0.001))
         for o, x, v in bits:
             a = max(0, after); key(o, f, (x * 2.2 * a * v / 4, -0.3, -2.1 + v * a - 9 * a * a), (90, 0, 0), max(0.001, (1 if 0 < after < 0.7 else 0) * 0.7))
         key(g, f, (0, 0, 0.05 * math.sin(t * 2)), (0, 0, 0), max(0.001, spring(t * 3 + p.get("lead", 0) + 1)))
 
 def sunrise(root, n, p):
-    """A sun that rises over a hill between `at` and `at` + `run` seconds; its rays turn slowly and the sky glows warmer."""
+    """A sun that rises from behind a cloud bank between `at` and `at` + `run` seconds; its rays turn slowly and the sky glows warmer."""
     g = empty("sunrise", root); hit, run = p.get("at", 0.2), p.get("run", 1.2); sun_c, ray_c = p.get("color", "#ffc93a"), p.get("color2", "#ff8a3d")
     circle = lambda r, k=72: [(r * math.cos(2 * math.pi * j / k), r * math.sin(2 * math.pi * j / k)) for j in range(k)]
-    hill = soft([(3.4 * math.cos(math.pi * k / 40), -2.7 + 1.3 * math.sin(math.pi * k / 40)) for k in range(41)], 2)  # a round green hill, low enough to stay off the head; the sun comes up behind it
-    plate("hill", [hill], 0.5, 0.18, mat("hill", p.get("hill", "#4fbf6a"), 0.05, 0.45, 0.35, coat=0.5), g).location.y = -0.6
+    cloud = empty("cloud", g); cloud.location = (0, -0.6, -2.35)  # a soft cloud bank in front: the sun comes up from behind it (a hill floated oddly above a head)
+    cm, cs = mat("cloud", p.get("cloud", "#fff4e6"), 0, 0.5, 0.5, coat=0.3), mat("cloudshade", p.get("shade", "#f3c9a8"), 0, 0.5, 0.3)
+    for x, z, r in ((-2.2, 0.0, 0.95), (-1.0, 0.45, 1.25), (0.35, 0.6, 1.4), (1.7, 0.3, 1.1), (2.7, -0.05, 0.8)):
+        plate("puff", [circle(r)], 0.5, 0.2, cm, cloud).location = (x, 0, z); plate("shade", [circle(r * 1.04)], 0.3, 0.1, cs, cloud).location = (x + 0.12, 0.3, z - 0.12)
+    plate("base", [outline(6.2, 1.0, 0.5)], 0.5, 0.2, cm, cloud).location = (0.2, 0, -0.45); plate("baseshade", [outline(6.3, 1.0, 0.5)], 0.3, 0.1, cs, cloud).location = (0.3, 0.3, -0.55)
     sun = empty("sun", g); plate("disc", [circle(1.55)], 0.4, 0.12, mat("sun", sun_c, 0, 0.3, 2.0), sun)
     rays = empty("rays", sun); rm = mat("ray", ray_c, 0, 0.4, 1.6)
     for k in range(12):
@@ -883,9 +886,10 @@ def sunrise(root, n, p):
     halo = plate("halo", [circle(2.4)], 0.05, 0.01, mat("halo", ray_c, 0, 0.6, 0.45), sun); halo.location.y = 0.4
     for f in range(n + 1):
         t = f / FPS; u = min(1, max(0, (t - hit) / run)); u = 1 - (1 - u) ** 3
-        key(sun, f, (0, 0.1, -2.0 + 1.9 * u), (0, 0, 0), max(0.001, 0.3 + 0.7 * u + 0.03 * u * math.sin(t * 3)))  # small at first, so it never shows under the hill
+        key(sun, f, (0, 0.1, -2.3 + 2.2 * u), (0, 0, 0), max(0.001, 0.5 + 0.5 * u + 0.03 * math.sin(t * 3)))  # starts hidden behind the cloud
         key(rays, f, rot=(0, 12 * t, 0), scale=max(0.001, u * (1 + 0.06 * math.sin(t * 5))))
         key(g, f, (0, 0, 0.05 * math.sin(t * 2)), (0, 0, p.get("turn", 0) + 3 * math.sin(t * 1.1)), max(0.001, spring(t * 2 + p.get("lead", 0))))
+        key(cloud, f, (0.12 * math.sin(t * 0.9), -0.6, -2.35))
 
 PROPS = {k: globals()[k] for k in ("phone", "coins", "clock", "word", "counter", "tiles", "reels", "charge", "switch", "icon", "note", "pile", "boulder", "shatter", "stopwatch", "checks", "sparks", "tabs", "notepad", "dumbbell", "shoes", "walker", "door", "bubble", "letters", "three", "ember", "speech", "wall", "footprints", "notify", "numbers", "scroll", "snip", "glass", "droplet", "sunrise", "test")}
 
