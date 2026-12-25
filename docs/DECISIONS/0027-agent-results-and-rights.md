@@ -1,6 +1,6 @@
 # 0027 An agent's results, rights and own limit in the console
 
-Date: 25 Dec 2026. Status: proposed.
+Date: 25 Dec 2026. Status: merged 25 Dec 2026 (PR 52).
 
 ## Context
 

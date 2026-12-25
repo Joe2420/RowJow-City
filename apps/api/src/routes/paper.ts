@@ -5,7 +5,7 @@ import { recordAudit } from "../audit.js";
 import { requireAgent, requireOwner } from "../auth.js";
 import { withTransaction } from "../db.js";
 import { DESK_RULES, candidateSetups, checkIdea, resultR, symbolFor } from "../paper/engine.js";
-import { allStats, closedPositions, closesSinceLastLook, holdUntil, lastPrice, latestPlaybook, openPositions, recordClose, requestDeskLook, settleOpen, shadow, taskPositions, type PositionRow } from "../paper/desk.js";
+import { allStats, closedPositions, closesSinceLastLook, holdUntil, lastPrice, latestPlaybook, openPositions, recordClose, requestDeskLook, settleOpen, shadow, taskPositions, tradeEvidence, type PositionRow } from "../paper/desk.js";
 import { PriceError } from "../paper/prices.js";
 import { authorise, refuse, taskFor, taskTarget } from "./gateway.js";
 
@@ -75,6 +75,7 @@ export function agentPaperRoutes({ config, db, prices }: AppDeps): FastifyPlugin
           }
         }
       }
+      const mine = await taskPositions(db, id);
       return {
         enabled: prices.enabled,
         look,
@@ -88,7 +89,8 @@ export function agentPaperRoutes({ config, db, prices }: AppDeps): FastifyPlugin
         open: open.map(view),
         recent: (await closedPositions(db, 20)).map(view),
         stats: await allStats(db),
-        mine: (await taskPositions(db, id)).map(view),
+        mine: mine.map(view),
+        ...(on.reviewing ? { evidence: await Promise.all(mine.map((p) => tradeEvidence(db, prices, p))) } : {}),
       };
     });
 
