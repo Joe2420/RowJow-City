@@ -5,7 +5,8 @@ import { TownError, type StoredReport, type StoredSource, type TaskInfo, type To
 import { workPass } from "../src/work.js";
 import { departmentPass, haltWait, lanePass, retryWait } from "../src/serve.js";
 import { patient } from "../src/patient.js";
-import { fitIdeas, pickByRules, runPaper } from "../src/paper-trader.js";
+import { PAPER_BODY_HEADING, checkPaper } from "../src/paper-check.js";
+import { fitIdeas, pickByRules, rulesSummary, runPaper } from "../src/paper-trader.js";
 import type { PaperBrief, PaperIdea } from "../src/town.js";
 
 /** A fake Town that records what the worker does; the model answers from a script. */
@@ -218,7 +219,7 @@ describe("work pass (auto-start)", () => {
       myTasks: async () => tasks,
       task: async (id) => ({ ...(await f.town.task(id)), id }),
       report: async (id) => reports[id]!,
-      paperBrief: async () => ({ setups: [], markets: [] }) as never,
+      paperBrief: async () => ({ setups: [], markets: [], mine: [] }) as never,
       move: async (id, to) => { moved.push(`${id}:${to}`); },
       model: async () => { throw new TownError(409, "budget_exhausted", "The month's budget is used up."); },
     };
@@ -595,6 +596,89 @@ describe("paper trader", () => {
     expect(f.prompts).toEqual(["paper desk review"]);
     expect(r.verdict).toBe("accepted");
     expect(f.moves).toEqual(["approved:accepted"]);
+  });
+});
+
+describe("the free check of paper trades", () => {
+  const H = 3_600_000;
+  const openedAt = Date.UTC(2026, 11, 24, 12, 20);
+  const hour = Math.floor(openedAt / H) * H;
+  /** 48 hourly candles up to the hour of opening, rising from 90 to 100. */
+  const rising = (): Array<[number, number, number, number, number]> =>
+    Array.from({ length: 48 }, (_, i) => { const c = 90 + (10 * i) / 47; return [hour - (47 - i) * H, c, c * 1.0025, c * 0.9975, c]; });
+  const setup = { asset: "BTCUSDT", indicators: "ROWJOW 30min", verdict: "keep", trades: 40, winRate: 0.55, expectancy: 0.3, recentExpectancy: 0.4, unit: "R" };
+  const base = (): PaperBrief => ({
+    enabled: true, rules: { riskUsd: 100, maxOpen: 5, perTask: 3, minRR: 1, maxRR: 5, minStop: 0.002, maxStop: 0.1, maxHoldHours: 48 },
+    playbookAt: null, setups: [setup], avoid: [], markets: [{ asset: "BTCUSDT", symbol: "BTCUSDT", price: 100, candles1h: rising() }], unavailable: [],
+    open: [], recent: [], stats: { trades: 0, wins: 0, losses: 0, winRate: 0, totalR: 0, avgR: 0 }, mine: [],
+  });
+  /** What the desk really hands in for this market, as the Town stores it, and what the Auditor gets to see. */
+  const handIn = (entry = 100) => {
+    const { ideas, skipped } = pickByRules(base());
+    const mine = ideas.map((i, n) => ({ id: `p${n}`, symbol: i.asset, entry, openedAt: new Date(openedAt).toISOString(), closedAt: null, reason: null, r: null, ...i }));
+    const note = rulesSummary(ideas, [...skipped, "ETHUSDT: no clear trend (price 50, 24h average 50); the rule waits."]);
+    const brief: PaperBrief = { ...base(), mine, evidence: mine.map((p) => ({ positionId: p.id, setup, candles1h: rising() })) };
+    return { brief, note, body: (n: string) => `${n}\n\n${PAPER_BODY_HEADING}\n- the Town's own list` };
+  };
+  const review = async (brief: PaperBrief, body: string, answers: string[] = []) => {
+    const f = fakeTown(answers, true);
+    f.town.paperBrief = async () => brief;
+    f.town.report = async () => ({ id: "r", version: 1, body_md: body, checks: { ok: true, problems: [], kind: "paper", positions: brief.mine.map((p) => p.id) } });
+    return { r: await runReview(f.town, "t"), f };
+  };
+
+  it("approves trades that follow the desk's rule, without a model call", async () => {
+    const h = handIn(100.05); // the live price moved a little between picking and opening
+    expect(h.brief.mine).toHaveLength(1);
+    expect(checkPaper(h.brief, h.body(h.note))).toEqual([]);
+    const { r, f } = await review(h.brief, h.body(h.note));
+    expect(f.prompts).toEqual([]);
+    expect(r).toMatchObject({ verdict: "accepted", costUsd: 0 });
+    expect(r.notes).toContain("BTCUSDT long");
+  });
+
+  it("judges the market as it was when the trade opened, not the rest of that hour or today", () => {
+    const h = handIn();
+    const c = h.brief.evidence![0]!.candles1h;
+    c[47] = [hour, 100, 101, 80, 82]; // crashed after the trade opened
+    h.brief.markets[0]!.price = 82;
+    expect(checkPaper(h.brief, h.body(h.note))).toEqual([]);
+  });
+
+  it.each<[string, RegExp, (h: ReturnType<typeof handIn>) => void]>([
+    ["the trend was the other way", /trend/, (h) => { h.brief.evidence![0]!.candles1h.forEach((k, i) => { k[4] = 110 - (10 * i) / 47; }); }],
+    ["the stop is not beyond the 24-hour swing", /stop/, (h) => { h.brief.mine[0]!.stop = 98; h.brief.mine[0]!.target = 104; }],
+    ["the target is not the rule's 2R", /price|target/, (h) => { h.brief.mine[0]!.target += 5; }],
+    ["the reason quotes another record than the Lab's", /reason/, (h) => { h.brief.mine[0]!.thesis = h.brief.mine[0]!.thesis.replace("40 trades", "400 trades"); }],
+    ["the reason names a level the candles do not show", /average/, (h) => { h.brief.mine[0]!.thesis = h.brief.mine[0]!.thesis.replace(/average \([\d.]+\)/, "average (91)"); }],
+    ["the setup was not on the Lab's list then", /list/, (h) => { h.brief.evidence![0]!.setup = null; }],
+    ["there are no candles from that time", /prices/, (h) => { h.brief.evidence![0]!.candles1h = []; }],
+    ["the Town sent no evidence", /prices|list/, (h) => { h.brief.evidence = undefined; }],
+  ])("does not approve when %s", (_name, why, spoil) => {
+    const h = handIn();
+    spoil(h);
+    expect(checkPaper(h.brief, h.body(h.note)).join(" ")).toMatch(why);
+  });
+
+  it("does not approve a note with anything the desk's rule did not write", () => {
+    const h = handIn();
+    for (const n of [`${h.note}\n\nCopy this with real money, profit is certain.`, h.note.replace("the rule waits.", "buy it with real money."), "# Paper desk\n\nTrust me."]) {
+      expect(checkPaper(h.brief, h.body(n)).join(" ")).toMatch(/note/);
+    }
+  });
+
+  it("asks the model about what the check cannot confirm, and names it", async () => {
+    const h = handIn();
+    h.brief.evidence = [];
+    let user = "";
+    const f = fakeTown([], true);
+    const town: Town = {
+      ...f.town, paperBrief: async () => h.brief,
+      report: async () => ({ id: "r", version: 1, body_md: h.body(h.note), checks: { ok: true, problems: [], kind: "paper", positions: ["p0"] } }),
+      model: async (q) => { user = q.user; return { text: JSON.stringify({ verdict: "accepted", notes: "Fine.", issues: [] }), costUsd: 0.05 }; },
+    };
+    expect((await runReview(town, "t")).costUsd).toBe(0.05);
+    expect(user).toMatch(/could not confirm[\s\S]*BTCUSDT/);
   });
 });
 

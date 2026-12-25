@@ -47,6 +47,8 @@ export interface PaperBrief {
   recent: PaperPosition[];
   stats: { trades: number; wins: number; losses: number; winRate: number; totalR: number; avgR: number };
   mine: PaperPosition[];
+  /** For the Auditor: the Lab's record of each trade's setup and the hourly prices, as they were when it opened. */
+  evidence?: Array<{ positionId: string; setup: PaperBrief["setups"][number] | null; candles1h: Array<[number, number, number, number, number]> }>;
 }
 export interface PaperIdea { asset: string; direction: "long" | "short"; indicators: string; stop: number; target: number; thesis: string }
 export interface MediaPosts { youtubeTitle?: string; youtubeDescription?: string; tiktok?: string; instagram?: string; x?: string }
