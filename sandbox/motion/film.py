@@ -3,7 +3,9 @@ import json, os
 
 FPS = 30
 CHAR_W, CHAR_TOP = 1010, 232  # the cut-out's width and top edge: face in the middle, hands above the captions
-CAPTION_Y = 1490
+# 1490 is the liked look; its big words reach ~140 px into TikTok's bottom text. joe 26 Dec: try 1330 on the next video
+# (plan "caption_y" or CAPTION_Y=1330) and compare before it becomes the default.
+CAPTION_Y = int(os.environ.get("CAPTION_Y", 1490))
 
 
 def clock(voice):
@@ -144,7 +146,7 @@ def build(plan, voice, job, chars, plates, faces={}):
     taken = [f for name, f, _ in sounds if name in ("coins", "clunk", "plug", "click", "hit", "crack", "thud", "latch", "strike")]
     for f, big in notable:  # a small hit under every idea word, unless its prop already makes one
         if not any(abs(f - q) < 5 for q in taken): sounds.append(("hit" if big == 2 else "tap", f, 0))
-    edit = {"fps": FPS, "width": 1080, "height": 1920, "frames": total, "captionY": CAPTION_Y, "palettes": plan["palettes"], "shots": shots, "captions": captions(voice), "ideas": [{"at": f, "big": k == 2} for f, k in notable]}
+    edit = {"fps": FPS, "width": 1080, "height": 1920, "frames": total, "captionY": plan.get("caption_y", CAPTION_Y), "palettes": plan["palettes"], "shots": shots, "captions": captions(voice), "ideas": [{"at": f, "big": k == 2} for f, k in notable]}
     json.dump(edit, open(os.path.join(job, "public", "edit.json"), "w", encoding="utf8"))
     json.dump(orders, open(os.path.join(job, "props.json"), "w", encoding="utf8"), indent=1)
     return edit, orders, sounds
