@@ -139,6 +139,8 @@ const Env = z.object({
   PIXABAY_API_KEY: z.string().optional().or(z.literal("").transform(() => undefined)),
   /** Free Pexels API key, the other footage source (pexels.com/api; new keys paused since Dec 2026). Neither key = picture-and-text videos. */
   PEXELS_API_KEY: z.string().optional().or(z.literal("").transform(() => undefined)),
+  /** Buffer (buffer.com), the service that posts the channel's videos to TikTok and YouTube. Its API key; empty = nothing is posted. */
+  BUFFER_API_KEY: z.string().trim().optional().transform((k) => k || undefined),
   /** Trading OS paper desk: "on" prices paper trades from public market data; "off" disables it. Paper only, never a broker. */
   PAPER: z.enum(["on", "off"]).default("on"),
   /** Public market data (no key, read only). */

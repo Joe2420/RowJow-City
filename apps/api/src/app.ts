@@ -13,6 +13,11 @@ import { moneyRoutes } from "./routes/money.js";
 import { labRoutes } from "./routes/lab.js";
 import { backtestRoutes } from "./routes/backtest.js";
 import { videoLabRoutes } from "./routes/videolab.js";
+import { channelRoutes } from "./routes/channel.js";
+import { bufferPublisher, noPublisher, type Publisher } from "./channel/buffer.js";
+import { gpuIdle } from "./channel/plan.js";
+import { noChannelWriter, ollamaChannelWriter, type ChannelWriter } from "./channel/texts.js";
+import { channelPass, type Pass } from "./channel/desk.js";
 import { autopilotRoutes } from "./routes/autopilot.js";
 import { taskRoutes, agentTaskRoutes } from "./routes/tasks.js";
 import { eventRoutes, EventHub } from "./routes/events.js";
@@ -56,6 +61,13 @@ import { Workspaces } from "./engineering/workspace.js";
 import { existsSync } from "node:fs";
 import path from "node:path";
 
+declare module "fastify" {
+  interface FastifyInstance {
+    /** One round of the channel desk (server.ts runs it on a timer). */
+    channelPass(): Promise<Pass>;
+  }
+}
+
 export interface AppDeps {
   config: Config;
   db: Db;
@@ -90,6 +102,10 @@ export interface AppDeps {
   studio: StudioKit;
   /** The motion studio: Rex and Koda versions of a script, made on the owner's PC (sandbox/motion). */
   motion: MotionStudio;
+  /** The channel desk: the posting service (Buffer), the free writer of titles and topics, and whether the graphics card is free. */
+  publisher: Publisher;
+  channelWriter: ChannelWriter;
+  gpuIdle: () => Promise<boolean>;
   /** Trading OS paper desk: public market prices (read only). */
   prices: PriceSource;
   /** Drafts a department from a sentence (the free local model). */
@@ -112,7 +128,7 @@ function findRepo(): string | null {
 
 export async function buildApp(input: {
   config: Config; db: Db; runtime?: AgentRuntime; events?: EventHub; model?: ModelClient; local?: LocalModel; clock?: () => Date; search?: SearchClient; fetchPage?: typeof safeFetch;
-  workspaces?: Workspaces | null; sandbox?: Sandbox; semgrep?: SemgrepRunner; osv?: OsvLookup; tracer?: Tracer; voice?: Voice; renderer?: Renderer; mediaDir?: string; footage?: FootageSource; music?: MusicMaker; writer?: ScriptWriter; studio?: StudioKit; motion?: MotionStudio; prices?: PriceSource; drafter?: DepartmentDrafter; backups?: AppDeps["backups"]; keeper?: AppDeps["keeper"];
+  workspaces?: Workspaces | null; sandbox?: Sandbox; semgrep?: SemgrepRunner; osv?: OsvLookup; tracer?: Tracer; voice?: Voice; renderer?: Renderer; mediaDir?: string; footage?: FootageSource; music?: MusicMaker; writer?: ScriptWriter; studio?: StudioKit; motion?: MotionStudio; publisher?: Publisher; channelWriter?: ChannelWriter; gpuIdle?: () => Promise<boolean>; prices?: PriceSource; drafter?: DepartmentDrafter; backups?: AppDeps["backups"]; keeper?: AppDeps["keeper"];
   /** Told about every route as it is added (the security test sweeps over them). */
   onRoute?: (route: { method: string; url: string }) => void;
 }): Promise<FastifyInstance> {
@@ -148,9 +164,11 @@ export async function buildApp(input: {
   const writer = input.writer ?? (media && config.OLLAMA_URL ? roomWriter(config.OLLAMA_URL, config.WRITER_MODEL, config.OLLAMA_MODEL) : noWriter);
   const studio = input.studio ?? (media ? studioKit(config, () => readChampion(mediaDir)) : noStudio);
   const motion = input.motion ?? (media ? motionStudio({ python: config.STUDIO_PYTHON, repo: repo ?? process.cwd() }) : noMotion);
+  const publisher = input.publisher ?? (config.BUFFER_API_KEY ? bufferPublisher(config.BUFFER_API_KEY) : noPublisher);
+  const channelWriter = input.channelWriter ?? (media && config.OLLAMA_URL ? ollamaChannelWriter(config.OLLAMA_URL, config.OLLAMA_MODEL) : noChannelWriter);
   const drafter = input.drafter ?? (config.OLLAMA_URL ? ollamaDrafter(config.OLLAMA_URL, config.OLLAMA_MODEL) : noDrafter);
   const local = input.local ?? (config.AGENT_LOCAL === "on" && config.OLLAMA_URL ? ollamaModel(config.OLLAMA_URL, config.OLLAMA_MODEL, { comfyUrl: config.COMFY_URL }) : noLocal);
-  const deps: AppDeps = { config, db, runtime, events, model, local, clock: input.clock ?? (() => new Date()), search, fetchPage: input.fetchPage ?? ((url: string) => safeFetch(url, { readPdf: config.DOCLING_URL ? doclingReader(config.DOCLING_URL) : builtinPdfReader })), workspaces, sandbox, semgrep, osv, tracer, voice, renderer, mediaDir, footage, music, writer, studio, motion, prices, drafter, backups: input.backups ?? null, keeper: input.keeper ?? null };
+  const deps: AppDeps = { config, db, runtime, events, model, local, clock: input.clock ?? (() => new Date()), search, fetchPage: input.fetchPage ?? ((url: string) => safeFetch(url, { readPdf: config.DOCLING_URL ? doclingReader(config.DOCLING_URL) : builtinPdfReader })), workspaces, sandbox, semgrep, osv, tracer, voice, renderer, mediaDir, footage, music, writer, studio, motion, publisher, channelWriter, gpuIdle: input.gpuIdle ?? (() => gpuIdle()), prices, drafter, backups: input.backups ?? null, keeper: input.keeper ?? null };
   const app = Fastify({
     logger: config.NODE_ENV === "test" ? false : { level: "info", redact: ["req.headers.authorization", "req.headers.cookie"] },
     bodyLimit: 256 * 1024,
@@ -218,6 +236,7 @@ export async function buildApp(input: {
   await app.register(labRoutes(deps), { prefix: "/api" });
   await app.register(backtestRoutes(deps), { prefix: "/api" });
   await app.register(videoLabRoutes(deps), { prefix: "/api" });
+  await app.register(channelRoutes(deps), { prefix: "/api" });
   await app.register(autopilotRoutes(deps), { prefix: "/api" });
   await app.register(taskRoutes(deps), { prefix: "/api" });
   await app.register(eventRoutes(deps), { prefix: "/api" });
@@ -234,6 +253,8 @@ export async function buildApp(input: {
   await app.register(ownerPaperRoutes(deps), { prefix: "/api" });
   await app.register(agentFinanceRoutes(deps), { prefix: "/agent" });
   await app.register(ownerFinanceRoutes(deps), { prefix: "/api" });
+
+  app.decorate("channelPass", () => channelPass(deps, new Date(), (what, e) => app.log.warn(`channel desk: ${what}${e ? ` (${(e as Error).message})` : ""}`)));
 
   app.addHook("onClose", async () => {
     await events.close();

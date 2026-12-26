@@ -14,7 +14,7 @@ export interface Alert {
   level: "urgent" | "warn" | "info";
   title: string;
   detail: string;
-  open: { kind: "task"; id: string } | { kind: "agent"; id: string } | { kind: "hall" } | { kind: "projects" } | { kind: "settings" };
+  open: { kind: "task"; id: string } | { kind: "agent"; id: string } | { kind: "department"; id: string } | { kind: "hall" } | { kind: "projects" } | { kind: "settings" };
 }
 
 const EACH = 3; // up to this many of one kind get a line each; more are counted in one line
@@ -125,6 +125,33 @@ export async function townAlerts(db: Db, stopFile: string): Promise<Alert[]> {
     });
   }
 
+  out.push(...await channelAlerts(db));
+
   const order = { urgent: 0, warn: 1, info: 2 };
   return out.sort((a, b) => order[a.level] - order[b.level]);
+}
+
+/** What the channel desk can't solve by itself. */
+async function channelAlerts(db: Db): Promise<Alert[]> {
+  const s = (await db.query<{ auto_publish: boolean; auto_make: boolean; platforms: string[]; service: { accounts: Array<{ platform: string; ok: boolean; problem: string | null }>; error: string | null } | null; dept: string | null }>(
+    "SELECT auto_publish, auto_make, platforms, service, (SELECT id FROM departments WHERE name = 'Video and Media') AS dept FROM channel_settings")).rows[0];
+  // Nothing to tell before the posting service was ever reached for.
+  if (!s?.service || !s.dept) return [];
+  const open = { kind: "department" as const, id: s.dept };
+  const out: Alert[] = [];
+  if (s.service.error) out.push({ id: `channel:service:${s.service.error}`, level: "warn", title: "Videos can't be posted", detail: s.service.error, open });
+  else for (const p of s.platforms) {
+    const name = p === "tiktok" ? "TikTok" : "YouTube";
+    const mine = s.service.accounts.filter((a) => a.platform === p);
+    if (!mine.some((a) => a.ok)) out.push({ id: `channel:${p}:${mine[0]?.problem ?? "none"}`, level: "warn", title: `${name} is not ready for posting`, detail: mine.length ? `The ${name} account ${mine[0]!.problem}.` : `Connect the ${name} account in Buffer. The Town looks again every hour.`, open });
+  }
+  const failed = (await db.query<{ post_id: string; platform: string; title: string; error: string | null }>(
+    "SELECT d.post_id, d.platform, p.title, d.error FROM channel_deliveries d JOIN channel_posts p ON p.id = d.post_id WHERE p.state = 'queued' AND (d.status = 'failed' OR (d.status = 'scheduled' AND d.error IS NOT NULL)) ORDER BY p.goes_at DESC LIMIT 3")).rows;
+  for (const f of failed) out.push({ id: `channel:failed:${f.post_id}:${f.platform}:${f.error}`, level: "warn", title: `"${f.title}" was not posted`, detail: f.error ?? "No reason was given.", open });
+  const look = (await db.query<{ id: string; title: string; look_first: string | null }>(
+    "SELECT id, title, look_first FROM channel_posts WHERE state = 'queued' AND approved_at IS NULL AND goes_at BETWEEN now() AND now() + interval '3 days' AND (look_first IS NOT NULL OR NOT $1) ORDER BY goes_at LIMIT 3", [s.auto_publish])).rows;
+  for (const l of look) out.push({ id: `channel:look:${l.id}`, level: "warn", title: `"${l.title}" waits for your OK`, detail: l.look_first ? `Watch it first: ${l.look_first}.` : "It goes out on its date once you approve it.", open });
+  const ready = (await db.query("SELECT 1 FROM channel_posts WHERE state = 'queued' AND goes_at > now() LIMIT 1")).rowCount;
+  if (!ready) out.push({ id: "channel:empty", level: "info", title: "No video is ready for the channel", detail: s.auto_make ? "The Town makes one when the PC is on and free in the morning hours. You can also start one now." : "Making videos by itself is off. Start one, or switch it on.", open });
+  return out;
 }

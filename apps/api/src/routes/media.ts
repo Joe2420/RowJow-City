@@ -21,6 +21,7 @@ import { pickRules, rulesText, tagRender } from "../media/videolab.js";
 import { transitionTask } from "./tasks.js";
 import { motionScript, type MotionCharacter } from "../media/motion.js";
 import { STYLES } from "../media/practice.js";
+import { mp4Ms } from "../channel/plan.js";
 import { CHARACTERS, CLIP_LOOKS, motionPrompt, shotPrompt, VOICE_REFERENCE, voiceFor, type ClipCheck, type ScenePlan } from "../media/director.js";
 
 const LOOKS = ["rex", "koda", "vexa", "byte", "bull", "spook", "cartoon", "kinetic", "sketch", "footage"] as const;
@@ -81,7 +82,7 @@ const TopicBody = z.object({
 });
 
 /** The motion studio (Rex and Koda): a topic for the local scriptwriter, or a script of your own. */
-const StudioBody = z.object({
+export const StudioBody = z.object({
   topic: z.string().trim().min(3).max(300).optional(),
   notes: z.string().trim().max(1500).default(""),
   title: z.string().trim().min(1).max(200).optional(),
@@ -507,7 +508,89 @@ export function agentMediaRoutes({ config, db, voice, renderer, mediaDir, footag
 let ownBusy = false;
 export const ownRenders = new Set<Promise<void>>();
 
-export function ownerMediaRoutes({ config, db, mediaDir, voice, renderer, footage, music, writer, studio, motion }: AppDeps): FastifyPluginAsync {
+/** Whether a video is being made in this program right now (one at a time on this PC). */
+export const makingVideo = () => ownBusy;
+
+/** Starts the Rex and Koda studio, for the owner's button and for the channel desk ("system"). Answers at once; the video follows. */
+export async function startStudio(
+  { config, db, mediaDir, writer, motion }: Pick<AppDeps, "config" | "db" | "mediaDir" | "writer" | "motion">, by: { type: "owner" | "system"; id: string }, b: z.infer<typeof StudioBody>, onError: (e: unknown) => void,
+): Promise<{ ok: true; taskId: string } | { ok: false; code: number; error: string; detail: string }> {
+  const actor = { actorType: by.type, actorId: by.type === "owner" ? by.id : null };
+  if (!motion.enabled) return { ok: false, code: 424, error: "studio_off", detail: "The Rex and Koda studio is not set up on this PC. Set STUDIO_PYTHON in .env to ComfyUI's python.exe." };
+  if (b.topic && !writer.enabled) return { ok: false, code: 424, error: "writer_off", detail: "No local scriptwriter is set up (Ollama). Write the script yourself for now." };
+  const stop = await readStop(db, config.STOP_FILE);
+  if (stop.globalStop || stop.stopFile) return { ok: false, code: 423, error: "emergency_stop", detail: "The emergency stop is on." };
+  const dept = (await db.query<{ id: string; agent_id: string | null }>(
+    `SELECT d.id, (SELECT a.id FROM agents a WHERE a.department_id = d.id AND a.status <> 'retired'
+                    ORDER BY (a.role = 'specialist') DESC, a.created_at LIMIT 1) AS agent_id
+       FROM departments d WHERE d.name = 'Video and Media'`,
+  )).rows[0];
+  if (!dept) return { ok: false, code: 404, error: "no_media_department", detail: "There is no Video and Media department." };
+  if (!dept.agent_id) return { ok: false, code: 409, error: "no_media_agent", detail: "Video and Media has no agent yet; run agents:setup once." };
+  if (ownBusy) return { ok: false, code: 409, error: "already_making_a_video", detail: "A video is still being made on this PC. One at a time: wait for it to finish." };
+  const title = (b.title ?? b.topic!).slice(0, 200);
+  const taskId = await withTransaction(db, async (tx) => {
+    const t = await tx.query<{ id: string }>(
+      `INSERT INTO tasks (title, purpose, requested_by, department_id, status, reviewer_outcome, inputs, status_note)
+       VALUES ($1, $2, $3, $4, 'completed', $5, $6, $7) RETURNING id`,
+      [title, b.topic ? `A Rex and a Koda video about "${b.topic}". The free model on this PC writes the script; the studio on this PC makes both versions.` : "Your script, told by Rex and by Koda. Made by the studio on this PC without a paid model call.", `${by.type}:${by.id}`, dept.id,
+        JSON.stringify({ verdict: b.topic ? "own_topic" : "own_script", notes: "Made by the Rex and Koda studio on this PC. No agent or Auditor was involved." }),
+        JSON.stringify({ ownScript: true, studio: true, ...(by.type === "system" ? { channel: true } : {}), ...(b.topic ? { topic: b.topic } : {}) }), b.topic ? "Writing the script" : "Starting the studio"],
+    );
+    const id = t.rows[0]!.id;
+    await recordAudit(tx, { ...actor, action: "task.create", targetType: "task", targetId: id, args: { title, via: by.type === "system" ? "channel" : "media.studio", scenes: b.scenes?.length ?? 0 }, outcome: "succeeded" });
+    return id;
+  });
+  const note = (n: string) => db.query("UPDATE tasks SET status_note = $2, updated_at = now() WHERE id = $1", [taskId, n.slice(0, 200)]).then(() => undefined);
+  ownBusy = true;
+  const done = (async () => {
+    try {
+      let t = title; let scenes = b.scenes ?? []; let mood = "default";
+      if (b.topic) {
+        const w = await writer.write(b.topic, b.notes);
+        t = w.title; scenes = w.scenes.map((s) => ({ heading: s.heading, narration: s.narration })); mood = w.music === "calm" || w.music === "tense" ? w.music : "default";
+        await db.query("UPDATE tasks SET title = $2, updated_at = now() WHERE id = $1", [taskId, t.slice(0, 200)]);
+        await recordAudit(db, { ...actor, action: "media.script_written", targetType: "task", targetId: taskId, args: { writer: "local", scenes: scenes.length }, outcome: "succeeded" });
+      }
+      const lines = scenes.map((s) => ({ heading: cleanScene({ heading: s.heading, narration: s.narration }).heading, narration: s.narration }));
+      const script = motionScript(t, lines, mood);
+      const name = (t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "video");
+      const started = Date.now();
+      const out = await motion.make(path.join(mediaDir, "studio", taskId), name, script, note);
+      const who: MotionCharacter[] = ["rex", "koda"];
+      for (const [i, c] of who.entries()) {
+        const src = out.videos[c];
+        const made = Boolean(src && existsSync(src));
+        const dir = mediaDirFor(mediaDir, taskId, i + 1);
+        mkdirSync(dir, { recursive: true });
+        const data = made ? readFileSync(src!) : null;
+        const durationMs = data ? mp4Ms(data) : 0;
+        if (data) writeFileSync(path.join(dir, "video.mp4"), data);
+        writeFileSync(path.join(dir, "look.txt"), c);
+        await db.query(
+          `INSERT INTO task_media_renders (task_id, agent_id, version, title, script, voice, script_hash, ok, bytes, file_sha256, output_tail, runtime_ms, duration_ms, format)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'vertical')`,
+          [taskId, dept.agent_id, i + 1, `${t.slice(0, 190)} (${c === "rex" ? "Rex" : "Koda"})`, JSON.stringify(script.scenes), c, createHash("sha256").update(JSON.stringify(script)).digest("hex"), made, data?.length ?? 0,
+            data ? createHash("sha256").update(data).digest("hex") : null, made ? "" : out.log.slice(-4000), Date.now() - started, durationMs],
+        );
+        // Lets the results say later which openings and lengths work.
+        if (durationMs) await tagRender(db, taskId, i + 1, lines[0]?.heading ?? "", durationMs);
+      }
+      const ok = who.every((c) => out.videos[c]);
+      await recordAudit(db, { ...actor, action: "media.render", targetType: "task", targetId: taskId, args: { studio: true, versions: who.filter((c) => out.videos[c]), scenes: scenes.length }, outcome: ok ? "succeeded" : "failed" });
+      await note(ok ? "Both versions are ready: pick Rex or Koda" : `The studio failed: ${out.log.split("\n").filter(Boolean).slice(-2).join(" ").slice(-180)}`);
+    } catch (e) {
+      onError(e);
+      await note(`The studio failed: ${(e as Error).message.slice(0, 180)}`).catch(() => undefined);
+    } finally { ownBusy = false; }
+  })();
+  ownRenders.add(done);
+  void done.finally(() => ownRenders.delete(done));
+  return { ok: true, taskId };
+}
+
+export function ownerMediaRoutes(deps: AppDeps): FastifyPluginAsync {
+  const { config, db, mediaDir, voice, renderer, footage, music, writer, studio, motion } = deps;
   return async (app) => {
     app.addHook("preHandler", requireOwner(db));
     const owner = (req: { principal: { id: string } | null }) => req.principal!.id;
@@ -683,75 +766,8 @@ export function ownerMediaRoutes({ config, db, mediaDir, voice, renderer, footag
     // The motion studio: the same script told by Rex and by Koda, made on this PC by the local models (sandbox/motion).
     // Version 1 is Rex, version 2 Koda; joe picks the one he likes and the pick is remembered.
     app.post("/media/studio", async (req, reply) => {
-      const b = StudioBody.parse(req.body);
-      const ownerId = owner(req);
-      if (!motion.enabled) return reply.code(424).send({ error: "studio_off", detail: "The Rex and Koda studio is not set up on this PC. Set STUDIO_PYTHON in .env to ComfyUI's python.exe." });
-      if (b.topic && !writer.enabled) return reply.code(424).send({ error: "writer_off", detail: "No local scriptwriter is set up (Ollama). Write the script yourself for now." });
-      const stop = await readStop(db, config.STOP_FILE);
-      if (stop.globalStop || stop.stopFile) return reply.code(423).send({ error: "emergency_stop", detail: "The emergency stop is on." });
-      const dept = (await db.query<{ id: string; agent_id: string | null }>(
-        `SELECT d.id, (SELECT a.id FROM agents a WHERE a.department_id = d.id AND a.status <> 'retired'
-                        ORDER BY (a.role = 'specialist') DESC, a.created_at LIMIT 1) AS agent_id
-           FROM departments d WHERE d.name = 'Video and Media'`,
-      )).rows[0];
-      if (!dept) return reply.code(404).send({ error: "no_media_department" });
-      if (!dept.agent_id) return reply.code(409).send({ error: "no_media_agent", detail: "Video and Media has no agent yet; run agents:setup once." });
-      if (ownBusy) return reply.code(409).send({ error: "already_making_a_video", detail: "A video is still being made on this PC. One at a time: wait for it to finish." });
-      const title = (b.title ?? b.topic!).slice(0, 200);
-      const taskId = await withTransaction(db, async (tx) => {
-        const t = await tx.query<{ id: string }>(
-          `INSERT INTO tasks (title, purpose, requested_by, department_id, status, reviewer_outcome, inputs, status_note)
-           VALUES ($1, $2, $3, $4, 'completed', $5, $6, $7) RETURNING id`,
-          [title, b.topic ? `A Rex and a Koda video about "${b.topic}". The free model on this PC writes the script; the studio on this PC makes both versions.` : "Your script, told by Rex and by Koda. Made by the studio on this PC without a paid model call.", `owner:${ownerId}`, dept.id,
-            JSON.stringify({ verdict: b.topic ? "own_topic" : "own_script", notes: "Made by the Rex and Koda studio on this PC. No agent or Auditor was involved." }),
-            JSON.stringify({ ownScript: true, studio: true, ...(b.topic ? { topic: b.topic } : {}) }), b.topic ? "Writing the script" : "Starting the studio"],
-        );
-        const id = t.rows[0]!.id;
-        await recordAudit(tx, { actorType: "owner", actorId: ownerId, action: "task.create", targetType: "task", targetId: id, args: { title, via: "media.studio", scenes: b.scenes?.length ?? 0 }, outcome: "succeeded" });
-        return id;
-      });
-      const note = (n: string) => db.query("UPDATE tasks SET status_note = $2, updated_at = now() WHERE id = $1", [taskId, n.slice(0, 200)]).then(() => undefined);
-      ownBusy = true;
-      const done = (async () => {
-        try {
-          let t = title; let scenes = b.scenes ?? []; let mood = "default";
-          if (b.topic) {
-            const w = await writer.write(b.topic, b.notes);
-            t = w.title; scenes = w.scenes.map((s) => ({ heading: s.heading, narration: s.narration })); mood = w.music === "calm" || w.music === "tense" ? w.music : "default";
-            await db.query("UPDATE tasks SET title = $2, updated_at = now() WHERE id = $1", [taskId, t.slice(0, 200)]);
-            await recordAudit(db, { actorType: "owner", actorId: ownerId, action: "media.script_written", targetType: "task", targetId: taskId, args: { writer: "local", scenes: scenes.length }, outcome: "succeeded" });
-          }
-          const script = motionScript(t, scenes.map((s) => ({ heading: cleanScene({ heading: s.heading, narration: s.narration }).heading, narration: s.narration })), mood);
-          const name = (t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "video");
-          const started = Date.now();
-          const out = await motion.make(path.join(mediaDir, "studio", taskId), name, script, note);
-          const who: MotionCharacter[] = ["rex", "koda"];
-          for (const [i, c] of who.entries()) {
-            const src = out.videos[c];
-            const made = Boolean(src && existsSync(src));
-            const dir = mediaDirFor(mediaDir, taskId, i + 1);
-            mkdirSync(dir, { recursive: true });
-            const data = made ? readFileSync(src!) : null;
-            if (data) writeFileSync(path.join(dir, "video.mp4"), data);
-            writeFileSync(path.join(dir, "look.txt"), c);
-            await db.query(
-              `INSERT INTO task_media_renders (task_id, agent_id, version, title, script, voice, script_hash, ok, bytes, file_sha256, output_tail, runtime_ms, format)
-               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'vertical')`,
-              [taskId, dept.agent_id, i + 1, `${t.slice(0, 190)} (${c === "rex" ? "Rex" : "Koda"})`, JSON.stringify(script.scenes), c, createHash("sha256").update(JSON.stringify(script)).digest("hex"), made, data?.length ?? 0,
-                data ? createHash("sha256").update(data).digest("hex") : null, made ? "" : out.log.slice(-4000), Date.now() - started],
-            );
-          }
-          const ok = who.every((c) => out.videos[c]);
-          await recordAudit(db, { actorType: "owner", actorId: ownerId, action: "media.render", targetType: "task", targetId: taskId, args: { studio: true, versions: who.filter((c) => out.videos[c]), scenes: scenes.length }, outcome: ok ? "succeeded" : "failed" });
-          await note(ok ? "Both versions are ready: pick Rex or Koda" : `The studio failed: ${out.log.split("\n").filter(Boolean).slice(-2).join(" ").slice(-180)}`);
-        } catch (e) {
-          app.log.error(e, "studio video failed");
-          await note(`The studio failed: ${(e as Error).message.slice(0, 180)}`).catch(() => undefined);
-        } finally { ownBusy = false; }
-      })();
-      ownRenders.add(done);
-      void done.finally(() => ownRenders.delete(done));
-      return reply.code(202).send({ taskId, started: true });
+      const r = await startStudio(deps, { type: "owner", id: owner(req) }, StudioBody.parse(req.body), (e) => app.log.error(e, "studio video failed"));
+      return r.ok ? reply.code(202).send({ taskId: r.taskId, started: true }) : reply.code(r.code).send({ error: r.error, detail: r.detail });
     });
 
     app.get("/media/studio/:id", async (req, reply) => {
