@@ -574,7 +574,7 @@ function LibTable({ title, hint, rows, labels, open, onOpen }: { title: string; 
                       <td className="num">{sel ? (sel.unseenPf === null ? "∞" : sel.unseenPf.toFixed(2)) : "—"}</td>
                       <td className="num">{sel ? `${sel.profitableMarkets}/${sel.markets}` : "—"}</td>
                       <td className={`num ${tone(hold ? hold.learnR + hold.unseenR : 0)}`}>{hold ? `${sgn(hold.learnR + hold.unseenR, 1)}R` : "—"}</td>
-                      <td className="num">{m ? (m.rate === null ? "no entries" : `${m.matched}/${m.real}`) : "—"}</td>
+                      <td className="num" title="Real bot entries the copy also found, and how many trades the copy takes per real one over the same days">{m ? (m.rate === null ? "no entries" : `${m.matched}/${m.real}${m.copyInSpan && m.real ? ` · ${(m.copyInSpan / m.real).toFixed(1)}×` : ""}`) : "—"}</td>
                       <td className={`num ${tone(x.evidence?.real?.netR ?? 0)}`}>{x.evidence?.real?.trades ? `${sgn(x.evidence.real.netR, 1)}R · ${x.evidence.real.trades}` : "—"}</td>
                       <td className="num">{x.checks}</td>
                     </tr>

@@ -38,12 +38,21 @@ export async function readTradesFeed(cfg: FeedConfig, since: string | null): Pro
   let skippedFields: string[] = [];
   const skipReasons: Record<string, number> = {};
   const rulesByName = new Map<string, { name: string; rules: Record<string, unknown>; timeframe: string | null }>();
+  // Feed v2 (25 Dec 2026): rules sit once per indicator in a top-level list, not on each trade.
+  const top = body && typeof body === "object" && !Array.isArray(body) ? (body as { indicators?: unknown }).indicators : null;
+  const fromList = new Set<string>();
+  if (Array.isArray(top)) {
+    for (const ind of top) {
+      const v = indicatorFromV2(ind);
+      if (v) { rulesByName.set(v.name, v); fromList.add(v.name); }
+    }
+  }
   for (const row of rows) {
     const ind = row && typeof row === "object" ? (row as Record<string, unknown>).indicator : null;
     if (ind && typeof ind === "object" && !Array.isArray(ind)) {
       const name = str((ind as Record<string, unknown>).name);
       const rules = (ind as Record<string, unknown>).rules;
-      if (name && name.length <= 300 && rules && typeof rules === "object" && !Array.isArray(rules)) {
+      if (name && name.length <= 300 && !fromList.has(name) && rules && typeof rules === "object" && !Array.isArray(rules)) {
         rulesByName.set(name, { name, rules: rules as Record<string, unknown>, timeframe: str((row as Record<string, unknown>).timeframe) });
       }
     }
@@ -70,7 +79,9 @@ export function parseTrade(row: unknown): Trade | null {
   return "trade" in r ? r.trade : null;
 }
 
-const OPEN_STATUS = new Set(["open", "pending", "active", "running", "cancelled", "canceled", "rejected"]);
+// "not placed", "error" and "submitting" rows never became trades (feed v2 relabelled them).
+const OPEN_STATUS = new Set(["open", "pending", "active", "running", "cancelled", "canceled", "rejected", "error", "submitting", "not_placed", "not placed"]);
+const NO_RESULT_OUTCOME = new Set(["cancelled", "canceled", "not_placed", "not placed", "pending", "open"]);
 const LONG = new Set(["long", "buy", "bull", "bullish", "up", "l"]);
 const SHORT = new Set(["short", "sell", "bear", "bearish", "down", "s"]);
 
@@ -81,6 +92,8 @@ export function inspectTrade(row: unknown): { trade: Trade } | { reason: string 
   const pick = (...keys: string[]) => keys.map((k) => o[k]).find((v) => v !== undefined && v !== null && v !== "");
   const status = str(pick("status", "state"))?.toLowerCase();
   if (status && OPEN_STATUS.has(status)) return { reason: `status ${status}` };
+  const outcomeRaw = str(pick("outcome"))?.toLowerCase();
+  if (outcomeRaw && NO_RESULT_OUTCOME.has(outcomeRaw)) return { reason: `outcome ${outcomeRaw}` };
   const id = str(pick("id"));
   if (!id) return { reason: "no id" };
   const asset = str(pick("asset", "symbol", "pair"))?.toUpperCase() ?? null;
@@ -102,7 +115,8 @@ export function inspectTrade(row: unknown): { trade: Trade } | { reason: string 
   const outcome: Trade["outcome"] = outRaw === "win" || outRaw === "won" || outRaw === "tp" ? "win" : outRaw === "loss" || outRaw === "lost" || outRaw === "sl" ? "loss" : outRaw === "be" || outRaw === "breakeven" || outRaw === "break_even" ? "breakeven" : pnl > 0 ? "win" : pnl < 0 ? "loss" : "breakeven";
   const ind = pick("indicators", "indicator", "indicator_name", "indicatorName", "setup");
   const indicators = (Array.isArray(ind) ? ind : typeof ind === "string" ? ind.split(/[,+]/) : ind && typeof ind === "object" ? [ind] : [])
-    .map((x) => (typeof x === "string" ? x : x && typeof x === "object" ? str((x as Record<string, unknown>).name) ?? "" : "").trim())
+    .flatMap((x) => (typeof x === "string" ? [x] : x && typeof x === "object" ? (str((x as Record<string, unknown>).name) ? [str((x as Record<string, unknown>).name)!] : journalNotes(x as Record<string, unknown>)) : []))
+    .map((x) => x.trim())
     .filter(Boolean);
   const src = str(pick("source", "origin"))?.toLowerCase();
   return {
@@ -117,4 +131,54 @@ export function inspectTrade(row: unknown): { trade: Trade } | { reason: string 
       source: src === "bot" || o.is_bot === true || o.bot === true ? "bot" : "manual",
     },
   };
+}
+
+/** Manual trades in feed v2 carry journal notes ({ fibonacci: true, ... }) instead of an indicator name. */
+function journalNotes(o: Record<string, unknown>): string[] {
+  return Object.entries(o)
+    .filter(([, v]) => v === true || (typeof v === "string" && v.trim() && !/^(no|none|false|n\/a)$/i.test(v.trim())))
+    .map(([k]) => k.replace(/_/g, " "));
+}
+
+const condV2 = (c: unknown, required: boolean): Record<string, unknown> | null => {
+  if (!c || typeof c !== "object") return null;
+  const o = c as Record<string, unknown>;
+  const type = str(o.type);
+  if (!type) return null;
+  return { type, role: o.role ?? null, param: o.lookback ?? o.param ?? null, param2: o.value ?? o.param2 ?? null, session: o.session ?? null, required, note: o.note ?? undefined };
+};
+const firstNum = (v: unknown): number | null => (Array.isArray(v) ? v.map(num).filter((x): x is number => x !== null).sort((a, b) => a - b)[0] ?? null : num(v));
+
+/**
+ * One indicator of feed v2, turned into the rules shape the Town already stores
+ * (conditions with param/param2/required, withinBars, ordered, trail, partial, maxBars).
+ * The bots' own order life (limit_bars) comes along as orderBars, so a replay lets
+ * its limit orders wait as long as the bots' do.
+ */
+export function indicatorFromV2(x: unknown): { name: string; rules: Record<string, unknown>; timeframe: string | null } | null {
+  if (!x || typeof x !== "object") return null;
+  const o = x as Record<string, unknown>;
+  const name = str(o.name);
+  const r = o.rules && typeof o.rules === "object" ? (o.rules as Record<string, unknown>) : null;
+  if (!name || name.length > 300 || !r || o.removed === true) return null;
+  if (Array.isArray(r.conditions)) return { name, rules: r, timeframe: str(r.timeframe) }; // already the old shape
+  const f = o.filters && typeof o.filters === "object" ? (o.filters as Record<string, unknown>) : {};
+  const list = (v: unknown) => (Array.isArray(v) ? v : []);
+  const conditions = [
+    ...list(r.required_setup_conditions).map((c) => condV2(c, true)),
+    ...list(f.required).map((c) => condV2(c, true)),
+    ...list(f.optional).map((c) => condV2(c, false)),
+  ].filter((c): c is Record<string, unknown> => c !== null);
+  const bs = o.bot_settings_in_use && typeof o.bot_settings_in_use === "object" ? (o.bot_settings_in_use as Record<string, unknown>) : {};
+  const timeframe = str(r.plan_timeframe);
+  const rules: Record<string, unknown> = {
+    direction: r.direction ?? "both", timeframe, withinBars: r.within_bars ?? 30, ordered: r.conditions_must_follow_order === true,
+    maxBars: r.max_bars_in_trade ?? null, entry: r.entry ?? {}, stop: r.stop ?? {}, target: r.target ?? {},
+    trail: r.trailing_stop ?? null, partial: r.partial_take_profit ?? null, conditions,
+    summary: str(o.summary) ?? undefined, unsupported: list(o.unsupported).filter((u) => typeof u === "string"),
+    ...(firstNum(bs.limit_bars) !== null ? { orderBars: firstNum(bs.limit_bars) } : {}),
+    ...(firstNum(bs.max_open) !== null ? { maxOpen: firstNum(bs.max_open) } : {}),
+    ...(bs.judge_enabled !== undefined ? { judge: bs.judge_enabled } : {}),
+  };
+  return { name, rules, timeframe };
 }

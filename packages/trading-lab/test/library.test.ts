@@ -159,6 +159,15 @@ describe("joe's indicator rules", () => {
     expect(r.equity.at(-1)).toBeCloseTo(equity, 1);
   });
 
+  it("lets limit orders wait only as long as the bots' do (orderBars)", () => {
+    const bars = market(3000);
+    const long = replayRules(bars, ROWJOW, { name: "x", intervalMin: 15 });
+    const short = replayRules(bars, { ...ROWJOW, orderBars: 3 }, { name: "x", intervalMin: 15 });
+    // A short order life changes which setups fill (and frees the copy sooner for the next one).
+    expect(short.trades.length).toBeGreaterThan(0);
+    expect(short.trades.map((t) => t.entryBar)).not.toEqual(long.trades.map((t) => t.entryBar));
+  });
+
   it("uses open interest when it is there", () => {
     const bars = market(2000);
     const rising = bars.map((_, i) => 1000 + i);
@@ -178,6 +187,7 @@ describe("joe's indicator rules", () => {
       { t: bars[150]!.t, side: "short" as const },
       { t: bars[0]!.t - 100 * step, side: "long" as const },
     ];
-    expect(matchEntries(real, trades, bars, 15)).toEqual({ real: 3, matched: 1, copyTrades: 2, rate: 0.33 });
+    // Real entries span bars 52..150 (plus 6 candles each side): both copy trades fall inside.
+    expect(matchEntries(real, trades, bars, 15)).toEqual({ real: 3, matched: 1, copyTrades: 2, rate: 0.33, copyInSpan: 2, copyInSpanR: 0, realR: 0 });
   });
 });
