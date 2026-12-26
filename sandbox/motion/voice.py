@@ -206,7 +206,7 @@ def say(row, look_say, take, look, seed):
         return http(f"{CHATTERBOX}/tts", {"text": " ".join(l["text"] for l in row).replace("*", ""), "voice": {"koda": "am_onyx", "rex": "am_puck", "vexa": "af_nova"}.get(look, ""), "exaggeration": ex, "cfg_weight": cfg, "temperature": temp, "seed": seed + take})
 
 
-BATCH = int(os.environ.get("VOICE_BATCH", 1))  # >1: the missing takes of a line are made in one call to /tts_many (test on the PC first)
+BATCH = int(os.environ.get("VOICE_BATCH", 5))  # the missing takes of a line are made in one call to /tts_many (measured 26 Dec: README, "Faster voice"); 1: one at a time
 
 
 def say_many(row, look_say, ts, look, seed):
