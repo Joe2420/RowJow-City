@@ -25,3 +25,7 @@
 - When the auditor sends a research report back, the next round revises it from the pages already read (one write call) instead of planning, searching and reading again. After 3 reports sent back, the task is parked for the owner instead of going round again. Model or network hiccups are retried at most 3 times per task before it is parked.
 - A typical research task uses 4 to 6 model calls and about 15 gateway calls in its first round, and 1 to 3 model calls for each revision.
 - `pnpm eval:research` calls Anthropic directly, outside the Town budget. It costs well under USD 1 per run; the Anthropic Console limit still applies.
+
+## The day's share (DECISIONS/0031)
+
+Every paid model call follows the month's pace (`DAILY_PACE=on`): once this month's spending plus open holds passes what the month allows by now (the cap spread evenly over the days, plus USD 0.50), the gateway answers `daily_pace_reached` and the agent waits where it is. Free local calls are not affected. `DAILY_PACE=off` keeps only the monthly cap. Work under way goes first (up to USD 0.75 past the share to reach its hand-in), then new work for a running project joe approved, then other new work, which starts only with USD 0.50 of room.

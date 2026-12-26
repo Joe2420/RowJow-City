@@ -9,6 +9,7 @@ import { z } from "zod";
 import type { AppDeps } from "../app.js";
 import { recordAudit } from "../audit.js";
 import { rollMonthlyBudgets } from "../budgets.js";
+import { budgetPace } from "../autopilot.js";
 import { requireAgent } from "../auth.js";
 import { withTransaction, type Db } from "../db.js";
 import { loadPolicyInput } from "../facts.js";
@@ -97,7 +98,8 @@ const ModelBody = z.object({
   purpose: z.string().min(1).max(100),
   system: z.string().min(1).max(20_000),
   messages: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().min(1).max(400_000) })).min(1).max(20),
-  maxTokens: z.number().int().min(256).max(16_000).default(8_000),
+  // 32k for code: the model's thinking counts too, and 16k cut code changes off half way (blocked tasks in Dec 2026).
+  maxTokens: z.number().int().min(256).max(32_000).default(8_000),
   effort: z.enum(["low", "medium", "high"]).default("medium"),
   jsonSchema: z.record(z.string(), z.unknown()).optional(),
   /** The first that many characters of the first message stay the same on this task's next call (e.g. its sources): cache them. */
@@ -211,12 +213,47 @@ export async function authorise(
   return { ok: true, value: { budgets } };
 }
 
+/**
+ * Finish first (joe, 25 Dec 2026: "not only about lasting but actually getting work done"). Paid money that
+ * stops half way buys nothing, so work already under way (a task that has paid calls, a review of a hand-in,
+ * a Townhall being prepared) may go up to FINISH_SLACK_USD past the day's share to reach its hand-in, and new
+ * work starts only when the share has room for a whole small task (START_ROOM_USD).
+ */
+export const FINISH_SLACK_USD = 0.75;
+export const START_ROOM_USD = 0.5;
+
+export function paceRefusal(pace: { spent: number; allowedByToday: number; cap: number | null }, work: Work): string | null {
+  if (pace.cap === null) return null;
+  if (work === "under way") return pace.spent < pace.allowedByToday + FINISH_SLACK_USD ? null : "work under way waits for the next share";
+  // Then work for a project joe approved, the Town's way to earn: it starts as soon as the share allows.
+  if (work === "project") return pace.spent < pace.allowedByToday ? null : "new project work waits for the next share";
+  return pace.allowedByToday - pace.spent >= START_ROOM_USD ? null : "new work waits until the share has room to finish it";
+}
+type Work = "under way" | "project" | "new";
+
+/**
+ * Under way: already paid for, a review of a hand-in, or a Townhall that finishes earlier work.
+ * Project: new work for a project joe approved and that is running. New: everything else.
+ */
+async function workKind(tx: pg.PoolClient, target: Target, taskId: string | undefined): Promise<Work> {
+  if (target.type === "townhall") return "under way";
+  if (!taskId) return "new";
+  const r = await tx.query<{ status: string; paid: boolean; project: boolean }>(
+    `SELECT t.status, EXISTS (SELECT 1 FROM cost_entries c WHERE c.task_id = t.id AND c.provider = 'anthropic' AND c.amount > 0) AS paid,
+            EXISTS (SELECT 1 FROM projects p WHERE p.id = t.project_id AND p.status = 'active') AS project
+       FROM tasks t WHERE t.id = $1`, [taskId]);
+  const t = r.rows[0];
+  if (!t) return "new";
+  if (t.status === "review" || t.paid) return "under way";
+  return t.project ? "project" : "new";
+}
+
 export function refuse(reply: FastifyReply, reason: string) {
-  const status = reason === "task_not_found_or_not_yours" ? 404 : reason === "budget_exhausted" || reason === "project_budget_used_up" || reason === "emergency_stop" || reason === "task_limit_reached" ? 409 : 403;
+  const status = reason === "task_not_found_or_not_yours" ? 404 : reason === "budget_exhausted" || reason === "daily_pace_reached" || reason === "project_budget_used_up" || reason === "emergency_stop" || reason === "task_limit_reached" ? 409 : 403;
   return reply.code(status).send({ error: reason });
 }
 
-export function gatewayRoutes({ config, db, model, local, search, fetchPage, tracer }: AppDeps): FastifyPluginAsync {
+export function gatewayRoutes({ config, db, model, local, clock, search, fetchPage, tracer }: AppDeps): FastifyPluginAsync {
   const usdPerEur = config.USD_PER_EUR;
   const limits = { maxCalls: config.TASK_MAX_CALLS, maxUsd: config.TASK_MAX_USD };
   return async (app) => {
@@ -312,6 +349,19 @@ export function gatewayRoutes({ config, db, model, local, search, fetchPage, tra
           target, provider: "anthropic", costUsd: estimate,
         });
         if (!auth.ok) return auth;
+        // The day's share: what is spent and held this month is compared with what the month allows by now,
+        // before this call's own hold, so one big call still fits on the 1st. Free local calls never get here.
+        if (config.DAILY_PACE === "on") {
+          const pace = await budgetPace(tx, clock());
+          const why = paceRefusal(pace, await workKind(tx, target, b.taskId));
+          if (why) {
+            await recordAudit(tx, {
+              actorType: "agent", actorId: agentId, action: "gateway.model.invoke", targetType: target.type, targetId: target.id,
+              args: { reason: "daily_pace_reached", why, purpose: b.purpose, spent: pace.spent, allowedByNow: pace.allowedByToday }, outcome: "refused",
+            });
+            return { ok: false as const, reason: "daily_pace_reached" };
+          }
+        }
         for (const bud of auth.value.budgets) {
           await tx.query("UPDATE budgets SET committed = committed + $2, updated_at = now() WHERE id = $1", [bud.id, bud.currency === "USD" ? estimate : estimate / usdPerEur]);
         }

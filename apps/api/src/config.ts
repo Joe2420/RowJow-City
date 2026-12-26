@@ -46,6 +46,11 @@ const Env = z.object({
   AGENT_LOCAL: z.enum(["on", "off"]).default("on"),
   /** Let the local model also write first drafts of reports (off: qwen3:8b reports were poor in a real test). */
   AGENT_LOCAL_WRITING: z.enum(["on", "off"]).default("off"),
+  /**
+   * Spread paid model calls over the month (joe, 25 Dec 2026: the budget "needs to last longer than 1 week").
+   * on: a paid call waits once the month's spending and holds pass the day's share (budgetPace). off: only the monthly cap.
+   */
+  DAILY_PACE: z.enum(["on", "off"]).default("on"),
   /** Self-hosted SearXNG for web search, e.g. http://127.0.0.1:8888. Empty = no search. */
   SEARXNG_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)),
   /**

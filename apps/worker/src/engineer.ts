@@ -149,7 +149,7 @@ export async function runEngineering(town: Town, taskId: string): Promise<Engine
     await town.progress(taskId, round === 0 ? "Writing the code" : `Fixing a failed check (attempt ${round} of ${MAX_FIXES})`);
     const shown = round === 0 ? files : await Promise.all([...changed].filter((x) => !x.endsWith("/")).map(async (path) => ({ path, content: (await town.readFile(taskId, path).catch(() => "(deleted)")) })));
     const w = await town.model({
-      taskId, purpose: round === 0 ? "write code change" : "fix code change", system: ENG_WRITE_SYSTEM, maxTokens: 16_000, effort: "medium",
+      taskId, purpose: round === 0 ? "write code change" : "fix code change", system: ENG_WRITE_SYSTEM, maxTokens: 32_000, effort: "medium",
       user: `${brief}${notes}\n\nApproach:\n${p.approach}\n\nFiles:\n${shown.map((f) => fence(f.path, f.content)).join("\n\n")}${feedback}`,
       jsonSchema: ENG_WRITE_SCHEMA as unknown as Record<string, unknown>,
     });

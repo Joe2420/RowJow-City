@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { patient } from "../../worker/src/patient.js";
 import { lanePass, LANES, type Staff } from "../../worker/src/serve.js";
 import { townClient } from "../../worker/src/town.js";
-import { autopilotTick } from "../src/autopilot.js";
+import { autopilotTick, budgetPace } from "../src/autopilot.js";
 import { releaseHolds } from "../src/budgets.js";
 import type { ModelClient } from "../src/gateway/model.js";
 import type { SearchClient, safeFetch } from "../src/gateway/web.js";
@@ -60,6 +60,8 @@ const search: SearchClient = { enabled: true, search: async (q) => [1, 2, 3].map
 const fetchPage: typeof safeFetch = async (url) => ({ url, finalUrl: url, title: "Page", text: `Text of ${url}. `.repeat(40), truncated: false });
 
 let ctx: TestCtx;
+/** The gateway's clock: the rehearsed morning, not today. */
+let gwNow = new Date();
 let cookie: string;
 let made: StaffResult;
 const q = async <T extends Record<string, unknown>>(sql: string, args: unknown[] = []) => (await ctx.ownerDb.query<T>(sql, args)).rows;
@@ -74,7 +76,7 @@ const assigned = async (title: string, project?: string) => {
 const status = async (id: string) => (await q<{ status: string }>("SELECT status FROM tasks WHERE id = $1", [id]))[0]!.status;
 
 beforeAll(async () => {
-  ctx = await setup(STOP, { model, search, fetchPage });
+  ctx = await setup(STOP, { model, search, fetchPage, clock: () => gwNow });
   cookie = await login(ctx.app);
   made = await setupResearchDepartment(ctx.ownerDb);
   await ctx.app.listen({ port: 0, host: "127.0.0.1" });
@@ -96,15 +98,19 @@ describe("the first morning of a month", () => {
     auditorBroken = 1;
     await releaseHolds(ctx.db);
     let waits = 0;
-    const town = (key: string) => patient(townClient(api, key), () => {}, async () => { waits++; });
+    // A wait moves the rehearsed clock on, as the real wait would.
+    const town = (key: string) => patient(townClient(api, key), () => {}, async (ms) => { waits++; gwNow = new Date(gwNow.getTime() + ms); });
     const staff: Staff = Object.fromEntries(LANES.map((l) => [l, town(made.agents[l as keyof typeof made.agents].token)]));
     const first = new Date();
     const morning = Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), 1, 7);
+    gwNow = new Date(morning);
     const retries = new Map<string, number>();
     const said: string[] = [];
     let quiet = 0;
-    for (let round = 0; round < 60 && quiet < 3; round++) {
-      const t = await autopilotTick(ctx.db, STOP, 1.1, new Date(morning + round * 60_000));
+    // An hour a round, for up to three days: the pile is paid for out of each day's share as the days go by.
+    for (let round = 0; round < 72 && quiet < 30; round++) {
+      gwNow = new Date(Math.max(gwNow.getTime(), morning + round * 3_600_000));
+      const t = await autopilotTick(ctx.db, STOP, 1.1, gwNow);
       said.push(`# ${round} ${JSON.stringify({ ...t, pace: t.pace?.spent })}`);
       let did = 0;
       for (const lane of LANES) {
@@ -117,17 +123,24 @@ describe("the first morning of a month", () => {
     }
     const log = said.join("\n");
     // Nobody gave up or started over while there was no credit; nothing of the paused project was touched.
-    expect(waits, log).toBe(5);
-    expect(calls.filter((c) => c === "plan"), log).toHaveLength(2);
+    // (5 waits for the credit, the rest for the day's share)
+    expect(waits, log).toBeGreaterThan(5);
+    const started = new Set(said.filter((l) => l.startsWith("researcher: Researcher: working on")));
+    expect(calls.filter((c) => c === "plan"), log).toHaveLength(started.size);
     expect(await status(paused)).toBe("assigned");
     for (const id of waiting) expect(await status(id), log).toBe("completed");
     expect(await q("SELECT title, status_note FROM tasks WHERE status = 'blocked'")).toEqual([]);
     // One Townhall for everything that came in, not an empty weekly one first; its follow-ups wait for the pace.
     expect(await q("SELECT status FROM townhall_meetings")).toEqual([{ status: "closed" }]);
-    expect(await q("SELECT DISTINCT decision, waiting_reason FROM townhall_proposals")).toEqual([{ decision: "pending", waiting_reason: "the month's model budget is ahead of pace" }]);
+    // Its follow-ups first waited for the pace, then were decided on a later day.
+    expect(await q("SELECT DISTINCT waiting_reason FROM townhall_proposals")).toEqual([{ waiting_reason: "the month's model budget is ahead of pace" }]);
+    expect(await q("SELECT 1 FROM townhall_proposals WHERE decision = 'pending'")).toEqual([]);
     const b = (await q<{ spent: number; committed: number }>("SELECT spent_actual::float AS spent, committed::float FROM budgets WHERE scope_id = 'anthropic'"))[0]!;
     expect(b.committed).toBe(0);
-    expect(b.spent).toBeLessThan(1.5);
+    // Never ahead of the days that went by, by more than the one call that was let through under the share.
+    const pace = await budgetPace(ctx.db, gwNow);
+    expect(b.spent, log).toBeLessThanOrEqual(pace.allowedByToday + 0.35);
+    expect(gwNow.getTime() - morning, "the pile took more than a day").toBeGreaterThan(86_400_000);
     // The only thing left to tell the owner is the project he has to decide on.
     expect(((await owner("GET", "/api/alerts")).json() as Array<{ title: string }>).map((a) => a.title)).toEqual(["Project paused: Shop"]);
   });
