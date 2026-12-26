@@ -66,7 +66,7 @@ def find_paw(job, pose, ask=None):
     """The moving part for a nudge when no person placed one: the local vision model finds the hand; a typical place when it cannot."""
     import base64, json as js, urllib.request
     def vision(img):
-        body = js.dumps({"model": VISION, "prompt": PAW, "images": [img], "stream": False, "format": "json", "keep_alive": 0, "options": {"temperature": 0}}).encode()
+        body = js.dumps({"model": VISION, "prompt": PAW, "images": [img], "stream": False, "format": "json", "keep_alive": 0, **({"think": False} if "qwen3" in VISION else {}), "options": {"temperature": 0}}).encode()
         req = urllib.request.Request(os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434") + "/api/generate", data=body, headers={"content-type": "application/json"})
         with urllib.request.urlopen(req, timeout=180) as r: return js.loads(js.loads(r.read())["response"])
     try:
