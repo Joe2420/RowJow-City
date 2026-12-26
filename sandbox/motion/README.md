@@ -145,3 +145,10 @@ Examples: `reference/2026-12-22/open-tabs.json` (both characters), `koda-fact.js
 
 Faster voice (measured 26 Dec 2026 on Walk It Off with Rex, RTX 3050 6 GB). The voice step took 53 minutes mostly because the voice server never gave used memory back: PyTorch kept it, it spilled past the 6 GB into slow system memory (1 GB grew to 4.8 GB), and every call got slower. `qwen_server.py` now empties that memory after each call (`tidy`). The same four calls of five takes went from 865 to 166 seconds, with the same sound byte for byte. **The copy in `C:\Users\joep0\AI\qwen-tts\server.py` needs this change and one restart.**
 `VOICE_BATCH` (now 5, a full round) makes a line's missing takes in one call to `/tts_many`. With the memory fix it saves a further 10 to 50% per second of sound against one take at a time (four groups, measured in turns). More than 5 changes nothing: a round is five takes. Peak 5.8 of 6 GB in every setting, so the card is always full; no out-of-memory error. The 80 group takes per setting were as good (test over all lines: z = 0.8, no real difference; expected best score of 20 takes 9.8 against 9.7, lower is better). One take that rambles on (14.5 s instead of 4) holds up its whole batch. `VOICE_BATCH=1` makes takes one at a time as before.
+
+## Safe zones (26 Dec 2026)
+After the edit list, `safezones.py` checks every caption against where TikTok and YouTube Shorts draw their own
+names, captions and buttons (`SAFE_PLATFORMS=tiktok,youtube,instagram` adds Instagram's stricter ad margins), and
+writes `safezones.json` next to the video. It only reports. With `CAPTION_Y = 1490` the bigger caption words reach
+about 140 px into TikTok's bottom text area; moving them up is joe's call, since the character's hands sit above them.
+The numbers come from the apps' ad templates and creator guides: none publishes margins for normal posts.

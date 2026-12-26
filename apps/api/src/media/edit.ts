@@ -1,3 +1,5 @@
+import { CHANNEL_PLATFORMS, intoCovered } from "./safe-zones.js";
+import { cutsOnBeat } from "./tempo.js";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -453,9 +455,10 @@ export function writeEditJob(jobDir: string, scenes: Scene[], format: FormatName
   return { durationMs: total, timings: sceneMs.map((d, i) => ({ index: i + 1, durationMs: d })), shots, allCaptions: srt(all) };
 }
 
-export interface QualityCheck { name: string; ok: boolean; detail: string; weight: number }
+/** `must`: the video goes back when this fails, whatever the score. */
+export interface QualityCheck { name: string; ok: boolean; detail: string; weight: number; must?: boolean }
 export interface Quality { score: number; pass: boolean; checks: QualityCheck[] }
-/** Below this the video goes back before joe sees it. */
+/** Below this, or with a must-pass check failed, the video goes back before joe sees it. */
 export const QUALITY_BAR = 80;
 
 /** Reads the FFmpeg quality pass. Missing numbers count as failed checks, never as passed. */
@@ -471,23 +474,38 @@ export function parseQualityLog(log: string): { lufs: number | null; truePeak: n
  * The quality gate (joe: "the actual footage can not be this sloppy"). Scored
  * from the shot plan, the script and the measured file; no model involved.
  */
-export function qualityGate(p: { shots: Shot[]; durationMs: number; hook: string; log: string; width: number; height: number }): Quality {
+export function qualityGate(p: {
+  shots: Shot[]; durationMs: number; hook: string; log: string; width: number; height: number;
+  /** Where the captions and the hook sit, for the apps' covered borders. Left out: not checked (counts as clear). */
+  layout?: { capY: number; capSize: number; hookY: number; hookSize: number };
+  /** The music's beats in ms. Left out or empty: no music grid, nothing to land on. */
+  beatsMs?: number[];
+}): Quality {
   const m = parseQualityLog(p.log);
   const secs = p.durationMs / 1000;
   const firstCut = p.shots[1]?.startMs ?? p.durationMs;
   const cutsPer10 = secs ? ((p.shots.length - 1) / secs) * 10 : 0;
   const longest = Math.max(0, ...p.shots.map((s) => s.durMs));
+  const L = p.layout;
+  // The pop captions are drawn 1.4x capSize and the headings 1.25x hookSize (edit.ts), centred on their y.
+  const covered = L ? intoCovered([
+    { name: "captions", top: L.capY - L.capSize * 1.4 * 0.6, bottom: L.capY + L.capSize * 1.4 * 0.6 },
+    { name: "hook", top: L.hookY - L.hookSize * 1.25 * 0.6, bottom: L.hookY + L.hookSize * 1.25 * 0.6 },
+  ], p.height) : [];
+  const beat = p.beatsMs?.length ? cutsOnBeat(p.shots.slice(1).map((s) => s.startMs), p.beatsMs) : null;
   const checks: QualityCheck[] = [
-    { name: "length", weight: 15, ok: secs >= 10 && secs <= 60, detail: `${secs.toFixed(1)} s (10 to 60)` },
+    { name: "length", weight: 10, ok: secs >= 10 && secs <= 60, detail: `${secs.toFixed(1)} s (10 to 60)` },
     { name: "first cut", weight: 15, ok: firstCut <= EDIT.firstCutMs + 1, detail: `${(firstCut / 1000).toFixed(1)} s (by ${EDIT.firstCutMs / 1000} s)` },
     { name: "pace", weight: 15, ok: cutsPer10 >= 4, detail: `${cutsPer10.toFixed(1)} cuts per 10 s (4 or more)` },
     { name: "no long shot", weight: 5, ok: longest <= 3500, detail: `longest shot ${(longest / 1000).toFixed(1)} s (3.5 at most)` },
-    { name: "hook", weight: 15, ok: p.hook.trim().length > 0 && p.hook.trim().length <= 40, detail: `${p.hook.trim().length} characters (1 to 40)` },
-    { name: "full HD vertical", weight: 10, ok: p.width === 1080 && p.height === 1920, detail: `${p.width}x${p.height}` },
-    { name: "loudness", weight: 10, ok: m.lufs !== null && m.lufs >= -16 && m.lufs <= -12, detail: m.lufs === null ? "not measured" : `${m.lufs} LUFS (-16 to -12)` },
+    { name: "hook", weight: 10, must: true, ok: p.hook.trim().length > 0 && p.hook.trim().length <= 40, detail: `${p.hook.trim().length} characters (1 to 40)` },
+    { name: "full HD vertical", weight: 10, must: true, ok: p.width === 1080 && p.height === 1920, detail: `${p.width}x${p.height}` },
+    { name: "loudness", weight: 10, must: true, ok: m.lufs !== null && m.lufs >= -16 && m.lufs <= -12, detail: m.lufs === null ? "not measured" : `${m.lufs} LUFS (-16 to -12)` },
     { name: "no black frames", weight: 10, ok: !/Integrated loudness/.test(p.log) ? false : m.blackS === 0, detail: `${m.blackS} s black` },
     { name: "no frozen picture", weight: 5, ok: !/Integrated loudness/.test(p.log) ? false : m.frozenS === 0, detail: `${m.frozenS} s frozen` },
+    { name: "clear of the apps' buttons", weight: 5, must: true, ok: covered.length === 0, detail: !L ? "layout not given" : covered.length ? covered.join("; ") : `captions and hook clear of ${CHANNEL_PLATFORMS.join(" and ")}` },
+    { name: "cuts on the beat", weight: 5, ok: !beat || beat.cuts === 0 || beat.on * 2 >= beat.cuts, detail: beat ? `${beat.on} of ${beat.cuts} cuts within 60 ms of a beat (half or more)` : "no music beats" },
   ];
   const score = 100 - checks.filter((c) => !c.ok).reduce((s, c) => s + c.weight, 0);
-  return { score, pass: score >= QUALITY_BAR, checks };
+  return { score, pass: score >= QUALITY_BAR && checks.every((c) => !c.must || c.ok), checks };
 }

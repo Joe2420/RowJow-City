@@ -156,6 +156,7 @@ def one(job, redo, stop, name=""):
     import clips
     faces = clips.faces(job, plan) if plan.get("face") else {}
     made, orders, sounds = film.build(plan, voice, job, chars, read(p("plates.json")), faces)
+    import safezones; z = safezones.check(made); json.dump(z, open(p("safezones.json"), "w", encoding="utf8"), indent=1); print("  " + safezones.line(z), flush=True)
     T.run("3D props", lambda: props(orders, job, library))
     if faces: film.clear_faces(made, job)
     if need("music", "music.wav"): T.run("music", lambda: sound.music(script["music_brief"], voice["seconds"], p("music.wav"), int((re.search(r"(\d+) bpm", script["music_brief"]) or [0, 80])[1])))

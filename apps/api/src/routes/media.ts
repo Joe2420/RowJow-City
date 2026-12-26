@@ -459,7 +459,7 @@ export function agentMediaRoutes({ config, db, voice, renderer, mediaDir, footag
       if (!last) return reply.code(409).send({ error: "nothing_rendered" });
       const q = last.quality;
       const problems = !last.ok ? [`Render v${last.version} failed: ${last.output_tail.slice(-300)}`]
-        : q && !q.pass ? [`Quality ${q.score}/100 is under the bar of ${QUALITY_BAR}: ${q.checks.filter((c) => !c.ok).map((c) => `${c.name} (${c.detail})`).join(", ")}.`] : [];
+        : q && !q.pass ? [`Quality ${q.score}/100 ${q.score < QUALITY_BAR ? `is under the bar of ${QUALITY_BAR}` : "fails a must-pass check"}: ${q.checks.filter((c) => !c.ok).map((c) => `${c.must ? "must pass: " : ""}${c.name} (${c.detail})`).join(", ")}.`] : [];
       const checks = { kind: "media" as const, ok: problems.length === 0, problems, qualityScore: q?.score ?? null, renderVersion: last.version, format: last.format, scriptHash: last.script_hash, fileSha256: last.file_sha256 };
       const fmt = FORMATS[last.format] ?? FORMATS.landscape;
       const p = b.posts ?? {};
@@ -477,8 +477,8 @@ export function agentMediaRoutes({ config, db, voice, renderer, mediaDir, footag
         `Draft v${last.version}: "${last.title}", ${last.format === "vertical" ? "vertical 9:16 for Reels, Shorts, TikTok and X" : "landscape 16:9"} (${fmt.w}x${fmt.h}), ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")} long, ${(Number(last.bytes) / 1_048_576).toFixed(1)} MB, voice ${last.voice}, ${last.script.length} scene(s). Not published.`,
         "",
         ...(q ? [
-          `## Quality check: ${q.score}/100 ${q.pass ? "(passes)" : `(under the bar of ${QUALITY_BAR})`}`,
-          ...q.checks.map((c) => `- ${c.ok ? "OK" : "Not OK"}: ${c.name}, ${c.detail}`),
+          `## Quality check: ${q.score}/100 ${q.pass ? "(passes)" : q.score < QUALITY_BAR ? `(under the bar of ${QUALITY_BAR})` : "(a must-pass check failed)"}`,
+          ...q.checks.map((c) => `- ${c.ok ? "OK" : "Not OK"}: ${c.name}${c.must ? " (must pass)" : ""}, ${c.detail}`),
           "",
         ] : []),
         ...(last.voice_only ? ["A voice-only copy is ready too: add a trending sound to it inside TikTok or Instagram, where the sound is licensed.", ""] : []),
