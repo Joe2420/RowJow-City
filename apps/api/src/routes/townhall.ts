@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { AppDeps } from "../app.js";
 import { recordAudit } from "../audit.js";
 import { requireAgent, requireOwner } from "../auth.js";
+import { rememberOutcome, rememberTurnedDown } from "../memory.js";
 import { withTransaction } from "../db.js";
 import { loadPolicyInput } from "../facts.js";
 import { auditIdea, IdeaInput, pipelineForChief, storeIdeas } from "../ideas.js";
@@ -74,6 +75,7 @@ async function buildAgenda(tx: pg.PoolClient, meetingId: string, since: Date, us
   for (const c of cards) {
     await tx.query("INSERT INTO townhall_scorecards (meeting_id, department_id, metrics) VALUES ($1, $2, $3)", [meetingId, c.departmentId, JSON.stringify(c)]);
   }
+  for (const c of checks) await rememberOutcome(tx, c);
   await add("review", "What worked, what didn't", reviewText(cards, prev, checks));
 
   // Money: actual spending from provider usage, this month and since the last Townhall. Never forecasts.
@@ -306,6 +308,7 @@ export async function decideProposal(
   }
   await tx.query("UPDATE townhall_proposals SET decision = $2, decision_note = $3, decided_at = now(), follow_up_task_id = $4, decided_by = $5 WHERE id = $1",
     [pid, decision, note, taskId, by.kind]);
+  if (decision === "rejected" && by.kind === "owner") await rememberTurnedDown(tx, pid, note);
   await recordAudit(tx, { ...actor, action: "townhall.decide", targetType: "townhall", targetId: meetingId, args: { proposalId: pid, decision, taskId, assignedTo, by: by.kind }, outcome: "succeeded" });
   return { ok: true, taskId, assignedTo };
 }

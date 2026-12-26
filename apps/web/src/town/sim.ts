@@ -141,6 +141,13 @@ export function describe(e: TownEvent, names: ReadonlyMap<string, string>): stri
     case "repeat.remove": return `${who} removed a repeating task: ${String(args.title ?? "")}${refused}`;
     case "settings.half_price": return `${who} changed which work waits for half price${refused}`;
     case "town.stop": return `${who} stopped the Town for now${refused}`;
+    case "memory.check": return Number(args.found) + Number(args.rules) > 0
+      ? `${who} looked in its memory before starting and took ${Number(args.found) + Number(args.rules)} thing${Number(args.found) + Number(args.rules) === 1 ? "" : "s"} along`
+      : `${who} looked in its memory before starting: nothing there yet`;
+    case "memory.add": return `${target || "An agent"} will remember ${args.kind === "works" ? "what worked" : "what went wrong"}`;
+    case "memory.drop": return `${target || "An agent"} dropped a memory that didn't help`;
+    case "memory.forget": return `${who} made ${target || "an agent"} forget something${refused}`;
+    case "memory.restore": return `${who} brought back a memory of ${target || "an agent"}${refused}`;
     case "knowledge.fact": return `${who} kept a checked fact${refused}`;
     case "knowledge.note": return `${who} added a note for the agents${refused}`;
     case "knowledge.edit": return `${who} corrected what the Town knows${refused}`;

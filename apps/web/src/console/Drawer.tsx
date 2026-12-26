@@ -12,7 +12,7 @@ import { LabEvidence } from "./Lab";
 import { DepartmentSettings } from "./Departments";
 import { AgentResults, AgentRights } from "./AgentProfile";
 import { Instructions } from "./Instructions";
-import { Lessons } from "./Lessons";
+import { Memory } from "./Memory";
 import { Channel } from "./Channel";
 import { VideoLab } from "./VideoLab";
 import { OwnScript } from "./OwnScript";
@@ -288,8 +288,8 @@ function useAgentView(id: string): View {
       { id: "work", label: "Tasks", count: open.length, body: work },
       { id: "results", label: "Results", body: () => <AgentResults key={id} agentId={id} /> },
       ...(a && a.status !== "retired" ? [{ id: "instructions", label: "Instructions", body: () => <Instructions key={id} agentId={id} /> }] : []),
-      // Only agents whose own work is reviewed learn from it.
-      ...(a?.role === "specialist" || a?.role === "project_lead" ? [{ id: "lessons", label: "Lessons", body: () => <Lessons agentId={id} /> }] : []),
+      // Only agents whose own work is reviewed get tested rules from it.
+      { id: "memory", label: "Memory", body: () => <Memory key={id} agentId={id} rules={a?.role === "specialist" || a?.role === "project_lead"} /> },
       { id: "rights", label: "Rights", body: () => <AgentRights key={id} agentId={id} /> },
     ],
   };

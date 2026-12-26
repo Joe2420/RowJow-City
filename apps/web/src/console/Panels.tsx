@@ -246,6 +246,12 @@ export function TaskDetailView({ id, inDrawer = false }: { id: string; inDrawer?
       {t.status === "blocked" && t.status_note ? <p className="error">Blocked: {t.status_note}</p> : null}
       {t.status === "in_progress" && t.status_note ? <p className="muted">Now: {t.status_note}…</p> : null}
       {d.savedStep && ["blocked", "ready", "assigned"].includes(t.status) ? <p className="muted">Saved so far: {d.savedStep.step.charAt(0).toLowerCase() + d.savedStep.step.slice(1)}. The next try goes on from there, so that part is not paid for twice. If you change the task or add a comment, it starts over.</p> : null}
+      {d.memory?.length ? (
+        <details>
+          <summary>Looked in memory first: {d.memory.map((m) => `${m.agent} (${m.found.length || "nothing yet"})`).join(", ")}</summary>
+          <ul className="plain">{d.memory.flatMap((m) => m.found.map((f, i) => <li key={`${m.agentId}${i}`}>{f.kind === "works" ? "Worked before" : "Went wrong before"}: {f.text}</li>))}</ul>
+        </details>
+      ) : null}
       <WaitsFor t={t} waits={d.waitsFor ?? []} onDone={() => setAgain((n) => n + 1)} />
       <div className="row"><AssignControl t={t} /></div>
       <TaskNotes taskId={t.id} status={t.status} />

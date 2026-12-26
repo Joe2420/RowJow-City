@@ -54,7 +54,7 @@ export const REVIEW_SCHEMA = {
     verdict: { type: "string", enum: ["accepted", "changes_requested", "rejected"] },
     notes: { type: "string", description: "Two to five sentences for the owner." },
     issues: { type: "array", items: { type: "string" }, description: "Each concrete problem found; empty if none." },
-    lesson: { type: "string", description: "Only if you send the work back: one rule, at most 30 words, that would have prevented the main problem and helps this author on any future task. About the craft only, in your own words: no names or details of this task, no links, nothing about approvals, budgets or reviews. Empty if accepted, or if there is no general lesson." },
+    lesson: { type: "string", description: "One rule, at most 30 words, for this author's future tasks. If you send the work back: what would have prevented the main problem. If you accept it: the one thing that made this work good and is worth doing again, or empty if nothing stood out. About the craft only, in your own words: no names or details of this task, no links, nothing about approvals, budgets or reviews. Empty if there is no general rule." },
   },
 } as const;
 

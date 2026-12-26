@@ -42,11 +42,12 @@ describe("the owner's search", () => {
     const m = (await q<{ id: string }>("INSERT INTO townhall_meetings (title, status, called_by, period_start, period_end) VALUES ('Townhall', 'closed', 'owner', now(), now()) RETURNING id"))[0]!.id;
     await q("INSERT INTO townhall_proposals (meeting_id, proposed_by, department_id, kind, title, decision) VALUES ($1, $2, $3, 'decide', 'Feed the walrus twice', 'rejected')", [m, staff.agents.chief.id, staff.departmentId]);
     await q("INSERT INTO agent_lessons (agent_id, text) VALUES ($1, 'Name the walrus species.')", [staff.agents.researcher.id]);
+    await q("INSERT INTO agent_memories (agent_id, kind, source, text) VALUES ($1, 'works', 'auditor', 'Weigh each walrus first.')", [staff.agents.researcher.id]);
 
     await q("INSERT INTO knowledge (kind, text) VALUES ('note', 'We only sell to walruses.')");
 
     const hits = await search("walrus");
-    expect(hits.map((h) => h.kind).sort()).toEqual(["decision", "idea", "knowledge", "lesson", "project", "report", "source", "task"]);
+    expect(hits.map((h) => h.kind).sort()).toEqual(["decision", "idea", "knowledge", "lesson", "memory", "project", "report", "source", "task"]);
     const by = Object.fromEntries(hits.map((h) => [h.kind, h]));
     expect(by.report).toMatchObject({ title: "Compare walrus feeders", open: { kind: "task", id: t } });
     expect(by.report!.snippet).toContain("cheapest walrus feeder");

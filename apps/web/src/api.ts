@@ -23,6 +23,13 @@ export interface Lesson {
   id: string; text: string; status: "waiting" | "testing" | "kept" | "dropped" | "off"; result: string; tried: number;
   before_tasks: number | null; before_back: number | null; source_task_id: string | null; source_title: string | null; created_at: string;
 }
+export interface AgentMemory {
+  id: string; kind: "works" | "avoid"; source: "auditor" | "owner" | "townhall"; text: string;
+  taskId: string | null; taskTitle: string | null; createdAt: string; /** Set once it was forgotten. */ removedWhy: string | null;
+  /** Tasks it was looked up for; how many of those were reviewed, and how many ever came back. */
+  used: number; reviewed: number; back: number;
+}
+export interface AgentMemoryView { /** Tasks before which this agent looked in its memory. */ checks: number; memories: AgentMemory[] }
 export interface Task {
   id: string; title: string; status: string; department_id: string; lead_agent_id: string | null;
   assignees: string[]; priority: number; risk_level: string; required_gates: string[];
@@ -55,6 +62,8 @@ export interface TaskDetail {
   waitsFor?: { id: string; title: string; state: "done" | "stopped" | "waiting" }[];
   /** Where the agent goes on when the task was cut off. */
   savedStep?: { step: string; savedAt: string } | null;
+  /** What each agent on it looked up in its own memory before starting. */
+  memory?: { agentId: string; agent: string; checkedAt: string; found: { kind: "works" | "avoid"; text: string }[] }[];
   report: { id: string; version: number; author_id: string; body_md: string; checks: Citations; created_at: string } | null;
   sources: { id: string; url: string; final_url: string; title: string | null; chars: number; fetched_at: string }[];
   cost: { usd: number; modelCalls: number };
@@ -247,7 +256,7 @@ export interface KnowledgeView {
 }
 
 export interface SearchHit {
-  kind: "task" | "report" | "source" | "project" | "idea" | "decision" | "lesson" | "knowledge" | "comment" | "file";
+  kind: "task" | "report" | "source" | "project" | "idea" | "decision" | "lesson" | "memory" | "knowledge" | "comment" | "file";
   id: string; title: string; snippet: string; status: string; at: string;
   open: { kind: "task" | "agent"; id: string } | { kind: "hall" } | { kind: "projects" } | { kind: "knowledge" };
 }
@@ -329,6 +338,8 @@ export const api = {
   addNote: (n: { text: string; departmentId: string | null; projectId: string | null }) => call<{ id: string }>("POST", "/api/knowledge", n),
   editKnowledge: (id: string, text: string) => call<{ ok: true }>("PATCH", `/api/knowledge/${id}`, { text }),
   knowledgeAction: (id: string, what: "confirm" | "remove" | "restore") => call<{ ok: true }>("POST", `/api/knowledge/${id}/${what}`, {}),
+  agentMemory: (agentId: string) => call<AgentMemoryView>("GET", `/api/agents/${agentId}/memory`),
+  forgetMemory: (id: string, gone: boolean) => call<{ ok: true }>("POST", `/api/memories/${id}/forget`, { gone }),
   lessons: (agentId: string) => call<Lesson[]>("GET", `/api/lessons?agentId=${agentId}`),
   switchLesson: (id: string, on: boolean) => call<{ ok: true }>("POST", `/api/lessons/${id}/switch`, { on }),
   moveTask: (id: string, to: string, note?: string) => call("POST", `/api/tasks/${id}/transition`, note ? { to, note } : { to }),
