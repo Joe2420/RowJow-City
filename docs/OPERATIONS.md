@@ -15,9 +15,10 @@
 
 | Task | Command |
 | --- | --- |
-| Start the Town and keep it running | `pnpm town`: starts Docker, the database and the Town, and starts it again when it crashes. Closing its window stops the Town. Log: `.rowjow/town.log` |
-| Stop it (always before an update) | `pnpm town:stop`. Ending only the Town's own processes is not enough: it would start them again. |
-| Start by itself when you sign in to Windows | `pnpm autostart on`, `pnpm autostart status`, `pnpm autostart off` |
+| Start the Town and keep it running | Open `Start the Town.cmd` in the project folder. It starts Docker, the database and the Town without a window, and starts the Town again when it crashes. Log: `.rowjow/town.log`. `pnpm town` does the same in a window you can see; closing that window stops the Town. |
+| Stop it for a game | In the Town: **Settings**, "Stop the Town for now", for 1 to 8 hours or until you start it. `Start the Town.cmd` starts it sooner. Docker keeps running. |
+| Stop it (always before an update) | `Stop the Town.cmd` or `pnpm town:stop`. Ending only the Town's own processes is not enough: it would start them again. |
+| Start by itself when you sign in to Windows | `pnpm autostart on`, `pnpm autostart status`, `pnpm autostart off`. Run `on` once more after moving the project folder. |
 | All checks | `pnpm check` (Postgres must be running; tests use `TEST_DATABASE_URL`) |
 | Backup | `pnpm db:backup` → `backups/rowjow-<time>.dump` |
 | Automatic backups | Once a day while the Town runs → `backups/rowjow-auto-<time>.dump`, the newest 14 are kept (`BACKUP_EVERY_HOURS`, 0 = off). They are on the same disk: copy one to another disk or the cloud now and then. |

@@ -19,7 +19,7 @@ const Limit = z.object({
 });
 
 /** Alerts, and what the settings page shows and changes. Owner only. */
-export function settingsRoutes({ config, db, backups }: AppDeps): FastifyPluginAsync {
+export function settingsRoutes({ config, db, backups, keeper }: AppDeps): FastifyPluginAsync {
   return async (app) => {
     app.addHook("preHandler", requireOwner(db));
 
@@ -58,6 +58,19 @@ export function settingsRoutes({ config, db, backups }: AppDeps): FastifyPluginA
         return true;
       });
       return done ? { ok: true } : reply.code(404).send({ error: "budget_not_found" });
+    });
+
+    app.get("/town", async () => ({ kept: (await keeper?.running()) ?? false }));
+
+    // Frees the PC, for a game or an update. The program that keeps the Town running does it, so it isn't started again at once.
+    app.post("/town/stop", async (req, reply) => {
+      const { hours } = z.object({ hours: z.number().int().min(1).max(24).nullable() }).parse(req.body);
+      if (!keeper || !(await keeper.running())) return reply.code(409).send({ error: "town_runs_in_its_own_window", detail: "The Town was started in its own window. Stop it there." });
+      const until = hours ? new Date(Date.now() + hours * 3_600_000).toISOString() : null;
+      await recordAudit(db, { actorType: "owner", actorId: req.principal!.id, action: "town.stop", args: { hours, until }, outcome: "succeeded" });
+      // This program ends too, so the answer goes out first.
+      setTimeout(() => void keeper.stop(hours), 500);
+      return reply.code(202).send({ ok: true, until });
     });
 
     let running = false;

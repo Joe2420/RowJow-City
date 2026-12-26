@@ -33,7 +33,7 @@ export interface TestCtx {
 /** Tests run as if in the month's last hour, so the day's share of the budget is the whole cap and no test depends on the date. */
 const monthsLastHour = () => { const n = new Date(); return new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth() + 1, 0, 23)); };
 
-export async function setup(stopFile = `/tmp/rowjow-test-stop-${process.pid}`, opts: { runtime?: AgentRuntime } & Partial<Pick<AppDeps, "model" | "local" | "clock" | "search" | "fetchPage" | "sandbox" | "semgrep" | "osv" | "workspaces" | "voice" | "renderer" | "mediaDir" | "footage" | "music" | "writer" | "studio" | "motion" | "prices" | "backups" | "drafter">> = {}): Promise<TestCtx> {
+export async function setup(stopFile = `/tmp/rowjow-test-stop-${process.pid}`, opts: { runtime?: AgentRuntime } & Partial<Pick<AppDeps, "model" | "local" | "clock" | "search" | "fetchPage" | "sandbox" | "semgrep" | "osv" | "workspaces" | "voice" | "renderer" | "mediaDir" | "footage" | "music" | "writer" | "studio" | "motion" | "prices" | "backups" | "keeper" | "drafter">> = {}): Promise<TestCtx> {
   const ownerDb = new pg.Client({ connectionString: OWNER_URL });
   await ownerDb.connect();
   await ownerDb.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");

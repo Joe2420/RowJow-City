@@ -1,11 +1,11 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { autostartFile, rotatingLog, townLock, townUp, type UpDeps } from "../src/town-up.js";
 
 /** A PC on paper: Docker, the database and the Town's processes, with a clock that only moves when somebody waits. */
-function pc(o: { docker?: number; answers?: (min: number) => boolean; lives?: number[]; db?: number } = {}) {
+function pc(o: { pause?: { at: number; until: number }; docker?: number; answers?: (min: number) => boolean; lives?: number[]; db?: number } = {}) {
   const did: string[] = [];
   let min = 0;
   let dockerUp = o.docker === undefined ? 0 : Infinity;
@@ -26,6 +26,7 @@ function pc(o: { docker?: number; answers?: (min: number) => boolean; lives?: nu
       return { ended: () => killed || min >= until, kill: async () => { did.push("kill"); killed = true; } };
     },
     signal: ctl.signal,
+    pausedUntil: () => (o.pause && min >= o.pause.at ? o.pause.until * 60_000 : 0),
   };
   return { deps, did };
 }
@@ -55,6 +56,15 @@ describe("starting the Town after the PC starts", () => {
     expect(gaps).toEqual([...gaps].sort((a, b) => a - b));
     expect(gaps[3]!).toBeGreaterThan(gaps[0]!);
   });
+  it("stops for a while when asked, and then starts again, with Docker if that was closed too", async () => {
+    const p = pc({ answers: (m) => m > 1, pause: { at: 30, until: 210 } });
+    await townUp(p.deps);
+    const starts = p.did.filter((d) => d.startsWith("town")).map((d) => Number(d.slice(5)));
+    expect(starts).toHaveLength(2);
+    expect(starts[1]).toBeGreaterThanOrEqual(210);
+    expect(starts[1]).toBeLessThan(212);
+    expect(p.did.slice(0, 4)).toEqual(["db", "town@0", "kill", "db"]);
+  });
   it("restarts a Town that runs but has stopped answering", async () => {
     let since = 0;
     const p = pc({ answers: (m) => { since = m; return m > 1 && m < 60; } });
@@ -83,14 +93,38 @@ describe("only one at a time", () => {
   });
 });
 
+describe("asking it to pause", () => {
+  it("passes on a pause with its length, and a second start ends the pause", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "rowjow-pause-"));
+    const at = process.platform === "win32" ? `\\\\.\\pipe\\rowjow-pause-${process.pid}` : path.join(dir, "town.sock");
+    const heard: string[] = [];
+    const lock = await townLock(at);
+    expect(await lock.running()).toBe(false);
+    await lock.take(() => heard.push("stop"), (hours) => heard.push(`pause ${hours}`), () => heard.push("start"));
+    const other = await townLock(at);
+    expect(await other.running()).toBe(true);
+    expect(heard).toEqual([]);
+    expect(await other.askToPause(3)).toBe(true);
+    await expect.poll(() => heard).toEqual(["pause 3"]);
+    expect(await other.take(() => {})).toBe(false);
+    await expect.poll(() => heard).toEqual(["pause 3", "start"]);
+    await lock.release();
+    rmSync(dir, { recursive: true, force: true });
+  });
+});
+
 describe("the Windows start-up file", () => {
-  it("opens one minimised window in the Town's folder, also when its path has spaces or a percent sign", () => {
+  it("starts the Town without a window, also when its path has spaces or a percent sign", () => {
     const f = autostartFile("C:\\Users\\me\\100% Rowjow CIty", { APPDATA: "C:\\Users\\me\\AppData\\Roaming" });
     expect(f.path).toBe("C:\\Users\\me\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\Rowjow Town.cmd");
-    expect(f.text).toContain('cd /d "C:\\Users\\me\\100%% Rowjow CIty"');
-    expect(f.text).toMatch(/start "Rowjow Town" \/min/);
-    expect(f.text).toContain("call pnpm.cmd town");
-    expect(f.text.split("\r\n").length).toBeGreaterThan(4);
+    expect(f.text).toContain('call "C:\\Users\\me\\100%% Rowjow CIty\\Start the Town.cmd"');
+    expect(f.text.split("\r\n").length).toBeGreaterThan(3);
+  });
+  it("has the file it calls, which hides the window", () => {
+    const start = readFileSync(new URL("../../../Start the Town.cmd", import.meta.url), "utf8");
+    expect(start).toContain('cd /d "%~dp0"');
+    expect(start).toMatch(/Start-Process .*pnpm\.cmd town.*-WindowStyle Hidden/);
+    expect(readFileSync(new URL("../../../Stop the Town.cmd", import.meta.url), "utf8")).toContain("pnpm.cmd town:stop");
   });
 });
 
