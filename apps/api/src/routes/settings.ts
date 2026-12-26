@@ -10,6 +10,7 @@ import { autoBackup } from "../auto-backup.js";
 import { rollMonthlyBudgets } from "../budgets.js";
 import { withTransaction } from "../db.js";
 import { exportZip } from "../export.js";
+import { halfPriceMode } from "../half-price.js";
 import { checkServices, servicesOf } from "../services.js";
 
 const BACKUP = /^rowjow-(auto-)?(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z\.dump$/;
@@ -19,7 +20,7 @@ const Limit = z.object({
 });
 
 /** Alerts, and what the settings page shows and changes. Owner only. */
-export function settingsRoutes({ config, db, backups, keeper }: AppDeps): FastifyPluginAsync {
+export function settingsRoutes({ config, db, backups, keeper, model }: AppDeps): FastifyPluginAsync {
   return async (app) => {
     app.addHook("preHandler", requireOwner(db));
 
@@ -33,7 +34,11 @@ export function settingsRoutes({ config, db, backups, keeper }: AppDeps): Fastif
         const m = BACKUP.exec(name);
         return m ? [{ name, automatic: !!m[1], at: `${m[2]}T${m[3]}:${m[4]}:${m[5]}.${m[6]}Z`, bytes: statSync(path.join(backups.dir, name)).size }] : [];
       }).sort((a, b) => b.at.localeCompare(a.at)) : [];
+      const half = (await db.query<{ calls: number; usd: number }>(
+        "SELECT count(*)::int AS calls, COALESCE(sum(amount), 0)::float AS usd FROM cost_entries WHERE source LIKE 'anthropic batch%' AND occurred_at >= date_trunc('month', now())")).rows[0]!;
       return {
+        // At half price, what was paid is also what was saved.
+        halfPrice: { mode: await halfPriceMode(db), available: !!model.batch, calls: half.calls, savedUsd: half.usd },
         models: [
           { use: "Writing: reports, code, scripts, Townhall proposals", model: config.AGENT_MODEL },
           { use: "Reviews by the Auditor", model: config.AGENT_MODEL_REVIEW || config.AGENT_MODEL },
@@ -42,6 +47,15 @@ export function settingsRoutes({ config, db, backups, keeper }: AppDeps): Fastif
         taskLimit: { calls: config.TASK_MAX_CALLS, usd: config.TASK_MAX_USD },
         backups: { everyHours: backups?.everyHours ?? 0, files: files.slice(0, 20) },
       };
+    });
+
+    app.post("/settings/half-price", async (req) => {
+      const { mode } = z.object({ mode: z.enum(["town", "all", "off"]) }).parse(req.body);
+      await withTransaction(db, async (tx) => {
+        await tx.query("UPDATE townhall_settings SET half_price = $1, updated_by = $2, updated_at = now() WHERE id", [mode, `owner:${req.principal!.id}`]);
+        await recordAudit(tx, { actorType: "owner", actorId: req.principal!.id, action: "settings.half_price", args: { mode }, outcome: "succeeded" });
+      });
+      return { ok: true };
     });
 
     // Apart from the rest: it waits for programs that may not answer.

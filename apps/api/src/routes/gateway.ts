@@ -23,6 +23,7 @@ import { brief } from "../department-draft.js";
 import { BUILT_IN } from "../departments.js";
 import { GatewayError } from "../gateway/web.js";
 import { costUsd, upperBoundUsd } from "../pricing.js";
+import { askHash, canWait, HALF, openAsk, pickUp, takeBack } from "../half-price.js";
 
 /**
  * The tool gateway (ARCHITECTURE "Tool gateway"). Agents hold no keys and no
@@ -331,8 +332,28 @@ export function gatewayRoutes({ config, db, model, local, clock, search, fetchPa
         }
       }
       const routed = route.claude;
+      const audited = { ...(told.own ? { instructions: told.own.no } : {}), ...(lessons.length ? { lessons: lessons.map((l) => l.id) } : {}), ...(notes.length ? { notes: notes.length } : {}), ...(facts.length ? { facts: facts.map((f) => f.id) } : {}) };
+
+      // Half price: was this very call sent before? Then its answer is here, or on its way.
+      const { purpose, taskId, meetingId, ...request } = b;
+      const hash = askHash({ agentId, taskId, meetingId, purpose, request });
+      const sent = await openAsk(db, hash);
+      if (sent) {
+        const may = await withTransaction(db, async (tx) => {
+          const target = b.taskId ? await taskFor(tx, agentId, b.taskId).then((on) => (on ? taskTarget(on.task) : null)) : await meetingFor(tx, agentId, b.meetingId!);
+          if (!target) return { ok: false as const, reason: "task_not_found_or_not_yours" };
+          return authorise(tx, agentId, config.STOP_FILE, usdPerEur, { capability: "model.invoke", scope: { type: "provider", id: "anthropic" }, payload: { purpose: b.purpose, pickUp: true }, target });
+        });
+        if (!may.ok) return refuse(reply, may.reason);
+        if (sent.status === "sending" || sent.status === "waiting") return reply.code(202).send({ pending: true });
+        const mine = await pickUp(db, sent.id);
+        if (mine && sent.status === "ready" && sent.answer) return { text: sent.answer.text, model: sent.answer.model, stopReason: sent.answer.stopReason, costUsd: Number(sent.cost.toFixed(6)) };
+      }
+      // Planning and picking pages cost next to nothing on the light model, so they never wait. A call that failed at half price is made now.
+      const later = !sent && !!model.batch && !LIGHT_PURPOSES.has(b.purpose) && await canWait(db, b);
       // Worst case: a decline on a cheaper routed model (Haiku or Sonnet) is done again on the main model.
-      const estimate = upperBoundUsd(model.model, inputChars, b.maxTokens) + (routed ? upperBoundUsd(routed, inputChars, b.maxTokens) : 0);
+      const estimate = later ? HALF * upperBoundUsd(routed ?? model.model, inputChars, b.maxTokens)
+        : upperBoundUsd(model.model, inputChars, b.maxTokens) + (routed ? upperBoundUsd(routed, inputChars, b.maxTokens) : 0);
 
       // 1. Check and reserve the worst case on every budget in the chain.
       const pre = await withTransaction(db, async (tx) => {
@@ -367,9 +388,39 @@ export function gatewayRoutes({ config, db, model, local, clock, search, fetchPa
         for (const bud of auth.value.budgets) {
           await tx.query("UPDATE budgets SET committed = committed + $2, updated_at = now() WHERE id = $1", [bud.id, bud.currency === "USD" ? estimate : estimate / usdPerEur]);
         }
-        return { ok: true as const, budgets: auth.value.budgets };
+        let laterId: string | null = null;
+        if (later) {
+          const holds = auth.value.budgets.map((bud) => ({ id: bud.id, amount: bud.currency === "USD" ? estimate : estimate / usdPerEur }));
+          laterId = (await tx.query<{ id: string }>(
+            `INSERT INTO model_batches (agent_id, task_id, meeting_id, purpose, request_hash, args, holds) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+            [agentId, b.taskId ?? null, b.meetingId ?? null, b.purpose, hash, JSON.stringify({ model: routed ?? model.model, ...audited }), JSON.stringify(holds)])).rows[0]!.id;
+        }
+        return { ok: true as const, budgets: auth.value.budgets, laterId };
       });
       if (!pre.ok) return refuse(reply, pre.reason);
+
+      if (pre.laterId) {
+        try {
+          const batchId = await model.batch!.submit({ system, messages, maxTokens: b.maxTokens, effort: b.effort, jsonSchema: b.jsonSchema, model: routed });
+          await withTransaction(db, async (tx) => {
+            await tx.query("UPDATE model_batches SET status = 'waiting', batch_id = $2 WHERE id = $1", [pre.laterId, batchId]);
+            if (b.taskId) {
+              await recordUses(tx, lessons, b.taskId);
+              await recordVersion(tx, agentId, b.taskId, b.purpose, told.own?.id ?? null);
+            }
+          });
+          return reply.code(202).send({ pending: true });
+        } catch (e) {
+          await takeBack(db, pre.laterId);
+          const down = providerProblem(e);
+          const failure = down?.detail ?? `Model call failed: ${(e as Error).message}`;
+          await recordAudit(db, {
+            actorType: "agent", actorId: agentId, action: "gateway.model.invoke", targetType: b.taskId ? "task" : "townhall", targetId: (b.taskId ?? b.meetingId)!,
+            args: { purpose: b.purpose, model: routed ?? model.model, halfPrice: true, costUsd: 0, error: failure, ...(down ? { provider: down.cause } : {}) }, outcome: "failed",
+          });
+          return down ? reply.code(503).send({ error: "model_unavailable", detail: down.detail }) : reply.code(502).send({ error: "model_failed", detail: failure });
+        }
+      }
 
       // 2. Call the model outside the transaction.
       const started = Date.now();
@@ -427,7 +478,7 @@ export function gatewayRoutes({ config, db, model, local, clock, search, fetchPa
         }
         await recordAudit(tx, {
           actorType: "agent", actorId: agentId, action: "gateway.model.invoke", targetType: b.taskId ? "task" : "townhall", targetId: (b.taskId ?? b.meetingId)!,
-          args: { purpose: b.purpose, model: result?.model ?? routed ?? model.model, ...(told.own ? { instructions: told.own.no } : {}), ...(lessons.length ? { lessons: lessons.map((l) => l.id) } : {}), ...(notes.length ? { notes: notes.length } : {}), ...(facts.length ? { facts: facts.map((f) => f.id) } : {}), ...(declined.length ? { declinedOn: declined.map((d) => d.model) } : {}), costUsd: Number(actual.toFixed(6)), tokensOut: result?.usage.output_tokens ?? 0, ...(failure ? { error: failure } : {}), ...(down ? { provider: down.cause } : {}) },
+          args: { purpose: b.purpose, model: result?.model ?? routed ?? model.model, ...audited, ...(declined.length ? { declinedOn: declined.map((d) => d.model) } : {}), costUsd: Number(actual.toFixed(6)), tokensOut: result?.usage.output_tokens ?? 0, ...(failure ? { error: failure } : {}), ...(down ? { provider: down.cause } : {}) },
           outcome: result ? "succeeded" : "failed",
         });
       });

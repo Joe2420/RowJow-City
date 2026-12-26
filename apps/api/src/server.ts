@@ -62,6 +62,16 @@ const autopilot = setInterval(() => {
     .finally(() => { ticking = false; });
 }, 60_000);
 
+// Calls sent at half price: fetch and book the answers that are in.
+let settling = false;
+const halfPrice = setInterval(() => {
+  if (settling) return;
+  settling = true;
+  app.settleBatches()
+    .then((r) => { if (r.ready || r.failed) app.log.info({ halfPrice: r }, "answers at half price came in"); }, (e) => app.log.warn(`half price: ${(e as Error).message}`))
+    .finally(() => { settling = false; });
+}, 60_000);
+
 // Trading OS paper desk: close paper trades that hit their stop or target. Paper only; no broker.
 let settleTimer: NodeJS.Timeout | null = null;
 if (config.PAPER === "on") {
@@ -186,6 +196,7 @@ if (config.BACKUP_EVERY_HOURS > 0) {
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, async () => {
     clearInterval(autopilot);
+    clearInterval(halfPrice);
     if (labTimer) clearInterval(labTimer);
     if (backtestTimer) clearInterval(backtestTimer);
     if (studyTimer) clearInterval(studyTimer);

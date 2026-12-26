@@ -177,10 +177,14 @@ export function townClient(baseUrl: string, token: string, f: typeof fetch = fet
     auditMeeting: async (id, body) => {
       await call("POST", `/agent/townhall/${id}/audit`, body);
     },
-    model: (r) => call("POST", "/agent/model", {
+    model: async (r) => {
+      const a = await call<{ pending: true } | { pending?: never; text: string; costUsd: number }>("POST", "/agent/model", {
       ...(r.taskId ? { taskId: r.taskId } : { meetingId: r.meetingId }), purpose: r.purpose, system: r.system, messages: [{ role: "user", content: r.user }],
       maxTokens: r.maxTokens, effort: r.effort, ...(r.jsonSchema ? { jsonSchema: r.jsonSchema } : {}), ...(r.cacheChars ? { cacheChars: r.cacheChars } : {}),
-    }),
+      });
+      if (a.pending) throw new TownError(202, "answer_pending", "The answer is on its way, at half price.");
+      return a;
+    },
     search: async (taskId, query, max = 6) => (await call<{ results: SearchHit[] }>("POST", "/agent/web/search", { taskId, query, max })).results,
     fetch: (taskId, url) => call("POST", "/agent/web/fetch", { taskId, url }),
     earlier: (taskId) => call("GET", `/agent/tasks/${taskId}/earlier`),

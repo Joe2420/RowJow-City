@@ -8,7 +8,7 @@ import { TownError, type Town } from "./town.js";
 import { auditTownhall, prepareTownhall } from "./townhall.js";
 
 /** Refusals that pass by themselves (a busy model, the month's budget); patient.ts waits these out. */
-const PASSES: ReadonlySet<string> = new Set(["model_unavailable", "budget_exhausted", "daily_pace_reached"]);
+const PASSES: ReadonlySet<string> = new Set(["model_unavailable", "budget_exhausted", "daily_pace_reached", "answer_pending"]);
 
 /**
  * One pass over all waiting work: the Researcher works its assigned tasks,
@@ -52,6 +52,7 @@ export function explain(e: unknown): string {
   if (e instanceof TownError) {
     if (e.code === "budget_exhausted") return BUDGET_USED_UP;
     if (e.code === "daily_pace_reached") return DAILY_PACE;
+    if (e.code === "answer_pending") return "The answer is on its way, at half price. It mostly takes less than an hour.";
     if (e.code === "emergency_stop") return "Stopped: the emergency stop or a kill switch is on.";
     if (e.code === "model_unavailable") return `The models can't be used right now: ${e.message.replace(/^.*model_unavailable /, "")}`;
     if (e.code === "project_budget_used_up") return "this project's own budget has no room for the next step. Raise the project's budget and send the task back to \"ready\", or leave it.";
@@ -97,7 +98,7 @@ export async function workPass(
       } catch (e) {
         log(`  ${explain(e)}`);
         if (isHalt(e)) return explain(e);
-        if (isWaitingForOwner(e)) {
+        if (isWaitingForOwner(e) || (e instanceof TownError && e.code === "answer_pending")) {
           (opts.onWait ?? opts.onFail)?.(t.id);
           continue;
         }
