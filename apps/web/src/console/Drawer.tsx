@@ -13,6 +13,7 @@ import { DepartmentSettings } from "./Departments";
 import { AgentResults, AgentRights } from "./AgentProfile";
 import { Instructions } from "./Instructions";
 import { Lessons } from "./Lessons";
+import { Channel } from "./Channel";
 import { VideoLab } from "./VideoLab";
 import { OwnScript } from "./OwnScript";
 import { PaperDesk } from "./PaperDesk";
@@ -43,8 +44,8 @@ export function StatusPill({ status }: { status: string }) {
 }
 
 /** Department tools: the department-specific controls get a tab of their own. */
-const TOOLS: Record<string, { label: string; body: () => ReactElement }> = {
-  "Video and Media": { label: "Video Lab", body: () => <><OwnScript /><VideoLab /><StyleGuideControl /></> },
+const TOOLS: Record<string, { label: string; body: () => ReactElement; more?: { label: string; body: () => ReactElement } }> = {
+  "Video and Media": { label: "Channel", body: () => <Channel />, more: { label: "Video Lab", body: () => <><OwnScript /><VideoLab /><StyleGuideControl /></> } },
   "Trading Lab": { label: "Lab results", body: () => <LabEvidence /> },
   "Trading OS": { label: "Paper desk", body: () => <PaperDesk /> },
   "Finance and Operations": { label: "Finance report", body: () => <FinanceControl /> },
@@ -226,6 +227,7 @@ function useDepartmentView(id: string): View {
   );
   const tabs: Tab[] = [{ id: "overview", label: "Overview", body: overview }];
   if (tool) tabs.push({ id: "tool", label: tool.label, body: tool.body });
+  if (tool?.more) tabs.push({ id: "tool2", label: tool.more.label, body: tool.more.body });
   tabs.push({ id: "work", label: "Work", count: open.length, body: () => <WorkTab departmentId={id} /> });
   if (d) tabs.push({ id: "settings", label: "Settings", body: () => <DepartmentSettings key={d.id} d={d} /> });
   return {

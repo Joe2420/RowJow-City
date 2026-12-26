@@ -1,9 +1,10 @@
 import { spawn, spawnSync } from "node:child_process";
+import { EventEmitter } from "node:events";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadDotEnv } from "../env.js";
-import { autostartFile, rotatingLog, townLock, townUp, type Running } from "../town-up.js";
+import { autostartFile, lockPath, rotatingLog, townLock, townUp, type Running } from "../town-up.js";
 
 /**
  * pnpm town              starts Docker, the database and the Town, and keeps it running
@@ -16,7 +17,7 @@ const windows = process.platform === "win32";
 const [what = "up", arg = "status"] = process.argv.slice(2);
 const apiUrl = `http://127.0.0.1:${process.env.API_PORT ?? 4100}/health`;
 const answers = () => fetch(apiUrl, { signal: AbortSignal.timeout(10_000) }).then((r) => r.ok, () => false);
-const lock = await townLock(windows ? "\\\\.\\pipe\\rowjow-town" : path.join(root, ".rowjow-town.sock"));
+const lock = await townLock(lockPath(root));
 
 if (what === "stop") {
   if (!(await lock.askToStop())) {
@@ -25,7 +26,7 @@ if (what === "stop") {
     const until = Date.now() + 60_000;
     while ((await answers()) && Date.now() < until) await new Promise((r) => setTimeout(r, 500));
     const still = await answers();
-    console.log(still ? "The Town still answers after a minute. Close its window." : "The Town is stopped.");
+    console.log(still ? "The Town still answers after a minute. Run `pnpm town:stop` once more." : "The Town is stopped.");
     if (still) process.exitCode = 1;
   }
 } else if (what === "autostart") {
@@ -40,8 +41,11 @@ if (what === "stop") {
 } else {
   const ctl = new AbortController();
   const stop = () => ctl.abort();
-  if (!(await lock.take(stop))) {
-    console.log("The Town is already being started or kept running by another window.");
+  let pausedUntil = 0;
+  const changed = new EventEmitter();
+  const pause = (until: number) => { pausedUntil = until; changed.emit("pause"); };
+  if (!(await lock.take(stop, (hours) => pause(Date.now() + hours * 3_600_000), () => pause(0)))) {
+    console.log("The Town is already looked after in the background. If it was stopped for a while, it starts now.");
     process.exit(0);
   }
   for (const s of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(s, stop);
@@ -102,9 +106,11 @@ if (what === "stop") {
   const result = await townUp({
     say, answers, startTown, signal: ctl.signal,
     now: Date.now,
+    pausedUntil: () => pausedUntil,
     sleep: (ms) => new Promise((resolve) => {
-      const done = () => { clearTimeout(t); ctl.signal.removeEventListener("abort", done); resolve(); };
+      const done = () => { clearTimeout(t); ctl.signal.removeEventListener("abort", done); changed.off("pause", done); resolve(); };
       const t = setTimeout(done, ms);
+      changed.once("pause", done);
       if (ctl.signal.aborted) done(); else ctl.signal.addEventListener("abort", done);
     }),
     dockerRuns: () => ok(["info"]),

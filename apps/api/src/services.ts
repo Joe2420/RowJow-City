@@ -18,6 +18,7 @@ export function servicesOf(c: Config, env: NodeJS.ProcessEnv = process.env): Ser
     { name: "Expressive voice (Chatterbox)", for: "videos", url: media ? c.EXPRESSIVE_VOICE_URL ?? null : null },
     { name: "Music (ACE-Step)", for: "videos", url: media ? c.MUSIC_URL ?? null : null },
     { name: "Stock footage key", for: "videos", set: !!(c.PIXABAY_API_KEY || c.PEXELS_API_KEY) },
+    { name: "Buffer key", for: "posting the channel's videos", set: !!c.BUFFER_API_KEY },
     { name: "YouTube key", for: "the weekly trend study", set: !!env.YOUTUBE_API_KEY },
   ];
 }

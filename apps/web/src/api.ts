@@ -198,9 +198,23 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return data as T;
 }
 
+export type ChannelPlatform = "tiktok" | "youtube";
+export interface ChannelPost {
+  id: string; taskId: string; version: number; voice: string; title: string; caption: string; hashtags: string[]; goesAt: string; lookFirst: string | null; approved: boolean; mayGoOut: boolean;
+  deliveries: { platform: ChannelPlatform; status: "waiting" | "sending" | "scheduled" | "posted" | "failed"; error: string | null; url: string | null; dueAt: string | null; postedAt: string | null }[];
+  results: { platform: string; views: number | string; likes: number | string | null; comments: number | string | null; shares: number | string | null }[];
+}
+export interface ChannelSettings { autoPublish: boolean; autoMake: boolean; platforms: ChannelPlatform[]; days: number[]; postTime: string; timezone: string; theme: string; keepReady: number; makeFrom: number; makeTo: number }
+export interface ChannelView {
+  connected: boolean; making: boolean; canMake: boolean; settings: ChannelSettings;
+  service: { at: string; accounts: { platform: ChannelPlatform; name: string; ok: boolean; problem: string | null }[]; error: string | null } | null;
+  posts: ChannelPost[]; topics: { id: string; topic: string; madeBy: "owner" | "town" }[];
+  ready: { taskId: string; title: string; pick: string | null; versions: { version: number; voice: string }[] }[];
+}
+
 export interface TownAlert {
   id: string; level: "urgent" | "warn" | "info"; title: string; detail: string;
-  open: { kind: "task"; id: string } | { kind: "agent"; id: string } | { kind: "hall" } | { kind: "projects" } | { kind: "settings" };
+  open: { kind: "task"; id: string } | { kind: "agent"; id: string } | { kind: "department"; id: string } | { kind: "hall" } | { kind: "projects" } | { kind: "settings" };
 }
 export interface SettingsView {
   models: { use: string; model: string }[];
@@ -316,6 +330,8 @@ export const api = {
   settings: () => call<SettingsView>("GET", "/api/settings"),
   services: () => call<ServiceState[]>("GET", "/api/services"),
   setBudgetLimit: (b: { scopeType: string; scopeId: string; limit: number; warnAtPct: number }) => call("POST", "/api/budgets/limit", b),
+  town: () => call<{ kept: boolean }>("GET", "/api/town"),
+  stopTown: (hours: number | null) => call<{ ok: true; until: string | null }>("POST", "/api/town/stop", { hours }),
   backUpNow: () => call<{ name: string; bytes: number }>("POST", "/api/backups", {}),
   taskNotes: (id: string) => call<TaskNotesView>("GET", `/api/tasks/${id}/notes`),
   addTaskComment: (id: string, body: string) => call("POST", `/api/tasks/${id}/comments`, { body }),
@@ -382,6 +398,15 @@ export const api = {
   setAutopilot: (b: Partial<Pick<AutopilotStatus, "autopilot" | "idleWork" | "maxAutoTasksPerDay">>) => call("POST", "/api/townhall-autopilot", b),
   waiting: () => call<WaitingProposal[]>("GET", "/api/townhall-waiting"),
   playbook: () => call<LabPlaybook | null>("GET", "/api/lab/playbook"),
+  channel: () => call<ChannelView>("GET", "/api/channel"),
+  setChannel: (b: Partial<Pick<ChannelSettings, "autoPublish" | "autoMake" | "platforms" | "days" | "postTime" | "theme">>) => call<{ ok: true; tookBack: number; notTakenBack: number }>("PUT", "/api/channel/settings", b),
+  checkChannel: () => call<ChannelView["service"]>("POST", "/api/channel/check", {}),
+  makeForChannel: () => call<{ taskId: string; topic: string }>("POST", "/api/channel/make", {}),
+  addTopic: (topic: string) => call<{ id: string }>("POST", "/api/channel/topics", { topic }),
+  removeTopic: (id: string) => call<{ ok: true }>("DELETE", `/api/channel/topics/${encodeURIComponent(id)}`),
+  addToChannel: (taskId: string, version: number) => call<{ id: string }>("POST", "/api/channel/posts", { taskId, version }),
+  changePost: (id: string, b: { title?: string; caption?: string; hashtags?: string[]; goesAt?: string }) => call<{ ok: true }>("PATCH", `/api/channel/posts/${encodeURIComponent(id)}`, b),
+  postAction: (id: string, what: "approve" | "cancel" | "retry") => call<{ ok: true; warning?: string }>("POST", `/api/channel/posts/${encodeURIComponent(id)}/${what}`, {}),
   videoLab: () => call<VideoLabView>("GET", "/api/video-lab"),
   setVideoTopics: (topics: string[]) => call<{ topics: string[] }>("PUT", "/api/video-lab/topics", { topics }),
   studyTrends: () => call<{ ran: boolean; videos?: number }>("POST", "/api/video-lab/study", {}),

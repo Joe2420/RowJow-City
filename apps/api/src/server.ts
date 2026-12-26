@@ -15,6 +15,7 @@ import { judgeLessons } from "./lessons.js";
 import { applyResearchResults } from "./project-fill.js";
 import { checkStopRules } from "./projects.js";
 import { runLab } from "./lab.js";
+import { lockPath, townLock } from "./town-up.js";
 import { runBacktestAgent } from "./backtest.js";
 import { runTrendStudy } from "./media/videolab.js";
 
@@ -25,7 +26,9 @@ const backups = {
   dir: path.resolve(config.BACKUP_DIR ?? "../../backups"), everyHours: config.BACKUP_EVERY_HOURS,
   dump: (file: string) => pgTool("pg_dump", ["-Fc", "--no-owner", new URL(config.DATABASE_URL).pathname.slice(1)], config.DATABASE_URL, { stdoutFile: file }),
 };
-const app = await buildApp({ config, db, backups });
+// `pnpm town` started this program, unless it was `pnpm dev`; it is the one that can stop everything and start it again.
+const keeper = await townLock(lockPath(path.resolve("../..")));
+const app = await buildApp({ config, db, backups, keeper: { running: () => keeper.running(), stop: (hours) => (hours ? keeper.askToPause(hours) : keeper.askToStop()) } });
 
 if (config.API_HOST !== "127.0.0.1" && config.API_HOST !== "localhost" && config.API_HOST !== "::1") {
   app.log.warn(`API_HOST is ${config.API_HOST}: the Town API should listen on localhost only until a hosted deployment is approved.`);
@@ -144,6 +147,19 @@ if (ytKey) {
   studyTimer = setInterval(tick, 6 * 3_600_000);
 }
 
+// The channel desk: makes, plans and posts the channel's videos (joe, 26 Dec 2026). Posting needs BUFFER_API_KEY.
+let channelBusy = false;
+const channelRound = () => {
+  if (channelBusy) return;
+  channelBusy = true;
+  app.channelPass()
+    .then((r) => { if (r.queued || r.handedOver || r.tookBack || r.posted || r.results || r.making) app.log.info({ channel: r }, "channel desk"); })
+    .catch((e) => app.log.error(e, "channel desk failed"))
+    .finally(() => { channelBusy = false; });
+};
+setTimeout(channelRound, 90_000).unref();
+const channelTimer = setInterval(channelRound, 5 * 60_000);
+
 // A database backup once a day while the Town runs (no model calls). A failure is logged and tried again in an hour.
 let backupTimer: NodeJS.Timeout | null = null;
 if (config.BACKUP_EVERY_HOURS > 0) {
@@ -174,6 +190,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     if (backtestTimer) clearInterval(backtestTimer);
     if (studyTimer) clearInterval(studyTimer);
     if (settleTimer) clearInterval(settleTimer);
+    clearInterval(channelTimer);
     if (backupTimer) clearInterval(backupTimer);
     await app.close();
     await db.end();
