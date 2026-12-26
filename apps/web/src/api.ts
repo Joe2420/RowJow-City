@@ -356,7 +356,7 @@ export const api = {
     call<{ taskId: string; started: boolean }>("POST", "/api/media/own-script", b),
   topicVideo: (b: { topic: string; notes?: string; voice?: string; music?: string; look?: string }) =>
     call<{ taskId: string; started: boolean }>("POST", "/api/media/topic", b),
-  studioVideo: (b: { topic: string; notes?: string } | { title: string; scenes: { heading: string; narration: string }[] }) =>
+  studioVideo: (b: { who?: "rex" | "koda"; topic: string; notes?: string } | { who?: "rex" | "koda"; title: string; scenes: { heading: string; narration: string }[] }) =>
     call<{ taskId: string; started: boolean }>("POST", "/api/media/studio", b),
   studioPick: (taskId: string) => call<{ pick: "rex" | "koda" | null }>("GET", `/api/media/studio/${encodeURIComponent(taskId)}`),
   pickStudio: (taskId: string, who: "rex" | "koda") => call<{ picked: string }>("POST", `/api/media/studio/${encodeURIComponent(taskId)}/pick`, { who }),

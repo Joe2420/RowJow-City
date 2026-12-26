@@ -417,7 +417,7 @@ function LookControl({ taskId, handedIn }: { taskId: string; handedIn: number })
 }
 
 /**
- * The Rex and Koda studio (joe, 24 Dec 2026): the same script told by both characters, side by side.
+ * The Rex and Koda studio. Since 26 Dec 2026 they take turns, so a script has one video; older ones have both, side by side.
  * joe picks the one he likes; the pick is kept so the studio learns which character suits which kind of script.
  */
 function StudioPick({ taskId, fallback }: { taskId: string; fallback: ReactElement }) {
@@ -431,6 +431,15 @@ function StudioPick({ taskId, fallback }: { taskId: string; fallback: ReactEleme
   if (renders === null) return null;
   const both = (["rex", "koda"] as const).map((who) => ({ who, r: renders.find((x) => x.voice === who) }));
   if (!both.some((b) => b.r)) return fallback;
+  if (renders.length === 1) {
+    const r = renders[0]!;
+    return (
+      <div className="card" aria-label="The video">
+        <strong>Told by {r.voice === "rex" ? "Rex" : "Koda"}</strong>
+        {r.ok ? <VideoPlayer taskId={taskId} version={r.version} ok vertical problems={[]} /> : <p className="muted">This video failed.</p>}
+      </div>
+    );
+  }
   return (
     <div className="card" aria-label="Rex or Koda">
       <strong>Rex or Koda?</strong>

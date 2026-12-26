@@ -1,8 +1,8 @@
 /**
  * The motion studio inside the Town (joe, 24 Dec 2026: "can this now be created in my town locally?").
  *
- * The studio itself is sandbox/motion (Python, local models on this PC). The Town hands it a script and gets two videos
- * back, Rex's and Koda's. sandbox/motion/autoplan.py writes the shot plan, so no person is needed between script and video.
+ * The studio itself is sandbox/motion (Python, local models on this PC). The Town hands it a script and gets one video back,
+ * told by Rex or by Koda: they take turns (joe, 26 Dec 2026), which takes half the time of making both. sandbox/motion/autoplan.py writes the shot plan, so no person is needed between script and video.
  * One video at a time on the one graphics card; the PC's model servers are started first if they are down.
  */
 import { spawn } from "node:child_process";
@@ -21,11 +21,11 @@ const MUSIC: Record<string, { rex: string; koda: string }> = {
 
 export interface MotionScene { heading: string; narration: string }
 
-/** The studio's script format: both characters, a music brief each; sandbox/motion/autoplan.py stages the rest. */
-export function motionScript(title: string, scenes: MotionScene[], mood: string): Record<string, unknown> {
+/** The studio's script format: who tells it, a music brief per character; sandbox/motion/autoplan.py stages the rest. */
+export function motionScript(title: string, scenes: MotionScene[], mood: string, who: MotionCharacter): Record<string, unknown> {
   return {
     title,
-    versions: [...MOTION_CHARACTERS],
+    versions: [who],
     music: MUSIC[mood] ?? MUSIC.default,
     target_seconds: 22,
     scenes: scenes.map((s) => ({ heading: s.heading, narration: s.narration })),
@@ -36,9 +36,9 @@ export interface MotionResult { ok: boolean; videos: Partial<Record<MotionCharac
 
 export interface MotionStudio {
   readonly enabled: boolean;
-  /** Makes both versions of the script in dir; progress gets short notes such as "Rex: voice". */
-  make(dir: string, name: string, script: Record<string, unknown>, progress: (note: string) => Promise<void>): Promise<MotionResult>;
-  /** joe's pick between the two versions, kept in reference/choices.jsonl so the studio learns which suits which script. */
+  /** Makes the script's video in dir with one character; progress gets short notes such as "Rex: voice". */
+  make(dir: string, name: string, who: MotionCharacter, script: Record<string, unknown>, progress: (note: string) => Promise<void>): Promise<MotionResult>;
+  /** joe's pick between the two versions of an older video, kept in reference/choices.jsonl so the studio learns which suits which script. */
   remember(choice: { script: string; title: string; chosen: MotionCharacter; words?: string }): void;
 }
 
@@ -90,7 +90,7 @@ export function motionStudio(opts: { python?: string; repo: string; timeoutMs?: 
     remember(c) {
       try { appendFileSync(path.join(opts.repo, "reference", "choices.jsonl"), `${choiceLine(c)}\n`); } catch { /* the pick is in the Town's records anyway */ }
     },
-    async make(dir, name, script, progress) {
+    async make(dir, name, character, script, progress) {
       mkdirSync(dir, { recursive: true });
       const file = path.join(dir, `${name}.json`);
       writeFileSync(file, JSON.stringify(script, null, 1));
@@ -104,7 +104,7 @@ export function motionStudio(opts: { python?: string; repo: string; timeoutMs?: 
       let who: MotionCharacter | null = null;
       const videos: Partial<Record<MotionCharacter, string>> = {};
       const notes: Promise<void>[] = [];
-      const code = await run(python, [path.join(opts.repo, "sandbox", "motion", "make.py"), file, "--auto", "--name", name, "--out", path.join(dir, "out")], path.join(opts.repo, "sandbox", "motion"), (l) => {
+      const code = await run(python, [path.join(opts.repo, "sandbox", "motion", "make.py"), file, "--auto", "--only", character, "--name", name, "--out", path.join(dir, "out")], path.join(opts.repo, "sandbox", "motion"), (l) => {
         keep(l);
         const p = progressNote(l, who);
         if (!p) return;
@@ -113,7 +113,7 @@ export function motionStudio(opts: { python?: string; repo: string; timeoutMs?: 
         if (p.note) notes.push(progress(p.note).catch(() => undefined));
       }, opts.timeoutMs ?? 3 * 3600_000);
       await Promise.all(notes);
-      return { ok: code === 0 && MOTION_CHARACTERS.every((c) => videos[c] && existsSync(videos[c]!)), videos, log: lines.slice(-40).join("\n") };
+      return { ok: code === 0 && Boolean(videos[character] && existsSync(videos[character]!)), videos, log: lines.slice(-40).join("\n") };
     },
   };
 }

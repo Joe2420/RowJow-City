@@ -144,10 +144,11 @@ const service: Publisher = {
 };
 const motion: MotionStudio = {
   enabled: true, remember: () => undefined,
-  make: async (dir, name) => {
+  make: async (dir, name, who) => {
     mkdirSync(dir, { recursive: true });
-    const videos = Object.fromEntries(["rex", "koda"].map((w) => { const f = path.join(dir, `${w}.mp4`); writeFileSync(f, mp4(22_000, `${name}${w}`)); return [w, f]; }));
-    return { ok: true, videos, log: "" };
+    const f = path.join(dir, `${who}.mp4`);
+    writeFileSync(f, mp4(22_000, `${name}${who}`));
+    return { ok: true, videos: { [who]: f }, log: "" };
   },
 };
 const writer: ScriptWriter = { enabled: true, write: async (topic) => { wrote++; return { title: `About ${topic}`.slice(0, 60), music: "calm", scenes: [{ heading: "Hook", narration: "You know this feeling." }, { heading: "Fix", narration: "Put it down. Look up." }] }; } };
