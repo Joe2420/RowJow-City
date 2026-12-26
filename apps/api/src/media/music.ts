@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { readPcm } from "./align.js";
 import { type Mood, musicDir } from "./look.js";
+import { checkTempo } from "./tempo.js";
 
 /**
  * A fresh music track for every video, made on the owner's PC by ACE-Step 1.5
@@ -116,7 +117,9 @@ export function aceStepMaker(baseUrl: string, opts: { fetchImpl?: typeof fetch; 
       mkdirSync(dir, { recursive: true });
       const out = path.join(dir, `${mood}_ace_${tag.replace(/[^a-z0-9]/gi, "").slice(0, 12)}.wav`);
       writeFileSync(out, wav);
-      writeFileSync(out.replace(/\.wav$/, ".json"), JSON.stringify({ beats: beatGrid(pcm.samples, pcm.rate, style.bpm), bpm: style.bpm, made: "ACE-Step 1.5 (MIT), on this PC", prompt: style.prompt }));
+      // The tempo asked for is checked against the track's own hits before cuts snap to it (off by double or a third happens).
+      const tempo = checkTempo(pcm.samples, pcm.rate, style.bpm);
+      writeFileSync(out.replace(/\.wav$/, ".json"), JSON.stringify({ beats: beatGrid(pcm.samples, pcm.rate, tempo.bpm), bpm: tempo.bpm, askedBpm: style.bpm, tempo, made: "ACE-Step 1.5 (MIT), on this PC", prompt: style.prompt }));
       return out;
     },
   };

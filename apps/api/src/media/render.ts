@@ -365,7 +365,9 @@ export class DockerRenderer implements Renderer {
     if (edit && r.exitCode === 0) {
       let log = "";
       try { log = readFileSync(path.join(jobDir, "quality.log"), "utf8"); } catch { /* not measured: the gate counts it as failed */ }
-      out.quality = qualityGate({ shots: edit.shots, durationMs: edit.durationMs, hook: scenes[0]?.heading ?? "", log, width: FORMATS[format].w, height: FORMATS[format].h });
+      let beatsMs: number[] = [];
+      try { beatsMs = ((JSON.parse(readFileSync(path.join(jobDir, "beats.json"), "utf8")) as { beats?: number[] }).beats ?? []).map((b) => Math.round(b * 1000)); } catch { /* no music beats */ }
+      out.quality = qualityGate({ shots: edit.shots, durationMs: edit.durationMs, hook: scenes[0]?.heading ?? "", log, width: FORMATS[format].w, height: FORMATS[format].h, layout: FORMATS[format], beatsMs });
       out.edits = [...EDIT_RULES];
       out.creatorEdit = editor;
     }
