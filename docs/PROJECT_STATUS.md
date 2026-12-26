@@ -16,7 +16,11 @@ Last updated: 26 Dec 2026.
 | 9. Hardening and scale | In progress | Security review, load test, restore test, failure drills. |
 | Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8, PR 9: bots' demo trades as paper results and evidence) | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
 
-## Half-price answers for work that can wait (in review)
+## The Town learns from the views of its own videos (in review)
+
+The Video Lab judges openings and lengths by views after a week when nobody typed in the part watched, and the free scriptwriter gets the opening that works, with other openings tried now and then. Migration `0056_learn_from_views.sql`. See [DECISIONS/0036](DECISIONS/0036-learn-from-views.md).
+
+## Half-price answers for work that can wait (merged 26 Dec, PR 65)
 
 The Town's own tasks and meetings get their Claude answers at half price, mostly within the hour; joe's own tasks are answered at once. A choice in Settings. Migration `0055_half_price.sql`. See [DECISIONS/0035](DECISIONS/0035-half-price-answers.md).
 

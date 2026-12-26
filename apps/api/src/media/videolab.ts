@@ -150,17 +150,74 @@ export async function runTrendStudy(db: Db, cfg: { apiKey: string; stopFile: str
 
 export interface RuleRow { key: string; label: string; kind: string; exclusive: string | null; status: "keep" | "testing" | "dump"; trend_lift: string | null; reason: string }
 
-export interface RuleScore { key: string; withVideos: number; withoutVideos: number; withScore: number | null; withoutScore: number | null; status: "keep" | "testing" | "dump"; reason: string }
+type Status = "keep" | "testing" | "dump";
+export interface RuleScore { key: string; withVideos: number; withoutVideos: number; withScore: number | null; withoutScore: number | null; by: "watched" | "views"; status: Status; reason: string }
 
 /** How many own videos a rule needs, with and without it, before the Lab judges it. */
 export const MIN_VIDEOS = 3;
 /** Difference in average watch percentage (points) that counts. */
 export const MIN_GAIN_PTS = 5;
 
+/** Views swing far more from video to video than the part watched, so they need more videos and a bigger gap. */
+export const MIN_VIEW_VIDEOS = 5;
+/** Views with a rule against views without it. */
+export const MIN_VIEW_GAIN = 1.5;
+/** The gap must also be this many times its own standard error, or it can easily be luck. */
+const MIN_SURE = 2.5;
+/** Views are compared at one age: the first reading six to ten days after posting. */
+const AGE_H = [144, 240] as const;
+/** Each video is compared with this many posted before it and after it on the same platform. */
+const AROUND = 3;
+
+export interface ViewScore { task_id: string; version: number; who: string; score: number }
+
 /**
- * Judges each rule on joe's own results. The score of a video is its average
- * watch percentage (the number every platform's algorithm weighs most), taken
- * from the newest reading per platform and averaged over platforms.
+ * How each posted video did in views: its views after a week against the usual (geometric mean) of the
+ * videos posted around it, as a natural log. That way a growing channel doesn't make every newer video,
+ * and so every newer idea, look better. A video with fewer than two neighbours has no score yet.
+ */
+export async function viewScores(q: Q): Promise<ViewScore[]> {
+  const rows = (await q.query<{ task_id: string; version: number; platform: string; views: string; who: string; posted: Date }>(
+    `SELECT DISTINCT ON (m.task_id, m.version, m.platform) m.task_id, m.version, m.platform, m.views, r.voice AS who, m.created_at - make_interval(hours => m.hours_live) AS posted
+       FROM media_results m JOIN task_media_renders r USING (task_id, version)
+      WHERE m.hours_live BETWEEN $1 AND $2 ORDER BY m.task_id, m.version, m.platform, m.hours_live`, [...AGE_H])).rows;
+  const by = new Map<string, { task_id: string; version: number; who: string; scores: number[] }>();
+  for (const platform of new Set(rows.map((r) => r.platform))) {
+    const line = rows.filter((r) => r.platform === platform).sort((a, b) => a.posted.getTime() - b.posted.getTime());
+    // +10: on a new channel 3 views against 1 says nothing. Logs, so one hit doesn't outweigh everything around it.
+    const logs = line.map((r) => Math.log(Number(r.views) + 10));
+    line.forEach((r, i) => {
+      // The video itself counts in its own stretch: Rex and Koda alternate, and leaving it out would show their gap twice.
+      const near = logs.slice(Math.max(0, i - AROUND), i + 1 + AROUND);
+      if (near.length < 3) return;
+      const k = `${r.task_id}|${r.version}`;
+      const v = by.get(k) ?? { task_id: r.task_id, version: r.version, who: r.who, scores: [] };
+      v.scores.push(logs[i]! - mean(near));
+      by.set(k, v);
+    });
+  }
+  return [...by.values()].map(({ scores, ...v }) => ({ ...v, score: scores.reduce((s, x) => s + x, 0) / scores.length }));
+}
+
+const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
+const spread = (xs: number[]) => { const m = mean(xs); return xs.reduce((s, x) => s + (x - m) ** 2, 0) / (xs.length - 1) / xs.length; };
+const times = (d: number) => `${Math.exp(Math.abs(d)).toFixed(1)}x`;
+
+/** Compares views with and without something. */
+export function compareViews(w: number[], wo: number[]): { status: Status; reason: string } {
+  if (w.length < MIN_VIEW_VIDEOS || wo.length < MIN_VIEW_VIDEOS) return { status: "testing", reason: `needs a week of views from ${MIN_VIEW_VIDEOS} videos with it and ${MIN_VIEW_VIDEOS} without (has ${w.length} and ${wo.length})` };
+  const d = mean(w) - mean(wo);
+  const sure = Math.abs(d) >= Math.log(MIN_VIEW_GAIN) && Math.abs(d) >= MIN_SURE * Math.sqrt(spread(w) + spread(wo));
+  const of = `after a week (${w.length} videos with it, ${wo.length} without)`;
+  if (!sure) return { status: "testing", reason: `no clear difference in views yet ${of}` };
+  return d > 0 ? { status: "keep", reason: `${times(d)} the views with it ${of}` } : { status: "dump", reason: `${times(d)} the views without it ${of}` };
+}
+
+/**
+ * Judges each rule on joe's own results. The best score of a video is its average watch percentage
+ * (the number every platform's algorithm weighs most), taken from the newest reading per platform and
+ * averaged over platforms. The posting service doesn't give that number, so until enough videos have
+ * it, the views after a week decide.
  */
 export async function scoreRules(q: Q): Promise<RuleScore[]> {
   const vids = (await q.query<{ task_id: string; version: number; score: string }>(
@@ -169,24 +226,42 @@ export async function scoreRules(q: Q): Promise<RuleScore[]> {
          FROM media_results WHERE avg_view_pct IS NOT NULL ORDER BY task_id, version, platform, created_at DESC
      ) r GROUP BY r.task_id, r.version`,
   )).rows;
+  const seen = await viewScores(q);
   const tags = (await q.query<{ task_id: string; version: number; rule_key: string }>("SELECT task_id, version, rule_key FROM media_render_rules")).rows;
   const rules = (await q.query<RuleRow>("SELECT key, label, kind, exclusive, status, trend_lift, reason FROM media_rules ORDER BY key")).rows;
   const has = new Set(tags.map((t) => `${t.task_id}|${t.version}|${t.rule_key}`));
-  const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((s, x) => s + x, 0) / xs.length) * 10) / 10 : null);
+  const avg = (xs: number[]) => (xs.length ? Math.round(mean(xs) * 10) / 10 : null);
   return rules.map((r) => {
-    const w = vids.filter((v) => has.has(`${v.task_id}|${v.version}|${r.key}`)).map((v) => Number(v.score));
-    const wo = vids.filter((v) => !has.has(`${v.task_id}|${v.version}|${r.key}`)).map((v) => Number(v.score));
+    const split = (xs: Array<{ task_id: string; version: number; score: string | number }>) => {
+      const w: number[] = [], wo: number[] = [];
+      for (const v of xs) (has.has(`${v.task_id}|${v.version}|${r.key}`) ? w : wo).push(Number(v.score));
+      return { w, wo };
+    };
+    const { w, wo } = split(vids);
     const ws = avg(w), wos = avg(wo);
-    let status: RuleScore["status"] = "testing";
-    let reason = `${w.length} of ${MIN_VIDEOS} videos with it, ${wo.length} of ${MIN_VIDEOS} without, have results`;
-    if (w.length >= MIN_VIDEOS && wo.length >= MIN_VIDEOS && ws !== null && wos !== null) {
-      const d = Math.round((ws - wos) * 10) / 10;
-      if (d >= MIN_GAIN_PTS) { status = "keep"; reason = `watched ${d} points longer with it (${ws}% vs ${wos}%)`; }
-      else if (d <= -MIN_GAIN_PTS) { status = "dump"; reason = `watched ${-d} points less with it (${ws}% vs ${wos}%)`; }
-      else reason = `no clear difference yet (${ws}% vs ${wos}%)`;
+    const base = { key: r.key, withVideos: w.length, withoutVideos: wo.length, withScore: ws, withoutScore: wos };
+    if (w.length < MIN_VIDEOS || wo.length < MIN_VIDEOS) {
+      const v = split(seen);
+      if (seen.length > vids.length) return { ...base, withVideos: v.w.length, withoutVideos: v.wo.length, withScore: null, withoutScore: null, by: "views" as const, ...compareViews(v.w, v.wo) };
+      return { ...base, by: "watched" as const, status: "testing" as const, reason: `${w.length} of ${MIN_VIDEOS} videos with it, ${wo.length} of ${MIN_VIDEOS} without, have results` };
     }
-    return { key: r.key, withVideos: w.length, withoutVideos: wo.length, withScore: ws, withoutScore: wos, status, reason };
+    const d = Math.round((ws! - wos!) * 10) / 10;
+    const verdict: { status: Status; reason: string } = d >= MIN_GAIN_PTS ? { status: "keep", reason: `watched ${d} points longer with it (${ws}% vs ${wos}%)` }
+      : d <= -MIN_GAIN_PTS ? { status: "dump", reason: `watched ${-d} points less with it (${ws}% vs ${wos}%)` }
+        : { status: "testing", reason: `no clear difference yet (${ws}% vs ${wos}%)` };
+    return { ...base, by: "watched" as const, ...verdict };
   });
+}
+
+/** Rex against Koda in views, only to look at: they take turns whatever it says (joe, 26 Dec 2026). */
+export async function hostViews(q: Q): Promise<{ videos: { rex: number; koda: number }; said: string }> {
+  const seen = await viewScores(q);
+  const of = (who: string) => seen.filter((v) => v.who === who).map((v) => v.score);
+  const rex = of("rex"), koda = of("koda");
+  const c = compareViews(rex, koda);
+  const said = rex.length < MIN_VIEW_VIDEOS || koda.length < MIN_VIEW_VIDEOS ? `needs a week of views from ${MIN_VIEW_VIDEOS} videos of each (Rex has ${rex.length}, Koda ${koda.length})`
+    : c.status === "testing" ? "no clear difference in views yet" : `${c.status === "keep" ? "Rex" : "Koda"} gets ${times(mean(rex) - mean(koda))} the views`;
+  return { videos: { rex: rex.length, koda: koda.length }, said };
 }
 
 /** Re-scores every rule and stores status changes, each in the audit log. Returns the changes in plain words. */
@@ -237,6 +312,30 @@ export async function pickRules(q: Q, maxTests = 2): Promise<RulePick> {
     test.push(r);
   }
   return { follow, test };
+}
+
+/** The openings the free scriptwriter can be asked for. It only gets these fixed words: never a title, a number or a claim. */
+const OPENINGS: Record<string, string> = {
+  hook_question: "a direct question to the viewer, ending in a question mark",
+  hook_warning: "a warning that starts with Stop, Never or Don't",
+  hook_how: "a line that starts with How or Why",
+};
+/** One video in this many tries another opening, also when one has won: what works changes. */
+const TRY_EVERY = 4;
+
+/**
+ * How the next studio video opens: the proven opening, and now and then the least used of the others,
+ * so there is always something to compare with. A dropped opening is not asked for again.
+ */
+export async function nextOpening(q: Q): Promise<{ key: string; words: string } | null> {
+  const rules = (await q.query<{ key: string; status: Status; lift: number; used: number }>(
+    `SELECT r.key, r.status, COALESCE(r.trend_lift, 1)::float AS lift, (SELECT count(*)::int FROM media_render_rules x WHERE x.rule_key = r.key) AS used
+       FROM media_rules r WHERE r.key = ANY($1) AND r.status <> 'dump'`, [Object.keys(OPENINGS)])).rows;
+  const made = (await q.query<{ n: number }>("SELECT count(DISTINCT (task_id, version))::int AS n FROM media_render_rules")).rows[0]!.n;
+  const best = rules.filter((r) => r.status === "keep").sort((a, b) => b.lift - a.lift)[0];
+  const open = rules.filter((r) => r.status === "testing").sort((a, b) => a.used - b.used || b.lift - a.lift || a.key.localeCompare(b.key))[0];
+  const pick = best && !(open && made % TRY_EVERY === TRY_EVERY - 1) ? best : open;
+  return pick ? { key: pick.key, words: OPENINGS[pick.key]! } : null;
 }
 
 /** The rules as the Producer reads them. */

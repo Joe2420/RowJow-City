@@ -18,8 +18,8 @@ export interface WrittenScript {
 
 export interface ScriptWriter {
   readonly enabled: boolean;
-  /** facts: the text that numbers may come from, when the notes also hold drafts or ideas (default: topic and notes). */
-  write(topic: string, notes: string, facts?: string): Promise<WrittenScript>;
+  /** facts: the text that numbers may come from, when the notes also hold drafts or ideas (default: topic and notes). opening: how scene 1's heading is worded, from the Video Lab. */
+  write(topic: string, notes: string, facts?: string, opening?: string): Promise<WrittenScript>;
 }
 
 export const noWriter: ScriptWriter = {
@@ -256,7 +256,7 @@ export function ollamaWriter(baseUrl: string, model: string, opts: { fetchImpl?:
   const f = opts.fetchImpl ?? fetch;
   return {
     enabled: true,
-    async write(topic, notes, facts = `${topic} ${notes}`) {
+    async write(topic, notes, facts = `${topic} ${notes}`, opening) {
       const url = new URL("/api/chat", baseUrl).toString();
       const ask = (messages: Array<{ role: string; content: string }>, keep: number | string) => f(url, {
         method: "POST",
@@ -268,7 +268,7 @@ export function ollamaWriter(baseUrl: string, model: string, opts: { fetchImpl?:
         { role: "system", content: WRITER_PROMPT },
         { role: "user", content: `Topic: ${EXAMPLE_TOPIC}\nNotes: ${EXAMPLE_NOTES}\nReturn the JSON only.` },
         { role: "assistant", content: JSON.stringify(EXAMPLE_SCRIPT) },
-        { role: "user", content: `Topic: ${topic.slice(0, 300)}\nNotes: ${notes.slice(0, 5000) || "none"}\nA new script on this topic, as long and punchy as the last one (80 to 110 words). Return the JSON only.` },
+        { role: "user", content: `Topic: ${topic.slice(0, 300)}\nNotes: ${notes.slice(0, 5000) || "none"}${opening ? `\nScene 1's heading is ${opening}.` : ""}\nA new script on this topic, as long and punchy as the last one (80 to 110 words). Return the JSON only.` },
       ];
       let last: Error = new Error("The local scriptwriter did not return a script.");
       let nearly: TooShort | null = null;

@@ -63,12 +63,12 @@ export function writersRoom(baseUrl: string, model: string, opts: { fetchImpl?: 
   const log = opts.log ?? (() => undefined);
   const room: ScriptWriter & { lastNotes?: RoomNotes } = {
     enabled: true,
-    async write(topic, notes) {
+    async write(topic, notes, _facts, opening) {
       const host = opts.host ? `\nThe host who performs it: ${opts.host}. Write lines this character would say, in their voice.` : "";
       // 1. Pitch angles and pick the strongest.
       let angle = "";
       try {
-        const a = await askJson<{ angles: Array<{ hook: string; insight: string; payoff: string; score: number }>; best: number }>(baseUrl, model, ANGLES_PROMPT, `Topic: ${topic.slice(0, 300)}\nNotes: ${notes.slice(0, 1500) || "none"}${host}`, ANGLES_SCHEMA, f);
+        const a = await askJson<{ angles: Array<{ hook: string; insight: string; payoff: string; score: number }>; best: number }>(baseUrl, model, ANGLES_PROMPT, `Topic: ${topic.slice(0, 300)}\nNotes: ${notes.slice(0, 1500) || "none"}${host}${opening ? `\nEvery hook is ${opening}.` : ""}`, ANGLES_SCHEMA, f);
         const best = a.angles[a.best] ?? [...a.angles].sort((x, y) => y.score - x.score)[0];
         if (best) angle = `Angle chosen in the writers' room (use it): hook "${best.hook}"; the insight: ${best.insight}; the payoff: "${best.payoff}".`;
         log(`angles: ${a.angles.map((x) => `${x.score} ${x.hook}`).join(" | ")}`);
@@ -78,7 +78,7 @@ export function writersRoom(baseUrl: string, model: string, opts: { fetchImpl?: 
       // Numbers may only come from the owner: the angle, the draft and the fixes are the model's own words.
       const facts = `${topic} ${notes}`;
       const brief = [notes, angle, host.trim()].filter(Boolean).join("\n");
-      let draft: WrittenScript = await writer.write(topic, brief, facts);
+      let draft: WrittenScript = await writer.write(topic, brief, facts, opening);
       // 3. Critique, 4. rewrite once when any score is under 8.
       try {
         const c = await askJson<{ scores: Record<string, number>; fixes: string[] }>(baseUrl, model, CRITIQUE_PROMPT, `Topic: ${topic}\nNotes: ${notes.slice(0, 1500) || "none"}\nDraft:\n${draft.scenes.map((s, i) => `${i + 1}. [${s.heading}] ${s.narration}`).join("\n")}`, CRITIQUE_SCHEMA, f);
@@ -97,7 +97,7 @@ export function writersRoom(baseUrl: string, model: string, opts: { fetchImpl?: 
         if (weak.length) {
           // Always named, so a critic without a usable fix still gets a rewrite (22 Dec: all sevens, no fixes, no rewrite).
           c.fixes.push(`The weakest points: ${weak.map(([k, v]) => `${k} ${v}/10`).join(", ")}. Make those clearly stronger, and open on a heading that stops a stranger.`);
-          const again = await writer.write(topic, `${brief}\nRewrite this draft, keeping what works and applying every fix.\nDraft:\n${draft.scenes.map((s, i) => `${i + 1}. [${s.heading}] ${s.narration}`).join("\n")}\nFixes:\n- ${c.fixes.join("\n- ")}`, facts);
+          const again = await writer.write(topic, `${brief}\nRewrite this draft, keeping what works and applying every fix.\nDraft:\n${draft.scenes.map((s, i) => `${i + 1}. [${s.heading}] ${s.narration}`).join("\n")}\nFixes:\n- ${c.fixes.join("\n- ")}`, facts, opening);
           draft = again;
           // The rewrite is read once more for sense (22 Dec: "past midnight, your phone says 10 PM").
           const c2 = await askJson<{ scores: Record<string, number>; fixes: string[] }>(baseUrl, model, CRITIQUE_PROMPT, `Topic: ${topic}\nNotes: ${notes.slice(0, 1500) || "none"}\nDraft:\n${draft.scenes.map((s, i) => `${i + 1}. [${s.heading}] ${s.narration}`).join("\n")}`, CRITIQUE_SCHEMA, f);
@@ -105,7 +105,7 @@ export function writersRoom(baseUrl: string, model: string, opts: { fetchImpl?: 
           const ending = looseEnding(draft.scenes);
           if ((c2.scores.logic ?? 10) < 7 || ending.length) {
             const fixes = [...ending, ...c2.fixes.filter((x) => !madeUpStats([{ narration: x }], facts).length)];
-            draft = await writer.write(topic, `${brief}\nRewrite this draft: keep its good lines, and fix every line that contradicts another or makes no sense.\nDraft:\n${draft.scenes.map((s, i) => `${i + 1}. [${s.heading}] ${s.narration}`).join("\n")}\nFixes:\n- ${fixes.join("\n- ")}`, facts);
+            draft = await writer.write(topic, `${brief}\nRewrite this draft: keep its good lines, and fix every line that contradicts another or makes no sense.\nDraft:\n${draft.scenes.map((s, i) => `${i + 1}. [${s.heading}] ${s.narration}`).join("\n")}\nFixes:\n- ${fixes.join("\n- ")}`, facts, opening);
           }
         }
       } catch (e) { log(`critique skipped: ${(e as Error).message.slice(0, 120)}`); }
@@ -119,5 +119,5 @@ export function writersRoom(baseUrl: string, model: string, opts: { fetchImpl?: 
 
 /** The Town's scriptwriter: the writers' room on the biggest local writer model that is installed. */
 export function roomWriter(baseUrl: string, preferred: string | undefined, fallback: string): ScriptWriter {
-  return { enabled: true, async write(topic, notes) { return writersRoom(baseUrl, await pickWriterModel(baseUrl, preferred, fallback)).write(topic, notes); } };
+  return { enabled: true, async write(topic, notes, facts, opening) { return writersRoom(baseUrl, await pickWriterModel(baseUrl, preferred, fallback)).write(topic, notes, facts, opening); } };
 }

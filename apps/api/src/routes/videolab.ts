@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { AppDeps } from "../app.js";
 import { recordAudit } from "../audit.js";
 import { requireOwner } from "../auth.js";
-import { runTrendStudy, scoreRules, updateRules } from "../media/videolab.js";
+import { hostViews, runTrendStudy, scoreRules, updateRules } from "../media/videolab.js";
 
 /**
  * Owner routes for the Video Lab: topics to study, a study on demand, the
@@ -50,7 +50,7 @@ export function videoLabRoutes({ config, db }: AppDeps): FastifyPluginAsync {
                           OR EXISTS (SELECT 1 FROM media_results m WHERE m.task_id = r.task_id AND m.version = r.version))
           ORDER BY r.created_at DESC LIMIT 20`,
       )).rows;
-      return { topics: settings?.topics ?? [], youtubeKey: Boolean(process.env.YOUTUBE_API_KEY), study, winners, rules: rules.map((r) => ({ ...r, score: scores.find((s) => s.key === r.key) })), videos };
+      return { topics: settings?.topics ?? [], youtubeKey: Boolean(process.env.YOUTUBE_API_KEY), study, winners, rules: rules.map((r) => ({ ...r, score: scores.find((s) => s.key === r.key) })), videos, hosts: await hostViews(db) };
     });
 
     app.put("/video-lab/topics", async (req) => {
