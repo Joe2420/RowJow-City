@@ -142,3 +142,5 @@ One video per script on 26 Dec 2026, waiting for the nightly practice not counte
 The gestures are the slow part: give `gesture` to one pose per scene to stay near 20 minutes. Look at the clips: the drift check does not see a stray hand.
 Look at a new video's poses before the clips are made: `--stop clips`, then set each `nudge` in the plan.
 Examples: `reference/2026-12-22/open-tabs.json` (both characters), `koda-fact.json` and `rex-two-minutes.json`, each with its `.plan.json`.
+
+Faster voice (26 Dec 2026, to try on the PC): `VOICE_BATCH=4` makes the missing takes of a line in one call to the voice server's `/tts_many`, so the card works on several takes at once instead of waiting between them. The server must be restarted once to have `/tts_many`. Without it, or with `VOICE_BATCH=1`, takes are made one at a time as before. To try: time one script's voice with `VOICE_BATCH=1`, then `2`, `4` and `8`, compare minutes and the pronunciation log, and watch `nvidia-smi` for memory.
