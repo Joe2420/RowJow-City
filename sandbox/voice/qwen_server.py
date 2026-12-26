@@ -60,6 +60,13 @@ def model(name):
     return _models[name]
 
 
+def tidy():
+    """Gives the memory of a finished call back to the card. PyTorch keeps it otherwise, and calls of ever new lengths then pile up past the 6 GB into
+    slow system memory (26 Dec: 1 GB grew to 4.8 GB in 16 batches, and a batch went from 60 to over 200 seconds)."""
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+
 def _reaper():
     while True:
         time.sleep(30)
@@ -140,6 +147,7 @@ def tts(a: Ask):
             ends.append(sent[-1])
         wav = np.concatenate(parts)
         _last = time.time()
+        tidy()
     buf = io.BytesIO()
     sf.write(buf, wav, sr, format="WAV", subtype="PCM_16")
     return Response(buf.getvalue(), media_type="audio/wav")
@@ -172,6 +180,7 @@ def tts_many(a: Many):
             ins = [x[2] + (" Extra energy on this line!" if x[1].endswith("!") and x[2] else "") for x in part]
             wavs, sr = m.generate_custom_voice(text=[x[1] for x in part], speaker=[speaker] * len(part), instruct=ins, language=["English"] * len(part), do_sample=True, temperature=a.temperature)
             got += [trim(np.asarray(w, dtype=np.float32).reshape(-1), sr) for w in wavs]
+            tidy()
         _last = time.time()
     out = []
     for i in range(len(a.items)):
