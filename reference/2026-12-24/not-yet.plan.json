@@ -596,14 +596,16 @@
     "n2": {
      "nudge": [
       {
-       "x": 0.18,
-       "y": 0.64,
-       "r": 0.14,
+       "x": 0.145,
+       "y": 0.52,
+       "r": 0.12,
        "dx": 0,
-       "dy": 0,
-       "turn": 8
+       "dy": -0.02,
+       "turn": 4
       }
-     ]
+     ],
+     "pose": "He raises one arm and points straight up with a single index finger beside his head, all other fingers folded into a closed fist, a small closed-mouth smile. Both eyes are wide open and bright, looking straight at the camera.",
+     "seed": 11
     },
     "n3": {
      "nudge": [

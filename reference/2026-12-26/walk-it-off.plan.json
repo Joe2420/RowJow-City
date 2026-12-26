@@ -506,14 +506,16 @@
     "p7": {
      "nudge": [
       {
-       "x": 0.21,
-       "y": 0.585,
-       "r": 0.12,
+       "x": 0.19,
+       "y": 0.5,
+       "r": 0.14,
        "dx": 0,
-       "dy": -0.028,
-       "turn": 6
+       "dy": 0,
+       "turn": 9
       }
-     ]
+     ],
+     "pose": "He holds one open hand up beside his shoulder in a friendly wave, palm to the camera, all fingers spread and relaxed, with a warm friendly smile. Both eyes are wide open and bright, looking straight at the camera.",
+     "seed": 7
     },
     "p8": {
      "nudge": [

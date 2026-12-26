@@ -2,7 +2,7 @@
 
 One 20 to 25 second vertical video from a script and a shot plan, all on this PC. It replaces AI-video backgrounds and big character movement (joe, 22 Dec 2026).
 
-**Every script is made twice, with Rex and with Koda**, so joe can choose (22 Dec 2026: "always have two versions to choose from"). One command does both:
+**One video per script: Rex and Koda take turns** (joe, 26 Dec 2026: "make it Rex the first video then the second video koda", to spend less time per video; before that every script was made twice). Look which one made the last video and use `--only` with the other. Without `--only` the command still makes both:
 
     python make.py <repo>/reference/<date>/open-tabs.json --name 8-TABS     # 8-TABS-REX.mp4 and 8-TABS-KODA.mp4 in videos/studio-samples/<date>
     python make.py <the same> --only rex --redo clips                       # one of them again, with some steps run again
@@ -117,6 +117,7 @@ joe on round 11: Rex's habits start is "a bit iffy". Measured: two stops inside 
 
 ## Hands, faces and phones
 
+- Place each `nudge` by eye. The hand finder (`find_paw`, qwen3-vl:4b) was tried on three Rex poses on 26 Dec 2026: right hand, not the face, but 5 to 13% of the picture off, mostly too high, and 10 to 90 s per pose. `think: false` did not stop it from thinking. Koda was not tried.
 - A thumbs up never goes through the video model (it became a fist): give that pose `nudge`, not `gesture`.
 - Look at every gesture clip: after half a second the video model opens crossed arms and closed eyes again. `"clip_frames": 14` keeps only the good start (it then plays back and forth), or use `nudge`.
 - `"keep": "all"` on a pose (someone in bed) keeps the whole picture, pillow and blanket too, instead of cutting the character out.
