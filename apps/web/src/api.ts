@@ -218,8 +218,11 @@ export interface TownAlert {
   id: string; level: "urgent" | "warn" | "info"; title: string; detail: string;
   open: { kind: "task"; id: string } | { kind: "agent"; id: string } | { kind: "department"; id: string } | { kind: "hall" } | { kind: "projects" } | { kind: "settings" };
 }
+export type HalfPrice = "town" | "all" | "off";
 export interface SettingsView {
   models: { use: string; model: string }[];
+  /** Work that waits for an answer at half price: the Town's own, all of it, or none. */
+  halfPrice?: { mode: HalfPrice; available: boolean; calls: number; savedUsd: number };
   taskLimit: { calls: number; usd: number };
   backups: { everyHours: number; files: { name: string; automatic: boolean; at: string; bytes: number }[] };
 }
@@ -333,6 +336,7 @@ export const api = {
   services: () => call<ServiceState[]>("GET", "/api/services"),
   setBudgetLimit: (b: { scopeType: string; scopeId: string; limit: number; warnAtPct: number }) => call("POST", "/api/budgets/limit", b),
   town: () => call<{ kept: boolean }>("GET", "/api/town"),
+  setHalfPrice: (mode: HalfPrice) => call<{ ok: true }>("POST", "/api/settings/half-price", { mode }),
   stopTown: (hours: number | null) => call<{ ok: true; until: string | null }>("POST", "/api/town/stop", { hours }),
   backUpNow: () => call<{ name: string; bytes: number }>("POST", "/api/backups", {}),
   taskNotes: (id: string) => call<TaskNotesView>("GET", `/api/tasks/${id}/notes`),

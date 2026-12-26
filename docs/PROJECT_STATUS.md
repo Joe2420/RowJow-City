@@ -16,7 +16,11 @@ Last updated: 26 Dec 2026.
 | 9. Hardening and scale | In progress | Security review, load test, restore test, failure drills. |
 | Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8, PR 9: bots' demo trades as paper results and evidence) | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
 
-## Agents go on where they stopped (in review)
+## Half-price answers for work that can wait (in review)
+
+The Town's own tasks and meetings get their Claude answers at half price, mostly within the hour; joe's own tasks are answered at once. A choice in Settings. Migration `0055_half_price.sql`. See [DECISIONS/0035](DECISIONS/0035-half-price-answers.md).
+
+## Agents go on where they stopped (merged 26 Dec, PR 63)
 
 The Researcher, Engineer and Producer save each step of a task, so a task that was cut off doesn't pay for the same model calls twice. Migration `0054_saved_steps.sql`. See [DECISIONS/0034](DECISIONS/0034-saved-steps.md).
 

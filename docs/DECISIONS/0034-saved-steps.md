@@ -1,6 +1,6 @@
 # 0034 Agents go on where they stopped
 
-Date: 26 Dec 2026. Status: proposed.
+Date: 26 Dec 2026. Status: accepted, merged 26 Dec 2026 (PR 63).
 
 ## Context
 

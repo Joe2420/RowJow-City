@@ -3,6 +3,8 @@ import { explain } from "./work.js";
 
 /** Reasons that have nothing to do with the task and pass by themselves, or once the owner acts. */
 const PASSES = new Set(["model_unavailable", "budget_exhausted", "daily_pace_reached"]);
+/** An answer at half price mostly takes minutes, at most a day. Asking for it costs nothing and is not logged. */
+const PENDING_MS = 30_000;
 const FIRST_MS = 60_000;
 const MAX_MS = 15 * 60_000; // it can last for weeks, and every refusal is written to the audit log
 
@@ -21,10 +23,21 @@ export function patient(town: Town, say: (line: string) => void, sleep: (ms: num
     ...town,
     hasty: town,
     async model(req) {
+      let told = false;
       for (let times = 1; ; times++) {
         try {
           return await town.model(req);
         } catch (e) {
+          if (e instanceof TownError && e.code === "answer_pending") {
+            if (!told) {
+              told = true;
+              say(explain(e));
+              if (req.taskId) await town.progress(req.taskId, "Waiting for an answer at half price, usually within the hour");
+            }
+            times = 0;
+            await sleep(PENDING_MS);
+            continue;
+          }
           if (!(e instanceof TownError) || !PASSES.has(e.code)) throw e;
           if (times === 1) say(`${explain(e)} It waits and goes on from here by itself.`);
           await sleep(patienceMs(times));

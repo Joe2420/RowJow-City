@@ -137,6 +137,36 @@ describe("research worker", () => {
   });
 });
 
+describe("an answer at half price", () => {
+  const later = (town: Town, times: number): Town => {
+    let n = 0;
+    return { ...town, model: async (r) => { if (n++ < times) throw new TownError(202, "answer_pending", "later"); return town.model(r); } };
+  };
+  it("is waited for inside the task, and the owner is told once", async () => {
+    const f = fakeTown([GOOD]);
+    const steps: string[] = [];
+    const waits: number[] = [];
+    const town = patient(later({ ...f.town, progress: async (_t, s) => { steps.push(s); } }, 3), () => {}, async (ms) => { waits.push(ms); });
+    expect((await runResearch(town, "t")).outcome).toContain("Report v1");
+    expect(waits).toEqual([30_000, 30_000, 30_000]);
+    expect(steps).toEqual([expect.stringMatching(/half price/)]);
+  });
+  it("never blocks a task or counts as a failure when the agent runs once", async () => {
+    const f = fakeTown([GOOD]);
+    const waited: string[] = [];
+    const r = await workPass(later(f.town, 1), null, () => {}, { onWait: (id) => waited.push(id), onFail: () => { throw new Error("no"); } });
+    expect([r.halted, waited, f.moves]).toEqual([null, ["t"], ["in_progress"]]);
+  });
+  it("lets the Auditor go on with the next review", async () => {
+    const f = fakeTown([], true);
+    f.setReport(GOOD);
+    f.sources.push(...[1, 2].map((i) => ({ id: `${i}`, url: `https://s${i}.example/`, final_url: `https://s${i}.example/`, title: `T${i}`, untrusted_text: "Text" })));
+    const paused: string[] = [];
+    const r = await workPass(null, later(f.town, 1), () => {}, { onPause: (id) => paused.push(id) });
+    expect([r.halted, paused]).toEqual([null, ["t"]]);
+  });
+});
+
 describe("work that was cut off", () => {
   const cut = (town: Town, at: string): Town => {
     let done = false;

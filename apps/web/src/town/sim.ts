@@ -139,6 +139,7 @@ export function describe(e: TownEvent, names: ReadonlyMap<string, string>): stri
     case "repeat.pause": return `${who} paused a repeating task${refused}`;
     case "repeat.resume": return `${who} resumed a repeating task${refused}`;
     case "repeat.remove": return `${who} removed a repeating task: ${String(args.title ?? "")}${refused}`;
+    case "settings.half_price": return `${who} changed which work waits for half price${refused}`;
     case "town.stop": return `${who} stopped the Town for now${refused}`;
     case "knowledge.fact": return `${who} kept a checked fact${refused}`;
     case "knowledge.note": return `${who} added a note for the agents${refused}`;

@@ -17,6 +17,7 @@ import { channelRoutes } from "./routes/channel.js";
 import { bufferPublisher, noPublisher, type Publisher } from "./channel/buffer.js";
 import { gpuIdle } from "./channel/plan.js";
 import { noChannelWriter, ollamaChannelWriter, type ChannelWriter } from "./channel/texts.js";
+import { settleBatches } from "./half-price.js";
 import { channelPass, type Pass } from "./channel/desk.js";
 import { autopilotRoutes } from "./routes/autopilot.js";
 import { taskRoutes, agentTaskRoutes } from "./routes/tasks.js";
@@ -65,6 +66,8 @@ declare module "fastify" {
   interface FastifyInstance {
     /** One round of the channel desk (server.ts runs it on a timer). */
     channelPass(): Promise<Pass>;
+    /** Fetches the answers to calls that were sent at half price (server.ts does it once a minute). */
+    settleBatches(): Promise<{ ready: number; failed: number }>;
   }
 }
 
@@ -254,6 +257,7 @@ export async function buildApp(input: {
   await app.register(agentFinanceRoutes(deps), { prefix: "/agent" });
   await app.register(ownerFinanceRoutes(deps), { prefix: "/api" });
 
+  app.decorate("settleBatches", () => settleBatches(db, model, config.USD_PER_EUR));
   app.decorate("channelPass", () => channelPass(deps, new Date(), (what, e) => app.log.warn(`channel desk: ${what}${e ? ` (${(e as Error).message})` : ""}`)));
 
   app.addHook("onClose", async () => {
