@@ -12,6 +12,7 @@ import { releaseHolds } from "./budgets.js";
 import { autopilotTick } from "./autopilot.js";
 import { scheduleTick } from "./repeats.js";
 import { judgeLessons } from "./lessons.js";
+import { weedMemories } from "./memory.js";
 import { applyResearchResults } from "./project-fill.js";
 import { checkStopRules } from "./projects.js";
 import { runLab } from "./lab.js";
@@ -58,6 +59,9 @@ const autopilot = setInterval(() => {
     // Lessons from sent-back work: start, keep or drop them by results (no model calls).
     .then(() => judgeLessons(db))
     .then((r) => { if (r.started.length || r.kept.length || r.dropped.length) app.log.info({ lessons: r }, "agent lessons judged"); })
+    // Memories that keep going with sent-back work are dropped (no model calls).
+    .then(() => weedMemories(db))
+    .then((dropped) => { if (dropped.length) app.log.info({ dropped }, "agent memories dropped"); })
     .catch((err) => app.log.error(err, "townhall autopilot failed"))
     .finally(() => { ticking = false; });
 }, 60_000);

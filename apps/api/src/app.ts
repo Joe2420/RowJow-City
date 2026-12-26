@@ -45,6 +45,7 @@ import { instructionRoutes } from "./routes/instructions.js";
 import { knowledgeRoutes } from "./routes/knowledge.js";
 import { repeatRoutes } from "./routes/repeats.js";
 import { lessonRoutes } from "./routes/lessons.js";
+import { memoryRoutes } from "./routes/memory.js";
 import { projectRoutes } from "./routes/projects.js";
 import { noFootage, PexelsFootage, PixabayFootage, type FootageSource } from "./media/footage.js";
 import { aceStepMaker, noMusicMaker, type MusicMaker } from "./media/music.js";
@@ -229,6 +230,7 @@ export async function buildApp(input: {
   await app.register(projectRoutes(deps), { prefix: "/api" });
   await app.register(departmentRoutes(deps), { prefix: "/api" });
   await app.register(lessonRoutes(deps), { prefix: "/api" });
+  await app.register(memoryRoutes(deps), { prefix: "/api" });
   await app.register(knowledgeRoutes(deps), { prefix: "/api" });
   await app.register(repeatRoutes(deps), { prefix: "/api" });
   await app.register(agentProfileRoutes(deps), { prefix: "/api" });

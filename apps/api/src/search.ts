@@ -14,7 +14,7 @@ import { words } from "./ideas.js";
 type Q = Db | pg.PoolClient;
 
 export interface Hit {
-  kind: "task" | "report" | "source" | "project" | "idea" | "decision" | "lesson" | "knowledge" | "comment" | "file";
+  kind: "task" | "report" | "source" | "project" | "idea" | "decision" | "lesson" | "memory" | "knowledge" | "comment" | "file";
   id: string;
   title: string;
   snippet: string;
@@ -59,6 +59,7 @@ const PARTS: Array<{ kind: Hit["kind"]; open: Hit["open"]["kind"]; text: string;
     cols: "k.id, CASE k.kind WHEN 'note' THEN 'Your note' ELSE 'Checked fact' END AS title, '' AS status, coalesce(k.checked_at, k.created_at) AS at, k.id AS ref", from: "(SELECT * FROM knowledge WHERE removed_at IS NULL) k",
   },
   { kind: "lesson", open: "agent", text: "l.text", cols: "l.id, a.display_name AS title, l.status, l.created_at AS at, l.agent_id AS ref", from: "agent_lessons l JOIN agents a ON a.id = l.agent_id" },
+  { kind: "memory", open: "agent", text: "m.text", cols: "m.id, a.display_name AS title, '' AS status, m.created_at AS at, m.agent_id AS ref", from: "(SELECT * FROM agent_memories WHERE removed_at IS NULL) m JOIN agents a ON a.id = m.agent_id" },
 ];
 
 export async function searchTown(q: Q, text: string): Promise<Hit[]> {

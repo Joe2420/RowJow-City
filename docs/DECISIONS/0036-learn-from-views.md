@@ -1,6 +1,6 @@
 # 0036 The Town learns from the views of its own videos
 
-Date: 26 Dec 2026. Status: proposed.
+Date: 26 Dec 2026. Status: merged (PR 67).
 
 ## Context
 

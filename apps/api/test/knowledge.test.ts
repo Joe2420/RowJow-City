@@ -70,6 +70,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   await q("DELETE FROM knowledge");
+  for (const t of ["agent_memory_uses", "agent_memory_checks", "agent_memories"]) await q(`DELETE FROM ${t}`); // the owner's send-backs above are remembered too
   asked.length = 0;
 });
 afterAll(async () => {

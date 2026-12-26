@@ -17,6 +17,7 @@ import { loadPolicyInput } from "../facts.js";
 import { instructionsFor, recordVersion, withInstructions } from "../instructions.js";
 import { factsFor, notesFor, withFacts, withNotes } from "../knowledge.js";
 import { activeLessons, recordUses, withLessons } from "../lessons.js";
+import { memoryFor, withMemory } from "../memory.js";
 import { ModelUnavailable, providerProblem, type ModelResult } from "../gateway/model.js";
 import { LocalDown } from "../gateway/local.js";
 import { brief } from "../department-draft.js";
@@ -277,7 +278,8 @@ export function gatewayRoutes({ config, db, model, local, clock, search, fetchPa
       const notes = await notesFor(db, b.taskId);
       const facts = await factsFor(db, b.taskId, b.purpose);
       const system = withLessons(withInstructions(withNotes(b.system, notes), told), lessons);
-      const messages = withFacts(b.messages, facts);
+      const memory = await memoryFor(db, agentId, b, b.purpose);
+      const messages = withMemory(withFacts(b.messages, facts), memory);
       const inputChars = system.length + messages.reduce((n, m) => n + m.content.length, 0);
       const sentBack = b.taskId && (LOCAL_FIRST_PURPOSES.has(b.purpose) || HARD_PURPOSES.has(b.purpose))
         ? Number((await db.query<{ n: string }>("SELECT count(*) AS n FROM task_reports WHERE task_id = $1", [b.taskId])).rows[0]?.n ?? 0)
@@ -319,7 +321,7 @@ export function gatewayRoutes({ config, db, model, local, clock, search, fetchPa
             );
             await recordAudit(tx, {
               actorType: "agent", actorId: agentId, action: "gateway.model.invoke", targetType: b.taskId ? "task" : "townhall", targetId: (b.taskId ?? b.meetingId)!,
-              args: { purpose: b.purpose, model: r.model, local: true, ...(told.own ? { instructions: told.own.no } : {}), ...(lessons.length ? { lessons: lessons.map((l) => l.id) } : {}), ...(notes.length ? { notes: notes.length } : {}), ...(facts.length ? { facts: facts.map((f) => f.id) } : {}), costUsd: 0, tokensOut: r.usage.output_tokens },
+              args: { purpose: b.purpose, model: r.model, local: true, ...(told.own ? { instructions: told.own.no } : {}), ...(lessons.length ? { lessons: lessons.map((l) => l.id) } : {}), ...(notes.length ? { notes: notes.length } : {}), ...(facts.length ? { facts: facts.map((f) => f.id) } : {}), ...(memory.length ? { memory: memory.map((m) => m.id) } : {}), costUsd: 0, tokensOut: r.usage.output_tokens },
               outcome: "succeeded",
             });
           });
@@ -335,7 +337,7 @@ export function gatewayRoutes({ config, db, model, local, clock, search, fetchPa
         }
       }
       const routed = route.claude;
-      const audited = { ...(told.own ? { instructions: told.own.no } : {}), ...(lessons.length ? { lessons: lessons.map((l) => l.id) } : {}), ...(notes.length ? { notes: notes.length } : {}), ...(facts.length ? { facts: facts.map((f) => f.id) } : {}) };
+      const audited = { ...(told.own ? { instructions: told.own.no } : {}), ...(lessons.length ? { lessons: lessons.map((l) => l.id) } : {}), ...(notes.length ? { notes: notes.length } : {}), ...(facts.length ? { facts: facts.map((f) => f.id) } : {}), ...(memory.length ? { memory: memory.map((m) => m.id) } : {}) };
 
       // Half price: was this very call sent before? Then its answer is here, or on its way.
       const { purpose, taskId, meetingId, ...request } = b;

@@ -251,8 +251,8 @@ describe("audit review", () => {
     expect(f.moves).toEqual(["in_progress:changes_requested"]);
   });
 
-  it("passes on the lesson when it sends work back, and drops it when it accepts", async () => {
-    for (const [verdict, move] of [["changes_requested", "in_progress:changes_requested (Date every figure.)"], ["accepted", "approved:accepted"]] as const) {
+  it("passes on the lesson when it sends work back, and what worked when it accepts", async () => {
+    for (const [verdict, move] of [["changes_requested", "in_progress:changes_requested (Date every figure.)"], ["accepted", "approved:accepted (Date every figure.)"]] as const) {
       const f = fakeTown([], true);
       await f.town.fetch("t", "https://s1.example/");
       await f.town.fetch("t", "https://s2.example/");

@@ -57,21 +57,42 @@ describe("details window", () => {
     expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
   });
 
+  it("shows what an agent remembers, and lets the owner make it forget", async () => {
+    const m = { id: "m1", kind: "works", source: "auditor", text: "Open with a table.", taskId: "t2", taskTitle: "Old digest", createdAt: "2026-12-26T10:00:00Z", removedWhy: null, used: 6, reviewed: 5, back: 1 };
+    const posts: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") posts.push(`${url} ${init.body}`);
+      return new Response(JSON.stringify(String(url).endsWith("/memory") ? { checks: 7, memories: [m, { ...m, id: "m2", kind: "avoid", source: "owner", text: "Too long." }, { ...m, id: "m3", text: "Use bullet points.", removedWhy: "It didn't help." }] } : String(url).includes("/api/lessons?") ? [] : {}));
+    }));
+    render(<SidePanel />);
+    useTown.getState().select({ kind: "agent", id: "a1" });
+    fireEvent.click(await screen.findByRole("tab", { name: "Memory" }));
+    expect(await screen.findByText("Open with a table.")).toBeTruthy();
+    expect(screen.getByText(/It has done that for 7 tasks/)).toBeTruthy();
+    expect(screen.getByText("Your words")).toBeTruthy();
+    expect(screen.getAllByText(/used for 6 tasks, 1 of 5 reviewed came back/).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Bring back: Use bullet points.", hidden: true })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Forget: Open with a table." }));
+    await waitFor(() => expect(posts).toContain('/api/memories/m1/forget {"gone":true}'));
+    fireEvent.click(screen.getByRole("tab", { name: "Overview" })); // the window reopens on the last tab used
+  });
+
   it("shows what an agent learned, with a switch for each lesson", async () => {
     const lesson = { id: "l1", text: "Date every figure.", status: "kept", result: "Sent back with it: 0 of 5 tasks. Before: 2 of 6.", tried: 5, before_tasks: 6, before_back: 2, source_task_id: "t2", source_title: "Old digest", created_at: "2026-12-22T10:00:00Z" };
     const calls: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
       if (String(url).includes("/api/lessons")) calls.push(`${init?.method} ${url} ${init?.body ?? ""}`.trim());
-      return new Response(JSON.stringify(String(url).includes("/api/lessons?") ? [lesson, { ...lesson, id: "l2", text: "Shorter summaries.", status: "dropped" }] : {}));
+      return new Response(JSON.stringify(String(url).endsWith("/memory") ? { checks: 0, memories: [] } : String(url).includes("/api/lessons?") ? [lesson, { ...lesson, id: "l2", text: "Shorter summaries.", status: "dropped" }] : {}));
     }));
     render(<SidePanel />);
     useTown.getState().select({ kind: "agent", id: "a1" });
-    fireEvent.click(await screen.findByRole("tab", { name: "Lessons" }));
+    fireEvent.click(await screen.findByRole("tab", { name: "Memory" }));
     expect(await screen.findByText("Date every figure.")).toBeTruthy();
     expect(screen.getAllByText(/Sent back with it: 0 of 5/)).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Switch on: Shorter summaries." })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Switch off: Date every figure." }));
     await waitFor(() => expect(calls).toContain('POST /api/lessons/l1/switch {"on":false}'));
+    fireEvent.click(screen.getByRole("tab", { name: "Overview" })); // the window reopens on the last tab used
   });
 
   it("lets the owner write, compare and go back between an agent's instructions", async () => {

@@ -12,6 +12,7 @@ import { withTransaction } from "../db.js";
 import { loadPolicyInput } from "../facts.js";
 import { dropFactsOf, storeFacts } from "../knowledge.js";
 import { storeLesson } from "../lessons.js";
+import { checkMemory, memoryOfTask, rememberOwnerFeedback, rememberWhatWorked } from "../memory.js";
 import { stopFileExists } from "../stop.js";
 import { MAX_WAITS, mustWait, setWaits, waitsFor } from "../waits.js";
 
@@ -36,7 +37,7 @@ const NewTask = z.object({
 const Assign = z.object({ leadAgentId: z.string().uuid().nullable().optional(), assignees: z.array(z.string().uuid()).min(1).max(20) });
 
 const ReviewerOutcome = z.object({ verdict: z.enum(["accepted", "changes_requested", "rejected"]), notes: z.string().max(4000).default("") });
-const Transition = z.object({ to: z.enum(TASK_STATES), reviewerOutcome: ReviewerOutcome.optional(), note: z.string().max(500).optional(), /** The Auditor's rule for next time, when it sends work back. */ lesson: z.string().max(1000).optional(), /** What the Auditor confirmed in the cited pages, when it accepts research. */ facts: z.array(z.object({ text: z.string().max(1000), url: z.string().max(2000) })).max(10).optional() });
+const Transition = z.object({ to: z.enum(TASK_STATES), reviewerOutcome: ReviewerOutcome.optional(), note: z.string().max(500).optional(), /** The Auditor's rule for next time: what to avoid when it sends work back, what to repeat when it accepts. */ lesson: z.string().max(1000).optional(), /** What the Auditor confirmed in the cited pages, when it accepts research. */ facts: z.array(z.object({ text: z.string().max(1000), url: z.string().max(2000) })).max(10).optional() });
 
 interface TaskRow {
   id: string;
@@ -120,8 +121,9 @@ async function transition(
   // When the owner sends an answer back to be redone, or rejects it (in review, or overruling one already accepted),
   // their notes replace the old verdict, so the agent redoing it reads the owner's notes instead of the Auditor's "accepted".
   const overrules = who.kind === "owner" && ["review", "approved", "completed"].includes(task.status) && (to === "in_progress" || to === "rejected");
+  const ownerSaid = overrules ? (reviewerOutcome?.notes || note || "").trim() : "";
   if (overrules) {
-    const notes = (reviewerOutcome?.notes || note || "").trim() || "The owner was not happy with this answer and sent it back.";
+    const notes = ownerSaid || "The owner was not happy with this answer and sent it back.";
     reviewerOutcome = { verdict: to === "rejected" ? "rejected" : "changes_requested", notes: `From the owner: ${notes}` };
   }
   const recordsReview = (task.status === "review" || overrules) && reviewerOutcome !== undefined;
@@ -146,6 +148,7 @@ async function transition(
     }
     return { ok: false, status: 409, reason: decision.reason };
   }
+  if (overrules) await rememberOwnerFeedback(tx, taskId, ownerSaid);
   if (recordsReview) {
     await tx.query("UPDATE tasks SET reviewer_outcome = $2, reviewed_by = $3 WHERE id = $1", [
       taskId,
@@ -195,7 +198,7 @@ export function taskRoutes({ config, db }: AppDeps): FastifyPluginAsync {
       const sources = await db.query("SELECT id, url, final_url, title, length(content) AS chars, fetched_at FROM task_sources WHERE task_id = $1 ORDER BY fetched_at", [id]);
       const cost = await db.query<{ usd: string; calls: string }>("SELECT COALESCE(sum(amount), 0) AS usd, count(*) AS calls FROM cost_entries WHERE task_id = $1 AND kind = 'actual' AND currency = 'USD'", [id]);
       const saved = await savedStep(db, id);
-      return { task: t.rows[0], waitsFor: await waitsFor(db, id), savedStep: saved ? { step: saved.step, savedAt: saved.savedAt } : null, report: report.rows[0] ?? null, sources: sources.rows, cost: { usd: Number(cost.rows[0]!.usd), modelCalls: Number(cost.rows[0]!.calls) } };
+      return { task: t.rows[0], waitsFor: await waitsFor(db, id), memory: await memoryOfTask(db, id), savedStep: saved ? { step: saved.step, savedAt: saved.savedAt } : null, report: report.rows[0] ?? null, sources: sources.rows, cost: { usd: Number(cost.rows[0]!.usd), modelCalls: Number(cost.rows[0]!.calls) } };
     });
 
     // Spend this month against every budget, plus the most expensive tasks.
@@ -337,7 +340,12 @@ export function agentTaskRoutes({ config, db }: AppDeps): FastifyPluginAsync {
           b.note,
         );
         if (moved.ok && moved.from === "review" && b.reviewerOutcome && b.reviewerOutcome.verdict !== "accepted") await storeLesson(tx, agentId, id, b.lesson);
-        if (moved.ok && moved.from === "review" && b.reviewerOutcome?.verdict === "accepted") await storeFacts(tx, agentId, id, b.facts ?? []);
+        if (moved.ok && moved.from === "review" && b.reviewerOutcome?.verdict === "accepted") {
+          await storeFacts(tx, agentId, id, b.facts ?? []);
+          await rememberWhatWorked(tx, id, b.lesson);
+        }
+        // Before any work on a task, the agent looks in its own memory.
+        if (moved.ok && moved.from === "assigned" && moved.to === "in_progress") await checkMemory(tx, agentId, id);
         return moved;
       });
       return result.ok ? result : reply.code(result.status).send({ error: result.reason });
