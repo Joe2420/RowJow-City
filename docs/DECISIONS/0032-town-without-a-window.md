@@ -1,6 +1,6 @@
 # 0032 The Town runs without a window
 
-Date: 26 Dec 2026. Status: proposed.
+Date: 26 Dec 2026. Status: accepted (merged 26 Dec 2026, PR 60).
 
 ## Context
 

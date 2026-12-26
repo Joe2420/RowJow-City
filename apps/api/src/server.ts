@@ -147,6 +147,19 @@ if (ytKey) {
   studyTimer = setInterval(tick, 6 * 3_600_000);
 }
 
+// The channel desk: makes, plans and posts the channel's videos (joe, 26 Dec 2026). Posting needs BUFFER_API_KEY.
+let channelBusy = false;
+const channelRound = () => {
+  if (channelBusy) return;
+  channelBusy = true;
+  app.channelPass()
+    .then((r) => { if (r.queued || r.handedOver || r.tookBack || r.posted || r.results || r.making) app.log.info({ channel: r }, "channel desk"); })
+    .catch((e) => app.log.error(e, "channel desk failed"))
+    .finally(() => { channelBusy = false; });
+};
+setTimeout(channelRound, 90_000).unref();
+const channelTimer = setInterval(channelRound, 5 * 60_000);
+
 // A database backup once a day while the Town runs (no model calls). A failure is logged and tried again in an hour.
 let backupTimer: NodeJS.Timeout | null = null;
 if (config.BACKUP_EVERY_HOURS > 0) {
@@ -177,6 +190,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     if (backtestTimer) clearInterval(backtestTimer);
     if (studyTimer) clearInterval(studyTimer);
     if (settleTimer) clearInterval(settleTimer);
+    clearInterval(channelTimer);
     if (backupTimer) clearInterval(backupTimer);
     await app.close();
     await db.end();

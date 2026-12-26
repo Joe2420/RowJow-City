@@ -81,6 +81,14 @@ Every video is also saved on your PC in the `videos` folder inside RowjowCIty (`
 
 If a task is blocked with "voice service did not answer", run `pnpm media:up` and send the task back to ready.
 
+### The channel: videos that post themselves (DECISIONS/0033)
+
+Open Video and Media, tab **Channel**. It shows what goes out when, with Watch, Change and Cancel.
+
+One-time setup: connect TikTok at [buffer.com](https://buffer.com) (the free plan is enough), make an API key at `publish.buffer.com/settings/api` that may read and write posts and assets, put it in `.env` as `BUFFER_API_KEY`, and restart the Town. "Check the connection" says whether it works. For YouTube Shorts, connect the YouTube channel in Buffer too and tick it under "Where and when".
+
+`pnpm channel:add <folder>` plans finished videos from a folder with a `posts.json`. Running it again adds nothing twice.
+
 ### Captions for your own clips (faster-whisper, optional)
 
 For videos you film or voice yourself (narrated Town videos already have word timings from Kokoro):
