@@ -1,5 +1,6 @@
 import { ownerNotes } from "../task-notes.js";
 import { waitedResults } from "../waits.js";
+import { MAX_SAVED_BYTES, savedStep, saveStep } from "../saved-steps.js";
 import { earlierReports } from "../search.js";
 import { checkCitations, checkPolicy, actionPayloadHash, type BudgetFacts, type ScopeType } from "@rowjow/policy";
 import { createHash } from "node:crypto";
@@ -108,6 +109,7 @@ const ModelBody = z.object({
 const SearchBody = TaskRef.extend({ query: z.string().trim().min(2).max(300), max: z.number().int().min(1).max(10).default(8) });
 const FetchBody = TaskRef.extend({ url: z.string().url().max(2000) });
 const ReportBody = z.object({ bodyMd: z.string().min(50).max(200_000) });
+const SavedBody = z.object({ step: z.string().trim().max(200), state: z.record(z.string(), z.unknown()).nullable() });
 const Uuid = z.object({ id: z.string().uuid() });
 
 export interface TaskRow { id: string; title: string; purpose: string; acceptance_criteria: string; status: string; department_id: string; project_id: string | null; lead_agent_id: string | null; assignees: string[] }
@@ -533,6 +535,27 @@ export function gatewayRoutes({ config, db, model, local, clock, search, fetchPa
       const on = await taskFor(db, me(req), id);
       if (!on) return refuse(reply, "task_not_found_or_not_yours");
       return earlierReports(db, id, on.task.title);
+    });
+
+    // Where the agent was in this task when it was cut off, and saving where it is now.
+    app.get("/tasks/:id/saved", async (req, reply) => {
+      const { id } = Uuid.parse(req.params);
+      const on = await taskFor(db, me(req), id);
+      if (!on || on.reviewing) return refuse(reply, "task_not_found_or_not_yours");
+      return { state: (await savedStep(db, id, me(req)))?.state ?? null };
+    });
+    app.put("/tasks/:id/saved", { bodyLimit: MAX_SAVED_BYTES }, async (req, reply) => {
+      const { id } = Uuid.parse(req.params);
+      const b = SavedBody.parse(req.body);
+      const done = await withTransaction(db, async (tx) => {
+        // The lock keeps a step from being saved right after the task was handed in or cancelled.
+        await tx.query("SELECT 1 FROM tasks WHERE id = $1 FOR UPDATE", [id]);
+        const on = await taskFor(tx, me(req), id);
+        if (!on || on.reviewing || on.task.status === "review") return false;
+        await saveStep(tx, id, me(req), b.step || "A step", b.state);
+        return true;
+      });
+      return done ? { ok: true } : refuse(reply, "task_not_found_or_not_yours");
     });
 
     app.get("/tasks/:id/sources", async (req, reply) => {

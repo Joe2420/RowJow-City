@@ -53,6 +53,8 @@ export interface CodeInfo { workspace: { branch: string; base_sha: string; pushe
 export interface TaskDetail {
   task: Task & { purpose?: string | null; reviewed_by?: string | null };
   waitsFor?: { id: string; title: string; state: "done" | "stopped" | "waiting" }[];
+  /** Where the agent goes on when the task was cut off. */
+  savedStep?: { step: string; savedAt: string } | null;
   report: { id: string; version: number; author_id: string; body_md: string; checks: Citations; created_at: string } | null;
   sources: { id: string; url: string; final_url: string; title: string | null; chars: number; fetched_at: string }[];
   cost: { usd: number; modelCalls: number };

@@ -15,6 +15,7 @@ function fakeTown(writes: string[], reviewing = false) {
   const prompts: string[] = [];
   const sources: StoredSource[] = [];
   let stored: StoredReport | null = null;
+  let kept: unknown = null;
   const task: TaskInfo = { id: "t", title: "Brief", purpose: "Why", acceptanceCriteria: "", status: reviewing ? "review" : "assigned", reviewing, reviewerOutcome: null };
   const town: Town = {
     myTasks: async () => [task],
@@ -36,6 +37,8 @@ function fakeTown(writes: string[], reviewing = false) {
     },
     sources: async () => sources,
     earlier: async () => [],
+    saved: async () => kept,
+    save: async (_t, _step, state) => { kept = state === null ? null : JSON.parse(JSON.stringify(state)); },
     submitReport: async (_t, body) => (stored = { id: "r", version: 1, body_md: body, checks: { ok: true, problems: [] } }),
     report: async () => stored!,
     codeWorkspace: async () => { throw new Error("no workspace"); },
@@ -131,6 +134,80 @@ describe("research worker", () => {
     expect(f.prompts.filter((p) => p.endsWith("report"))).toHaveLength(3);
     expect(out.check?.ok).toBe(false);
     expect(f.moves.at(-1)).toBe("review");
+  });
+});
+
+describe("work that was cut off", () => {
+  const cut = (town: Town, at: string): Town => {
+    let done = false;
+    return { ...town, model: async (r) => { if (!done && r.purpose === at) { done = true; throw new TypeError("fetch failed"); } return town.model(r); } };
+  };
+
+  it("goes on from the pages already read when the report was not written yet", async () => {
+    const f = fakeTown([GOOD]);
+    const town = cut(f.town, "write report");
+    await expect(runResearch(town, "t")).rejects.toThrow();
+    const out = await runResearch(town, "t");
+    expect(f.prompts).toEqual(["plan", "pick sources", "write report"]);
+    expect(out.log.join(" ")).toContain("Going on from");
+    expect(f.moves.at(-1)).toBe("review");
+  });
+
+  it("keeps a paid draft, and counts its revisions on", async () => {
+    const f = fakeTown([UNCITED, UNCITED, UNCITED, GOOD]);
+    const town = cut(f.town, "revise report");
+    await expect(runResearch(town, "t")).rejects.toThrow();
+    await runResearch(town, "t");
+    expect(f.prompts).toEqual(["plan", "pick sources", "write report", "revise report", "revise report"]);
+  });
+
+  it("starts from the beginning when the saved step can't be read or belongs to other work", async () => {
+    for (const saved of [async () => { throw new Error("older Town"); }, async () => ({ kind: "code", round: 1 }), async () => ({ kind: "research", sources: "x" })]) {
+      const f = fakeTown([GOOD]);
+      await runResearch({ ...f.town, saved, save: async () => { throw new Error("no"); } }, "t");
+      expect(f.prompts).toEqual(["plan", "pick sources", "write report"]);
+    }
+  });
+
+  it("the Producer renders the saved script again instead of writing a new one, unless the script was at fault", async () => {
+    const { runMedia } = await import("../src/producer.js");
+    const script = JSON.stringify({ title: "Sleep", voice: "af_heart", format: "vertical", theme: "", music: "none", summary: "# Sleep", scenes: [{ heading: "Hi", bullets: [], narration: "A sentence that is long enough to be spoken." }] });
+    const good = { version: 2, ok: true, durationMs: 20_000, bytes: 1_000_000, output: "" };
+    for (const [broken, scripts] of [["Cannot connect to the Docker daemon", 1], ["ffmpeg: bad filter in scene 1", 2]] as const) {
+      const f = fakeTown([script, script]);
+      let renders = 0;
+      const town: Town = {
+        ...f.town,
+        renderMedia: async () => (renders++ ? good : { ...good, version: 1, ok: false, output: broken }),
+        submitMedia: async (_t, md) => ({ id: "r", version: 1, body_md: md, checks: { ok: true, problems: [] } }),
+      };
+      await expect(runMedia(town, "t")).rejects.toThrow(/render failed/);
+      await runMedia(town, "t");
+      expect(f.prompts).toHaveLength(scripts);
+      expect(renders).toBe(2);
+    }
+  });
+
+  it("the Producer keeps a script it already rewrote after the quality check", async () => {
+    const { runMedia } = await import("../src/producer.js");
+    const script = (n: string) => JSON.stringify({ title: n, voice: "af_heart", format: "vertical", theme: "", music: "none", summary: `# ${n}`, scenes: [{ heading: n, bullets: [], narration: `The ${n} sentence is long enough to be spoken.` }] });
+    const f = fakeTown([script("first"), script("second")]);
+    const titles: string[] = [];
+    let sent = "";
+    const town: Town = {
+      ...f.town,
+      renderMedia: async (_t, b) => {
+        titles.push(b.title);
+        if (titles.length === 2) throw new TypeError("fetch failed");
+        return { version: titles.length, ok: true, durationMs: 20_000, bytes: 1_000_000, output: "", quality: { score: 50, pass: false, checks: [{ name: "length", ok: false, detail: "too long", weight: 1 }] } };
+      },
+      submitMedia: async (_t, md) => { sent = md; return { id: "r", version: 1, body_md: md, checks: { ok: true, problems: [] } }; },
+    };
+    await expect(runMedia(town, "t")).rejects.toThrow();
+    await runMedia(town, "t");
+    expect(f.prompts).toHaveLength(2);
+    expect(titles).toEqual(["first", "second", "second"]);
+    expect(sent).toBe("# second");
   });
 });
 
@@ -500,6 +577,28 @@ describe("engineer", () => {
     expect(r.outcome).toMatch(/all checks passed/);
     expect(applyEdits("aa", "f", [{ find: "a", replace: "b" }]).problems[0]).toContain("occurs 2 times");
     expect(applyEdits("one two", "f", [{ find: "two", replace: "2" }, { find: "one", replace: "1" }])).toEqual({ text: "1 2", problems: [] });
+  });
+
+  it("goes on where it was cut off, as long as the workspace is as it left it", async () => {
+    const { runEngineering } = await import("../src/engineer.js");
+    const first = { summary: "# Add b", changes: [{ path: "apps/worker/src/a.ts", action: "write", content: "export const b: number = 'x';\n" }] };
+    const fixed = { summary: "", changes: [{ path: "apps/worker/src/a.ts", action: "write", content: "export const b = 2; // fixed\n" }] };
+    const run = async (at: string, tamper = false) => {
+      const e = engTown([first, fixed, fixed]);
+      let done = false;
+      const stop = (c: string) => { if (!done && c === at) { done = true; throw new TypeError("fetch failed"); } };
+      const town: Town = { ...e.town, model: async (r) => { stop(r.purpose); return e.town.model(r); }, runCheck: async (t, c) => { stop(c); return e.town.runCheck(t, c); } };
+      await expect(runEngineering(town, "e")).rejects.toThrow();
+      if (tamper) e.files.set("apps/worker/src/a.ts", "export const a = 1;\nexport const c = 3;\n");
+      const r = await runEngineering(town, "e");
+      expect(r.outcome).toMatch(/all checks passed/);
+      return e.calls.filter((c) => c.startsWith("model:")).map((c) => c.slice(6));
+    };
+    const all = ["plan code change", "write code change", "fix code change"];
+    expect(await run("write code change")).toEqual(all);
+    expect(await run("typecheck")).toEqual(all);
+    expect(await run("fix code change")).toEqual(all);
+    expect(await run("fix code change", true)).toEqual(["plan code change", "write code change", "plan code change", "write code change"]);
   });
 
   it("parks a cut-off answer with a plain reason", async () => {
