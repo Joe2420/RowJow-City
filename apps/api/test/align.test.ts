@@ -345,6 +345,14 @@ describe("the model studio: director, pictures, story shots (21 Dec)", () => {
     expect(r.ms).toBe(2042);
     expect(r.mp4.length).toBe(4);
   });
+  it("asks Qwen3-VL to answer without thinking and with room for the whole answer (26 Dec: the practice's JSON was cut off)", async () => {
+    const { ollamaJudge } = await import("../src/media/director.js");
+    const sent: Array<{ think?: boolean; options?: { num_predict?: number } }> = [];
+    const fake = (async (_u: string | URL, init?: RequestInit) => { sent.push(JSON.parse(String(init?.body))); return Response.json({ message: { content: "{}" } }); }) as typeof fetch;
+    await ollamaJudge("http://o", "qwen3-vl:4b", fake, "qwen3:8b").look(Buffer.from([1]));
+    expect(sent[0]!.think).toBe(false);
+    expect(sent[0]!.options?.num_predict).toBeGreaterThanOrEqual(1024);
+  });
   it("judges a picture blind: the vision model describes it, then the text model compares it with the line", async () => {
     const { ollamaJudge } = await import("../src/media/director.js");
     const sent: Array<{ model?: string; think?: boolean; messages?: { content?: string; images?: string[] }[] }> = [];

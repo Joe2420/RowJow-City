@@ -53,6 +53,8 @@ export interface CodeInfo { workspace: { branch: string; base_sha: string; pushe
 export interface TaskDetail {
   task: Task & { purpose?: string | null; reviewed_by?: string | null };
   waitsFor?: { id: string; title: string; state: "done" | "stopped" | "waiting" }[];
+  /** Where the agent goes on when the task was cut off. */
+  savedStep?: { step: string; savedAt: string } | null;
   report: { id: string; version: number; author_id: string; body_md: string; checks: Citations; created_at: string } | null;
   sources: { id: string; url: string; final_url: string; title: string | null; chars: number; fetched_at: string }[];
   cost: { usd: number; modelCalls: number };
@@ -216,8 +218,11 @@ export interface TownAlert {
   id: string; level: "urgent" | "warn" | "info"; title: string; detail: string;
   open: { kind: "task"; id: string } | { kind: "agent"; id: string } | { kind: "department"; id: string } | { kind: "hall" } | { kind: "projects" } | { kind: "settings" };
 }
+export type HalfPrice = "town" | "all" | "off";
 export interface SettingsView {
   models: { use: string; model: string }[];
+  /** Work that waits for an answer at half price: the Town's own, all of it, or none. */
+  halfPrice?: { mode: HalfPrice; available: boolean; calls: number; savedUsd: number };
   taskLimit: { calls: number; usd: number };
   backups: { everyHours: number; files: { name: string; automatic: boolean; at: string; bytes: number }[] };
 }
@@ -281,7 +286,7 @@ export interface LibStrategy {
   status: LibStatus; reason: string | null; since: string | null; lastChecked: string | null; checks: number; description: string;
   evidence: {
     selection?: LibAggregate; holdout?: LibAggregate | null; markets?: LibMarket[];
-    match?: { real: number; matched: number; copyTrades: number; rate: number | null }; realTrades?: number;
+    match?: { real: number; matched: number; copyTrades: number; rate: number | null; copyInSpan?: number; copyInSpanR?: number; realR?: number }; realTrades?: number;
     real?: { trades: number; netR: number; avgR: number | null; winRate: number | null }; untested?: string[]; assumed?: string[];
   } | null;
 }
@@ -331,6 +336,7 @@ export const api = {
   services: () => call<ServiceState[]>("GET", "/api/services"),
   setBudgetLimit: (b: { scopeType: string; scopeId: string; limit: number; warnAtPct: number }) => call("POST", "/api/budgets/limit", b),
   town: () => call<{ kept: boolean }>("GET", "/api/town"),
+  setHalfPrice: (mode: HalfPrice) => call<{ ok: true }>("POST", "/api/settings/half-price", { mode }),
   stopTown: (hours: number | null) => call<{ ok: true; until: string | null }>("POST", "/api/town/stop", { hours }),
   backUpNow: () => call<{ name: string; bytes: number }>("POST", "/api/backups", {}),
   taskNotes: (id: string) => call<TaskNotesView>("GET", `/api/tasks/${id}/notes`),
@@ -356,7 +362,7 @@ export const api = {
     call<{ taskId: string; started: boolean }>("POST", "/api/media/own-script", b),
   topicVideo: (b: { topic: string; notes?: string; voice?: string; music?: string; look?: string }) =>
     call<{ taskId: string; started: boolean }>("POST", "/api/media/topic", b),
-  studioVideo: (b: { topic: string; notes?: string } | { title: string; scenes: { heading: string; narration: string }[] }) =>
+  studioVideo: (b: { who?: "rex" | "koda"; topic: string; notes?: string } | { who?: "rex" | "koda"; title: string; scenes: { heading: string; narration: string }[] }) =>
     call<{ taskId: string; started: boolean }>("POST", "/api/media/studio", b),
   studioPick: (taskId: string) => call<{ pick: "rex" | "koda" | null }>("GET", `/api/media/studio/${encodeURIComponent(taskId)}`),
   pickStudio: (taskId: string, who: "rex" | "koda") => call<{ picked: string }>("POST", `/api/media/studio/${encodeURIComponent(taskId)}/pick`, { who }),

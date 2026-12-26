@@ -164,8 +164,12 @@ def one(job, redo, stop, name=""):
     def finish():
         q = plan.get("music_quiet_scene"); s = voice["scenes"][q] if q is not None else None
         q = plan.get("music_stop_scene"); k = voice["scenes"][q] if q else None  # the silence before this scene's first word
-        x, lufs = sound.mix(job, voice, sounds, (s["start"], s["end"]) if s else None, stop=(voice["scenes"][q - 1]["lines"][-1]["end"], k["words"][0]["start"]) if k else None)
-        sound.mux(p("public", "picture.mp4"), x, p("video.mp4")); print(f"  {lufs:.1f} LUFS")
+        for top in (0.89, 0.82, 0.76, 0.7, 0.64):  # lower until the finished file itself stays at -1 dBFS or under
+            x, lufs = sound.mix(job, voice, sounds, (s["start"], s["end"]) if s else None, stop=(voice["scenes"][q - 1]["lines"][-1]["end"], k["words"][0]["start"]) if k else None, peak=top)
+            sound.mux(p("public", "picture.mp4"), x, p("video.mp4")); loudest = sound.file_peak(p("video.mp4"))
+            if loudest <= -1: break
+        else: raise RuntimeError(f"The sound still peaks at {loudest:.1f} dBFS.")
+        print(f"  {lufs:.1f} LUFS, peak {loudest:.1f} dBFS")
     T.run("sound", finish)
     def words():
         import pronounce

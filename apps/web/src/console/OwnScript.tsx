@@ -44,14 +44,15 @@ export function OwnScript() {
     setBusy(true);
     setNote("");
     try {
-      const studio = look === "studio";
+      const studio = look.startsWith("studio");
+      const who = look === "studio-rex" ? "rex" : look === "studio-koda" ? "koda" : undefined;
       const r = studio
-        ? await api.studioVideo(mode === "topic" ? { topic: topic.trim(), notes: notes.trim() } : { title: title.trim(), scenes: scenes.map((s) => ({ heading: s.heading, narration: s.narration })) })
+        ? await api.studioVideo(mode === "topic" ? { who, topic: topic.trim(), notes: notes.trim() } : { who, title: title.trim(), scenes: scenes.map((s) => ({ heading: s.heading, narration: s.narration })) })
         : mode === "topic"
         ? await api.topicVideo({ topic: topic.trim(), notes: notes.trim(), voice, music, look })
         : await api.ownScriptVideo({ title: title.trim(), voice, music, look, scenes });
       setNote(studio
-        ? `Started. ${mode === "topic" ? "The free writer writes the script, then the" : "The"} studio on this PC makes Rex's and Koda's versions, one after the other. That takes about 45 minutes; both open here when they're ready. Keep the PC free of games meanwhile.`
+        ? `Started. ${mode === "topic" ? "The free writer writes the script, then the" : "The"} studio on this PC makes the video. That can take about an hour; it opens here when it's ready. Keep the PC free of games meanwhile.`
         : `Started. ${mode === "topic" ? "Writing the script, then making" : "Making"} the video takes a few minutes; it opens here when it's ready. You can keep using the Town meanwhile.`);
       await refresh(["tasks"]);
       select({ kind: "task", id: r.taskId });
@@ -60,7 +61,7 @@ export function OwnScript() {
         await new Promise((ok) => setTimeout(ok, 5000));
         const d = await api.task(r.taskId).catch(() => null);
         const left = (d?.task as { status_note?: string } | undefined)?.status_note ?? "";
-        if (d && (!left || left.startsWith("Both versions are ready"))) { setNote(studio ? "Both versions are ready: pick Rex or Koda." : "Your video is ready."); break; }
+        if (d && (!left || left.startsWith("The video is ready"))) { setNote(studio && left ? `${left}.` : "Your video is ready."); break; }
         if (/^The (video|studio) failed/.test(left)) { setError(left); setNote(""); break; }
       }
       await refresh(["tasks"]);
@@ -88,7 +89,9 @@ export function OwnScript() {
       )}
       <div className="row">
         <select aria-label="Look" value={look} onChange={(e) => setLook(e.target.value)}>
-          <option value="studio">look: Rex + Koda studio (both versions, best quality, about 45 min)</option>
+          <option value="studio">look: studio, Rex and Koda take turns (best quality, about an hour)</option>
+          <option value="studio-rex">look: studio with Rex</option>
+          <option value="studio-koda">look: studio with Koda</option>
           <option value="rex">look: AI film with REX (neon raptor)</option>
           <option value="koda">look: AI film with KODA (red panda)</option>
           <option value="vexa">look: AI film with VEXA (cyber cat)</option>

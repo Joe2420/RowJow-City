@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type AutopilotStatus, type Budget, type ServiceState, type SettingsView } from "../api";
+import { api, type AutopilotStatus, type Budget, type HalfPrice, type ServiceState, type SettingsView } from "../api";
 import { useTown } from "../store";
 import { AutopilotSwitches } from "./Autopilot";
 
@@ -100,6 +100,18 @@ export function Settings() {
           <BudgetRow key={`${b.scope_type}:${b.scope_id}:${b.limit_amount}:${b.warn_at_pct}`} b={b} onSave={(limit, warnAtPct) => run(() => api.setBudgetLimit({ scopeType: b.scope_type, scopeId: b.scope_id, limit, warnAtPct }))} />
         ))}
         <p className="muted">When a limit is reached, paid work stops until the next month. A project's own budget is on the project.</p>
+        {s.halfPrice?.available ? (
+          <>
+            <h3>Answers at half price</h3>
+            <p>Claude costs half when the answer may take longer, mostly less than an hour, at most a day.</p>
+            <select aria-label="What waits for half price" value={s.halfPrice.mode} disabled={busy} onChange={(e) => { const mode = e.target.value as HalfPrice; void run(() => api.setHalfPrice(mode)); }}>
+              <option value="town">The Town's own work waits, my tasks don't</option>
+              <option value="all">All work waits</option>
+              <option value="off">Nothing waits, full price</option>
+            </select>
+            <p className="muted">{s.halfPrice.calls ? `Saved $${s.halfPrice.savedUsd.toFixed(2)} this month on ${s.halfPrice.calls} answer${s.halfPrice.calls === 1 ? "" : "s"}.` : "Nothing saved yet this month."}</p>
+          </>
+        ) : null}
       </section>
       <StopForNow />
       <section>

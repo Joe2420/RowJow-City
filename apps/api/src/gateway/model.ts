@@ -44,6 +44,17 @@ export interface ModelClient {
   readonly enabled: boolean;
   readonly model: string;
   complete(req: ModelRequest): Promise<ModelResult>;
+  /** The provider's batch service: half price, the answer comes later. */
+  readonly batch?: BatchModel;
+}
+
+/** What came back: an answer (or a refusal, which is billed too), or why there is none (not billed). */
+export type BatchAnswer = { result: ModelResult; refused: boolean } | { error: string };
+export interface BatchModel {
+  /** Sends one call and gives the provider's id for it. */
+  submit(req: ModelRequest): Promise<string>;
+  /** Null while the answer is on its way. */
+  collect(id: string): Promise<BatchAnswer | null>;
 }
 
 export class ModelUnavailable extends Error {
@@ -73,6 +84,9 @@ export function providerProblem(e: unknown): { cause: ProviderCause; detail: str
   return null;
 }
 
+const resultOf = (m: { id: string; model: string; content: Array<{ type: string; text?: string }>; stop_reason: string | null; usage: ModelResult["usage"] }): ModelResult =>
+  ({ id: m.id, model: m.model, text: m.content.map((b) => (b.type === "text" ? b.text ?? "" : "")).join(""), stopReason: m.stop_reason, usage: m.usage });
+
 /** Models that take server-side fallbacks (a safety decline is retried on another model inside the call). */
 const HAS_SERVER_FALLBACK = /^claude-(opus-5-5|opus-5|sonnet-5-5|fable-5)/;
 
@@ -87,6 +101,34 @@ export class AnthropicModel implements ModelClient {
   constructor(readonly model: string, apiKey?: string) {
     this.client = new Anthropic(apiKey ? { apiKey } : {});
   }
+
+  // No server-side fallback in a batch, and no cache: the next call mostly comes after the cache is gone, and writing it costs extra.
+  readonly batch: BatchModel = {
+    submit: async (req) => (await this.client.messages.batches.create({
+      requests: [{
+        custom_id: "call",
+        params: {
+          model: req.model || this.model, max_tokens: req.maxTokens, system: req.system, messages: req.messages,
+          output_config: { effort: req.effort, ...(req.jsonSchema ? { format: { type: "json_schema", schema: req.jsonSchema } } : {}) },
+        },
+      }],
+    })).id,
+    collect: async (id) => {
+      try {
+        if ((await this.client.messages.batches.retrieve(id)).processing_status !== "ended") return null;
+        for await (const { result } of await this.client.messages.batches.results(id)) {
+          if (result.type === "errored") return { error: `${result.error.error.type}: ${result.error.error.message}` };
+          if (result.type !== "succeeded") return { error: `The call was ${result.type} before it was answered.` };
+          return { result: resultOf(result.message), refused: result.message.stop_reason === "refusal" };
+        }
+        return { error: "The batch came back empty." };
+      } catch (e) {
+        // Gone for this key (another workspace, or too old): it will never come.
+        if (e instanceof Anthropic.NotFoundError) return { error: "Anthropic no longer has this call." };
+        throw e;
+      }
+    },
+  };
 
   async complete(req: ModelRequest): Promise<ModelResult> {
     const model = req.model || this.model;
@@ -105,8 +147,7 @@ export class AnthropicModel implements ModelClient {
       const d = res.stop_details;
       throw new ModelUnavailable(`The model declined (${d?.category ?? "no category"}).`, { model: res.model, usage: res.usage }, true);
     }
-    const text = res.content.map((b) => (b.type === "text" ? b.text : "")).join("");
-    return { id: res.id, model: res.model, text, stopReason: res.stop_reason, usage: res.usage };
+    return resultOf(res);
   }
 }
 

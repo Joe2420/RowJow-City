@@ -2,7 +2,7 @@
 
 One 20 to 25 second vertical video from a script and a shot plan, all on this PC. It replaces AI-video backgrounds and big character movement (joe, 22 Dec 2026).
 
-**Every script is made twice, with Rex and with Koda**, so joe can choose (22 Dec 2026: "always have two versions to choose from"). One command does both:
+**One video per script: Rex and Koda take turns** (joe, 26 Dec 2026: "make it Rex the first video then the second video koda", to spend less time per video; before that every script was made twice). Look which one made the last video and use `--only` with the other. Without `--only` the command still makes both:
 
     python make.py <repo>/reference/<date>/open-tabs.json --name 8-TABS     # 8-TABS-REX.mp4 and 8-TABS-KODA.mp4 in videos/studio-samples/<date>
     python make.py <the same> --only rex --redo clips                       # one of them again, with some steps run again
@@ -12,7 +12,7 @@ One 20 to 25 second vertical video from a script and a shot plan, all on this PC
 - The plan (`open-tabs.plan.json` next to the script): poses, shots, props and camera moves are shared. `versions.rex` and `versions.koda` hold the character, the face, the sets and the colours, and may change one pose (`"poses": {"t2": {"nudge": [...]}}`) or one shot (`"shots": {"3": {"x": 400}}`). A plan without one of the two stops with a message.
 - `--stop voice` needs no plan yet; `--stop clips` is the moment to look at the poses and set each `nudge`.
 
-**From the Town** (24 Dec 2026): in Video and Media pick the look "Rex + Koda studio", give a topic or your own script, and the Town makes both versions here, one video at a time. The free local writer writes the script from a topic; `autoplan.py` writes the shot plan (the local model picks the mood, the key words and a prop from the library per shot; plain rules when it does not answer), so `make.py --auto` needs no hand-made plan. Both versions open side by side with a "Pick Rex" and "Pick Koda" button; picks go to `reference/choices.jsonl`. Set `STUDIO_PYTHON` in `.env` to ComfyUI's python.exe to switch it on.
+**From the Town** (24 Dec 2026): in Video and Media pick the look "Rex + Koda studio", give a topic or your own script, and the Town makes one video here, with Rex and Koda taking turns (joe, 26 Dec 2026; `--only rex` or `--only koda`). The free local writer writes the script from a topic; `autoplan.py` writes the shot plan (the local model picks the mood, the key words and a prop from the library per shot; plain rules when it does not answer), so `make.py --auto` needs no hand-made plan. Set `STUDIO_PYTHON` in `.env` to ComfyUI's python.exe to switch it on.
 
 Use ComfyUI's Python (`AI\ComfyUI_windows_portable\python_embeded\python.exe`): it already has torch, transformers, Pillow, SciPy and PyAV.
 
@@ -117,6 +117,8 @@ joe on round 11: Rex's habits start is "a bit iffy". Measured: two stops inside 
 
 ## Hands, faces and phones
 
+- Place each `nudge` by eye. The hand finder (`find_paw`, qwen3-vl:4b) was tried on three Rex poses on 26 Dec 2026: right hand, not the face, but 5 to 13% of the picture off, mostly too high, and 10 to 90 s per pose. `think: false` did not stop it from thinking. Koda was not tried.
+- A single raised finger can look rude on a phone, and "one finger" often comes out as two. Look at it large; an open hand is safer.
 - A thumbs up never goes through the video model (it became a fist): give that pose `nudge`, not `gesture`.
 - Look at every gesture clip: after half a second the video model opens crossed arms and closed eyes again. `"clip_frames": 14` keeps only the good start (it then plays back and forth), or use `nudge`.
 - `"keep": "all"` on a pose (someone in bed) keeps the whole picture, pillow and blanket too, instead of cutting the character out.
@@ -126,6 +128,8 @@ joe on round 11: Rex's habits start is "a bit iffy". Measured: two stops inside 
 Faster (round 13): draw the pictures of all videos in one go, then run `--stop edit` for one video while the one before it is edited (that part needs no graphics card).
 
 Traps on the 6 GB card:
+- `ENOMEM` in the editor means Windows is out of virtual memory (the music server held 50 GB): `CONCURRENCY=4` gets the edit through, as fast as 12.
+- Don't choose a take only because the listener flags nothing: the pair with 0 flags for Not Yet failed the voice checks (`fails` in `pronounce.py`). One flag on a take that passes them is better.
 - The music server's reserved memory grows with every day it runs (65 GB on 22 Dec 2026). Windows then ran out of virtual memory and the voice server crashed. Restart the model servers when `python` tops the list.
 - Wan's normal decode at 704x1024 hung ComfyUI for over 10 minutes. Keep the tiled decode and the small size.
 - One graphics-card job at a time: Blender next to a busy ComfyUI is many times slower.
@@ -134,6 +138,10 @@ Traps on the 6 GB card:
 
 Measured on 22 Dec 2026 (24 s video, 9 poses, 5 sets, 10 props): voice 137 s, poses 230 s, sets 163 s, cut-outs 17 s, nine gesture clips 1186 s (first settings; now about 60 s a clip plus about 22 s to cut it out), props 125 s, music 42 s, edit 34 s, sound 2 s. The backgrounds run on the processor.
 Rex (25 s, 9 poses, 16 new props) took about 22 minutes, half of it his voice.
+One video per script on 26 Dec 2026, waiting for the nightly practice not counted: Walk It Off with Rex (16 s) about 65 minutes, of which 53 for the voice (20 takes a line and clearer ones), 7 for pictures and 4 for the rest. Not Yet with Koda (12 s, old pictures but one) about 40 minutes, of which 34 for the voice.
 The gestures are the slow part: give `gesture` to one pose per scene to stay near 20 minutes. Look at the clips: the drift check does not see a stray hand.
 Look at a new video's poses before the clips are made: `--stop clips`, then set each `nudge` in the plan.
 Examples: `reference/2026-12-22/open-tabs.json` (both characters), `koda-fact.json` and `rex-two-minutes.json`, each with its `.plan.json`.
+
+Faster voice (measured 26 Dec 2026 on Walk It Off with Rex, RTX 3050 6 GB). The voice step took 53 minutes mostly because the voice server never gave used memory back: PyTorch kept it, it spilled past the 6 GB into slow system memory (1 GB grew to 4.8 GB), and every call got slower. `qwen_server.py` now empties that memory after each call (`tidy`). The same four calls of five takes went from 865 to 166 seconds, with the same sound byte for byte. **The copy in `C:\Users\joep0\AI\qwen-tts\server.py` needs this change and one restart.**
+`VOICE_BATCH` (now 5, a full round) makes a line's missing takes in one call to `/tts_many`. With the memory fix it saves a further 10 to 50% per second of sound against one take at a time (four groups, measured in turns). More than 5 changes nothing: a round is five takes. Peak 5.8 of 6 GB in every setting, so the card is always full; no out-of-memory error. The 80 group takes per setting were as good (test over all lines: z = 0.8, no real difference; expected best score of 20 takes 9.8 against 9.7, lower is better). One take that rambles on (14.5 s instead of 4) holds up its whole batch. `VOICE_BATCH=1` makes takes one at a time as before.

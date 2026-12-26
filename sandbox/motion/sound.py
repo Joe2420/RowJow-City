@@ -103,7 +103,7 @@ def loudness(x):
     return -0.691 + 10 * np.log10(g.mean())
 
 
-def mix(job, voice, sounds, quiet=None, target=-14.0, stop=None):
+def mix(job, voice, sounds, quiet=None, target=-14.0, stop=None, peak=0.89):
     n = int(voice["seconds"] * SR)
     v, sr = read_wav(open(os.path.join(job, "voice.wav"), "rb").read())
     v = resample_poly(v, SR // 100, sr // 100)[:n]; v = np.pad(v, (0, n - len(v)))
@@ -130,9 +130,15 @@ def mix(job, voice, sounds, quiet=None, target=-14.0, stop=None):
     out += (e * 0.17)[:, None]  # 0.24 until round 9: the hits partly covered the idea words
     fade = int(0.35 * SR); out[-fade:] *= np.linspace(1, 0, fade)[:, None]
     for _ in range(2):
-        out *= 10 ** ((target - loudness(out)) / 20); peak = 0.89
-        out = np.where(np.abs(out) > 0.7, np.sign(out) * (0.7 + (peak - 0.7) * np.tanh((np.abs(out) - 0.7) / (peak - 0.7))), out)
+        out *= 10 ** ((target - loudness(out)) / 20); k = min(0.7, peak - 0.19)
+        out = np.where(np.abs(out) > k, np.sign(out) * (k + (peak - k) * np.tanh((np.abs(out) - k) / (peak - k))), out)
     return out, loudness(out)
+
+
+def file_peak(path):
+    """The loudest sample of the finished file in dBFS: AAC adds up to 1.5 dB to what went in."""
+    import av
+    with av.open(path) as c: return 20 * np.log10(max(float(np.abs(f.to_ndarray()).max()) for f in c.decode(audio=0)) + 1e-9)
 
 
 def mux(video, sound, path):

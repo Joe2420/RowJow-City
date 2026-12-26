@@ -1,6 +1,8 @@
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { checkCitations, type CitationCheck } from "@rowjow/policy";
 import { PICK_SCHEMA, PICK_SYSTEM, PLAN_SCHEMA, PLAN_SYSTEM, WRITE_SYSTEM, briefText as brief, citedSources, earlierText, sourceBlock, writeUserParts } from "./prompts.js";
+import { z } from "zod";
+import { saveWork, savedWork } from "./saved.js";
 import { TownError, type EarlierReport, type SearchHit, type TaskInfo, type Town } from "./town.js";
 
 /**
@@ -12,8 +14,10 @@ import { TownError, type EarlierReport, type SearchHit, type TaskInfo, type Town
  *     +-- sent back by the auditor ---------------+
  *
  * When the auditor sends a report back, the next round revises it from the
- * pages already read instead of planning, searching and reading again, and
- * after MAX_REVIEW_ROUNDS reports the task stops and waits for the owner
+ * pages already read instead of planning, searching and reading again. The
+ * same goes for a run that was cut off: the pages read and each paid draft are
+ * saved with the task, and the next run goes on from there.
+ * After MAX_REVIEW_ROUNDS reports the task stops and waits for the owner
  * rather than going round again. The Town also caps every task's calls and
  * spend (TASK_MAX_CALLS / TASK_MAX_USD), whatever this loop does.
  *
@@ -38,12 +42,23 @@ const State = Annotation.Root({
   sources: Annotation<Array<{ n: number; url: string; title: string; text: string }>>({ reducer: (_a, b) => b, default: () => [] }),
   draft: Annotation<string>({ reducer: (_a, b) => b, default: () => "" }),
   check: Annotation<CitationCheck | null>({ reducer: (_a, b) => b, default: () => null }),
+  /** The draft was written in this round (not the one the auditor sent back). */
+  written: Annotation<boolean>({ reducer: (_a, b) => b, default: () => false }),
   revisions: Annotation<number>({ reducer: (_a, b) => b, default: () => 0 }),
   costUsd: Annotation<number>({ reducer: (a, b) => a + b, default: () => 0 }),
   log: Annotation<string[]>({ reducer: (a, b) => [...a, ...b], default: () => [] }),
   outcome: Annotation<string>({ reducer: (_a, b) => b, default: () => "" }),
 });
 type S = typeof State.State;
+
+const KIND = "research";
+/** Only this much of a page is ever used, so only this much is saved. */
+const shorten = (x: S["sources"][number]) => ({ ...x, text: x.text.slice(0, SOURCE_CHARS + 1) });
+const Saved = z.object({
+  questions: z.array(z.string()), draft: z.string(), revisions: z.number(), written: z.boolean().default(false),
+  sources: z.array(z.object({ n: z.number(), url: z.string(), title: z.string(), text: z.string() })).min(2),
+});
+const readSaved = (x: unknown) => Saved.safeParse(x).data ?? null;
 
 function parse<T>(text: string): T {
   return JSON.parse(text) as T;
@@ -54,6 +69,8 @@ export function researchGraph(town: Town) {
     .addNode("begin", async (s: S) => {
       const task = await town.task(s.taskId);
       if (task.status === "assigned") await town.move(s.taskId, "in_progress");
+      const kept = readSaved(await savedWork(town, s.taskId, KIND));
+      if (kept) return { task, ...kept, log: [`Going on from ${kept.draft ? "the saved draft" : `the ${kept.sources.length} pages already read`} of "${task.title}".`] };
       if (task.reviewerOutcome?.verdict !== "changes_requested") return { task, log: [`Started "${task.title}".`] };
       // Sent back by the auditor: revise the last report from the pages already read.
       const last = await town.report(s.taskId).catch(() => null);
@@ -133,6 +150,7 @@ export function researchGraph(town: Town) {
         }
       }
       if (sources.length < 2) throw new Error(`Only ${sources.length} readable source(s); not enough to write a cited report.`);
+      await saveWork(town, s.taskId, KIND, `${sources.length} pages read`, { questions: s.questions, sources: sources.map(shorten), draft: "", revisions: 0 });
       return { sources, log: [`Read ${sources.length} sources${failed.length ? `, ${failed.length} failed` : ""}.`] };
     })
     .addNode("write", async (s: S) => {
@@ -144,7 +162,10 @@ export function researchGraph(town: Town) {
         previousDraft: s.draft,
       });
       const r = await town.model({ taskId: s.taskId, purpose: s.check || s.draft ? "revise report" : "write report", system: WRITE_SYSTEM, user: parts.stable + parts.rest, cacheChars: parts.stable.length, maxTokens: 8000, effort: "medium" });
-      return { draft: r.text.trim(), costUsd: r.costUsd, revisions: s.check ? s.revisions + 1 : s.revisions };
+      const draft = r.text.trim();
+      const revisions = s.check ? s.revisions + 1 : s.revisions;
+      if (draft) await saveWork(town, s.taskId, KIND, "Draft written", { questions: s.questions, sources: s.sources.map(shorten), draft, revisions, written: true });
+      return { draft, costUsd: r.costUsd, revisions, written: true };
     })
     .addNode("verify", async (s: S) => {
       const check = checkCitations(s.draft, s.sources.map((x) => x.url));
@@ -156,7 +177,7 @@ export function researchGraph(town: Town) {
       return { outcome: `Report v${stored.version} sent to Audit & Review.`, log: [`Submitted v${stored.version}; checks ${stored.checks.ok ? "pass" : "fail"}.`] };
     })
     .addEdge(START, "begin")
-    .addConditionalEdges("begin", (s: S) => (s.sources.length ? "write" : "plan"), ["write", "plan"])
+    .addConditionalEdges("begin", (s: S) => (s.written ? "verify" : s.sources.length ? "write" : "plan"), ["verify", "write", "plan"])
     .addEdge("plan", "search")
     .addEdge("search", "pick")
     .addEdge("pick", "read")

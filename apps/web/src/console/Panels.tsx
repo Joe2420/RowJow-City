@@ -245,6 +245,7 @@ export function TaskDetailView({ id, inDrawer = false }: { id: string; inDrawer?
       {t.purpose ? <p className="lede">Why: {t.purpose}</p> : null}
       {t.status === "blocked" && t.status_note ? <p className="error">Blocked: {t.status_note}</p> : null}
       {t.status === "in_progress" && t.status_note ? <p className="muted">Now: {t.status_note}…</p> : null}
+      {d.savedStep && ["blocked", "ready", "assigned"].includes(t.status) ? <p className="muted">Saved so far: {d.savedStep.step.charAt(0).toLowerCase() + d.savedStep.step.slice(1)}. The next try goes on from there, so that part is not paid for twice. If you change the task or add a comment, it starts over.</p> : null}
       <WaitsFor t={t} waits={d.waitsFor ?? []} onDone={() => setAgain((n) => n + 1)} />
       <div className="row"><AssignControl t={t} /></div>
       <TaskNotes taskId={t.id} status={t.status} />
@@ -417,7 +418,7 @@ function LookControl({ taskId, handedIn }: { taskId: string; handedIn: number })
 }
 
 /**
- * The Rex and Koda studio (joe, 24 Dec 2026): the same script told by both characters, side by side.
+ * The Rex and Koda studio. Since 26 Dec 2026 they take turns, so a script has one video; older ones have both, side by side.
  * joe picks the one he likes; the pick is kept so the studio learns which character suits which kind of script.
  */
 function StudioPick({ taskId, fallback }: { taskId: string; fallback: ReactElement }) {
@@ -431,6 +432,15 @@ function StudioPick({ taskId, fallback }: { taskId: string; fallback: ReactEleme
   if (renders === null) return null;
   const both = (["rex", "koda"] as const).map((who) => ({ who, r: renders.find((x) => x.voice === who) }));
   if (!both.some((b) => b.r)) return fallback;
+  if (renders.length === 1) {
+    const r = renders[0]!;
+    return (
+      <div className="card" aria-label="The video">
+        <strong>Told by {r.voice === "rex" ? "Rex" : "Koda"}</strong>
+        {r.ok ? <VideoPlayer taskId={taskId} version={r.version} ok vertical problems={[]} /> : <p className="muted">This video failed.</p>}
+      </div>
+    );
+  }
   return (
     <div className="card" aria-label="Rex or Koda">
       <strong>Rex or Koda?</strong>

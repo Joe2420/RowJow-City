@@ -164,6 +164,41 @@ describe("repeating tasks and tasks that wait", () => {
     await waitFor(() => expect(calls).toContain("DELETE /api/repeats/r1"));
   });
 
+  it("lets the owner choose what waits for half price, and shows what it saved", async () => {
+    let mode = "town";
+    routes = {
+      ...routes,
+      "/api/settings": () => [200, { models: [], halfPrice: { mode, available: true, calls: 3, savedUsd: 0.42 }, taskLimit: { calls: 40, usd: 2 }, backups: { everyHours: 24, files: [] } }],
+      "/api/costs": () => [200, { budgets: [], topTasks: [] }],
+      "/api/townhall-autopilot": () => [200, { autopilot: true, idleWork: true, maxAutoTasksPerDay: 4, autoTasksToday: 0, pace: { ok: true, spent: 0, allowedByToday: 1, cap: 15 } }],
+      "/api/services": () => [200, []],
+      "/api/town": () => [200, { kept: true }],
+      "POST /api/settings/half-price": (_m, b) => { mode = (b as { mode: string }).mode; return [200, { ok: true }]; },
+    };
+    render(<Settings />);
+    const pick = await screen.findByLabelText("What waits for half price") as HTMLSelectElement;
+    expect(pick.value).toBe("town");
+    expect(screen.getByText("Saved $0.42 this month on 3 answers.")).toBeTruthy();
+    fireEvent.change(pick, { target: { value: "all" } });
+    await waitFor(() => expect((screen.getByLabelText("What waits for half price") as HTMLSelectElement).value).toBe("all"));
+  });
+
+  it("shows where a stopped task goes on", async () => {
+    let status = "blocked";
+    routes = {
+      "/api/tasks/t2": () => [200, { task: task({ id: "t2", title: "Second", status }), savedStep: { step: "Draft written", savedAt: "2026-12-26T02:00:00Z" }, report: null, sources: [], cost: { usd: 0.3, modelCalls: 3 } }],
+      "/api/tasks/t2/notes": () => [200, { comments: [], files: [] }],
+    };
+    const first = render(<TaskDetailView id="t2" />);
+    expect(await screen.findByText(/Saved so far: draft written\. The next try goes on from there/)).toBeTruthy();
+    first.unmount();
+    // While the agent is at work, its current step is shown instead.
+    status = "in_progress";
+    render(<TaskDetailView id="t2" />);
+    await screen.findByText("Second");
+    expect(screen.queryByText(/Saved so far/)).toBeNull();
+  });
+
   it("lets a task wait for another one, and shows the wait", async () => {
     const sent: unknown[] = [];
     let waitsFor: unknown[] = [];

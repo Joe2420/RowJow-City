@@ -76,6 +76,7 @@ describe("who may call what", () => {
       "POST /agent/model": { taskId, system: "s", messages: [{ role: "user", content: "x" }], maxTokens: 300, purpose: "x" },
       "POST /agent/web/search": { taskId, query: "town" },
       "POST /agent/web/fetch": { taskId, url: "https://example.org/" },
+      "PUT /agent/tasks/:id/saved": { step: "Writing", state: { kind: "x" } },
       "POST /agent/tasks/:id/report": { bodyMd: "x".repeat(60) },
       "POST /agent/townhall/:id/proposals": { summary: "A summary that is long enough.", proposals: [{ departmentId: NOBODY, kind: "implement", title: "A title", purpose: "A purpose that is long enough", gates: [] }] },
       "POST /agent/townhall/:id/audit": { notes: "Notes that are long enough.", positions: [] },

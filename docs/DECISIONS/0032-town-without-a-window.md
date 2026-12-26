@@ -1,6 +1,6 @@
 # 0032 The Town runs without a window
 
-Date: 26 Dec 2026. Status: accepted (merged 26 Dec 2026, PR 60).
+Date: 26 Dec 2026. Status: merged 26 Dec 2026 (PR 60).
 
 ## Context
 
@@ -16,5 +16,5 @@ The Town ran in a minimised window, and closing that window stopped it. On 25 De
 ## Limits
 
 - Docker and the video programs keep running during a stop.
-- Work that is under way is cut off, as with `pnpm town:stop`; the agents go on with their tasks when the Town is back.
+- Work that is under way is cut off, as with `pnpm town:stop`; the agents go on with their tasks when the Town is back (since 0034 from their last saved step).
 - When the Town can't start, there is no window that says so. The reason is in `.rowjow/town.log`.

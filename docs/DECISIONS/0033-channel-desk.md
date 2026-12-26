@@ -1,6 +1,6 @@
 # 0033 The Town runs the channel by itself
 
-Date: 26 Dec 2026. Status: proposed.
+Date: 26 Dec 2026. Status: accepted (merged 26 Dec 2026, PR 61).
 
 ## Context
 
@@ -13,7 +13,7 @@ TikTok doesn't accept an app that only uploads to its maker's own account, and l
 A **channel desk** (`apps/api/src/channel`, migration `0053_channel.sql`) in fixed code. Every 5 minutes it does what is due:
 
 1. **Topic.** joe's own topics first, then ideas from the free local model, checked against used and sensitive ones.
-2. **Video.** The existing Rex and Koda studio makes both versions. It starts by itself only when fewer than 3 videos are ready, between 4:00 and 9:00, with the graphics card idle, and at most twice a night. joe's pick wins; without one, the characters take turns.
+2. **Video.** The existing Rex and Koda studio makes one video per script; Rex and Koda take turns (joe, 26 Dec, replacing his earlier rule of two versions of every script: it halves the time). It starts by itself only when fewer than 3 videos are ready, between 4:00 and 9:00, with the graphics card idle, and at most twice a night.
 3. **Words.** Title, text and hashtags from the local model, checked by rules (length, no links, no invented numbers, no character names). If it fails, the script's own words are used.
 4. **Date.** The next free Monday, Wednesday or Friday at 18:00 Luxembourg time, at least 12 hours ahead.
 5. **Posting** through [Buffer](https://buffer.com), at most 48 hours before the date, so the PC may be off at 18:00. Every post carries the platform's label for AI-made content.
