@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPlaybook, checkSignal, diffPlaybooks, indicatorFamily, indicatorVersion, rejectedVersions, versionTimeline, mergeTrades, parseTrade, readTradesFeed, scoreSetups, type Trade } from "../src/index.js";
+import { buildPlaybook, checkSignal, diffPlaybooks, indicatorFamily, indicatorVersion, rejectedVersions, versionTimeline, mergeTrades, parseTrade, readTradesFeed, isIndicatorRules, scoreSetups, type Trade } from "../src/index.js";
 
 let n = 0;
 const T = (asset: string, indicators: string[], r: number, over: Partial<Trade> = {}): Trade => {
@@ -166,5 +166,46 @@ describe("version timeline", () => {
     expect(mixed.map((v) => v.version)).toEqual(["original", "v2", "v3", "AI v1", "AI v1 · v4 rejected", "AI v1 · v5 testing"]);
     expect(tl.find((v) => v.bestSoFar)!.version).toBe("AI v1");
     expect(buildPlaybook(trades, new Date()).timeline!["ROWJOW 30min"]).toHaveLength(4);
+  });
+});
+
+describe("feed v2 (rules once per indicator)", () => {
+  it("reads rules from the indicator list and skips rows that never became trades", async () => {
+    const ind = {
+      id: "i1", name: "30min ROWJOW · v4", removed: false, summary: "Both ways",
+      rules: {
+        direction: "both", plan_timeframe: "30m", conditions_must_follow_order: false, within_bars: 30, max_bars_in_trade: null,
+        entry: { type: "fib", fibRatio: 0.75, swingLookback: 30 }, stop: { type: "signal_extreme", offsetPct: 0.25 }, target: { type: "rr", value: 3 },
+        trailing_stop: { type: "fib", value: 0.618, triggerR: 1.5 }, partial_take_profit: { enabled: false },
+        required_setup_conditions: [{ type: "sweep", required: true, lookback: 20, value: null }, { type: "bos", required: true, lookback: 10, value: null }],
+      },
+      filters: { required: [{ type: "session", session: "london" }], optional: [{ type: "oi_change", lookback: 20, value: -1 }] },
+      unsupported: [], bot_settings_in_use: { limit_bars: [5, 3], max_open: 1, judge_enabled: true },
+    };
+    const base = { id: "t1", source: "bot", indicator_id: "i1", indicator: { id: "i1", name: "30min ROWJOW · v4" }, asset: "EIGENUSDT", direction: "long", status: "closed", entry_time: "2026-12-12T15:31:00Z", exit_time: "2026-12-12T16:00:00Z", pnl: 26.7, r_multiple: 0.5, outcome: "win" };
+    const body = {
+      guide: { schema_version: 2 }, indicators: [ind],
+      trades: [
+        base,
+        { ...base, id: "t2", status: "cancelled", outcome: "cancelled", exit_time: null, pnl: null },
+        { ...base, id: "t3", status: "error", outcome: "not_placed", exit_time: null, pnl: null },
+        { id: "m1", source: "manual", asset: "BTCUSDT", direction: "short", status: "closed", exit_time: "2026-12-13T10:00:00Z", pnl: -5, outcome: "loss", indicator: { fibonacci: true, order_flow: "no", had_sweep: true } },
+      ],
+    };
+    const fetchImpl = (async () => new Response(JSON.stringify(body), { status: 200 })) as unknown as typeof fetch;
+    const res = await readTradesFeed({ url: "https://x.test/feed", token: "t", fetchImpl }, null);
+    expect(res.trades.map((t) => t.id)).toEqual(["t1", "m1"]);
+    expect(res.trades[1]!.indicators).toEqual(["fibonacci", "had sweep"]);
+    expect(res.indicatorRules).toHaveLength(1);
+    const r = res.indicatorRules[0]!;
+    expect(r).toMatchObject({ name: "30min ROWJOW · v4", timeframe: "30m" });
+    expect(isIndicatorRules(r.rules)).toBe(true);
+    expect(r.rules).toMatchObject({ withinBars: 30, ordered: false, orderBars: 3, maxOpen: 1, trail: { triggerR: 1.5 } });
+    expect(r.rules.conditions).toEqual([
+      expect.objectContaining({ type: "sweep", param: 20, required: true }),
+      expect.objectContaining({ type: "bos", param: 10, required: true }),
+      expect.objectContaining({ type: "session", session: "london", required: true }),
+      expect.objectContaining({ type: "oi_change", param: 20, param2: -1, required: false }),
+    ]);
   });
 });
