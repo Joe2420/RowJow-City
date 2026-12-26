@@ -7,7 +7,7 @@ import { ModelUnavailable, providerProblem, withCacheBreak, type ModelClient, ty
 import { GatewayError, htmlToText, isPrivateAddress, readableText, safeFetch, type SearchClient } from "../src/gateway/web.js";
 import { doclingReader } from "../src/gateway/pdf.js";
 import { costUsd } from "../src/pricing.js";
-import { modelFor, routeFor } from "../src/routes/gateway.js";
+import { modelFor, paceRefusal, routeFor } from "../src/routes/gateway.js";
 import { LocalDown, LocalFailed, contextFor, ollamaModel, type LocalModel } from "../src/gateway/local.js";
 import { makePdf } from "./pdf-fixture.js";
 import { lastAudit, login, setup, type TestCtx } from "./helpers.js";
@@ -52,10 +52,13 @@ const tracer: Tracer = { enabled: true, record: (x) => { traced.push(x); }, flus
 let ctx: TestCtx;
 let cookie: string;
 let dept: string;
+/** The gateway's clock for the daily pace; null = the month's last hour, when all of the cap is the day's share (tests about other things). */
+let gwNow: Date | null = null;
+const monthsLastHour = () => { const n = new Date(); return new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth() + 1, 0, 23)); };
 const owner = (method: "GET" | "POST", url: string, payload?: Record<string, unknown>) => ctx.app.inject({ method, url, headers: { cookie }, ...(payload ? { payload } : {}) });
 
 beforeAll(async () => {
-  ctx = await setup(`/tmp/rowjow-test-stop-gw-${process.pid}`, { model, local, search, fetchPage, tracer });
+  ctx = await setup(`/tmp/rowjow-test-stop-gw-${process.pid}`, { model, local, search, fetchPage, tracer, clock: () => gwNow ?? monthsLastHour() });
   cookie = await login(ctx.app);
   dept = (await owner("GET", "/api/departments")).json().find((d: { name: string }) => d.name === "Research and Strategy").id;
 });
@@ -129,12 +132,18 @@ describe("tool gateway: model calls", () => {
       const r = await agent("specialist", researcherGrants());
       jobs.push({ token: r.token, taskId: await taskFor(r.id) });
     }
-    // Room for one worst case (about USD 0.32), not for two.
+    // Room for one worst case (about USD 0.32), not for two. The month's last hour, so the whole cap is today's share.
+    const now = new Date();
+    gwNow = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0, 23));
     await ctx.ownerDb.query("UPDATE budgets SET spent_actual = 14.6, committed = 0 WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
+    // Project work, so the room kept for starting new work doesn't come into it: this is about the cap.
+    const project = (await ctx.ownerDb.query<{ id: string }>("INSERT INTO projects (department_id, name, status, created_by) VALUES ($1, 'Cap', 'active', 'owner') RETURNING id", [dept])).rows[0]!.id;
+    await ctx.ownerDb.query("UPDATE tasks SET project_id = $2 WHERE id = ANY($1)", [jobs.map((j) => j.taskId), project]);
     // Open the API's database connections first, so the calls really overlap.
     await Promise.all(jobs.map(() => ctx.db.query("SELECT pg_sleep(0.2)")));
     const all = await Promise.all(jobs.map((j) => call(j.token, "/agent/model", { taskId: j.taskId, purpose: "write", system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 16000 })));
     expect(all.map((x) => x.statusCode).sort()).toEqual([200, 409, 409, 409, 409, 409]);
+    gwNow = null;
     const b = await ctx.ownerDb.query("SELECT spent_actual, committed FROM budgets WHERE scope_type = 'provider' AND scope_id = 'anthropic'");
     expect(Number(b.rows[0].spent_actual)).toBeLessThanOrEqual(15);
     expect(Number(b.rows[0].committed)).toBe(0);
@@ -467,6 +476,60 @@ describe("PDF reading", () => {
     const fallback = await safeFetch("https://example.org/guide.pdf", { resolve: publicDns, fetchImpl: serve(pdf, "application/pdf"), readPdf: down });
     expect(fallback.reader).toBe("pdf.js");
     expect(fallback.text).toContain("Fines reach 7 percent");
+  });
+});
+
+describe("tool gateway: the day's share of the monthly budget", () => {
+  const setSpent = (usd: number) => ctx.ownerDb.query("UPDATE budgets SET spent_actual = $1, committed = 0 WHERE scope_type = 'provider' AND scope_id = 'anthropic'", [usd]);
+  it("finishes work under way first, starts project work next and other new work only with room, and never stops free local work", async () => {
+    const now = new Date();
+    gwNow = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 7)); // the 1st, 07:00 UTC: about $0.66 of $15
+    localState.on = true;
+    try {
+      const r = await agent("specialist", researcherGrants());
+      const ask = (taskId: string, purpose = "write report") => call(r.token, "/agent/model", { taskId, purpose, system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 8000 });
+      const started = await taskFor(r.id);
+      // Room for a whole small task: new work starts, though this call's own worst case is more than the room.
+      await setSpent(0.1);
+      expect((await ask(started)).statusCode).toBe(200);
+      // Past the share, but the task has been paid for: it may go on to its hand-in, up to the slack.
+      await setSpent(0.9);
+      expect((await ask(started)).statusCode).toBe(200);
+      await setSpent(1.5);
+      const waits = await ask(started);
+      expect(waits.statusCode, waits.body).toBe(409);
+      expect(waits.json()).toEqual({ error: "daily_pace_reached" });
+      expect((await lastAudit(ctx.ownerDb)).args_summary).toMatchObject({ reason: "daily_pace_reached", why: "work under way waits for the next share", spent: 1.5 });
+      // Under the share but with too little room left for a whole task: new work waits, so it doesn't stop half way.
+      await setSpent(0.3);
+      const fresh = await taskFor(r.id);
+      expect((await ask(fresh)).statusCode).toBe(409);
+      expect((await lastAudit(ctx.ownerDb)).args_summary).toMatchObject({ why: "new work waits until the share has room to finish it" });
+      // Work for a project joe approved starts as soon as the share allows.
+      const project = (await ctx.ownerDb.query<{ id: string }>("INSERT INTO projects (department_id, name, status, created_by) VALUES ($1, 'Earn', 'active', 'owner') RETURNING id", [dept])).rows[0]!.id;
+      await ctx.ownerDb.query("UPDATE tasks SET project_id = $2 WHERE id = $1", [fresh, project]);
+      expect((await ask(fresh)).statusCode).toBe(200);
+      // Free work goes on whatever the share.
+      await setSpent(5);
+      expect((await ask(fresh, "plan")).json()).toMatchObject({ local: true, costUsd: 0 });
+      // Later in the month the share has grown.
+      gwNow = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 12, 7));
+      expect((await ask(await taskFor(r.id))).statusCode).toBe(200);
+    } finally {
+      gwNow = null;
+      localState.on = false;
+      await setSpent(0);
+    }
+  });
+
+  it("knows the order: under way, then project work, then other new work", () => {
+    const pace = { spent: 0.6, allowedByToday: 1, cap: 15 };
+    expect(paceRefusal(pace, "under way")).toBeNull();
+    expect(paceRefusal(pace, "project")).toBeNull();
+    expect(paceRefusal(pace, "new")).toMatch(/room/);
+    expect(paceRefusal({ ...pace, spent: 1.2 }, "project")).toMatch(/next share/);
+    expect(paceRefusal({ ...pace, spent: 1.8 }, "under way")).toMatch(/next share/);
+    expect(paceRefusal({ ...pace, cap: null }, "new")).toBeNull();
   });
 });
 

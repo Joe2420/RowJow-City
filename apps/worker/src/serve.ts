@@ -1,7 +1,7 @@
 import { loadAgents, loadDepartmentAgents, type AgentsConfig } from "./agents-config.js";
 import { patient, patienceMs } from "./patient.js";
 import { TownError, townClient, type Town } from "./town.js";
-import { BUDGET_USED_UP, explain, workPass, type PassResult } from "./work.js";
+import { BUDGET_USED_UP, DAILY_PACE, explain, workPass, type PassResult } from "./work.js";
 
 /**
  * pnpm agents:serve (started by `pnpm dev`): the agents pick up work on
@@ -18,10 +18,11 @@ const HALT_MS = 60_000; // after a stop: check again once a minute
 const RETRY_MS = 10 * 60_000; // a review or model hiccup: try that task again after 10 minutes
 const RETRY_MAX_MS = 24 * 60 * 60_000;
 const WAIT_MS = 30_000; // waiting for the owner's approval: look again every 30 seconds
+const PAUSE_MS = 15 * 60_000; // a review waiting for budget: look again in 15 minutes, never a day later
 
 /** How long to wait after the nth halt in a row. A used-up budget is asked about less and less often. */
 export function haltWait(reason: string, times: number): number {
-  return reason === BUDGET_USED_UP ? patienceMs(times) : HALT_MS;
+  return reason === BUDGET_USED_UP || reason === DAILY_PACE ? patienceMs(times) : HALT_MS;
 }
 
 /**
@@ -130,6 +131,7 @@ async function runLane(lane: Lane | "departments", retryAt: Map<string, number>,
         },
         onDone: (id: string) => failed.delete(id),
         onWait: (id: string) => retryAt.set(id, Date.now() + WAIT_MS),
+        onPause: (id: string) => retryAt.set(id, Date.now() + PAUSE_MS),
         retries,
       };
       const r = lane === "departments" ? await departmentPass(hiredOf(cfg), say, opts)
@@ -140,7 +142,7 @@ async function runLane(lane: Lane | "departments", retryAt: Map<string, number>,
       }
       if (r.halted) {
         wait = haltWait(r.halted, ++halts);
-        note(`${r.halted} Checking again ${r.halted === BUDGET_USED_UP ? "now and then, at least every 15 minutes" : "every minute"}.`);
+        note(`${r.halted} Checking again ${r.halted === BUDGET_USED_UP || r.halted === DAILY_PACE ? "now and then, at least every 15 minutes" : "every minute"}.`);
       } else halts = 0;
     } catch (e) {
       const offline = e instanceof TypeError && /fetch failed/i.test(e.message);

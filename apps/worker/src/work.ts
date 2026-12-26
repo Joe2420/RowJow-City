@@ -8,7 +8,7 @@ import { TownError, type Town } from "./town.js";
 import { auditTownhall, prepareTownhall } from "./townhall.js";
 
 /** Refusals that pass by themselves (a busy model, the month's budget); patient.ts waits these out. */
-const PASSES: ReadonlySet<string> = new Set(["model_unavailable", "budget_exhausted"]);
+const PASSES: ReadonlySet<string> = new Set(["model_unavailable", "budget_exhausted", "daily_pace_reached"]);
 
 /**
  * One pass over all waiting work: the Researcher works its assigned tasks,
@@ -25,7 +25,7 @@ export interface PassResult {
 }
 
 /** Errors that mean "everyone stop", not "this task is broken". */
-const HALT = new Set(["budget_exhausted", "model_unavailable", "emergency_stop", "agent_not_active"]);
+const HALT = new Set(["budget_exhausted", "daily_pace_reached", "model_unavailable", "emergency_stop", "agent_not_active"]);
 export function isHalt(e: unknown): boolean {
   if (e instanceof TownError) return HALT.has(e.code);
   // The Town API itself is down: nothing to blame on the task.
@@ -45,10 +45,13 @@ function isTransient(e: unknown): boolean {
   return e instanceof TownError && (e.code === "model_failed" || e.status >= 500 || e.status === 429);
 }
 
+/** The month's budget is not used up: today's share of it is (DAILY_PACE in the API). */
+export const DAILY_PACE = "Today's share of the monthly model budget is spent, so paid work goes on as the month moves along (about USD 0.50 a day).";
 export const BUDGET_USED_UP = "Stopped: the monthly model budget (USD 15) would be exceeded.";
 export function explain(e: unknown): string {
   if (e instanceof TownError) {
     if (e.code === "budget_exhausted") return BUDGET_USED_UP;
+    if (e.code === "daily_pace_reached") return DAILY_PACE;
     if (e.code === "emergency_stop") return "Stopped: the emergency stop or a kill switch is on.";
     if (e.code === "model_unavailable") return `The models can't be used right now: ${e.message.replace(/^.*model_unavailable /, "")}`;
     if (e.code === "project_budget_used_up") return "this project's own budget has no room for the next step. Raise the project's budget and send the task back to \"ready\", or leave it.";
@@ -65,6 +68,8 @@ export async function workPass(
   log: (line: string) => void,
   opts: {
     only?: string; skip?: ReadonlySet<string>; onFail?: (taskId: string) => void; onWait?: (taskId: string) => void;
+    /** A review waits for the budget or the day's share: try it again soon, it is not a failure. */
+    onPause?: (taskId: string) => void;
     /** A task, review or Townhall step went well: its earlier failures no longer count. */
     onDone?: (id: string) => void;
     /** Hiccups per task so far (kept by the caller across passes); after MAX_RETRIES the task is parked, not retried. */
@@ -147,7 +152,7 @@ export async function workPass(
     } catch (e) {
       if (e instanceof TownError && PASSES.has(e.code)) {
         log(`  ${explain(e)} This review waits; the next one goes ahead.`);
-        opts.onFail?.(t.id);
+        (opts.onPause ?? opts.onFail)?.(t.id);
         continue;
       }
       log(`  ${explain(e)}`);

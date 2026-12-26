@@ -15,22 +15,19 @@ import { login, setup, type TestCtx } from "./helpers.js";
 let ctx: TestCtx;
 let cookie: string;
 let mediaDir: string;
-const made: Array<{ name: string; script: Record<string, unknown> }> = [];
+const made: Array<{ name: string; who: string; script: Record<string, unknown> }> = [];
 const picks: string[] = [];
-let failKoda = false;
+let fail = false;
 const motion: MotionStudio = {
   enabled: true,
-  make: async (dir, name, script, progress) => {
-    made.push({ name, script });
+  make: async (dir, name, who, script, progress) => {
+    made.push({ name, who, script });
     await progress("Rex: recording the voice");
     mkdirSync(dir, { recursive: true });
-    const videos: Record<string, string> = {};
-    for (const who of failKoda ? ["rex"] : ["rex", "koda"]) {
-      const f = path.join(dir, `${name}-${who.toUpperCase()}.mp4`);
-      writeFileSync(f, `fake ${who} video`);
-      videos[who] = f;
-    }
-    return { ok: !failKoda, videos, log: failKoda ? "koda: the voice server did not answer" : "" };
+    if (fail) return { ok: false, videos: {}, log: `${who}: the voice server did not answer` };
+    const f = path.join(dir, `${name}-${who.toUpperCase()}.mp4`);
+    writeFileSync(f, `fake ${who} video`);
+    return { ok: true, videos: { [who]: f }, log: "" };
   },
   remember: (c) => { picks.push(`${c.chosen}:${c.title}`); },
 };
@@ -52,21 +49,21 @@ afterAll(async () => {
 const owner = (method: "GET" | "POST", url: string, payload?: Record<string, unknown>) => ctx.app.inject({ method, url, payload, headers: { cookie } });
 
 describe("the Rex and Koda studio in the Town", () => {
-  it("makes both versions of your own script as versions 1 (Rex) and 2 (Koda), and keeps your pick", async () => {
+  it("makes one video of your own script, starting with Rex, and keeps a pick", async () => {
     const r = await owner("POST", "/api/media/studio", { title: "Three breaths", scenes: [{ heading: "Hook", narration: "Stressed? Try *three* breaths." }, { heading: "How", narration: "In for four. Out for six." }] });
     expect(r.statusCode).toBe(202);
     const { taskId } = r.json();
     await Promise.all([...ownRenders]);
     expect(made.at(-1)!.name).toBe("three-breaths");
-    expect(made.at(-1)!.script).toMatchObject({ title: "Three breaths", versions: ["rex", "koda"], scenes: [{ heading: "Hook", narration: "Stressed? Try *three* breaths." }, { heading: "How" }] });
+    expect(made.at(-1)!.script).toMatchObject({ title: "Three breaths", versions: ["rex"], scenes: [{ heading: "Hook", narration: "Stressed? Try *three* breaths." }, { heading: "How" }] });
     const t = (await ctx.ownerDb.query("SELECT status, status_note, inputs FROM tasks WHERE id = $1", [taskId])).rows[0];
     expect(t).toMatchObject({ status: "completed", inputs: { studio: true } });
-    expect(t.status_note).toMatch(/pick Rex or Koda/);
+    expect(t.status_note).toMatch(/ready, told by Rex/);
     const list = (await owner("GET", `/api/tasks/${taskId}/media`)).json();
-    expect(list.map((v: { version: number; voice: string; ok: boolean }) => [v.version, v.voice, v.ok])).toEqual(expect.arrayContaining([[1, "rex", true], [2, "koda", true]]));
-    const v2 = await owner("GET", `/api/tasks/${taskId}/media/2/video`);
-    expect(v2.statusCode).toBe(200);
-    expect(v2.body).toBe("fake koda video");
+    expect(list.map((v: { version: number; voice: string; ok: boolean }) => [v.version, v.voice, v.ok])).toEqual([[1, "rex", true]]);
+    const v1 = await owner("GET", `/api/tasks/${taskId}/media/1/video`);
+    expect(v1.statusCode).toBe(200);
+    expect(v1.body).toBe("fake rex video");
     expect(readFileSync(path.join(mediaDir, taskId, "v1", "look.txt"), "utf8")).toBe("rex");
 
     expect((await owner("POST", `/api/media/studio/${taskId}/pick`, { who: "rex" })).json()).toEqual({ picked: "rex" });
@@ -75,6 +72,16 @@ describe("the Rex and Koda studio in the Town", () => {
     expect((await ctx.ownerDb.query("SELECT inputs->>'studioPick' AS p FROM tasks WHERE id = $1", [taskId])).rows[0].p).toBe("rex");
     expect((await ctx.ownerDb.query("SELECT 1 FROM audit_events WHERE target_id = $1 AND action = 'media.studio_pick'", [taskId])).rowCount).toBe(1);
     expect((await owner("POST", `/api/media/studio/${taskId}/pick`, { who: "vexa" })).statusCode).toBe(400);
+  });
+
+  it("lets Rex and Koda take turns, unless you name one", async () => {
+    const tell = async (b: Record<string, unknown> = {}) => {
+      expect((await owner("POST", "/api/media/studio", { title: "Turns", scenes: [{ heading: "", narration: "Your turn." }], ...b })).statusCode).toBe(202);
+      await Promise.all([...ownRenders]);
+      return made.at(-1)!.who;
+    };
+    expect([await tell(), await tell(), await tell({ who: "rex" }), await tell()]).toEqual(["koda", "rex", "rex", "koda"]);
+    expect((await owner("POST", "/api/media/studio", { topic: "abc", who: "vexa" })).statusCode).toBe(400);
   });
 
   it("writes the script from a topic with the free local writer first", async () => {
@@ -86,15 +93,19 @@ describe("the Rex and Koda studio in the Town", () => {
     expect((await ctx.ownerDb.query("SELECT title FROM tasks WHERE id = $1", [r.json().taskId])).rows[0].title).toBe("Not Yet");
   });
 
-  it("keeps the version that worked and says what failed", async () => {
-    failKoda = true;
+  it("says what failed, and gives the same character another go", async () => {
+    fail = true;
+    let who = "";
     try {
-      const { taskId } = (await owner("POST", "/api/media/studio", { title: "Half", scenes: [{ heading: "", narration: "Only Rex makes it." }] })).json();
+      const { taskId } = (await owner("POST", "/api/media/studio", { title: "Half", scenes: [{ heading: "", narration: "Nobody makes it." }] })).json();
       await Promise.all([...ownRenders]);
-      expect((await owner("GET", `/api/tasks/${taskId}/media/1/video`)).statusCode).toBe(200);
-      expect((await owner("GET", `/api/tasks/${taskId}/media/2/video`)).statusCode).toBe(404);
-      expect((await ctx.ownerDb.query("SELECT status_note FROM tasks WHERE id = $1", [taskId])).rows[0].status_note).toMatch(/studio failed: koda: the voice server/);
-    } finally { failKoda = false; }
+      who = made.at(-1)!.who;
+      expect((await owner("GET", `/api/tasks/${taskId}/media/1/video`)).statusCode).toBe(404);
+      expect((await ctx.ownerDb.query("SELECT status_note FROM tasks WHERE id = $1", [taskId])).rows[0].status_note).toMatch(/studio failed: \w+: the voice server/);
+    } finally { fail = false; }
+    await owner("POST", "/api/media/studio", { title: "Again", scenes: [{ heading: "", narration: "Now it works." }] });
+    await Promise.all([...ownRenders]);
+    expect(made.at(-1)!.who).toBe(who);
   });
 
   it("checks the request and refuses a pick on a task that is not a studio video", async () => {
@@ -115,7 +126,7 @@ describe("talking to the studio", () => {
     expect(progressNote("  some log line", "rex")).toBeNull();
   });
   it("gives each character its music and keeps joe's picks in the studio's own format", () => {
-    expect(motionScript("T", [{ heading: "h", narration: "n" }], "tense").music).toMatchObject({ rex: expect.stringMatching(/tense funk/) });
+    expect(motionScript("T", [{ heading: "h", narration: "n" }], "tense", "rex").music).toMatchObject({ rex: expect.stringMatching(/tense funk/) });
     expect(JSON.parse(choiceLine({ script: "not-yet", title: "Not Yet", chosen: "koda" }, new Date("2026-12-24T12:00:00Z")))).toMatchObject({ day: "2026-12-24", chosen: "koda", over: "rex", via: "town" });
   });
   it("is off without the PC's Python", async () => {

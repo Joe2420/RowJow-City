@@ -31,6 +31,40 @@ function BudgetRow({ b, onSave }: { b: Budget; onSave: (limit: number, warn: num
   );
 }
 
+/** Frees the PC, for a game for example. The page stays open but goes offline. */
+function StopForNow() {
+  const setError = useTown((s) => s.setError);
+  const [kept, setKept] = useState<boolean | null>(null);
+  const [hours, setHours] = useState("3");
+  const [said, setSaid] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.town().then((t) => setKept(t.kept), () => setKept(null)); }, []);
+  const stop = async () => {
+    setBusy(true);
+    try {
+      const { until } = await api.stopTown(hours ? Number(hours) : null);
+      const back = until ? `starts again by itself at ${new Date(until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}. To start it sooner,` : "stays off until you start it or sign in to Windows again. To start it,";
+      setSaid(`The Town is stopping. It ${back} open "Start the Town" in the project folder.`);
+    } catch (e) { setError((e as Error).message.replace(/_/g, " ")); setBusy(false); }
+  };
+  return (
+    <section>
+      <h2>Stop the Town for now</h2>
+      <p>Frees the PC, for a game for example. The agents stop too, and go on when the Town is back.</p>
+      {kept === false ? <p className="muted">This Town was started in its own window. Stop it there.</p> : kept ? (
+        <div className="row">
+          <select aria-label="For how long" value={hours} disabled={busy} onChange={(e) => setHours(e.target.value)}>
+            {[1, 2, 3, 5, 8].map((h) => <option key={h} value={h}>for {h} hour{h === 1 ? "" : "s"}</option>)}
+            <option value="">until I start it</option>
+          </select>
+          <button disabled={busy} onClick={() => void stop()}>Stop the Town</button>
+        </div>
+      ) : null}
+      <p role="status">{said}</p>
+    </section>
+  );
+}
+
 /** Everything about how the Town runs, in one place. Keys and addresses stay in the .env file and are never shown. */
 export function Settings() {
   const setError = useTown((s) => s.setError);
@@ -67,6 +101,7 @@ export function Settings() {
         ))}
         <p className="muted">When a limit is reached, paid work stops until the next month. A project's own budget is on the project.</p>
       </section>
+      <StopForNow />
       <section>
         <h2>Backups</h2>
         <p>{s.backups.everyHours ? `The Town makes a backup every ${s.backups.everyHours} hours while it runs, and keeps the last 14. Backups made here are kept until you delete them.` : "Automatic backups are off."}</p>

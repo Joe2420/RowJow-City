@@ -1,6 +1,6 @@
 # 0030 Repeating tasks and tasks that wait for each other
 
-Date: 25 Dec 2026. Status: proposed.
+Date: 25 Dec 2026. Status: merged 25 Dec 2026 (PR 56).
 
 ## Context
 

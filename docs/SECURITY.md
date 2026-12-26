@@ -83,8 +83,18 @@ Threat model: see "The Town: data model, permissions and threat model (v0.1)" (t
 | The Producer supplies only validated scene text; the Town writes all files and the render script, and text reaches FFmpeg only through files with expansion off | `routes/media.ts`, `media/render.ts` | T1 |
 | Rendering runs in a container with no network, no capabilities, a read-only root and limits; the voice service listens on 127.0.0.1 only | `media/render.ts`, `docker-compose.yml` | T1, T7 |
 | Every render is kept with its exact script and file hash (append-only); the report is built by the Town | `0012_media.sql`, `routes/media.ts` | T6 |
-| Videos are served to the owner's session only; nothing is published, `media.publish` stays behind G2 and no agent holds it | `routes/media.ts`, `setup-research.ts` | T5 |
+| Videos are served to the owner's session only; agents publish nothing, `media.publish` stays behind G2 and no agent holds it (the channel desk below posts for the owner) | `routes/media.ts`, `setup-research.ts` | T5 |
 | The emergency stop refuses a render before any voice is recorded and stops a running render | `routes/media.ts`, `engineering/sandbox.ts` (`runDocker`) | T10 |
+
+## Added with the channel desk (DECISIONS/0033)
+
+| Control | Where | Threats |
+| --- | --- | --- |
+| Only the channel desk's fixed code can post, and only what the owner approved or his standing switch covers; agents have no route to it and still don't hold `media.publish` (G2) | `channel/desk.ts`, `routes/channel.ts` | T5 |
+| The words around a video come from a local model and pass fixed rules; risky subjects wait for the owner | `channel/texts.ts` | T1 |
+| The emergency stop and the department's kill switch refuse new posts and take scheduled ones back | `channel/desk.ts` (`takeBackUnwanted`) | T10 |
+| The Buffer key is read from `.env`, goes only to Buffer's two fixed addresses, and never reaches the database, logs or answers | `channel/buffer.ts` | T2 |
+| Every hand-over, take-back and owner change is audited; a lost answer never leads to a second post | `channel/desk.ts` | T6 |
 
 ## Added in Phase 7 (Trading OS paper desk)
 

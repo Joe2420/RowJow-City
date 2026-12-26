@@ -46,6 +46,11 @@ const Env = z.object({
   AGENT_LOCAL: z.enum(["on", "off"]).default("on"),
   /** Let the local model also write first drafts of reports (off: qwen3:8b reports were poor in a real test). */
   AGENT_LOCAL_WRITING: z.enum(["on", "off"]).default("off"),
+  /**
+   * Spread paid model calls over the month (joe, 25 Dec 2026: the budget "needs to last longer than 1 week").
+   * on: a paid call waits once the month's spending and holds pass the day's share (budgetPace). off: only the monthly cap.
+   */
+  DAILY_PACE: z.enum(["on", "off"]).default("on"),
   /** Self-hosted SearXNG for web search, e.g. http://127.0.0.1:8888. Empty = no search. */
   SEARXNG_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)),
   /**
@@ -134,6 +139,8 @@ const Env = z.object({
   PIXABAY_API_KEY: z.string().optional().or(z.literal("").transform(() => undefined)),
   /** Free Pexels API key, the other footage source (pexels.com/api; new keys paused since Dec 2026). Neither key = picture-and-text videos. */
   PEXELS_API_KEY: z.string().optional().or(z.literal("").transform(() => undefined)),
+  /** Buffer (buffer.com), the service that posts the channel's videos to TikTok and YouTube. Its API key; empty = nothing is posted. */
+  BUFFER_API_KEY: z.string().trim().optional().transform((k) => k || undefined),
   /** Trading OS paper desk: "on" prices paper trades from public market data; "off" disables it. Paper only, never a broker. */
   PAPER: z.enum(["on", "off"]).default("on"),
   /** Public market data (no key, read only). */
