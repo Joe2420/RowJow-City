@@ -233,14 +233,17 @@ type Work = "under way" | "project" | "new";
 
 /**
  * Under way: already paid for, a review of a hand-in, or a Townhall that finishes earlier work.
- * Project: new work for a project joe approved and that is running. New: everything else.
+ * Project: new work for a project joe approved and that is running, or a Video and Media task. New: everything else.
  */
 async function workKind(tx: pg.PoolClient, target: Target, taskId: string | undefined): Promise<Work> {
   if (target.type === "townhall") return "under way";
   if (!taskId) return "new";
+  // Video and Media counts as project work: joe chose "only grow the channel" (26 Dec 2026), three videos a
+  // week from 11 Jan, and its paid part is only the script and its review (rendering is free on the PC).
   const r = await tx.query<{ status: string; paid: boolean; project: boolean }>(
     `SELECT t.status, EXISTS (SELECT 1 FROM cost_entries c WHERE c.task_id = t.id AND c.provider = 'anthropic' AND c.amount > 0) AS paid,
-            EXISTS (SELECT 1 FROM projects p WHERE p.id = t.project_id AND p.status = 'active') AS project
+            EXISTS (SELECT 1 FROM projects p WHERE p.id = t.project_id AND p.status = 'active')
+              OR EXISTS (SELECT 1 FROM departments d WHERE d.id = t.department_id AND d.name = 'Video and Media') AS project
        FROM tasks t WHERE t.id = $1`, [taskId]);
   const t = r.rows[0];
   if (!t) return "new";
