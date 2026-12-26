@@ -109,7 +109,7 @@ const Env = z.object({
   /** The bigger local scriptwriter when installed (Qwen3 30B-A3B: only 3B active, runs on GPU + RAM). */
   WRITER_MODEL: z.string().default("qwen3:30b"),
   // The owner's model studio (21 Dec): ComfyUI pictures (Z-Image-Turbo) and the Chatterbox voice with emotion.
-  JUDGE_MODEL: z.string().default("qwen2.5vl:3b"),
+  JUDGE_MODEL: z.string().default("qwen3-vl:4b"), // Apache-2.0; qwen2.5vl:3b is non-commercial only
   COMFY_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)).default("http://127.0.0.1:8188"),
   COMFY_UNET: z.string().default("z_image_turbo_int8_convrot.safetensors"),
   COMFY_CLIP: z.string().default("qwen_3_4b_fp8_mixed.safetensors"),

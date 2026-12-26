@@ -1,0 +1,145 @@
+{
+  "title": "Walk It Off",
+  "versions": [
+    "rex",
+    "koda"
+  ],
+  "music": {
+    "rex": "punchy funk-pop at 104 bpm, slap bass, bright brass, claps",
+    "koda": "lo-fi chillhop at 78 bpm, warm Rhodes, soft vinyl, light drums"
+  },
+  "target_seconds": 22,
+  "scenes": [
+    {
+      "heading": "Food coma?",
+      "narration": "Big lunch, and now you're *sleepy*? Your couch is calling.",
+      "keys": [
+        "sleepy",
+        "couch!"
+      ],
+      "emotion": "playful",
+      "set": "a cosy living room after lunch, an empty plate on the table, a soft couch",
+      "shots": [
+        {
+          "gesture": "pats his full belly with one hand and yawns, eyes half open but looking at the camera",
+          "prop": "",
+          "camera": "medium close-up"
+        },
+        {
+          "gesture": "points one thumb over his shoulder at the couch with a knowing grin",
+          "prop": "",
+          "camera": "medium close-up"
+        }
+      ],
+      "delivery": [
+        {
+          "kind": "question",
+          "say": "playful and teasing, rising at the end, stress on sleepy, clear on the last word"
+        },
+        {
+          "kind": "punchline",
+          "say": "dry and amused, falling, stress on couch, last word as loud as the first"
+        }
+      ]
+    },
+    {
+      "heading": "Ten minutes",
+      "narration": "Try this instead. A ten minute *walk*, right after you eat.",
+      "keys": [
+        "walk"
+      ],
+      "emotion": "warm",
+      "set": "a front door with shoes beside it, warm afternoon light",
+      "shots": [
+        {
+          "gesture": "raises one open hand at chest height, palm up, offering an idea with a warm smile",
+          "prop": "",
+          "camera": "medium close-up"
+        },
+        {
+          "gesture": "swings both arms as if walking briskly, smiling at the camera",
+          "prop": "",
+          "camera": "medium shot"
+        }
+      ],
+      "delivery": [
+        {
+          "kind": "advice",
+          "say": "light and friendly, short, falling"
+        },
+        {
+          "kind": "advice",
+          "say": "warm and steady, falling, clear on ten, stress on walk, last word clear"
+        }
+      ]
+    },
+    {
+      "heading": "Feel lighter",
+      "narration": "No gym. No sweat. You just come back *lighter*.",
+      "keys": [
+        "no gym",
+        "lighter"
+      ],
+      "emotion": "warm",
+      "set": "a quiet street with trees in afternoon sun",
+      "shots": [
+        {
+          "gesture": "shakes his head with a relaxed smile, one hand waving no",
+          "prop": "",
+          "camera": "medium close-up"
+        },
+        {
+          "gesture": "opens both arms wide, relaxed and pleased",
+          "prop": "",
+          "camera": "medium shot"
+        }
+      ],
+      "delivery": [
+        {
+          "kind": "fact",
+          "say": "quick and dry, falling"
+        },
+        {
+          "kind": "fact",
+          "say": "quick and dry, falling"
+        },
+        {
+          "kind": "punchline",
+          "say": "short beat before it, warm and certain, stress on lighter, last word clear"
+        }
+      ]
+    },
+    {
+      "heading": "After dinner",
+      "narration": "Shoes by the door tonight. Comment *WALK* if you're in.",
+      "keys": [
+        "tonight",
+        "walk!"
+      ],
+      "emotion": "warm",
+      "set": "a hallway at dusk, sneakers by the door, a lamp glowing",
+      "shots": [
+        {
+          "gesture": "points at the sneakers by the door with one hand, smiling",
+          "prop": "",
+          "camera": "medium close-up"
+        },
+        {
+          "gesture": "gives a thumbs up with one hand toward the camera, confident smile",
+          "prop": "",
+          "camera": "medium close-up"
+        }
+      ],
+      "delivery": [
+        {
+          "kind": "advice",
+          "say": "warm and steady, falling, stress on tonight, last word clear"
+        },
+        {
+          "kind": "cta",
+          "say": "friendly, falling, stress on WALK"
+        }
+      ]
+    }
+  ]
+}

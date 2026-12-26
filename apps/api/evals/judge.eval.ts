@@ -12,7 +12,7 @@ const videos = path.join(process.cwd(), "..", "..", "videos");
 // The frames as they were on 21 Dec: the backup keeps them when a newer sample run replaces the slots.
 const frames = process.env.JUDGE_FRAMES ?? videos;
 const ollama = process.env.OLLAMA_URL ?? "http://127.0.0.1:11434";
-const judge = ollamaJudge(ollama, process.env.JUDGE_MODEL ?? "qwen2.5vl:3b", fetch, process.env.OLLAMA_MODEL ?? "qwen3:8b");
+const judge = ollamaJudge(ollama, process.env.JUDGE_MODEL ?? "qwen3-vl:4b", fetch, process.env.OLLAMA_MODEL ?? "qwen3:8b");
 const script = JSON.parse(readFileSync(path.join(videos, "studio-samples", "2026-12-21", "script.json"), "utf8")) as { scenes: Array<{ narration: string }> };
 const line = (i: number) => script.scenes[i]!.narration.replace(/\*/g, "");
 const slot = (n: number) => {
