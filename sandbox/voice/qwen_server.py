@@ -145,6 +145,45 @@ def tts(a: Ask):
     return Response(buf.getvalue(), media_type="audio/wav")
 
 
+class Many(BaseModel):
+    items: list[dict] = Field(min_length=1, max_length=16)  # each {"text", "instruct"}
+    voice: str = Field("", pattern=r"^[a-z0-9_]{0,32}$")
+    temperature: float = Field(0.8, ge=0.05, le=2.0)
+    seed: int = 0
+    batch: int = Field(4, ge=1, le=16)
+
+
+@app.post("/tts_many")
+def tts_many(a: Many):
+    """Several takes in one go (26 Dec: one take at a time left the card mostly waiting; the voice was 53 of a video's 65 minutes).
+    Every sentence of every take goes through generate_custom_voice together, `batch` at a time, and each take is put back together
+    as /tts does. Answers {"wavs": [base64 WAV, ...]} in the order of items."""
+    import base64
+    global _last
+    speaker = CHARACTER_SPEAKERS.get(a.voice, "Ryan")
+    flat = [(i, sent, (it.get("instruct") or "").strip()) for i, it in enumerate(a.items) for sent in sentences(str(it.get("text", ""))[:1200])]
+    got, sr = [], 24000
+    with _lock:
+        m = model(CUSTOM)
+        if a.seed:
+            torch.manual_seed(a.seed)
+        for k in range(0, len(flat), a.batch):
+            part = flat[k:k + a.batch]
+            ins = [x[2] + (" Extra energy on this line!" if x[1].endswith("!") and x[2] else "") for x in part]
+            wavs, sr = m.generate_custom_voice(text=[x[1] for x in part], speaker=[speaker] * len(part), instruct=ins, language=["English"] * len(part), do_sample=True, temperature=a.temperature)
+            got += [trim(np.asarray(w, dtype=np.float32).reshape(-1), sr) for w in wavs]
+        _last = time.time()
+    out = []
+    for i in range(len(a.items)):
+        parts, last = [], ""
+        for (j, sent, _), w in zip(flat, got):
+            if j != i: continue
+            if parts: parts.append(np.zeros(int(sr * (0.32 if last in "!?" else 0.2)), dtype=np.float32))
+            parts.append(w); last = sent[-1]
+        buf = io.BytesIO(); sf.write(buf, np.concatenate(parts) if parts else np.zeros(sr // 10, np.float32), sr, format="WAV", subtype="PCM_16"); out.append(base64.b64encode(buf.getvalue()).decode())
+    return {"wavs": out}
+
+
 if __name__ == "__main__":
     threading.Thread(target=_reaper, daemon=True).start()
     uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("PORT", "8005")))

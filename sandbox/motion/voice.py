@@ -206,6 +206,19 @@ def say(row, look_say, take, look, seed):
         return http(f"{CHATTERBOX}/tts", {"text": " ".join(l["text"] for l in row).replace("*", ""), "voice": {"koda": "am_onyx", "rex": "am_puck", "vexa": "af_nova"}.get(look, ""), "exaggeration": ex, "cfg_weight": cfg, "temperature": temp, "seed": seed + take})
 
 
+BATCH = int(os.environ.get("VOICE_BATCH", 1))  # >1: the missing takes of a line are made in one call to /tts_many (test on the PC first)
+
+
+def say_many(row, look_say, ts, look, seed):
+    """The takes ts of one row in one call, as say() would make them one by one; None if the server has no /tts_many (then say() is used)."""
+    import base64
+    items = [{"text": whole(" ".join(respell(spoken(l["speak"] if "speak" in l and t % 2 else l["text"], l["kind"] == "cta"), look) for l in row)), "instruct": look_say[t % len(look_say)]} for t in ts]
+    wait_for_player()
+    try: got = json.loads(http(f"{VOICE}/tts_many", {"items": items, "voice": look, "seed": seed + ts[0], "temperature": 0.75, "batch": BATCH}))
+    except Exception as e: print(f"  /tts_many did not work ({str(e)[:60]}), one take at a time", flush=True); return None
+    return [base64.b64decode(w) for w in got["wavs"]]
+
+
 def settle(ws, s, e):
     """Keeps a sentence's words inside [s, e]. The listener sometimes puts a word in the silence next to its sentence: it then shares the place of its
     neighbour, by the number of letters."""
@@ -334,7 +347,13 @@ def record(script, job, seed=int(os.environ.get("VOICE_SEED", 11)), takes=int(os
         with ThreadPoolExecutor(4) as ears:
             for row in rows:
                 have = 100 + len(row[0].get("solo", [])) if alone_ else len(row[0].get("takes", [])); there = len(glob.glob(raw(row, "*"))) if not have else 0; pin = None if alone_ else pinned(row)
-                for t in [pin] if pin is not None else range(have, max(there, have + takes)):
+                ts = [pin] if pin is not None else list(range(have, max(there, have + takes)))
+                miss = [t for t in ts if not os.path.exists(solo(row[0], t) if alone_ else raw(row, t))]
+                if BATCH > 1 and len(miss) > 1 and os.environ.get("VOICE_STANDIN") != "1":
+                    many = say_many(row, [f"{row[0]['own'][0][:-1]}, a little slower, every word clear."] if clear else row[0]["own" if alone_ else "say"], miss, look, seed + row[0]["scene"] * 100 + row[0]["n"] * 10)
+                    for t, data in zip(miss, many or []):
+                        with open(solo(row[0], t) if alone_ else raw(row, t), "wb") as o: o.write(data)
+                for t in ts:
                     f = solo(row[0], t) if alone_ else raw(row, t)
                     if not os.path.exists(f):
                         data = say(row, [f"{row[0]['own'][0][:-1]}, a little slower, every word clear."] if clear else row[0]["own" if alone_ else "say"], t, look, seed + row[0]["scene"] * 100 + row[0]["n"] * 10)

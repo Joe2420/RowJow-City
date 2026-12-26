@@ -433,7 +433,7 @@ export function ollamaJudge(baseUrl: string, model: string, fetchImpl: typeof fe
     const r = await fetchImpl(new URL("/api/chat", baseUrl).toString(), {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ model: m, stream: false, think: m === model ? undefined : false, keep_alive: "2m", options: { temperature: 0, num_predict: 400 }, format, messages: [{ role: "user", content, ...(png ? { images: [png.toString("base64")] } : {}) }] }),
+      body: JSON.stringify({ model: m, stream: false, think: m !== model || /qwen3/i.test(m) ? false : undefined, keep_alive: "2m", options: { temperature: 0, num_predict: 1024 }, format, messages: [{ role: "user", content, ...(png ? { images: [png.toString("base64")] } : {}) }] }),
       signal: AbortSignal.timeout(3 * 60_000),
     });
     if (!r.ok) throw new Error(`The picture check answered ${r.status}`);
