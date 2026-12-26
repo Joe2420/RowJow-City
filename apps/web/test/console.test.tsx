@@ -111,6 +111,29 @@ describe("settings", () => {
   });
 });
 
+describe("stopping the Town from Settings", () => {
+  const base: Record<string, Handler> = {
+    "/api/costs": () => [200, { budgets: [], topTasks: [] }],
+    "/api/settings": () => [200, { models: [], taskLimit: { calls: 40, usd: 2 }, backups: { everyHours: 24, files: [] } }],
+    "/api/services": () => [200, []],
+    "/api/townhall-autopilot": () => [200, { autopilot: true, idleWork: true, maxAutoTasksPerDay: 6, autoTasksToday: 0, pace: { ok: true, spent: 0, allowedByToday: 1, cap: 15 } }],
+  };
+  it("stops it for a few hours, or until the owner starts it, and says how it comes back", async () => {
+    const sent: unknown[] = [];
+    routes = { ...base, "/api/town": () => [200, { kept: true }], "POST /api/town/stop": (_m, b) => { sent.push(b); return [202, { ok: true, until: (b as { hours: number | null }).hours ? "2026-12-26T23:30:00Z" : null }]; } };
+    render(<Settings />);
+    fireEvent.click(await screen.findByRole("button", { name: "Stop the Town" }));
+    await waitFor(() => expect(sent).toEqual([{ hours: 3 }]));
+    expect(await screen.findByText(/starts again by itself/)).toBeTruthy();
+  });
+  it("offers no button when the Town was started another way", async () => {
+    routes = { ...base, "/api/town": () => [200, { kept: false }] };
+    render(<Settings />);
+    expect(await screen.findByText(/in its own window/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Stop the Town" })).toBeNull();
+  });
+});
+
 describe("repeating tasks and tasks that wait", () => {
   const dept = { id: "d1", name: "Research and Strategy", status: "active" };
   const rep = { id: "r1", title: "Check prices", purpose: "", departmentId: "d1", projectId: null, project: null, every: "week", firstOn: "2027-01-04", nextOn: "2027-01-04", active: true, lastTaskId: "t1", runs: 2, waits: "its last task isn't finished yet" };

@@ -15,6 +15,7 @@ import { judgeLessons } from "./lessons.js";
 import { applyResearchResults } from "./project-fill.js";
 import { checkStopRules } from "./projects.js";
 import { runLab } from "./lab.js";
+import { lockPath, townLock } from "./town-up.js";
 import { runBacktestAgent } from "./backtest.js";
 import { runTrendStudy } from "./media/videolab.js";
 
@@ -25,7 +26,9 @@ const backups = {
   dir: path.resolve(config.BACKUP_DIR ?? "../../backups"), everyHours: config.BACKUP_EVERY_HOURS,
   dump: (file: string) => pgTool("pg_dump", ["-Fc", "--no-owner", new URL(config.DATABASE_URL).pathname.slice(1)], config.DATABASE_URL, { stdoutFile: file }),
 };
-const app = await buildApp({ config, db, backups });
+// `pnpm town` started this program, unless it was `pnpm dev`; it is the one that can stop everything and start it again.
+const keeper = await townLock(lockPath(path.resolve("../..")));
+const app = await buildApp({ config, db, backups, keeper: { running: () => keeper.running(), stop: (hours) => (hours ? keeper.askToPause(hours) : keeper.askToStop()) } });
 
 if (config.API_HOST !== "127.0.0.1" && config.API_HOST !== "localhost" && config.API_HOST !== "::1") {
   app.log.warn(`API_HOST is ${config.API_HOST}: the Town API should listen on localhost only until a hosted deployment is approved.`);

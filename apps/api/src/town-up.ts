@@ -27,6 +27,8 @@ export interface UpDeps {
   startTown(): Running;
   /** Aborted when the Town should stop. */
   signal: AbortSignal;
+  /** The owner wants the PC for something else until then (ms, like now()); 0 when not. A sleep ends early when this changes. */
+  pausedUntil(): number;
 }
 export type UpResult = "already_running" | "no_docker" | "no_database" | "stopped";
 
@@ -38,6 +40,43 @@ const restartWait = (crashes: number) => Math.min(15, 2 ** (crashes - 1)) * 60_0
 
 export async function townUp(d: UpDeps): Promise<UpResult> {
   if (await d.answers()) return "already_running";
+  const problem = await prepare(d);
+  if (problem) return problem;
+  const paused = () => d.pausedUntil() > d.now();
+
+  for (let crashes = 0; !d.signal.aborted;) {
+    const began = d.now();
+    const town = d.startTown();
+    d.say("The Town is starting.");
+    for (let silent = 0; !town.ended() && !d.signal.aborted && !paused();) {
+      await d.sleep(LOOK_MS);
+      silent = (await d.answers()) ? 0 : silent + 1;
+      if (silent >= SILENT_LOOKS) {
+        d.say("The Town has not answered for ten minutes.");
+        break;
+      }
+    }
+    await town.kill(); // also after a crash: what is left of it would work next to the new one
+    if (d.signal.aborted) break;
+    if (paused()) {
+      d.say(`The Town is stopped until ${new Date(d.pausedUntil()).toISOString()}, as you asked.`);
+      while (paused() && !d.signal.aborted) await d.sleep(Math.min(LOOK_MS, d.pausedUntil() - d.now()));
+      if (d.signal.aborted) break;
+      // Docker may have been closed too, to free the PC.
+      const missing = await prepare(d);
+      if (missing) return missing;
+      crashes = 0;
+      continue;
+    }
+    crashes = d.now() - began > STEADY_MS ? 1 : crashes + 1;
+    d.say(`The Town stopped. Starting it again in ${restartWait(crashes) / 60_000} min.`);
+    await d.sleep(restartWait(crashes));
+  }
+  return "stopped";
+}
+
+/** Docker and the database, or why they aren't there. */
+async function prepare(d: UpDeps): Promise<UpResult | null> {
   if (!(await d.dockerRuns())) {
     d.say("Starting Docker...");
     d.startDocker();
@@ -48,35 +87,24 @@ export async function townUp(d: UpDeps): Promise<UpResult> {
       await d.sleep(10_000);
     }
   }
-  if (!(await d.startDb())) return "no_database";
-
-  for (let crashes = 0; !d.signal.aborted;) {
-    const began = d.now();
-    const town = d.startTown();
-    d.say("The Town is starting.");
-    for (let silent = 0; !town.ended() && !d.signal.aborted;) {
-      await d.sleep(LOOK_MS);
-      silent = (await d.answers()) ? 0 : silent + 1;
-      if (silent >= SILENT_LOOKS) {
-        d.say("The Town has not answered for ten minutes.");
-        break;
-      }
-    }
-    await town.kill(); // also after a crash: what is left of it would work next to the new one
-    if (d.signal.aborted) break;
-    crashes = d.now() - began > STEADY_MS ? 1 : crashes + 1;
-    d.say(`The Town stopped. Starting it again in ${restartWait(crashes) / 60_000} min.`);
-    await d.sleep(restartWait(crashes));
-  }
-  return "stopped";
+  return (await d.startDb()) ? null : "no_database";
 }
 
 /**
- * Makes sure only one of these runs, and lets `pnpm town:stop` reach it. A
+ * Makes sure only one of these runs, and lets `pnpm town:stop` and the Settings page reach it. A
  * local pipe rather than a file with a process number: the system closes it
  * when the process ends, also at a power cut, and no web page can reach it.
  */
-export interface Lock { take(onStop: () => void): Promise<boolean>; askToStop(): Promise<boolean>; release(): Promise<void> }
+export interface Lock {
+  /** False when another one runs already; that one is told to end its pause, if it has one. */
+  take(onStop: () => void, onPause?: (hours: number) => void, onStart?: () => void): Promise<boolean>;
+  running(): Promise<boolean>;
+  askToStop(): Promise<boolean>;
+  askToPause(hours: number): Promise<boolean>;
+  release(): Promise<void>;
+}
+
+export const lockPath = (root: string): string => (process.platform === "win32" ? "\\\\.\\pipe\\rowjow-town" : path.join(root, ".rowjow-town.sock"));
 
 export async function townLock(at: string): Promise<Lock> {
   let server: net.Server | null = null;
@@ -85,20 +113,27 @@ export async function townLock(at: string): Promise<Lock> {
     c.on("error", () => resolve(false));
   });
   return {
-    async take(onStop) {
-      if (await connect("hello")) return false;
+    async take(onStop, onPause = () => {}, onStart = () => {}) {
+      if (await connect("start")) return false;
       if (process.platform !== "win32") rmSync(at, { force: true }); // left behind by a power cut
       const s = net.createServer((c) => {
         let said = "";
         c.on("data", (x) => { said = (said + x.toString()).slice(0, 20); });
-        c.on("end", () => { if (said === "stop") onStop(); });
+        c.on("end", () => {
+          const hours = Number(/^pause (\d{1,2})$/.exec(said)?.[1] ?? 0);
+          if (said === "stop") onStop();
+          else if (hours) onPause(hours);
+          else if (said === "start") onStart();
+        });
         c.on("error", () => {});
       });
       const ok = await new Promise<boolean>((resolve) => { s.once("error", () => resolve(false)); s.listen(at, () => resolve(true)); });
       if (ok) server = s;
       return ok;
     },
+    running: () => connect("hello"),
     askToStop: () => connect("stop"),
+    askToPause: (hours) => connect(`pause ${hours}`),
     release: () => new Promise((resolve) => { if (server) server.close(() => resolve()); else resolve(); server = null; }),
   };
 }
@@ -111,14 +146,7 @@ export function autostartFile(root: string, env: { APPDATA?: string | undefined 
     text: [
       "@echo off",
       "rem Starts Rowjow City when you sign in to Windows. Turn it off with: pnpm autostart off",
-      'if not "%~1"=="min" (',
-      '  start "Rowjow Town" /min cmd /c ""%~f0" min"',
-      "  exit /b",
-      ")",
-      "chcp 65001 >nul",
-      "title Rowjow Town - closing this window stops the Town",
-      `cd /d "${root.replace(/%/g, "%%")}"`,
-      "call pnpm.cmd town",
+      `call "${path.win32.join(root, "Start the Town.cmd").replace(/%/g, "%%")}"`,
       "",
     ].join("\r\n"),
   };

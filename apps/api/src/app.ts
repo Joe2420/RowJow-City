@@ -96,6 +96,8 @@ export interface AppDeps {
   drafter: DepartmentDrafter;
   /** Where backups are kept and how one is made (null: this process makes none). */
   backups: { dir: string; everyHours: number; dump: Dump } | null;
+  /** The program that started the Town and keeps it running (`pnpm town`); null when it can't be reached from here. */
+  keeper: { running(): Promise<boolean>; /** For some hours, or until the owner starts it (null). */ stop(hours: number | null): Promise<unknown> } | null;
 }
 
 /** The repository this API runs from, found by walking up from the working folder. */
@@ -110,7 +112,7 @@ function findRepo(): string | null {
 
 export async function buildApp(input: {
   config: Config; db: Db; runtime?: AgentRuntime; events?: EventHub; model?: ModelClient; local?: LocalModel; clock?: () => Date; search?: SearchClient; fetchPage?: typeof safeFetch;
-  workspaces?: Workspaces | null; sandbox?: Sandbox; semgrep?: SemgrepRunner; osv?: OsvLookup; tracer?: Tracer; voice?: Voice; renderer?: Renderer; mediaDir?: string; footage?: FootageSource; music?: MusicMaker; writer?: ScriptWriter; studio?: StudioKit; motion?: MotionStudio; prices?: PriceSource; drafter?: DepartmentDrafter; backups?: AppDeps["backups"];
+  workspaces?: Workspaces | null; sandbox?: Sandbox; semgrep?: SemgrepRunner; osv?: OsvLookup; tracer?: Tracer; voice?: Voice; renderer?: Renderer; mediaDir?: string; footage?: FootageSource; music?: MusicMaker; writer?: ScriptWriter; studio?: StudioKit; motion?: MotionStudio; prices?: PriceSource; drafter?: DepartmentDrafter; backups?: AppDeps["backups"]; keeper?: AppDeps["keeper"];
   /** Told about every route as it is added (the security test sweeps over them). */
   onRoute?: (route: { method: string; url: string }) => void;
 }): Promise<FastifyInstance> {
@@ -148,7 +150,7 @@ export async function buildApp(input: {
   const motion = input.motion ?? (media ? motionStudio({ python: config.STUDIO_PYTHON, repo: repo ?? process.cwd() }) : noMotion);
   const drafter = input.drafter ?? (config.OLLAMA_URL ? ollamaDrafter(config.OLLAMA_URL, config.OLLAMA_MODEL) : noDrafter);
   const local = input.local ?? (config.AGENT_LOCAL === "on" && config.OLLAMA_URL ? ollamaModel(config.OLLAMA_URL, config.OLLAMA_MODEL, { comfyUrl: config.COMFY_URL }) : noLocal);
-  const deps: AppDeps = { config, db, runtime, events, model, local, clock: input.clock ?? (() => new Date()), search, fetchPage: input.fetchPage ?? ((url: string) => safeFetch(url, { readPdf: config.DOCLING_URL ? doclingReader(config.DOCLING_URL) : builtinPdfReader })), workspaces, sandbox, semgrep, osv, tracer, voice, renderer, mediaDir, footage, music, writer, studio, motion, prices, drafter, backups: input.backups ?? null };
+  const deps: AppDeps = { config, db, runtime, events, model, local, clock: input.clock ?? (() => new Date()), search, fetchPage: input.fetchPage ?? ((url: string) => safeFetch(url, { readPdf: config.DOCLING_URL ? doclingReader(config.DOCLING_URL) : builtinPdfReader })), workspaces, sandbox, semgrep, osv, tracer, voice, renderer, mediaDir, footage, music, writer, studio, motion, prices, drafter, backups: input.backups ?? null, keeper: input.keeper ?? null };
   const app = Fastify({
     logger: config.NODE_ENV === "test" ? false : { level: "info", redact: ["req.headers.authorization", "req.headers.cookie"] },
     bodyLimit: 256 * 1024,
