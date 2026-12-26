@@ -245,6 +245,7 @@ export function TaskDetailView({ id, inDrawer = false }: { id: string; inDrawer?
       {t.purpose ? <p className="lede">Why: {t.purpose}</p> : null}
       {t.status === "blocked" && t.status_note ? <p className="error">Blocked: {t.status_note}</p> : null}
       {t.status === "in_progress" && t.status_note ? <p className="muted">Now: {t.status_note}…</p> : null}
+      {d.savedStep && ["blocked", "ready", "assigned"].includes(t.status) ? <p className="muted">Saved so far: {d.savedStep.step.charAt(0).toLowerCase() + d.savedStep.step.slice(1)}. The next try goes on from there, so that part is not paid for twice. If you change the task or add a comment, it starts over.</p> : null}
       <WaitsFor t={t} waits={d.waitsFor ?? []} onDone={() => setAgain((n) => n + 1)} />
       <div className="row"><AssignControl t={t} /></div>
       <TaskNotes taskId={t.id} status={t.status} />

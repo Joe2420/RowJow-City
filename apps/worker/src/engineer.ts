@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { saveWork, savedWork } from "./saved.js";
 import type { CheckName, CheckRun, Town } from "./town.js";
 
 /**
@@ -6,6 +8,8 @@ import type { CheckName, CheckRun, Town } from "./town.js";
  * read, write the change, run the Town's checks in the no-network sandbox,
  * fix what fails (at most twice), then hand in. The Town builds the report
  * from the real diff and check results; the Engineer only adds a summary.
+ * The plan and each round are saved with the task, so a run that was cut off
+ * goes on from there (checks take minutes, and the code is already paid for).
  */
 
 export const ENG_PLAN_SYSTEM = `You are the Engineer in the Software and Engineering department of Rowjow City, a small AI-run company owned by one person. You change the company's own TypeScript code (a pnpm monorepo: packages/policy, packages/trading-lab, apps/api, apps/worker, apps/web).
@@ -87,6 +91,16 @@ export function applyEdits(text: string, path: string, edits: ReadonlyArray<{ fi
 }
 const MAX_FIXES = 2;
 
+const KIND = "code";
+const Saved = z.object({
+  approach: z.string(), read: z.array(z.string()), summary: z.string(), feedback: z.string(),
+  round: z.number(),
+  /** This round's code is in the workspace; what is left of the round are its checks. */
+  wrote: z.boolean(), editProblems: z.array(z.string()),
+  /** The workspace when this was saved: anything else there now, and the saved step says nothing. */
+  hash: z.string(),
+});
+
 /** Which test suites a change should run, from the paths it touches. */
 export function testsFor(paths: readonly string[], available: readonly CheckName[]): CheckName[] {
   const want = new Set<CheckName>(["typecheck"]);
@@ -117,15 +131,21 @@ export async function runEngineering(town: Town, taskId: string): Promise<Engine
   const before = await town.codeDiff(taskId);
   const current = before.patch ? `\n\nYour changes so far (diff against the base):\n${before.patch.slice(0, 40_000)}` : "";
 
+  const found = Saved.safeParse(await savedWork(town, taskId, KIND)).data;
+  const saved = found?.hash === before.hash ? found : null;
+  if (saved) log.push(`Going on where it stopped: ${saved.wrote ? "the code is written, its checks are next" : saved.round ? "a check failed, its fix is next" : "the plan is made"}.`);
+  const save = (step: string, at: Omit<z.infer<typeof Saved>, "approach" | "read">) => saveWork(town, taskId, KIND, step, { approach: p.approach, read: p.read, ...at });
+
   // 1. Plan.
-  await town.progress(taskId, "Planning the change");
-  const plan = await town.model({
+  if (!saved) await town.progress(taskId, "Planning the change");
+  const plan = saved ? null : await town.model({
     taskId, purpose: "plan code change", system: ENG_PLAN_SYSTEM, maxTokens: 3000, effort: "medium",
     user: `${brief}${notes}${current}\n\nFiles in the repository:\n${ws.files.join("\n")}`,
     jsonSchema: ENG_PLAN_SCHEMA as unknown as Record<string, unknown>,
   });
-  costUsd += plan.costUsd;
-  const p = JSON.parse(plan.text) as { approach: string; read: string[] };
+  costUsd += plan?.costUsd ?? 0;
+  const p = saved ?? JSON.parse(plan!.text) as { approach: string; read: string[] };
+  if (!saved) await save("Plan made", { summary: "", feedback: "", round: 0, wrote: false, editProblems: [], hash: before.hash });
 
   // 2. Read.
   await town.progress(taskId, `Reading ${Math.min(p.read.length, 15)} file(s)`);
@@ -141,43 +161,48 @@ export async function runEngineering(town: Town, taskId: string): Promise<Engine
   log.push(`Read ${files.length} file(s): ${files.map((f) => f.path).join(", ")}`);
 
   // 3. Write, check, fix.
-  let summary = "";
+  let summary = saved?.summary ?? "";
   let changed = new Set<string>(before.files);
-  let feedback = "";
+  let feedback = saved?.feedback ?? "";
   let runs: CheckRun[] = [];
-  for (let round = 0; round <= MAX_FIXES; round++) {
-    await town.progress(taskId, round === 0 ? "Writing the code" : `Fixing a failed check (attempt ${round} of ${MAX_FIXES})`);
-    const shown = round === 0 ? files : await Promise.all([...changed].filter((x) => !x.endsWith("/")).map(async (path) => ({ path, content: (await town.readFile(taskId, path).catch(() => "(deleted)")) })));
-    const w = await town.model({
-      taskId, purpose: round === 0 ? "write code change" : "fix code change", system: ENG_WRITE_SYSTEM, maxTokens: 32_000, effort: "medium",
-      user: `${brief}${notes}\n\nApproach:\n${p.approach}\n\nFiles:\n${shown.map((f) => fence(f.path, f.content)).join("\n\n")}${feedback}`,
-      jsonSchema: ENG_WRITE_SCHEMA as unknown as Record<string, unknown>,
-    });
-    costUsd += w.costUsd;
-    let out: { summary: string; changes: EngChange[] };
-    try {
-      out = JSON.parse(w.text) as typeof out;
-    } catch {
-      // Usually the answer hit its length limit mid-file (20 Dec 2026). Say so plainly instead of "Unexpected end of JSON input".
-      throw new Error("the code change was too long for one answer and was cut off. Send it back with a note to change fewer or smaller files, or split the task into smaller steps.");
-    }
-    if (out.summary.trim()) summary = out.summary;
+  for (let round = saved?.round ?? 0; round <= MAX_FIXES; round++) {
     const editProblems: string[] = [];
-    for (const c of out.changes.slice(0, 10)) {
-      if (c.action === "edit") {
-        const current = await town.readFile(taskId, c.path).catch(() => null);
-        if (current === null) { editProblems.push(`${c.path}: there is no such file to edit; use "write" for a new file.`); continue; }
-        const r = applyEdits(current, c.path, c.edits ?? []);
-        editProblems.push(...r.problems);
-        if (r.text !== current) await town.writeFile(taskId, c.path, r.text);
-      } else {
-        await town.writeFile(taskId, c.path, c.action === "delete" ? null : c.content);
+    const written = saved?.wrote && round === saved.round;
+    if (written) editProblems.push(...saved.editProblems);
+    else {
+      await town.progress(taskId, round === 0 ? "Writing the code" : `Fixing a failed check (attempt ${round} of ${MAX_FIXES})`);
+      const shown = round === 0 ? files : await Promise.all([...changed].filter((x) => !x.endsWith("/")).map(async (path) => ({ path, content: (await town.readFile(taskId, path).catch(() => "(deleted)")) })));
+      const w = await town.model({
+        taskId, purpose: round === 0 ? "write code change" : "fix code change", system: ENG_WRITE_SYSTEM, maxTokens: 32_000, effort: "medium",
+        user: `${brief}${notes}\n\nApproach:\n${p.approach}\n\nFiles:\n${shown.map((f) => fence(f.path, f.content)).join("\n\n")}${feedback}`,
+        jsonSchema: ENG_WRITE_SCHEMA as unknown as Record<string, unknown>,
+      });
+      costUsd += w.costUsd;
+      let out: { summary: string; changes: EngChange[] };
+      try {
+        out = JSON.parse(w.text) as typeof out;
+      } catch {
+        // Usually the answer hit its length limit mid-file (20 Dec 2026). Say so plainly instead of "Unexpected end of JSON input".
+        throw new Error("the code change was too long for one answer and was cut off. Send it back with a note to change fewer or smaller files, or split the task into smaller steps.");
       }
-      changed.add(c.path);
+      if (out.summary.trim()) summary = out.summary;
+      for (const c of out.changes.slice(0, 10)) {
+        if (c.action === "edit") {
+          const current = await town.readFile(taskId, c.path).catch(() => null);
+          if (current === null) { editProblems.push(`${c.path}: there is no such file to edit; use "write" for a new file.`); continue; }
+          const r = applyEdits(current, c.path, c.edits ?? []);
+          editProblems.push(...r.problems);
+          if (r.text !== current) await town.writeFile(taskId, c.path, r.text);
+        } else {
+          await town.writeFile(taskId, c.path, c.action === "delete" ? null : c.content);
+        }
+        changed.add(c.path);
+      }
+      log.push(`${round === 0 ? "Wrote" : "Fixed"} ${out.changes.length} file(s).`);
     }
-    log.push(`${round === 0 ? "Wrote" : "Fixed"} ${out.changes.length} file(s).`);
 
     const diff = await town.codeDiff(taskId);
+    if (!written) await save(round === 0 ? "Code written" : "Fix written", { summary, feedback, round, wrote: true, editProblems, hash: diff.hash });
     changed = new Set(diff.files);
     runs = [];
     for (const check of testsFor(diff.files, ws.checks)) {
@@ -196,6 +221,7 @@ export async function runEngineering(town: Town, taskId: string): Promise<Engine
       : "";
     const editNote = editProblems.length ? `\n<check name="edits">\n${editProblems.join("\n")}\n</check>` : "";
     feedback = `\n\nYour change fails these checks. Fix them with small edits against the current files:\n${editNote}${failed.map((r) => `<check name="${r.check}">\n${r.output.slice(-6000)}\n</check>`).join("\n")}${secretNote}\n\nCurrent diff:\n${diff.patch.slice(0, 30_000)}`;
+    if (round < MAX_FIXES) await save("A check failed, the fix is next", { summary, feedback, round: round + 1, wrote: false, editProblems: [], hash: diff.hash });
   }
 
   // 4. Hand in. The Town attaches the real diff and check results.

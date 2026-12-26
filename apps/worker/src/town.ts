@@ -122,6 +122,10 @@ export interface Town {
   fetch(taskId: string, url: string): Promise<FetchedSource>;
   sources(taskId: string): Promise<StoredSource[]>;
   earlier(taskId: string): Promise<EarlierReport[]>;
+  /** Where this agent was in the task when it was cut off (see saved.ts), or null. */
+  saved(taskId: string): Promise<unknown>;
+  /** Keep where the agent is now; `step` is for the owner to read. Null forgets it. */
+  save(taskId: string, step: string, state: Record<string, unknown> | null): Promise<void>;
   submitReport(taskId: string, bodyMd: string): Promise<StoredReport>;
   report(taskId: string): Promise<StoredReport>;
 }
@@ -180,6 +184,8 @@ export function townClient(baseUrl: string, token: string, f: typeof fetch = fet
     search: async (taskId, query, max = 6) => (await call<{ results: SearchHit[] }>("POST", "/agent/web/search", { taskId, query, max })).results,
     fetch: (taskId, url) => call("POST", "/agent/web/fetch", { taskId, url }),
     earlier: (taskId) => call("GET", `/agent/tasks/${taskId}/earlier`),
+    saved: async (taskId) => (await call<{ state: unknown }>("GET", `/agent/tasks/${taskId}/saved`)).state,
+    save: async (taskId, step, state) => { await call("PUT", `/agent/tasks/${taskId}/saved`, { step: step.slice(0, 200), state }); },
     sources: (taskId) => call("GET", `/agent/tasks/${taskId}/sources`),
     submitReport: (taskId, bodyMd) => call("POST", `/agent/tasks/${taskId}/report`, { bodyMd }),
     report: (taskId) => call("GET", `/agent/tasks/${taskId}/report`),

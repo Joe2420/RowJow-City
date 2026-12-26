@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { forgetWork, saveWork, savedWork } from "./saved.js";
 import type { MediaChart, MediaPosts, MediaRender, MediaScene, Town } from "./town.js";
 
 /**
@@ -98,10 +100,17 @@ export function fitScript(scenes: MediaScene[]): MediaScene[] {
   }).filter((s) => s.narration.length >= 20);
 }
 
+const KIND = "video";
+const Saved = z.object({ script: z.string(), /** Already rewritten once after the quality check. */ checked: z.boolean() });
+
+const NO_IMAGE = /Unable to find image|pull access denied|No such image/i;
+const NO_DOCKER = /Cannot connect to the Docker daemon|docker: not found|ENOENT/i;
+const setupProblem = (output: string) => NO_IMAGE.test(output) || NO_DOCKER.test(output);
+
 /** A plain-language next step for the usual setup problems. */
 export function hint(output: string): string {
-  if (/Unable to find image|pull access denied|No such image/i.test(output)) return "The media renderer image is missing: run corepack pnpm media:up once.";
-  if (/Cannot connect to the Docker daemon|docker: not found|ENOENT/i.test(output)) return "Docker is not running: start Docker Desktop.";
+  if (NO_IMAGE.test(output)) return "The media renderer image is missing: run corepack pnpm media:up once.";
+  if (NO_DOCKER.test(output)) return "Docker is not running: start Docker Desktop.";
   return output.slice(-300);
 }
 
@@ -136,8 +145,11 @@ export async function runMedia(town: Town, taskId: string): Promise<MediaResult>
     ? `\n\nThe Auditor sent the previous version back with these notes; fix them:\n${task.reviewerOutcome.notes}\n\nPrevious script:\n${JSON.stringify(brief.last.scenes, null, 1).slice(0, 20_000)}`
     : "";
 
-  await town.progress(taskId, "Writing the script");
-  const w = await town.model({
+  // A script that was already paid for (the render takes long, and the PC may go off) is rendered again, not written again.
+  const saved = Saved.safeParse(await savedWork(town, taskId, KIND)).data;
+  if (saved) log.push("Going on with the script that was already written.");
+  await town.progress(taskId, saved ? "Going on with the saved script" : "Writing the script");
+  const w = saved ? { text: saved.script, costUsd: 0 } : await town.model({
     taskId, purpose: "write video script", system: PRODUCER_SYSTEM, maxTokens: 6000, effort: "medium",
     user: `${ask}${source}${guide}${rules}${notes}\n\nVoices you can use: ${brief.voices.join(", ")} (af_ and bf_ are female, am_ and bm_ male; a = American, b = British).\nMusic moods in the library now: ${brief.music?.length ? brief.music.join(", ") : "none yet (pick a mood anyway; it is used once the library has one)"}.`,
     jsonSchema: PRODUCER_SCHEMA as unknown as Record<string, unknown>,
@@ -150,14 +162,19 @@ export async function runMedia(town: Town, taskId: string): Promise<MediaResult>
   const format = out.format === "landscape" ? "landscape" : "vertical";
   const scenes = fitScript(out.scenes);
   if (!scenes.length) throw new Error("The script came back empty.");
+  if (!saved) await saveWork(town, taskId, KIND, "Script written", { script: w.text, checked: false });
   const voice = brief.voices.includes(out.voice) ? out.voice : brief.voices[0]!;
   log.push(`Script: "${out.title}", ${format}, ${theme ?? "night"} theme, ${scenes.length} scene(s), voice ${voice}${brief.styleGuide ? `, following the style guide "${brief.styleGuide.title}"` : ""}.`);
 
   let r = await town.renderMedia(taskId, { title: out.title.slice(0, 200) || task.title, voice, format, ...(theme ? { theme } : {}), music, scenes });
-  if (!r.ok) throw new Error(`The video render failed (v${r.version}). ${hint(r.output)}`);
+  if (!r.ok) {
+    // Docker or its image missing: the same script works once that is fixed. Anything else may be the script's fault.
+    if (!setupProblem(r.output)) await forgetWork(town, taskId);
+    throw new Error(`The video render failed (v${r.version}). ${hint(r.output)}`);
+  }
   // The Town's quality gate: when the script itself is the problem (too long, too short, a weak hook),
   // rewrite once and render again, before anyone spends a review on it. Picture problems are the Town's to fix.
-  const fixable = scriptProblems(r);
+  const fixable = saved?.checked ? [] : scriptProblems(r);
   if (fixable.length) {
     log.push(`Quality ${r.quality!.score}/100 on v${r.version}: ${fixable.join("; ")}. Rewriting once.`);
     await town.progress(taskId, "Fixing the script after the quality check");
@@ -170,8 +187,10 @@ export async function runMedia(town: Town, taskId: string): Promise<MediaResult>
     const out2 = JSON.parse(w2.text) as typeof out;
     const scenes2 = fitScript(out2.scenes ?? []);
     if (scenes2.length) {
-      const r2 = await town.renderMedia(taskId, { title: (out2.title || out.title).slice(0, 200) || task.title, voice, format, ...(theme ? { theme } : {}), music, scenes: scenes2 });
-      if (r2.ok) { r = r2; Object.assign(out, { summary: out2.summary || out.summary, posts: out2.posts ?? out.posts }); }
+      const merged = { ...out, title: out2.title || out.title, scenes: scenes2, summary: out2.summary || out.summary, posts: out2.posts ?? out.posts };
+      await saveWork(town, taskId, KIND, "Script rewritten after the quality check", { script: JSON.stringify(merged), checked: true });
+      const r2 = await town.renderMedia(taskId, { title: merged.title.slice(0, 200) || task.title, voice, format, ...(theme ? { theme } : {}), music, scenes: scenes2 });
+      if (r2.ok) { r = r2; Object.assign(out, merged); }
     }
   }
   log.push(`Rendered v${r.version}: ${Math.round(r.durationMs / 1000)} s, ${(r.bytes / 1_048_576).toFixed(1)} MB${r.footageClips ? `, ${r.footageClips} stock clips, quality ${r.quality?.score ?? "?"}/100` : ""}${r.pictures ? `, ${r.pictures} scene picture(s)` : ""}${r.music ? `, music ${r.music}` : music !== "none" ? `, no ${music} track in the music library yet` : ""}.`);

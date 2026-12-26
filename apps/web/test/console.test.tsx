@@ -164,6 +164,22 @@ describe("repeating tasks and tasks that wait", () => {
     await waitFor(() => expect(calls).toContain("DELETE /api/repeats/r1"));
   });
 
+  it("shows where a stopped task goes on", async () => {
+    let status = "blocked";
+    routes = {
+      "/api/tasks/t2": () => [200, { task: task({ id: "t2", title: "Second", status }), savedStep: { step: "Draft written", savedAt: "2026-12-26T02:00:00Z" }, report: null, sources: [], cost: { usd: 0.3, modelCalls: 3 } }],
+      "/api/tasks/t2/notes": () => [200, { comments: [], files: [] }],
+    };
+    const first = render(<TaskDetailView id="t2" />);
+    expect(await screen.findByText(/Saved so far: draft written\. The next try goes on from there/)).toBeTruthy();
+    first.unmount();
+    // While the agent is at work, its current step is shown instead.
+    status = "in_progress";
+    render(<TaskDetailView id="t2" />);
+    await screen.findByText("Second");
+    expect(screen.queryByText(/Saved so far/)).toBeNull();
+  });
+
   it("lets a task wait for another one, and shows the wait", async () => {
     const sent: unknown[] = [];
     let waitsFor: unknown[] = [];
