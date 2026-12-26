@@ -362,7 +362,7 @@
     {
      "id": "s1",
      "set_prompt": "A scene, nobody in it, no text: a cosy stone living room in a friendly prehistoric cartoon cave house after lunch, an empty wooden plate on a stone table, a big soft fur-covered couch, in the early afternoon, plum and pink light.",
-     "seed": 5
+     "seed": 6
     },
     {
      "id": "s2",
@@ -377,7 +377,7 @@
     {
      "id": "s4",
      "set_prompt": "A scene, nobody in it, no text: the entrance hall of a friendly prehistoric cartoon cave house, plain sneakers by the round wooden door, a glowing lamp, at dusk, amber lamp light.",
-     "seed": 5
+     "seed": 6
     }
    ],
    "palettes": [
@@ -405,7 +405,129 @@
      "dark": "#43240c",
      "pop": "#5ff0df"
     }
-   ]
+   ],
+   "poses": {
+    "p1": {
+     "nudge": [
+      {
+       "x": 0.845,
+       "y": 0.53,
+       "r": 0.12,
+       "dx": 0,
+       "dy": -0.02,
+       "turn": -7
+      },
+      {
+       "x": 0.31,
+       "y": 0.775,
+       "r": 0.1,
+       "dx": 0,
+       "dy": 0.008,
+       "turn": -4
+      }
+     ]
+    },
+    "p2": {
+     "nudge": [
+      {
+       "x": 0.31,
+       "y": 0.675,
+       "r": 0.13,
+       "dx": 0,
+       "dy": -0.022,
+       "turn": 6
+      }
+     ]
+    },
+    "p3": {
+     "nudge": [
+      {
+       "x": 0.2,
+       "y": 0.555,
+       "r": 0.12,
+       "dx": 0,
+       "dy": -0.028,
+       "turn": 6
+      }
+     ]
+    },
+    "p4": {
+     "nudge": [
+      {
+       "x": 0.2,
+       "y": 0.59,
+       "r": 0.11,
+       "dx": 0,
+       "dy": -0.03,
+       "turn": 0
+      },
+      {
+       "x": 0.84,
+       "y": 0.58,
+       "r": 0.11,
+       "dx": 0,
+       "dy": 0.026,
+       "turn": 0
+      }
+     ]
+    },
+    "p5": {
+     "nudge": [
+      {
+       "x": 0.23,
+       "y": 0.62,
+       "r": 0.13,
+       "dx": 0,
+       "dy": -0.012,
+       "turn": 9
+      }
+     ]
+    },
+    "p6": {
+     "nudge": [
+      {
+       "x": 0.125,
+       "y": 0.565,
+       "r": 0.1,
+       "dx": 0,
+       "dy": -0.025,
+       "turn": 6
+      },
+      {
+       "x": 0.9,
+       "y": 0.56,
+       "r": 0.1,
+       "dx": 0,
+       "dy": -0.025,
+       "turn": -6
+      }
+     ]
+    },
+    "p7": {
+     "nudge": [
+      {
+       "x": 0.21,
+       "y": 0.585,
+       "r": 0.12,
+       "dx": 0,
+       "dy": -0.028,
+       "turn": 6
+      }
+     ]
+    },
+    "p8": {
+     "nudge": [
+      {
+       "x": 0.28,
+       "y": 0.685,
+       "r": 0.13,
+       "dx": 0,
+       "dy": -0.028,
+       "turn": 4
+      }
+     ]
+    }
+   }
   },
   "koda": {
    "character": {
@@ -459,7 +581,129 @@
      "dark": "#43240c",
      "pop": "#5ff0df"
     }
-   ]
+   ],
+   "poses": {
+    "p1": {
+     "nudge": [
+      {
+       "x": 0.88,
+       "y": 0.61,
+       "r": 0.11,
+       "dx": 0,
+       "dy": -0.02,
+       "turn": -7
+      },
+      {
+       "x": 0.24,
+       "y": 0.795,
+       "r": 0.11,
+       "dx": 0,
+       "dy": 0.008,
+       "turn": -4
+      }
+     ]
+    },
+    "p2": {
+     "nudge": [
+      {
+       "x": 0.33,
+       "y": 0.735,
+       "r": 0.12,
+       "dx": 0,
+       "dy": -0.022,
+       "turn": 6
+      }
+     ]
+    },
+    "p3": {
+     "nudge": [
+      {
+       "x": 0.195,
+       "y": 0.69,
+       "r": 0.12,
+       "dx": 0,
+       "dy": -0.028,
+       "turn": 6
+      }
+     ]
+    },
+    "p4": {
+     "nudge": [
+      {
+       "x": 0.21,
+       "y": 0.725,
+       "r": 0.12,
+       "dx": 0,
+       "dy": -0.028,
+       "turn": 0
+      },
+      {
+       "x": 0.84,
+       "y": 0.73,
+       "r": 0.12,
+       "dx": 0,
+       "dy": 0.024,
+       "turn": 0
+      }
+     ]
+    },
+    "p5": {
+     "nudge": [
+      {
+       "x": 0.3,
+       "y": 0.76,
+       "r": 0.14,
+       "dx": 0,
+       "dy": -0.012,
+       "turn": 8
+      }
+     ]
+    },
+    "p6": {
+     "nudge": [
+      {
+       "x": 0.11,
+       "y": 0.575,
+       "r": 0.1,
+       "dx": 0,
+       "dy": -0.025,
+       "turn": 6
+      },
+      {
+       "x": 0.9,
+       "y": 0.565,
+       "r": 0.1,
+       "dx": 0,
+       "dy": -0.025,
+       "turn": -6
+      }
+     ]
+    },
+    "p7": {
+     "nudge": [
+      {
+       "x": 0.2,
+       "y": 0.69,
+       "r": 0.12,
+       "dx": 0,
+       "dy": -0.028,
+       "turn": 6
+      }
+     ]
+    },
+    "p8": {
+     "nudge": [
+      {
+       "x": 0.25,
+       "y": 0.77,
+       "r": 0.14,
+       "dx": 0,
+       "dy": -0.026,
+       "turn": 4
+      }
+     ]
+    }
+   }
   }
  },
  "auto": false
