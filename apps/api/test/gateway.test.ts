@@ -509,6 +509,12 @@ describe("tool gateway: the day's share of the monthly budget", () => {
       const project = (await ctx.ownerDb.query<{ id: string }>("INSERT INTO projects (department_id, name, status, created_by) VALUES ($1, 'Earn', 'active', 'owner') RETURNING id", [dept])).rows[0]!.id;
       await ctx.ownerDb.query("UPDATE tasks SET project_id = $2 WHERE id = $1", [fresh, project]);
       expect((await ask(fresh)).statusCode).toBe(200);
+      // So does a Video and Media task: the channel is joe's route to earn.
+      const video = (await owner("GET", "/api/departments")).json().find((d: { name: string }) => d.name === "Video and Media").id as string;
+      const script = await taskFor(r.id);
+      await ctx.ownerDb.query("UPDATE tasks SET department_id = $2 WHERE id = $1", [script, video]);
+      await setSpent(0.3);
+      expect((await ask(script)).statusCode).toBe(200);
       // Free work goes on whatever the share.
       await setSpent(5);
       expect((await ask(fresh, "plan")).json()).toMatchObject({ local: true, costUsd: 0 });

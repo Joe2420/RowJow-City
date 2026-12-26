@@ -21,7 +21,7 @@ The month's pace (`budgetPace`, the cap spread evenly over the days plus USD 0.5
 **Finish first, then earn** (joe, 25 Dec 2026: "its not only about lasting but actually getting work done with the tokens and start making some money"). Money that stops half way buys nothing, so the share goes in this order (`paceRefusal`, `workKind`):
 
 1. **Work under way:** a task that already has paid calls, a review of a hand-in, or a Townhall. It may go up to USD 0.75 past the share (`FINISH_SLACK_USD`) to reach its hand-in, instead of stalling half way.
-2. **New work for a project joe approved and that is running** (the Town's way to earn, as the "Earn the Town's first real money" thread proposed). It starts as soon as the share allows.
+2. **New work for a project joe approved and that is running** (the Town's way to earn, as the "Earn the Town's first real money" thread proposed). It starts as soon as the share allows. Video and Media tasks count here too: joe chose "only grow the channel" on 26 Dec 2026 (three new videos a week from 11 January), and their paid part is only the script and its review.
 3. **Other new work** (idle improvements, Townhall follow-ups on the Town itself) starts only when the share has room for a whole small task (USD 0.50, `START_ROOM_USD`).
 
 **The Engineer gets room to finish its answer.** Its code answer may now use up to 32,000 tokens (the gateway's limit was 16,000). The model's thinking counts towards the limit, and in December six code tasks were cut off half way and blocked after paying USD 0.43 to 0.48 each.
