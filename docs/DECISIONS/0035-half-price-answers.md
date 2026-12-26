@@ -1,6 +1,6 @@
 # 0035 Half-price answers for work that can wait
 
-Date: 26 Dec 2026. Status: proposed.
+Date: 26 Dec 2026. Status: accepted, merged 26 Dec 2026 (PR 65).
 
 ## Context
 

@@ -30,7 +30,7 @@ function fakeYouTube(calls: string[]) {
       return new Response(JSON.stringify({ items: vids(url.searchParams.get("q")!).map((v) => ({ id: { videoId: v.id } })) }));
     }
     const ids = url.searchParams.get("id")!.split(",");
-    const all = [...vids("trading psychology"), ...vids("crypto trading tips"), ...vids("day trading mistakes"), ...vids("trading discipline")];
+    const all = [...["daily habits", "focus and concentration", "better sleep", "phone addiction"].flatMap(vids)];
     return new Response(JSON.stringify({ items: all.filter((v) => ids.includes(v.id)) }));
   }) as unknown as typeof fetch;
 }

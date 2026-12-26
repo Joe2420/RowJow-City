@@ -5,7 +5,7 @@ import { useTown } from "../store";
 /**
  * The Video Lab: what's trending in joe's topics and why, the video playbook
  * (rules kept, being tested, dropped), and joe's real numbers per posted video.
- * The Town never posts; joe types in what the apps show him.
+ * The channel desk reads the views of what it posted; joe can add the part watched.
  */
 const STATUS: Record<string, string> = { keep: "Proven: use it", testing: "Trying it out", dump: "Dropped: avoid" };
 const NEED = 3;
@@ -25,6 +25,7 @@ export function ownText(r: Rule): string {
   const s = r.score;
   if (r.status !== "testing" && r.reason) return r.reason;
   if (!s) return "no results yet";
+  if (s.by === "views") return s.reason;
   if (s.withVideos < NEED || s.withoutVideos < NEED) {
     return `needs results from ${NEED} of our videos with it and ${NEED} without (has ${s.withVideos} and ${s.withoutVideos})`;
   }
@@ -36,8 +37,8 @@ export function nextStep(v: VideoLabView): string {
   if (!v.youtubeKey) return "Next: add a free YOUTUBE_API_KEY to .env so the Lab can study trending shorts.";
   if (!v.study) return "Next: press \"Study trends now\" to see what works in trending shorts.";
   if (!v.videos.length) return "Next: make a video, from your own script above (free) or by the Producer.";
-  if (!v.videos.some((x) => x.results.length)) return "Next: post a video, then type its views and % watched below. That is how the Lab learns what works for us.";
-  return "Next: keep typing in results for each posted video. A rule becomes proven or dropped after 3 videos with it and 3 without.";
+  if (!v.videos.some((x) => x.results.length)) return "Next: wait for the first posted videos. Their views come in by themselves once a day; for a video you post yourself, type them in below.";
+  return "Nothing to do: views come in by themselves. An idea is proven or dropped after a week of views from at least 5 videos with it and 5 without. Typing in the % watched is optional and gets there with 3 and 3.";
 }
 
 export function VideoLab() {
@@ -57,7 +58,7 @@ export function VideoLab() {
   return (
     <div className="card" aria-label="Video Lab">
       <strong>Video Lab</strong>
-      <p className="muted">Finds what works in Shorts on your topics, tries it in our videos, and keeps only what your real numbers prove. Studies public stats only; nothing is downloaded or posted.</p>
+      <p className="muted">Finds what works in Shorts on your topics, tries it in our videos, and keeps only what your real numbers prove. Studies public stats only; nothing is downloaded.</p>
       <div className="row">
         <input aria-label="Topics to study" value={topics} onChange={(e) => setTopics(e.target.value)} />
         <button className="small" disabled={busy} onClick={() => act(() => api.setVideoTopics(topics.split(",").map((t) => t.trim()).filter(Boolean)))}>Save topics</button>
@@ -79,8 +80,9 @@ export function VideoLab() {
           <tr key={r.key}><td>{r.label}</td><td><strong>{STATUS[r.status]}</strong></td><td><small>{trendText(r.trend_lift)}</small></td><td><small>{ownText(r)}</small></td></tr>
         ))}</tbody>
       </table>
+      {v.hosts ? <p><strong>Rex or Koda?</strong> <span>{v.hosts.said}</span>. <small className="muted">They keep taking turns either way.</small></p> : null}
       <h3>Results of our videos</h3>
-      <p className="muted">Videos made with the playbook. After posting one, type in what the app shows: views and average % watched. The Lab updates the playbook straight away.</p>
+      <p className="muted">Videos made with the playbook. Views of videos the Town posted come in once a day. You can add the average % watched, which the app shows and the Town can't read.</p>
       {v.videos.length ? (
         <ul>{v.videos.map((x) => {
           const k = `${x.task_id}|${x.version}`;

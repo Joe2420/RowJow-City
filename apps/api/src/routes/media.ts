@@ -17,7 +17,7 @@ import { FOOTAGE_LICENCE, stageFootage } from "../media/footage.js";
 import { THEME_NAMES, type ThemeName } from "../media/style.js";
 import { readStop } from "../stop.js";
 import { checkedTake, MediaError, unclearWords, VOICE_LICENCE, VOICES, wavDurationMs, type VoiceName } from "../media/voice.js";
-import { pickRules, rulesText, tagRender } from "../media/videolab.js";
+import { nextOpening, pickRules, rulesText, tagRender } from "../media/videolab.js";
 import { transitionTask } from "./tasks.js";
 import { MOTION_CHARACTERS, motionScript, type MotionCharacter } from "../media/motion.js";
 import { STYLES } from "../media/practice.js";
@@ -563,10 +563,11 @@ export async function startStudio(
     try {
       let t = title; let scenes = b.scenes ?? []; let mood = "default";
       if (b.topic) {
-        const w = await writer.write(b.topic, b.notes);
+        const opening = await nextOpening(db);
+        const w = await writer.write(b.topic, b.notes, undefined, opening?.words);
         t = w.title; scenes = w.scenes.map((s) => ({ heading: s.heading, narration: s.narration })); mood = w.music === "calm" || w.music === "tense" ? w.music : "default";
         await db.query("UPDATE tasks SET title = $2, updated_at = now() WHERE id = $1", [taskId, t.slice(0, 200)]);
-        await recordAudit(db, { ...actor, action: "media.script_written", targetType: "task", targetId: taskId, args: { writer: "local", scenes: scenes.length }, outcome: "succeeded" });
+        await recordAudit(db, { ...actor, action: "media.script_written", targetType: "task", targetId: taskId, args: { writer: "local", scenes: scenes.length, ...(opening ? { opening: opening.key } : {}) }, outcome: "succeeded" });
       }
       const lines = scenes.map((s) => ({ heading: cleanScene({ heading: s.heading, narration: s.narration }).heading, narration: s.narration }));
       const script = motionScript(t, lines, mood, who);

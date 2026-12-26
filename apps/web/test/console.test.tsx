@@ -499,7 +499,9 @@ describe("townhall", () => {
         rules: [
           { key: "hook_question", label: "The hook is a question", kind: "hook", status: "keep", trend_lift: "6.5", reason: "watched 31 points longer with it (71% vs 40%)" },
           { key: "len_45_60", label: "45 to 60 seconds", kind: "length", status: "dump", trend_lift: "0.2", reason: "watched 31 points less with it" },
+          { key: "hook_how", label: "How or why hook", kind: "hook", status: "testing", trend_lift: null, reason: "", score: { reason: "needs a week of views from 5 videos with it and 5 without (has 2 and 4)", withVideos: 2, withoutVideos: 4, withScore: null, withoutScore: null, by: "views" } },
         ],
+        hosts: { videos: { rex: 6, koda: 5 }, said: "Koda gets 1.8x the views" },
         videos: [{ task_id: "t1", version: 2, title: "Journal habits", duration_ms: 26000, rules: ["hook_question", "len_15_30"], results: [] }],
       }],
       "POST /api/tasks/t1/media/2/results": (_m, b) => { posted = b; return [200, { ok: true, ruleChanges: ["15 to 30 seconds: testing -> keep (watched 8 points longer)"] }]; },
@@ -508,8 +510,10 @@ describe("townhall", () => {
     expect(await screen.findByText("Video playbook")).toBeTruthy();
     expect(screen.getByText("Proven: use it")).toBeTruthy();
     expect(screen.getByText("Dropped: avoid")).toBeTruthy();
+    expect(screen.getByText(/needs a week of views from 5 videos with it/)).toBeTruthy();
+    expect(screen.getByText("Koda gets 1.8x the views")).toBeTruthy();
     expect(screen.getByText("hits use it 6.5x more than flops")).toBeTruthy();
-    expect(screen.getByText(/Next: post a video, then type its views/)).toBeTruthy();
+    expect(screen.getByText(/Next: wait for the first posted videos/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Views for Journal habits"), { target: { value: "1500" } });
     fireEvent.change(screen.getByLabelText("Watched % for Journal habits"), { target: { value: "64" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
