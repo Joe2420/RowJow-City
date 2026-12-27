@@ -15,6 +15,9 @@ import { transitionTask } from "./routes/tasks.js";
 /** Let a hiccup pass, and joe have a look, before trying again. */
 const REST_HOURS = 1;
 
+/** The Town's own improvement ideas go stale: what still matters is proposed again by the next Townhall. */
+const STALE_DAYS = 7;
+
 export type Reason = "allowance" | "project budget" | "setup" | "failed";
 
 /** Why a task stopped, from the agents' own words (explain() in the worker, and the errors of each agent). */
@@ -28,13 +31,15 @@ export function reasonOf(note: string): Reason {
 export interface Stuck {
   id: string; title: string; status_note: string; at: string;
   department_id: string; assignees: string[]; tried: boolean;
-  /** Asked by joe himself. */
+  /** Asked or chosen by joe himself. Agreeing to work a Townhall proposed doesn't make it his. */
   owners: boolean;
   /** Work toward income: a running project, or the video channel. */
   earns: boolean;
   /** Its agent saved where it was, so a second try doesn't pay for everything again. */
   saved: boolean;
   this_month: boolean;
+  /** Blocked for STALE_DAYS or longer. */
+  stale: boolean;
 }
 
 /** What happens to a stuck task next. */
@@ -46,12 +51,13 @@ export type Next =
   /** Only joe can solve it. */
   | "owner";
 
-export function nextFor(t: Pick<Stuck, "status_note" | "tried" | "owners" | "earns" | "saved" | "this_month">): Next {
+export function nextFor(t: Pick<Stuck, "status_note" | "tried" | "owners" | "earns" | "saved" | "this_month" | "stale">): Next {
   const why = reasonOf(t.status_note);
   if (why === "project budget") return t.this_month ? "new month" : "second try";
   if (t.tried) return t.owners || why === "setup" ? "owner" : "set aside";
   // The whole allowance went into work of the Town's own making and nothing is left of it: the same again would cost the same again.
   if (why === "allowance" && !t.owners && !t.earns && !t.saved) return "set aside";
+  if (t.stale && why !== "setup" && !t.owners && !t.earns) return "set aside";
   return "second try";
 }
 
@@ -61,10 +67,11 @@ export const HOLDS_SQL = "(t.status = 'blocked' AND NOT COALESCE((t.inputs->'sec
 export async function stuckTasks(q: Db | pg.PoolClient, opts: { id?: string; now?: Date } = {}): Promise<Stuck[]> {
   return (await q.query<Stuck>(
     `SELECT t.id, t.title, t.status_note, t.updated_at::text AS at, t.department_id, t.assignees,
-            COALESCE(t.inputs ? 'secondTry', false) AS tried, t.requested_by LIKE 'owner%' AS owners,
+            COALESCE(t.inputs ? 'secondTry', false) AS tried, t.requested_by LIKE 'owner%' AND NOT EXISTS (SELECT 1 FROM townhall_proposals w WHERE w.follow_up_task_id = t.id AND w.kind = 'implement') AS owners,
             (p.status IS NOT DISTINCT FROM 'active' OR d.name = 'Video and Media') AS earns,
             EXISTS (SELECT 1 FROM task_saved_steps s WHERE s.task_id = t.id) AS saved,
-            t.updated_at >= date_trunc('month', $2::timestamptz AT TIME ZONE 'utc') AT TIME ZONE 'utc' AS this_month
+            t.updated_at >= date_trunc('month', $2::timestamptz AT TIME ZONE 'utc') AT TIME ZONE 'utc' AS this_month,
+            t.updated_at <= $2::timestamptz - make_interval(days => ${STALE_DAYS}) AS stale
        FROM tasks t JOIN departments d ON d.id = t.department_id LEFT JOIN projects p ON p.id = t.project_id
       WHERE t.status = 'blocked' AND ($1::uuid IS NULL OR t.id = $1)
       ORDER BY t.updated_at DESC`, [opts.id ?? null, (opts.now ?? new Date()).toISOString()])).rows;
@@ -101,7 +108,7 @@ export async function secondTries(tx: pg.PoolClient, stopFile: string, pace: { s
   for (const t of rested) {
     const next = nextFor(t);
     if (next === "set aside") {
-      const r = await transitionTask(tx, stopFile, t.id, "cancelled", { kind: "system" }, system, undefined, `Set aside${t.tried ? " after two tries" : ""}. ${t.status_note}`);
+      const r = await transitionTask(tx, stopFile, t.id, "cancelled", { kind: "system" }, system, undefined, `Set aside${t.tried ? " after two tries" : t.stale ? " after more than a week" : ""}. ${t.status_note}`);
       if (r.ok) out.setAside.push(t.title);
     } else if (next === "owner" && reasonOf(t.status_note) !== "setup") {
       await tx.query("UPDATE tasks SET inputs = jsonb_set(inputs, '{secondTry,letGo}', 'true') WHERE id = $1", [t.id]);

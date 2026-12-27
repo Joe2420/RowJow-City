@@ -138,6 +138,28 @@ describe("after the second try", () => {
     expect((await get(paid)).status).toBe("assigned");
   });
 
+  it("counts a Townhall proposal joe agreed to as the Town's own work, and sets it aside when it is a week old", async () => {
+    // The eleven tasks of 20 Dec 2026: all proposed by the Town, approved by joe with a click.
+    const follow = async (id: string, kind = "implement") => {
+      const m = (await q<{ id: string }>("INSERT INTO townhall_meetings (title, called_by, status, period_start) VALUES ('Old one', 'owner', 'closed', now()) RETURNING id"))[0]!.id;
+      await q("INSERT INTO townhall_proposals (meeting_id, proposed_by, department_id, kind, title, decision, follow_up_task_id) VALUES ($1, $2, $3, $4, 'Old proposal', 'approved', $5)", [m, staff.agents.chief.id, staff.departmentId, kind, id]);
+      return id;
+    };
+    const costly = await follow(await stuck("Costly follow-up", { by: "owner:1", note: `The Engineer could not finish: ${allowance}` }));
+    const old = await follow(await stuck("Old follow-up", { by: "owner:1", hours: 24 * 8 }));
+    const recent = await follow(await stuck("Recent follow-up", { by: "owner:1" }));
+    const chosen = await follow(await stuck("What joe chose", { by: "owner:1", hours: 24 * 8 }), "decide");
+    const asked = await stuck("What joe asked himself", { by: "owner:1", hours: 24 * 8 });
+    const earning = await stuck("Old project step", { hours: 24 * 8, project: await project("Shop 9") });
+    const r = await tick();
+    expect(r.setAside.sort()).toEqual(["Costly follow-up", "Old follow-up"]);
+    expect((await get(costly)).status).toBe("cancelled");
+    expect((await get(old)).status_note).toContain("more than a week");
+    expect(r.secondTries).toEqual(["Old project step"]);
+    expect((await get(earning)).status).toBe("assigned");
+    for (const id of [recent, chosen, asked]) expect((await get(id)).status).toBe("blocked");
+  });
+
   it("leaves joe's own task for him, but it no longer holds up the department", async () => {
     const id = await stuck("What joe asked", { by: "owner:1", inputs: { secondTry: { at: "2026-12-01", why: "timeout" } } });
     await q("UPDATE townhall_settings SET idle_work = true");

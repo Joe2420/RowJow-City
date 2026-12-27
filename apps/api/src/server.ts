@@ -49,7 +49,7 @@ const autopilot = setInterval(() => {
   scheduleTick(db, config.STOP_FILE)
     .then((r) => { if (r.started.length || r.released.length) app.log.info({ schedule: r }, "planned tasks started"); }, (err) => app.log.error(err, "planned tasks failed"))
     .then(() => autopilotTick(db, config.STOP_FILE, config.USD_PER_EUR))
-    .then((r) => { if (r.approved.length || r.calledMeeting || r.closedMeeting || r.idleTasks.length || r.completed.length || r.projectSteps.length || r.ideaResearched) app.log.info({ autopilot: r }, "townhall autopilot"); })
+    .then((r) => { if (r.approved.length || r.calledMeeting || r.closedMeeting || r.idleTasks.length || r.completed.length || r.projectSteps.length || r.ideaResearched || r.secondTries.length || r.setAside.length) app.log.info({ autopilot: r }, "townhall autopilot"); })
     // Projects whose stop rule is hit are paused (a kill switch on the project); the owner resumes or kills them.
     .then(() => checkStopRules(db, config.USD_PER_EUR))
     .then((paused) => { if (paused.length) app.log.warn({ paused }, "projects paused by their stop rule"); })
