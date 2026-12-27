@@ -16,7 +16,9 @@ p.add_argument("--high", default="wan2.2_fun_vace_high_noise_14B_fp8_scaled.safe
 p.add_argument("--low", default="wan2.2_fun_vace_low_noise_14B_fp8_scaled.safetensors")
 p.add_argument("--width", type=int, default=480)
 p.add_argument("--height", type=int, default=832)
-p.add_argument("--strength", type=float, default=1.0)
+p.add_argument("--strength", type=float, default=0.85, help="how closely the first steps follow the guide")
+p.add_argument("--strength-low", type=float, default=0.5, help="the same for the detail steps")
+p.add_argument("--steps", type=int, default=6, help="half on the high model, half on the low")
 p.add_argument("--seed", type=int, default=11)
 p.add_argument("--first", help="finished picture for the first frame (optional)")
 p.add_argument("--last", help="finished picture for the last frame (optional)")
@@ -84,13 +86,15 @@ g["vace"] = n("WanVaceToVideo", positive=["pos", 0], negative=["neg", 0], vae=["
               length=len(frames), batch_size=1, strength=a.strength, control_video=last, reference_image=["refs", 0])
 if "mask" in g:
     g["vace"]["inputs"]["control_masks"] = ["mask", 0]
+g["vacel"] = {"class_type": "WanVaceToVideo", "inputs": {**g["vace"]["inputs"], "strength": a.strength_low}}
+half = a.steps // 2
 for k, unet, lora in (("h", a.high, "wan22_seko2_high.safetensors"), ("l", a.low, "wan22_seko2_low.safetensors")):
     g[k + "0"] = n("UnetLoaderGGUF", unet_name=unet) if unet.endswith(".gguf") else n("UNETLoader", unet_name=unet, weight_dtype="default")
     g[k + "1"] = n("LoraLoaderModelOnly", model=[k + "0", 0], lora_name=lora, strength_model=1.0)
     g[k + "2"] = n("ModelSamplingSD3", model=[k + "1", 0], shift=5.0)
-s = dict(noise_seed=a.seed, steps=4, cfg=1.0, sampler_name="euler", scheduler="simple", positive=["vace", 0], negative=["vace", 1])
-g["ks1"] = n("KSamplerAdvanced", model=["h2", 0], add_noise="enable", latent_image=["vace", 2], start_at_step=0, end_at_step=2, return_with_leftover_noise="enable", **s)
-g["ks2"] = n("KSamplerAdvanced", model=["l2", 0], add_noise="disable", latent_image=["ks1", 0], start_at_step=2, end_at_step=10000, return_with_leftover_noise="disable", **s)
+s = dict(noise_seed=a.seed, steps=a.steps, cfg=1.0, sampler_name="euler", scheduler="simple")
+g["ks1"] = n("KSamplerAdvanced", model=["h2", 0], add_noise="enable", positive=["vace", 0], negative=["vace", 1], latent_image=["vace", 2], start_at_step=0, end_at_step=half, return_with_leftover_noise="enable", **s)
+g["ks2"] = n("KSamplerAdvanced", model=["l2", 0], add_noise="disable", positive=["vacel", 0], negative=["vacel", 1], latent_image=["ks1", 0], start_at_step=half, end_at_step=10000, return_with_leftover_noise="disable", **s)
 g["trim"] = n("TrimVideoLatent", samples=["ks2", 0], trim_amount=["vace", 3])
 g["dec"] = n("VAEDecodeTiled", samples=["trim", 0], vae=["vae", 0], tile_size=256, overlap=64, temporal_size=64, temporal_overlap=8)
 g["vid"] = n("CreateVideo", images=["dec", 0], fps=16.0)
