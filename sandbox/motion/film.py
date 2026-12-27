@@ -3,9 +3,9 @@ import json, os
 
 FPS = 30
 CHAR_W, CHAR_TOP = 1010, 232  # the cut-out's width and top edge: face in the middle, hands above the captions
-# 1490 is the liked look; its big words reach ~140 px into TikTok's bottom text. joe 26 Dec: try 1330 on the next video
-# (plan "caption_y" or CAPTION_Y=1330) and compare before it becomes the default.
-CAPTION_Y = int(os.environ.get("CAPTION_Y", 1490))
+# joe 27 Dec 2026: "i prefer the lower one but if its better for tiktok use the higher one". At 1490 the big words sat ~140 px in
+# TikTok's bottom text; at 1330 they are clear of it. Old height: CAPTION_Y=1490 or plan "caption_y".
+CAPTION_Y = int(os.environ.get("CAPTION_Y", 1330))
 
 
 def clock(voice):
