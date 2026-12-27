@@ -1,0 +1,198 @@
+[
+{
+"name": "G0_2",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the black iron machine, add no other creatures and no people; everything on it is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. It gallops straight at the camera, dust and concrete chips fly low around its feet. The floor under it is one continuous field of cracked wet slabs, natural soft smoke behind the machine, no outline around it. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs3/G0.png"
+],
+"mp": [
+0.9
+],
+"seed": 2,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "G1_2",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the black iron machine, add no other creatures and no people; everything on it is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. It gallops straight at the camera, dust and concrete chips fly low around its feet. The floor under it is one continuous field of cracked wet slabs, natural soft smoke behind the machine, no outline around it. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs3/G1.png"
+],
+"mp": [
+0.9
+],
+"seed": 2,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "G2_2",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the black iron machine, add no other creatures and no people; everything on it is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. It gallops straight at the camera, dust and concrete chips fly low around its feet. The floor under it is one continuous field of cracked wet slabs, natural soft smoke behind the machine, no outline around it. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs3/G2.png"
+],
+"mp": [
+0.9
+],
+"seed": 2,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "G3_2",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the black iron machine, add no other creatures and no people; everything on it is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. It gallops straight at the camera, dust and concrete chips fly low around its feet. The floor under it is one continuous field of cracked wet slabs, natural soft smoke behind the machine, no outline around it. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs3/G3.png"
+],
+"mp": [
+0.9
+],
+"seed": 2,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "G4_2",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the black iron machine, add no other creatures and no people; everything on it is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. It gallops straight at the camera, dust and concrete chips fly low around its feet. The floor under it is one continuous field of cracked wet slabs, natural soft smoke behind the machine, no outline around it. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs3/G4.png"
+],
+"mp": [
+0.9
+],
+"seed": 2,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "G5_2",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the black iron machine, add no other creatures and no people; everything on it is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. It gallops straight at the camera, dust and concrete chips fly low around its feet. The floor under it is one continuous field of cracked wet slabs, natural soft smoke behind the machine, no outline around it. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs3/G5.png"
+],
+"mp": [
+0.9
+],
+"seed": 2,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "G6_2",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the black iron machine, add no other creatures and no people; everything on it is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. It gallops straight at the camera, dust and concrete chips fly low around its feet. The floor under it is one continuous field of cracked wet slabs, natural soft smoke behind the machine, no outline around it. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs3/G6.png"
+],
+"mp": [
+0.9
+],
+"seed": 2,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "G0_3",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the black iron machine, add no other creatures and no people; everything on it is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. It gallops straight at the camera, dust and concrete chips fly low around its feet. The floor under it is one continuous field of cracked wet slabs, natural soft smoke behind the machine, no outline around it. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs3/G0.png"
+],
+"mp": [
+0.9
+],
+"seed": 3,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "G1_3",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the black iron machine, add no other creatures and no people; everything on it is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. It gallops straight at the camera, dust and concrete chips fly low around its feet. The floor under it is one continuous field of cracked wet slabs, natural soft smoke behind the machine, no outline around it. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs3/G1.png"
+],
+"mp": [
+0.9
+],
+"seed": 3,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "G2_3",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the black iron machine, add no other creatures and no people; everything on it is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. It gallops straight at the camera, dust and concrete chips fly low around its feet. The floor under it is one continuous field of cracked wet slabs, natural soft smoke behind the machine, no outline around it. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs3/G2.png"
+],
+"mp": [
+0.9
+],
+"seed": 3,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "G3_3",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the black iron machine, add no other creatures and no people; everything on it is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. It gallops straight at the camera, dust and concrete chips fly low around its feet. The floor under it is one continuous field of cracked wet slabs, natural soft smoke behind the machine, no outline around it. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs3/G3.png"
+],
+"mp": [
+0.9
+],
+"seed": 3,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "G4_3",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the black iron machine, add no other creatures and no people; everything on it is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. It gallops straight at the camera, dust and concrete chips fly low around its feet. The floor under it is one continuous field of cracked wet slabs, natural soft smoke behind the machine, no outline around it. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs3/G4.png"
+],
+"mp": [
+0.9
+],
+"seed": 3,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "G5_3",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the black iron machine, add no other creatures and no people; everything on it is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. It gallops straight at the camera, dust and concrete chips fly low around its feet. The floor under it is one continuous field of cracked wet slabs, natural soft smoke behind the machine, no outline around it. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs3/G5.png"
+],
+"mp": [
+0.9
+],
+"seed": 3,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "G6_3",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the black iron machine, add no other creatures and no people; everything on it is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. It gallops straight at the camera, dust and concrete chips fly low around its feet. The floor under it is one continuous field of cracked wet slabs, natural soft smoke behind the machine, no outline around it. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs3/G6.png"
+],
+"mp": [
+0.9
+],
+"seed": 3,
+"w": 864,
+"h": 1536,
+"steps": 4
+}
+]
