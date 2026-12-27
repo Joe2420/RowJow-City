@@ -70,3 +70,18 @@ export async function gpuIdle(looks = 4, everyMs = 5000): Promise<boolean> {
   }
   return true;
 }
+
+/**
+ * Whether joe is away from the PC (joe, 27 Dec 2026: by day only "when the PC sits unused"): no mouse or keyboard for
+ * `minutes` and no full-screen program (a game) in front. Off Windows, or when it can't be read, the answer is no.
+ */
+export async function pcUnused(minutes = 15): Promise<boolean> {
+  if (process.platform !== "win32") return false;
+  const ps = `Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class Idle{[StructLayout(LayoutKind.Sequential)]public struct L{public uint s;public uint t;}[DllImport("user32.dll")]public static extern bool GetLastInputInfo(ref L l);[DllImport("shell32.dll")]public static extern int SHQueryUserNotificationState(out int q);public static string Now(){L l=new L();l.s=(uint)Marshal.SizeOf(l);GetLastInputInfo(ref l);int q;SHQueryUserNotificationState(out q);return ((uint)Environment.TickCount-l.t)/1000+" "+q;}}'; [Idle]::Now()`;
+  const out = await new Promise<string>((resolve) => {
+    execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], { timeout: 20_000, windowsHide: true }, (err, o) => resolve(err ? "" : String(o)));
+  });
+  const [idle, state] = out.trim().split(/\s+/).map(Number);
+  // 2 = something full screen, 3 = a full-screen game (Direct3D), 4 = presentation mode.
+  return Number.isFinite(idle) && Number.isFinite(state) && idle! >= minutes * 60 && ![2, 3, 4].includes(state!);
+}

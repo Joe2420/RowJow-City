@@ -15,7 +15,7 @@ import { backtestRoutes } from "./routes/backtest.js";
 import { videoLabRoutes } from "./routes/videolab.js";
 import { channelRoutes } from "./routes/channel.js";
 import { bufferPublisher, noPublisher, type Publisher } from "./channel/buffer.js";
-import { gpuIdle } from "./channel/plan.js";
+import { gpuIdle, pcUnused } from "./channel/plan.js";
 import { noChannelWriter, ollamaChannelWriter, type ChannelWriter } from "./channel/texts.js";
 import { settleBatches } from "./half-price.js";
 import { channelPass, type Pass } from "./channel/desk.js";
@@ -110,6 +110,8 @@ export interface AppDeps {
   publisher: Publisher;
   channelWriter: ChannelWriter;
   gpuIdle: () => Promise<boolean>;
+  /** Nobody at the PC: no input for a while and no full-screen game (by-day catch-up of channel videos). */
+  pcUnused: () => Promise<boolean>;
   /** Trading OS paper desk: public market prices (read only). */
   prices: PriceSource;
   /** Drafts a department from a sentence (the free local model). */
@@ -132,7 +134,7 @@ function findRepo(): string | null {
 
 export async function buildApp(input: {
   config: Config; db: Db; runtime?: AgentRuntime; events?: EventHub; model?: ModelClient; local?: LocalModel; clock?: () => Date; search?: SearchClient; fetchPage?: typeof safeFetch;
-  workspaces?: Workspaces | null; sandbox?: Sandbox; semgrep?: SemgrepRunner; osv?: OsvLookup; tracer?: Tracer; voice?: Voice; renderer?: Renderer; mediaDir?: string; footage?: FootageSource; music?: MusicMaker; writer?: ScriptWriter; studio?: StudioKit; motion?: MotionStudio; publisher?: Publisher; channelWriter?: ChannelWriter; gpuIdle?: () => Promise<boolean>; prices?: PriceSource; drafter?: DepartmentDrafter; backups?: AppDeps["backups"]; keeper?: AppDeps["keeper"];
+  workspaces?: Workspaces | null; sandbox?: Sandbox; semgrep?: SemgrepRunner; osv?: OsvLookup; tracer?: Tracer; voice?: Voice; renderer?: Renderer; mediaDir?: string; footage?: FootageSource; music?: MusicMaker; writer?: ScriptWriter; studio?: StudioKit; motion?: MotionStudio; publisher?: Publisher; channelWriter?: ChannelWriter; gpuIdle?: () => Promise<boolean>; pcUnused?: () => Promise<boolean>; prices?: PriceSource; drafter?: DepartmentDrafter; backups?: AppDeps["backups"]; keeper?: AppDeps["keeper"];
   /** Told about every route as it is added (the security test sweeps over them). */
   onRoute?: (route: { method: string; url: string }) => void;
 }): Promise<FastifyInstance> {
@@ -172,7 +174,7 @@ export async function buildApp(input: {
   const channelWriter = input.channelWriter ?? (media && config.OLLAMA_URL ? ollamaChannelWriter(config.OLLAMA_URL, config.OLLAMA_MODEL) : noChannelWriter);
   const drafter = input.drafter ?? (config.OLLAMA_URL ? ollamaDrafter(config.OLLAMA_URL, config.OLLAMA_MODEL) : noDrafter);
   const local = input.local ?? (config.AGENT_LOCAL === "on" && config.OLLAMA_URL ? ollamaModel(config.OLLAMA_URL, config.OLLAMA_MODEL, { comfyUrl: config.COMFY_URL }) : noLocal);
-  const deps: AppDeps = { config, db, runtime, events, model, local, clock: input.clock ?? (() => new Date()), search, fetchPage: input.fetchPage ?? ((url: string) => safeFetch(url, { readPdf: config.DOCLING_URL ? doclingReader(config.DOCLING_URL) : builtinPdfReader })), workspaces, sandbox, semgrep, osv, tracer, voice, renderer, mediaDir, footage, music, writer, studio, motion, publisher, channelWriter, gpuIdle: input.gpuIdle ?? (() => gpuIdle()), prices, drafter, backups: input.backups ?? null, keeper: input.keeper ?? null };
+  const deps: AppDeps = { config, db, runtime, events, model, local, clock: input.clock ?? (() => new Date()), search, fetchPage: input.fetchPage ?? ((url: string) => safeFetch(url, { readPdf: config.DOCLING_URL ? doclingReader(config.DOCLING_URL) : builtinPdfReader })), workspaces, sandbox, semgrep, osv, tracer, voice, renderer, mediaDir, footage, music, writer, studio, motion, publisher, channelWriter, gpuIdle: input.gpuIdle ?? (() => gpuIdle()), pcUnused: input.pcUnused ?? (() => pcUnused()), prices, drafter, backups: input.backups ?? null, keeper: input.keeper ?? null };
   const app = Fastify({
     logger: config.NODE_ENV === "test" ? false : { level: "info", redact: ["req.headers.authorization", "req.headers.cookie"] },
     bodyLimit: 256 * 1024,
