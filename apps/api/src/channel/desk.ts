@@ -18,7 +18,7 @@ import { bodyFor, checkedTopics, lookFirst, tidyTags, writeTexts, type PostTexts
  * it to the posting service, check that it went out and read back how it did. Fixed rules in code decide;
  * no agent can reach any of this. Everything is in the database, so it goes on where it was after a stop.
  */
-export type DeskDeps = Pick<AppDeps, "config" | "db" | "mediaDir" | "writer" | "motion" | "publisher" | "channelWriter" | "gpuIdle">;
+export type DeskDeps = Pick<AppDeps, "config" | "db" | "mediaDir" | "writer" | "motion" | "publisher" | "channelWriter" | "gpuIdle"> & Partial<Pick<AppDeps, "pcUnused">>;
 type Log = (what: string, error?: unknown) => void;
 
 export interface Settings {
@@ -253,16 +253,29 @@ export async function makeNext(deps: DeskDeps, log: Log): Promise<{ ok: true; ta
 async function makeWhenFew(deps: DeskDeps, s: Settings, now: Date, log: Log): Promise<string | null> {
   if (!s.auto_make || makingVideo()) return null;
   const hour = localTime(now, s.timezone).hour;
-  if (hour < s.make_from || hour >= s.make_to) return null;
+  const night = hour >= s.make_from && hour < s.make_to;
+  // A missed night (PC off): by day too, but only when a post in the next two days has no video yet, the PC sits
+  // unused and nothing was made in the last 20 hours (joe, 27 Dec 2026: "Yes, when the PC sits unused", one a day).
+  if (!night && !(await shortSoon(deps, s, now))) return null;
   const c = (await deps.db.query<{ ready: number; today: number; recent: number }>(
     `SELECT (SELECT count(*)::int FROM channel_posts WHERE state = 'queued' AND goes_at > $1) AS ready,
             (SELECT count(*)::int FROM tasks WHERE inputs->>'channel' = 'true' AND created_at > $1::timestamptz - interval '20 hours') AS today,
             (SELECT count(*)::int FROM tasks WHERE inputs->>'channel' = 'true' AND created_at > $1::timestamptz - interval '2 hours') AS recent`, [now])).rows[0]!;
   // At most two a night and not right after another, so a studio that keeps failing doesn't keep the PC busy.
-  if (c.ready >= s.keep_ready || c.today >= 2 || c.recent) return null;
+  if (night ? c.ready >= s.keep_ready || c.today >= 2 || c.recent : c.today > 0) return null;
+  if (!night && !(await (deps.pcUnused ?? (async () => false))())) return null;
   if (!(await deps.gpuIdle())) return null;
   const r = await makeNext(deps, log);
   return r.ok ? r.topic : null;
+}
+
+/** Whether a posting moment in the next two days has no video planned for it. */
+async function shortSoon(deps: DeskDeps, s: Settings, now: Date): Promise<boolean> {
+  const until = new Date(now.getTime() + 48 * 3_600_000), slots: Date[] = [];
+  for (let at = nextSlot(s, now, []); at <= until && slots.length < 14; at = nextSlot(s, at, [])) slots.push(at);
+  if (!slots.length) return false;
+  const planned = (await deps.db.query<{ n: number }>("SELECT count(*)::int AS n FROM channel_posts WHERE state = 'queued' AND goes_at > $1 AND goes_at <= $2", [now, until])).rows[0]!.n;
+  return planned < slots.length;
 }
 
 /** Videos the desk had made that aren't planned yet. */

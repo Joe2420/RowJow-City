@@ -125,7 +125,7 @@ describe("talking to Buffer", () => {
 
 let ctx: TestCtx, cookie: string, mediaDir: string, deps: DeskDeps, dept: string, agent: string;
 const there = new Map<string, ServicePost & { account: string }>();
-let uploads = 0, breakSchedule: null | "lost" | "never" | "refused" = null, during: null | (() => Promise<unknown>) = null, idle = true, wrote = 0, broken = false;
+let uploads = 0, breakSchedule: null | "lost" | "never" | "refused" = null, during: null | (() => Promise<unknown>) = null, idle = true, away = false, wrote = 0, broken = false;
 const service: Publisher = {
   enabled: true,
   accounts: async () => { if (broken) throw new Refused("Buffer doesn't accept the API key."); return [{ id: "tt", platform: "tiktok", name: "town", ok: true, problem: null }]; },
@@ -156,7 +156,7 @@ const channelWriter: ChannelWriter = { enabled: true, texts: async (title) => ({
 
 beforeAll(async () => {
   mediaDir = mkdtempSync(path.join(tmpdir(), "rowjow-channel-"));
-  const parts = { motion, writer, mediaDir, publisher: service, channelWriter, gpuIdle: async () => idle };
+  const parts = { motion, writer, mediaDir, publisher: service, channelWriter, gpuIdle: async () => idle, pcUnused: async () => away };
   ctx = await setup(`/tmp/rowjow-test-stop-channel-${process.pid}`, parts);
   deps = { ...parts, config: ctx.config, db: ctx.db };
   await setupResearchDepartment(ctx.ownerDb);
@@ -167,7 +167,7 @@ beforeAll(async () => {
 afterAll(async () => { await ctx.close(); rmSync(mediaDir, { recursive: true, force: true }); rmSync(ctx.config.STOP_FILE, { force: true }); });
 beforeEach(async () => {
   await ctx.ownerDb.query("DELETE FROM channel_deliveries; DELETE FROM channel_posts; DELETE FROM channel_topics; DELETE FROM kill_switches; UPDATE channel_settings SET auto_publish = true, auto_make = false, platforms = '{tiktok}', days = '{1,3,5}', post_time = '18:00', service = NULL; UPDATE tasks SET inputs = inputs - 'channel'");
-  there.clear(); uploads = 0; breakSchedule = null; during = null; idle = true; wrote = 0; broken = false;
+  there.clear(); uploads = 0; breakSchedule = null; during = null; idle = true; away = false; wrote = 0; broken = false;
   rmSync(ctx.config.STOP_FILE, { force: true });
 });
 const owner = (method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", url: string, payload?: Record<string, unknown>) => ctx.app.inject({ method, url: `/api/channel${url}`, headers: { cookie }, ...(payload ? { payload } : {}) });
@@ -365,6 +365,21 @@ describe("the channel desk", () => {
     await Promise.all([...ownRenders]);
     await ctx.ownerDb.query("UPDATE tasks SET created_at = $1 WHERE inputs->>'channel' = 'true'", [night]);
     expect((await channelPass(deps, later(night, 180))).making).toBeNull();
+  });
+
+  it("catches up by day after a missed night, only when the PC sits unused, a post is short and one a day", async () => {
+    await ctx.ownerDb.query("DELETE FROM channel_posts; UPDATE tasks SET inputs = inputs - 'channel'; UPDATE channel_settings SET auto_make = true, make_from = 4, make_to = 9, days = '{1,2,3,4,5,6,7}'");
+    const day = new Date(Date.now() + 86_400_000 * 3); day.setUTCHours(12, 0, 0, 0);
+    await owner("POST", "/topics", { topic: "Why naps help" });
+    away = false;
+    expect((await channelPass(deps, day)).making).toBeNull();
+    away = true;
+    expect((await channelPass(deps, day)).making).toBe("Why naps help");
+    await Promise.all([...ownRenders]);
+    await ctx.ownerDb.query("UPDATE tasks SET created_at = $1 WHERE inputs->>'channel' = 'true'", [day]);
+    await owner("POST", "/topics", { topic: "Why stairs beat lifts" });
+    expect((await channelPass(deps, later(day, 180))).making).toBeNull();  // one a day
+    away = false;
   });
 
   it("tells the owner when Buffer can't be used, and is quiet before it was ever set up", async () => {
