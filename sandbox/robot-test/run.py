@@ -1,7 +1,7 @@
 """One robot test shot in ComfyUI: Wan 2.2 VACE-Fun A14B (Apache-2.0), a depth guide film and one reference picture.
 
 python run.py --comfy http://127.0.0.1:8188 --depth <folder of frames> --ref <picture> --out robot_test
-Needs the ComfyUI-GGUF node. Uploads the inputs over ComfyUI's own API, queues one job and waits for it.
+Uploads the inputs over ComfyUI's own API, queues one job and waits for it.
 """
 import argparse, glob, io, json, os, time, urllib.request, uuid
 
@@ -12,8 +12,8 @@ p.add_argument("--ref", required=True)
 p.add_argument("--out", default="robot_test")
 p.add_argument("--clip", default="umt5_xxl_fp8_e4m3fn_scaled.safetensors")
 p.add_argument("--vae", default="wan_2.1_vae.safetensors")
-p.add_argument("--high", default="Wan2.2-VACE-Fun-A14B-high-noise-Q4_K_M.gguf")
-p.add_argument("--low", default="Wan2.2-VACE-Fun-A14B-low-noise-Q4_K_M.gguf")
+p.add_argument("--high", default="wan2.2_fun_vace_high_noise_14B_fp8_scaled.safetensors")
+p.add_argument("--low", default="wan2.2_fun_vace_low_noise_14B_fp8_scaled.safetensors")
 p.add_argument("--width", type=int, default=480)
 p.add_argument("--height", type=int, default=832)
 p.add_argument("--strength", type=float, default=1.0)
@@ -55,7 +55,7 @@ for i, f in enumerate(frames):
 g["vace"] = n("WanVaceToVideo", positive=["pos", 0], negative=["neg", 0], vae=["vae", 0], width=a.width, height=a.height,
               length=len(frames), batch_size=1, strength=a.strength, control_video=last, reference_image=["refs", 0])
 for k, unet, lora in (("h", a.high, "wan22_seko2_high.safetensors"), ("l", a.low, "wan22_seko2_low.safetensors")):
-    g[k + "0"] = n("UnetLoaderGGUF", unet_name=unet)
+    g[k + "0"] = n("UnetLoaderGGUF", unet_name=unet) if unet.endswith(".gguf") else n("UNETLoader", unet_name=unet, weight_dtype="default")
     g[k + "1"] = n("LoraLoaderModelOnly", model=[k + "0", 0], lora_name=lora, strength_model=1.0)
     g[k + "2"] = n("ModelSamplingSD3", model=[k + "1", 0], shift=5.0)
 s = dict(noise_seed=a.seed, steps=4, cfg=1.0, sampler_name="euler", scheduler="simple", positive=["vace", 0], negative=["vace", 1])
