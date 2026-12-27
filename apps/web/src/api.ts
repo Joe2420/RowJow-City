@@ -232,6 +232,11 @@ export interface TownAlert {
   id: string; level: "urgent" | "warn" | "info"; title: string; detail: string;
   open: { kind: "task"; id: string } | { kind: "agent"; id: string } | { kind: "department"; id: string } | { kind: "hall" } | { kind: "projects" } | { kind: "settings" };
 }
+/** Costs that come back every month or year, and what the Town must earn in a month to pay for itself. */
+export interface FixedCosts {
+  costs: { id: string; name: string; departmentId: string | null; amount: number; currency: "EUR" | "USD"; every: "month" | "year"; nextOn: string }[];
+  breakEven: { fixedEur: number; modelsEur: number; neededEur: number };
+}
 /** The Town at a glance, from its own records (apps/api/src/town-now.ts). */
 export interface TownNow {
   at: string;
@@ -426,6 +431,9 @@ export const api = {
   projectAction: (id: string, action: "approve" | "pause" | "resume" | "kill" | "validate", body: Record<string, unknown> = {}) => call<{ ok: boolean }>("POST", `/api/projects/${id}/${action}`, body),
   answerReinvest: (id: string, b: { accept: true; monthlyBudgetEur: number } | { accept: false }) => call<{ ok: true }>("POST", `/api/projects/${id}/reinvest`, b),
   pnl: (month?: string) => call<PnlReport>("GET", `/api/money/pnl${month ? `?month=${month}` : ""}`),
+  fixedCosts: () => call<FixedCosts>("GET", "/api/money/fixed"),
+  addFixedCost: (b: { name: string; departmentId: string | null; amount: number; currency: "EUR" | "USD"; every: "month" | "year"; firstOn: string }) => call<{ id: string; booked: number }>("POST", "/api/money/fixed", b),
+  endFixedCost: (id: string) => call("DELETE", `/api/money/fixed/${id}`),
   recordMoney: (e: MoneyEntryInput) => call("POST", "/api/money/entries", e),
   internalMoney: (e: InternalInput) => call("POST", "/api/money/internal", e),
   autopilot: () => call<AutopilotStatus>("GET", "/api/townhall-autopilot"),

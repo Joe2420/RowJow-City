@@ -5,6 +5,7 @@ import type { AppDeps } from "../app.js";
 import { recordAudit } from "../audit.js";
 import { requireOwner } from "../auth.js";
 import { withTransaction } from "../db.js";
+import { addFixedCost, endFixedCost, fixedCosts } from "../fixed-costs.js";
 import { departmentPnl, monthRange } from "../ledger.js";
 
 /**
@@ -46,6 +47,10 @@ const Internal = z.object({
   taskId: z.string().uuid().optional(),
 }).refine((e) => e.fromDepartmentId !== e.toDepartmentId, { message: "a department cannot pay itself", path: ["toDepartmentId"] });
 
+const Fixed = z.object({
+  name: z.string().trim().min(2).max(100), departmentId: z.string().uuid().nullable().default(null), amount: Amount,
+  currency: z.enum(["EUR", "USD"]).default("EUR"), every: z.enum(["month", "year"]), firstOn: z.string().date(),
+});
 const Reverse = z.object({ reason: z.string().trim().min(3).max(1000) });
 const Uuid = z.object({ id: z.string().uuid() });
 
@@ -65,6 +70,18 @@ export function moneyRoutes({ config, db }: AppDeps): FastifyPluginAsync {
       const q = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional() }).parse(req.query);
       const { from, to } = monthRange(q.month);
       return departmentPnl(db, from, to, config.USD_PER_EUR);
+    });
+
+    // Costs that come back every month or year; the Town books each on its day.
+    app.get("/money/fixed", async () => fixedCosts(db, config.USD_PER_EUR));
+    app.post("/money/fixed", async (req, reply) => {
+      const b = Fixed.parse(req.body);
+      const r = await withTransaction(db, (tx) => addFixedCost(tx, owner(req), b));
+      return "error" in r ? reply.code(r.code).send({ error: r.error }) : reply.code(201).send(r);
+    });
+    app.delete("/money/fixed/:id", async (req, reply) => {
+      const { id } = Uuid.parse(req.params);
+      return (await withTransaction(db, (tx) => endFixedCost(tx, owner(req), id))) ? { ok: true } : reply.code(404).send({ error: "not_found" });
     });
 
     app.get("/money/entries", async (req) => {
