@@ -150,7 +150,9 @@ async function buildAgenda(tx: pg.PoolClient, meetingId: string, since: Date, us
     if (done.length) lines.push(`Finished (${done.length}):`, ...done.map((x) => `- ${x.title}`));
     if (open.length) lines.push(`Open (${open.length}):`, ...open.map((x) => `- ${x.title} (${x.status.replace("_", " ")}${x.status === "ready" && !x.has_agent ? ", no agent in this department yet" : ""})`));
     if (blocked.length) lines.push(`Blocked (${blocked.length}):`, ...blocked.map((x) => `- ${x.title}${x.status_note ? `: ${x.status_note}` : ""}`));
-    const other = t.length - done.length - open.length - blocked.length;
+    const aside = t.filter((x) => x.status === "cancelled" && x.status_note);
+    if (aside.length) lines.push(`Set aside (${aside.length}), don't propose the same again unless it is made smaller or done another way:`, ...aside.map((x) => `- ${x.title}: ${x.status_note}`));
+    const other = t.length - done.length - open.length - blocked.length - aside.length;
     if (other) lines.push(`Other changes: ${other} (cancelled, rejected or archived).`);
     await add("department_report", d.name, lines.join("\n"), d.id);
   }
@@ -314,11 +316,11 @@ export async function decideProposal(
 }
 
 /** Moves a new ungated task to ready and assigns it to the department's specialist, if it has one. */
-export async function startTask(tx: pg.PoolClient, stopFile: string, taskId: string, departmentId: string, by: TownhallActor): Promise<string | null> {
+export async function startTask(tx: pg.PoolClient, stopFile: string, taskId: string, departmentId: string, by: TownhallActor, prefer: string[] = []): Promise<string | null> {
   const who = by.kind === "owner" ? { kind: "owner" as const } : { kind: "system" as const };
   const ready = await transitionTask(tx, stopFile, taskId, "ready", who, auditActor(by));
   const worker = await tx.query<{ id: string }>(
-    "SELECT id FROM agents WHERE department_id = $1 AND status = 'active' AND role = 'specialist' ORDER BY created_at LIMIT 1", [departmentId],
+    "SELECT id FROM agents WHERE department_id = $1 AND status = 'active' AND role = 'specialist' ORDER BY id = ANY($2::uuid[]) DESC, created_at LIMIT 1", [departmentId, prefer],
   );
   if (!ready.ok || !worker.rows[0]) return null;
   const assignedTo = worker.rows[0].id;

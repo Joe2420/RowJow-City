@@ -73,6 +73,14 @@ describe("task state machine", () => {
     expect(checkTransition(f({ from: "in_progress", to: "cancelled", actor: owner, stopped: true }))).toEqual({ ok: true });
   });
 
+  it("the system may send stuck work back or set it aside; only the owner takes cancelled work up again", () => {
+    const system = { kind: "system" as const };
+    expect(checkTransition(f({ from: "blocked", to: "ready", actor: system }))).toEqual({ ok: true });
+    expect(checkTransition(f({ from: "blocked", to: "cancelled", actor: system }))).toEqual({ ok: true });
+    expect(checkTransition(f({ from: "cancelled", to: "ready", actor: owner }))).toEqual({ ok: true });
+    expect(checkTransition(f({ from: "cancelled", to: "ready", actor: system }))).toEqual({ ok: false, reason: "not_allowed_for_actor" });
+  });
+
   it("every state is reachable from proposed", () => {
     const seen = new Set(["proposed"]); const q = ["proposed"];
     while (q.length) for (const n of allowedTransitions(q.shift() as never)) if (!seen.has(n)) { seen.add(n); q.push(n); }

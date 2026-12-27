@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 26 Dec 2026.
+Last updated: 27 Dec 2026.
 
 | Phase | State | Evidence / gate |
 | --- | --- | --- |
@@ -12,11 +12,15 @@ Last updated: 26 Dec 2026.
 | 5. Research and Strategy | Done, merged 14 Dec 2026 (PR 3) | Tool gateway, a LangGraph research worker and the Audit & Review step. First real task run on joe's PC. See "Phase 5 acceptance" below. Since then agents start on their own when a task is assigned (PR 5). |
 | 6. Townhall and audit | Done, merged 14 Dec 2026 (PR 5) | joe ran a real Townhall on his PC: it created follow-up tasks from completed reports. See "Phase 6 acceptance" below. |
 | 7. More departments | Done, merged 15 Dec 2026 (PRs 6, 7, 11, 14) | Software and Engineering, Video and Media, the Trading OS paper desk, and Finance and Operations. See "Phase 7 acceptance" and [DECISIONS](DECISIONS/) 0005 to 0008. |
-| 8. Economic operations | **In progress** | Ideas and projects with budgets and stop rules merged 17 Dec 2026 (PR 19), projects that need only a name merged 22 Dec (PR 27), the Town's own ideas and project steps merged 22 Dec (PR 28), agents that learn from sent-back work merged 22 Dec (PR 30), income per project and budget suggestions merged 22 Dec (PR 31), departments added in the console merged 22 Dec (PR 32). Instructions per agent, with versions, merged 25 Dec (PR 51). Results, rights and an own limit per agent merged 25 Dec (PR 52). A free check of paper trades merged 25 Dec (PR 53). What the Town knows merged 25 Dec (PR 55). Repeating tasks and tasks that wait merged 25 Dec (PR 56). The Town without a window merged 26 Dec (PR 60). The channel desk, the first real income route, merged the same day (PR 61). In review: agents go on where they stopped. |
+| 8. Economic operations | **In progress** | Ideas and projects with budgets and stop rules merged 17 Dec 2026 (PR 19), projects that need only a name merged 22 Dec (PR 27), the Town's own ideas and project steps merged 22 Dec (PR 28), agents that learn from sent-back work merged 22 Dec (PR 30), income per project and budget suggestions merged 22 Dec (PR 31), departments added in the console merged 22 Dec (PR 32). Instructions per agent, with versions, merged 25 Dec (PR 51). Results, rights and an own limit per agent merged 25 Dec (PR 52). A free check of paper trades merged 25 Dec (PR 53). What the Town knows merged 25 Dec (PR 55). Repeating tasks and tasks that wait merged 25 Dec (PR 56). The Town without a window merged 26 Dec (PR 60). The channel desk, the first real income route, merged the same day (PR 61). Agents go on where they stopped (PR 63), half-price answers (PR 65), learning from the videos' views (PR 67) and each agent's own memory (PR 68) merged 26 Dec. In review: a second try for stuck work. |
 | 9. Hardening and scale | In progress | Security review, load test, restore test, failure drills. |
 | Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8, PR 9: bots' demo trades as paper results and evidence) | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
 
-## Each agent has its own memory (in review)
+## Stuck work gets a second try by itself (in review)
+
+A blocked task no longer waits for joe and holds up its department. The Town tries it once more when the budget has room, one at a time, project and video work first. If that fails too, the Town's own work is set aside with its reason and joe's own task is left for him. No migration. See [DECISIONS/0038](DECISIONS/0038-second-try.md).
+
+## Each agent has its own memory (merged 26 Dec, PR 68)
 
 Every agent remembers what worked, what went wrong and what joe said about its work, and the Town looks there before the agent starts a task. Memories that keep going with sent-back work are dropped. The agent's window has a Memory tab. Migration `0057_agent_memory.sql`. See [DECISIONS/0037](DECISIONS/0037-agent-memory.md).
 

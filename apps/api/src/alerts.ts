@@ -1,6 +1,8 @@
 import type { Db } from "./db.js";
+import { BLOCKED_REASON_LIKE } from "./autopilot.js";
 import { betterBefore } from "./instructions.js";
 import { AUTOPILOT } from "./routes/townhall.js";
+import { nextFor, stuckTasks } from "./second-try.js";
 import { readStop } from "./stop.js";
 import { stuckWaits } from "./waits.js";
 
@@ -65,7 +67,7 @@ export async function townAlerts(db: Db, stopFile: string): Promise<Alert[]> {
 
   const waiting = (await db.query<{ n: number; last: string | null }>(
     `SELECT count(*)::int AS n, max(p.created_at)::text AS last FROM townhall_proposals p JOIN townhall_meetings m ON m.id = p.meeting_id
-      WHERE p.decision = 'pending' AND NOT (p.waiting_reason = ANY($2)) AND ((m.status = 'open' AND m.called_by <> $1) OR (m.status = 'closed' AND m.called_by = $1))`, [AUTOPILOT, QUEUED])).rows[0]!;
+      WHERE p.decision = 'pending' AND NOT (p.waiting_reason = ANY($2)) AND p.waiting_reason NOT LIKE $3 AND ((m.status = 'open' AND m.called_by <> $1) OR (m.status = 'closed' AND m.called_by = $1))`, [AUTOPILOT, QUEUED, BLOCKED_REASON_LIKE])).rows[0]!;
   if (waiting.n) out.push({ id: `townhall:${waiting.last}`, level: "warn", title: many(waiting.n, "A Townhall decision waits for you", "Townhall decisions wait for you"), detail: "The Townhall didn't decide this by itself.", open: { kind: "hall" } });
 
   let broke = false;
@@ -99,8 +101,9 @@ export async function townAlerts(db: Db, stopFile: string): Promise<Alert[]> {
     if (late) out.push({ id: `review-stuck:${late.id}:${late.n}`, level: "warn", title: many(late.n, "A report has waited over a day for the Auditor", "reports have waited over a day for the Auditor"), detail: `The oldest: ${late.title}`, open: { kind: "task", id: late.id } });
   }
 
-  const blocked = (await db.query<{ id: string; title: string; status_note: string; at: string }>(
-    "SELECT id, title, status_note, updated_at::text AS at FROM tasks WHERE status = 'blocked' ORDER BY updated_at DESC")).rows;
+  // Only what the Town doesn't solve by itself.
+  const autopilot = (await db.query<{ autopilot: boolean }>("SELECT autopilot FROM townhall_settings WHERE id")).rows[0]?.autopilot;
+  const blocked = (await stuckTasks(db)).filter((t) => !autopilot || ["owner", "new month"].includes(nextFor(t)));
   if (blocked.length > EACH) out.push({ id: `blocked:${blocked[0]!.at}`, level: "warn", title: `${blocked.length} tasks are blocked`, detail: `The latest: ${blocked[0]!.title}`, open: { kind: "task", id: blocked[0]!.id } });
   else for (const t of blocked) out.push({ id: `blocked:${t.id}:${t.at}`, level: "warn", title: `Blocked: ${t.title}`, detail: t.status_note || "No reason was given.", open: { kind: "task", id: t.id } });
 

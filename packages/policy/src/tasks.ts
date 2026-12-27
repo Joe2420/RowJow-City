@@ -26,15 +26,16 @@ const T: Record<TaskState, Partial<Record<TaskState, readonly Who[]>>> = {
   ready: { assigned: ["owner", "lead", "system"], cancelled: ["owner", "lead"] },
   assigned: { in_progress: ["assignee"], blocked: ["assignee", "lead"], ready: ["owner", "lead"], cancelled: ["owner", "lead"] },
   in_progress: { blocked: ["assignee", "lead"], review: ["assignee", "lead"], awaiting_approval: ["system"], cancelled: ["owner"] },
-  // The owner can send a blocked task back to "ready" to reassign or retry it.
-  blocked: { in_progress: ["assignee", "lead"], ready: ["owner", "lead"], cancelled: ["owner", "lead"] },
+  // The owner can send a blocked task back to "ready" to reassign or retry it. The system tries it once more by itself, or sets it aside (second-try.ts).
+  blocked: { in_progress: ["assignee", "lead"], ready: ["owner", "lead", "system"], cancelled: ["owner", "lead", "system"] },
   review: { approved: ["owner", "reviewer"], rejected: ["owner", "reviewer"], in_progress: ["owner", "reviewer"] },
   // The system completes approved work once the Townhall autopilot has discussed it (joe, 14 Dec 2026).
   // The owner can always overrule an accepted answer: send it back to be redone with notes, or reject it (joe, 15 Dec 2026).
   approved: { completed: ["owner", "lead", "system"], in_progress: ["owner"], rejected: ["owner"] },
   rejected: { ready: ["owner"], archived: ["owner"] },
   completed: { archived: ["owner"], in_progress: ["owner"], rejected: ["owner"] },
-  cancelled: { archived: ["owner"] },
+  // Work the Town set aside, or the owner cancelled, can be taken up again by the owner.
+  cancelled: { ready: ["owner"], archived: ["owner"] },
   archived: {},
 };
 

@@ -1,3 +1,4 @@
+import { secondTryNote } from "../second-try.js";
 import { ownerNotes } from "../task-notes.js";
 import { waitedResults } from "../waits.js";
 import { MAX_SAVED_BYTES, savedStep, saveStep } from "../saved-steps.js";
@@ -129,7 +130,7 @@ export async function taskFor(db: pg.PoolClient | Db, agentId: string, taskId: s
 
 /**
  * A task's own allowance: how many paid or outbound gateway calls it has made, and what its model
- * calls cost, since the owner last moved it. Past either limit the call is refused, so a task that
+ * calls cost, since the owner last moved it or the Town gave it a second try. Past either limit the call is refused, so a task that
  * keeps going round (a review that never passes, a step that keeps failing) stops and waits for
  * the owner instead of spending the month's budget. Asking while the model provider is down doesn't count.
  */
@@ -137,7 +138,8 @@ export async function taskAllowance(db: pg.PoolClient | Db, taskId: string, limi
   const r = await db.query<{ calls: number; usd: string }>(
     `WITH since AS (
        SELECT COALESCE(max(occurred_at), '-infinity'::timestamptz) AS at FROM audit_events
-        WHERE target_type = 'task' AND target_id = $1 AND action = 'task.transition' AND actor_type = 'owner' AND outcome = 'succeeded')
+        WHERE target_type = 'task' AND target_id = $1 AND outcome = 'succeeded'
+          AND ((action = 'task.transition' AND actor_type = 'owner') OR action = 'task.second_try'))
      SELECT (SELECT count(*)::int FROM audit_events, since
               WHERE target_type = 'task' AND target_id = $1 AND occurred_at > since.at
                 AND action IN ('gateway.model.invoke', 'gateway.web.search', 'gateway.web.fetch') AND outcome IN ('succeeded', 'failed')
@@ -582,7 +584,7 @@ export function gatewayRoutes({ config, db, model, local, clock, search, fetchPa
       const fb = await db.query<{ reviewer_outcome: unknown }>("SELECT reviewer_outcome FROM tasks WHERE id = $1", [id]);
       // The built-in departments' agents know their job; a department the owner made has to be explained.
       const d = (await db.query<{ name: string; purpose: string; success_metrics: string[]; operating_rules: string }>("SELECT name, purpose, success_metrics, operating_rules FROM departments WHERE id = $1", [task.department_id])).rows[0]!;
-      return { ...(BUILT_IN.has(d.name) ? {} : { department: { name: d.name, purpose: brief(d) } }), id: task.id, title: task.title, purpose: `${task.purpose ?? ""}${await ownerNotes(db, id)}${await waitedResults(db, id)}`, acceptanceCriteria: task.acceptance_criteria, status: task.status, reviewing: on.reviewing, reviewerOutcome: fb.rows[0]?.reviewer_outcome ?? null };
+      return { ...(BUILT_IN.has(d.name) ? {} : { department: { name: d.name, purpose: brief(d) } }), id: task.id, title: task.title, purpose: `${task.purpose ?? ""}${await ownerNotes(db, id)}${await waitedResults(db, id)}${await secondTryNote(db, id)}`, acceptanceCriteria: task.acceptance_criteria, status: task.status, reviewing: on.reviewing, reviewerOutcome: fb.rows[0]?.reviewer_outcome ?? null };
     });
 
     // What the Town already found out on this subject, so the agent looks for what is still missing.

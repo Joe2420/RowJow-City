@@ -35,6 +35,8 @@ export interface Task {
   assignees: string[]; priority: number; risk_level: string; required_gates: string[];
   reviewer_outcome: { verdict: string; notes?: string } | null; updated_at: string;
   status_note?: string;
+  /** Set once the Town tried stuck work a second time by itself. */
+  inputs?: { secondTry?: { why: string } };
   /** Tasks this one waits for, and whether it starts by itself once they are accepted. */
   dependencies?: string[]; start_when_ready?: boolean;
 }
@@ -61,6 +63,8 @@ export interface TaskDetail {
   task: Task & { purpose?: string | null; reviewed_by?: string | null };
   waitsFor?: { id: string; title: string; state: "done" | "stopped" | "waiting" }[];
   /** Where the agent goes on when the task was cut off. */
+  /** For a blocked task: who goes on with it, in plain words. */
+  stuck?: { next: "town" | "new month" | "owner"; text: string } | null;
   savedStep?: { step: string; savedAt: string } | null;
   /** What each agent on it looked up in its own memory before starting. */
   memory?: { agentId: string; agent: string; checkedAt: string; found: { kind: "works" | "avoid"; text: string }[] }[];

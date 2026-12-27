@@ -1,3 +1,4 @@
+import { stuckView } from "../second-try.js";
 import { dropStep, savedStep } from "../saved-steps.js";
 import { ownerGatesAtStart } from "../start-gates.js";
 import { actionPayloadHash, checkPolicy, checkTransition, GATES, TASK_STATES, type GateId, type TaskActor, type TaskState } from "@rowjow/policy";
@@ -161,7 +162,8 @@ async function transition(
   if (to === "review") await tx.query("UPDATE tasks SET reviewer_outcome = NULL, reviewed_by = NULL WHERE id = $1", [taskId]);
   // Handed in, or over: the agent's saved step has done its job.
   if (["review", "approved", "completed", "rejected", "cancelled", "archived"].includes(to)) await dropStep(tx, taskId);
-  const statusNote = to === "blocked" ? (note ?? "").slice(0, 500) : "";
+  // Why it stopped: shown on the task, and on work that was set aside.
+  const statusNote = to === "blocked" || (to === "cancelled" && who.kind === "system") ? (note ?? "").slice(0, 500) : "";
   await tx.query("UPDATE tasks SET status = $2, status_note = $3, start_when_ready = false, updated_at = now() WHERE id = $1", [taskId, to, statusNote]);
   await recordAudit(tx, { ...actorAudit, action: "task.transition", targetType: "task", targetId: taskId, args: { from: task.status, to, review: reviewerOutcome ?? undefined, note: statusNote || undefined }, outcome: "succeeded" });
   return { ok: true, from: task.status, to };
@@ -198,7 +200,7 @@ export function taskRoutes({ config, db }: AppDeps): FastifyPluginAsync {
       const sources = await db.query("SELECT id, url, final_url, title, length(content) AS chars, fetched_at FROM task_sources WHERE task_id = $1 ORDER BY fetched_at", [id]);
       const cost = await db.query<{ usd: string; calls: string }>("SELECT COALESCE(sum(amount), 0) AS usd, count(*) AS calls FROM cost_entries WHERE task_id = $1 AND kind = 'actual' AND currency = 'USD'", [id]);
       const saved = await savedStep(db, id);
-      return { task: t.rows[0], waitsFor: await waitsFor(db, id), memory: await memoryOfTask(db, id), savedStep: saved ? { step: saved.step, savedAt: saved.savedAt } : null, report: report.rows[0] ?? null, sources: sources.rows, cost: { usd: Number(cost.rows[0]!.usd), modelCalls: Number(cost.rows[0]!.calls) } };
+      return { task: t.rows[0], waitsFor: await waitsFor(db, id), stuck: await stuckView(db, id), memory: await memoryOfTask(db, id), savedStep: saved ? { step: saved.step, savedAt: saved.savedAt } : null, report: report.rows[0] ?? null, sources: sources.rows, cost: { usd: Number(cost.rows[0]!.usd), modelCalls: Number(cost.rows[0]!.calls) } };
     });
 
     // Spend this month against every budget, plus the most expensive tasks.
