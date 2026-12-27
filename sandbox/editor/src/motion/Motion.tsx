@@ -14,6 +14,8 @@ export interface MotionShot {
   char: { dir: string; n: number; fps: number }; x: number; y: number; w: number; h: number;
   face: [number, number]; punches: Array<{ at: number; zoom: number; big?: boolean }>; props: MotionProp[];
   ring?: { x: number; y: number; r: number; at: number }; dim?: number; tense?: number;
+  /** Real movement (actions.py): a clip of the character inside the set, shown full frame instead of the cut-out over the backdrop. */
+  film?: { dir: string; n: number; fps: number };
 }
 export interface MotionCaption { start: number; end: number; words: Array<{ text: string; at: number; key: number }> }
 export interface MotionProps { fps: number; width: number; height: number; frames: number; captionY: number; palettes: Array<{ accent: string; accent2: string; dark: string; pop?: string }>; shots: MotionShot[]; captions: MotionCaption[] }
@@ -75,6 +77,24 @@ function Shot({ s, pal, first }: { s: MotionShot; pal: MotionProps["palettes"][n
   const i = s.char.n === 1 ? 0 : saw <= span ? saw : 2 * span - saw;
   const breath = Math.sin((frame / 30) * 2.1), enter = first ? 1 : spring({ frame: t, fps: 30, config: { damping: 15, stiffness: 170 } });
   const dim = s.dim !== undefined ? interpolate(frame, [s.dim, s.dim + 3], [0, 1], clamp) : 0;
+  if (s.film) {
+    // The clip spans the whole shot; the strong words still punch in, but softer, because the picture already moves.
+    const f = Math.min(s.film.n - 1, Math.floor((t * s.film.n) / Math.max(1, s.end - s.start)));
+    const soft = 1 + (zoom - 1) * 0.6;
+    return (
+      <AbsoluteFill>
+        <AbsoluteFill style={{ transformOrigin: "50% 45%", transform: `translate(${Math.sin(hit * 2.7) * shake * 0.6}px, ${Math.cos(hit * 3.4) * shake * 0.6}px) scale(${soft})` }}>
+          <Img src={pic(s.film.dir, f)} style={{ width: 1080, height: 1920, objectFit: "cover" }} />
+        </AbsoluteFill>
+        <AbsoluteFill style={{ backgroundColor: "#050716", opacity: dim * 0.55 }} />
+        {hit >= 0 ? <Burst t={hit} x={540} y={760} color={pal.pop ?? pal.accent} /> : null}
+        <AbsoluteFill style={{ ...layer(0.7), filter: "brightness(0.62)" }}>{s.props.filter((p) => p.layer === "back").map((p) => <Prop key={p.id} p={p} />)}</AbsoluteFill>
+        <AbsoluteFill style={layer(0.4)}>{s.props.filter((p) => p.layer === "front").map((p) => <Prop key={p.id} p={p} />)}</AbsoluteFill>
+        <Dust color={pal.accent2} seed={s.scene + 9} count={5} big={26} />
+        <AbsoluteFill style={{ background: `linear-gradient(180deg, transparent 66%, ${pal.dark}b8 77%, ${pal.dark}f5 92%)` }} />
+      </AbsoluteFill>
+    );
+  }
   return (
     <AbsoluteFill>
       <AbsoluteFill style={layer(0.5)}>

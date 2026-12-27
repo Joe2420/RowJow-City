@@ -1,0 +1,72 @@
+"""Shots with real movement (joe, 27 Dec 2026: "include real movements", not a character that only shakes).
+
+A shot in the plan can carry "action": the character is drawn inside the scene's set, already in the moment
+("start"), and Wan 2.2 5B (FastWan LoRA, Apache-2.0) animates the whole picture: the character walks, turns,
+picks something up, and the camera moves with it. The editor shows that clip full frame instead of the
+cut-out over the moving backdrop. Captions, props and sounds stay as they are.
+
+  "action": {"start": "He stands in the open round front door, one foot on the step, holding his shoes.",
+             "move": "He steps out of the door and walks toward the camera, swinging his arms.",
+             "camera": "The camera slowly pulls back.", "seed": 3}
+"""
+import io, json, os
+import numpy as np
+from PIL import Image
+from common import FPS, comfy_run, comfy_upload, wan, zimage
+from pictures import FILM
+
+W, H, CLIP_FPS = 544, 960, 24  # multiples of 32; bigger than this hung the decode on the 6 GB card
+MOST = 73  # about 3 seconds, the longest the card handles in one go; a longer shot slows the clip a little, never loops it
+
+
+def picture_prompt(char, s, a):
+    place = s["set_prompt"].replace("A scene, nobody in it, no text: ", "").replace("Nobody is there", "")
+    return (f"{a.get('framing', 'Medium-wide shot, the whole body in view, eye level')}, vertical 9:16. {char['look']}, in this place: {place} "
+            f"{a['start']} Both eyes open and bright, a clear lively face. {s.get('light', '')} No text, no letters. {FILM}, depth of field.")
+
+
+def move_prompt(char, a):
+    return (f"{char['name']}, the same cartoon character in every frame: {a['move']} {a.get('camera', 'The camera follows smoothly.')} "
+            "Natural, confident, full-body movement with weight and follow-through, smooth high quality 3D animated feature film, the same face, colours and clothes from the first to the last frame.")
+
+
+def length(seconds):
+    """Wan wants 4k+1 frames: enough for the shot at 24 a second, at most MOST."""
+    n = min(MOST, max(33, round(seconds * CLIP_FPS)))
+    return n - (n - 1) % 4
+
+
+def shot_seconds(plan, voice, i):
+    from film import clock
+    at = clock(voice); s = plan["shots"][i]
+    a = at(s["scene"], s["at"]) if i else 0
+    nxt = plan["shots"][i + 1] if i + 1 < len(plan["shots"]) else None
+    b = at(nxt["scene"], nxt["at"]) if nxt else voice["seconds"]
+    return max(0.5, b - a)
+
+
+def make(plan, voice, job, redo=False):
+    """public/action/<shot>/0000.webp ... for every shot with an "action". Returns {shot index: {"dir", "n", "fps"}}."""
+    char, sets, out = plan["character"], plan["sets"], {}
+    for i, s in enumerate(plan["shots"]):
+        a = s.get("action")
+        if not a: continue
+        d = os.path.join(job, "public", "action", str(i + 1)); done = os.path.join(d, "done.json")
+        if os.path.exists(done) and not redo: out[i] = json.load(open(done)); continue
+        os.makedirs(d, exist_ok=True)
+        pic = os.path.join(job, f"action_{i + 1}.png")
+        if redo or not os.path.exists(pic):
+            raw = comfy_run(zimage(picture_prompt(char, sets[s["scene"]], a), 864, 1536, a.get("seed", 3)))[0]
+            Image.open(io.BytesIO(raw)).convert("RGB").resize((W, H), Image.LANCZOS).save(pic)
+        src = Image.open(pic).convert("RGB"); buf = io.BytesIO(); src.save(buf, "PNG")
+        n = length(shot_seconds(plan, voice, i))
+        raw = comfy_run(wan(comfy_upload(buf.getvalue(), f"action_{i + 1}.png"), move_prompt(char, a), W, H, n, a.get("seed", 3), a.get("steps", 4)))
+        first = np.asarray(src, np.float32); m0, s0 = first.mean((0, 1)), first.std((0, 1))
+        for k, b in enumerate(raw):  # the few-step model adds contrast after the first frame: keep the drawn colours
+            x = np.asarray(Image.open(io.BytesIO(b)).convert("RGB"), np.float32)
+            x = (x - x.mean((0, 1))) * (s0 / np.maximum(x.std((0, 1)), 1)) + m0
+            Image.fromarray(np.clip(x, 0, 255).astype(np.uint8)).save(os.path.join(d, f"{k:04d}.webp"), "WEBP", quality=93, method=1)
+        out[i] = {"dir": f"action/{i + 1}", "n": len(raw), "fps": CLIP_FPS}
+        json.dump(out[i], open(done, "w"))
+        print(f"  shot {i + 1}: {len(raw)} frames of real movement", flush=True)
+    return out

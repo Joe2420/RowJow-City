@@ -55,6 +55,7 @@ class Times:
         json.dump(self.rows, open(self.path, "w", encoding="utf8"), indent=1)
         print(f"< {name}: {self.rows[name]} s", flush=True)
         return out
+        return out
 
 
 # ---- ComfyUI ----

@@ -1,0 +1,9 @@
+{
+  "about": "First real-movement test (joe, 27 Dec 2026): Walk It Off with Rex, the same voice and pictures as 20-WALK-REX, three shots with real movement and the captions 160 px higher. Merge into the job's plan.json: caption_y at the top, each action into shots[<number - 1>].",
+  "caption_y": 1330,
+  "actions": {
+    "2": {"start": "He is half lying on the big soft fur-covered couch, propped on one elbow, mid-yawn, eyelids heavy.", "move": "He gives a huge slow yawn, stretches both arms, and sinks deeper into the soft couch as the cushions puff up around him.", "camera": "The camera slowly pushes in.", "seed": 3},
+    "4": {"start": "He stands in the open round wooden front door, one foot on the step, wearing plain sneakers, smiling.", "move": "He steps out through the round door and walks briskly toward the camera, arms swinging, full of energy.", "camera": "The camera slowly pulls back as he comes closer.", "seed": 3},
+    "6": {"start": "He walks along the sunny village path toward the camera, mid-stride, smiling, light on his feet.", "move": "He walks toward the camera with a bouncy, light step, arms swinging, then does a small happy hop.", "camera": "The camera tracks back smoothly in front of him.", "seed": 3}
+  }
+}
