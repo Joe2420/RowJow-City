@@ -1,0 +1,114 @@
+[
+{
+"name": "S11P_2",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the two black iron machines, add no other creatures and no people; everything on them is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. The smaller machine on the right shoots in low and fast toward the bigger one, dust streaks behind it, nothing has touched yet, no sparks. Both heads and all legs stay clearly visible. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs3/S11P.png"
+],
+"mp": [
+0.9
+],
+"seed": 2,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S11Q_2",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the two black iron machines, add no other creatures and no people; everything on them is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. The smaller machine's jaws slam into the big machine's front leg: a burst of white-hot sparks to the left, torn iron plates and bolts flying, the big machine buckles, floor slabs breaking. Both heads and all legs stay clearly visible. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs3/S11Q.png"
+],
+"mp": [
+0.9
+],
+"seed": 2,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S06P_2",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the two black iron machines, add no other creatures and no people; everything on them is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. Tense stand-off, hot steam from the left machine's nose, low fog, embers drifting. Both heads and all legs stay clearly visible. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs3/S06P.png"
+],
+"mp": [
+0.9
+],
+"seed": 2,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S06Q_2",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the two black iron machines, add no other creatures and no people; everything on them is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. Tense stand-off, both machines have lowered themselves to attack, hot steam from both mouths, low fog, embers drifting. Both heads and all legs stay clearly visible. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs3/S06Q.png"
+],
+"mp": [
+0.9
+],
+"seed": 2,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S11P_3",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the two black iron machines, add no other creatures and no people; everything on them is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. The smaller machine on the right shoots in low and fast toward the bigger one, dust streaks behind it, nothing has touched yet, no sparks. Both heads and all legs stay clearly visible. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs3/S11P.png"
+],
+"mp": [
+0.9
+],
+"seed": 3,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S11Q_3",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the two black iron machines, add no other creatures and no people; everything on them is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. The smaller machine's jaws slam into the big machine's front leg: a burst of white-hot sparks to the left, torn iron plates and bolts flying, the big machine buckles, floor slabs breaking. Both heads and all legs stay clearly visible. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs3/S11Q.png"
+],
+"mp": [
+0.9
+],
+"seed": 3,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S06P_3",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the two black iron machines, add no other creatures and no people; everything on them is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. Tense stand-off, hot steam from the left machine's nose, low fog, embers drifting. Both heads and all legs stay clearly visible. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs3/S06P.png"
+],
+"mp": [
+0.9
+],
+"seed": 3,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S06Q_3",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the two black iron machines, add no other creatures and no people; everything on them is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. Tense stand-off, both machines have lowered themselves to attack, hot steam from both mouths, low fog, embers drifting. Both heads and all legs stay clearly visible. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs3/S06Q.png"
+],
+"mp": [
+0.9
+],
+"seed": 3,
+"w": 864,
+"h": 1536,
+"steps": 4
+}
+]
