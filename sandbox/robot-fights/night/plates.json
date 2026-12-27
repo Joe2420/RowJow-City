@@ -1,0 +1,170 @@
+[
+{
+"name": "PL_long_1",
+"prompt": "The arena of the picture seen from a completely different camera position: lens almost touching the floor, 24mm, looking down the long axis of the hall, huge cracked slabs in the foreground, the floodlight low on the right behind smoke, a row of steel columns running away on the left. Same place, same look: a dark ruined industrial hall at night, wet cracked concrete, rusted steel, hanging chains, cold blue-white floodlight through thin smoke, small warm fires. Live-action film still, dark exposure, hard rim light, film grain. Completely empty: no people, no animals, no machines, no text.",
+"refs": [
+"refs/arena.png"
+],
+"mp": [
+0.3
+],
+"seed": 1,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "PL_long_2",
+"prompt": "The arena of the picture seen from a completely different camera position: lens almost touching the floor, 24mm, looking down the long axis of the hall, huge cracked slabs in the foreground, the floodlight low on the right behind smoke, a row of steel columns running away on the left. Same place, same look: a dark ruined industrial hall at night, wet cracked concrete, rusted steel, hanging chains, cold blue-white floodlight through thin smoke, small warm fires. Live-action film still, dark exposure, hard rim light, film grain. Completely empty: no people, no animals, no machines, no text.",
+"refs": [
+"refs/arena.png"
+],
+"mp": [
+0.3
+],
+"seed": 2,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "PL_wall_1",
+"prompt": "The arena of the picture seen from a completely different camera position: side view at head height toward the high brick side wall with broken factory windows, moonlight and floodlight beams falling through the windows from the left, fallen girders and a burning oil barrel at the foot of the wall. Same place, same look: a dark ruined industrial hall at night, wet cracked concrete, rusted steel, hanging chains, cold blue-white floodlight through thin smoke, small warm fires. Live-action film still, dark exposure, hard rim light, film grain. Completely empty: no people, no animals, no machines, no text.",
+"refs": [
+"refs/arena.png"
+],
+"mp": [
+0.3
+],
+"seed": 1,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "PL_wall_2",
+"prompt": "The arena of the picture seen from a completely different camera position: side view at head height toward the high brick side wall with broken factory windows, moonlight and floodlight beams falling through the windows from the left, fallen girders and a burning oil barrel at the foot of the wall. Same place, same look: a dark ruined industrial hall at night, wet cracked concrete, rusted steel, hanging chains, cold blue-white floodlight through thin smoke, small warm fires. Live-action film still, dark exposure, hard rim light, film grain. Completely empty: no people, no animals, no machines, no text.",
+"refs": [
+"refs/arena.png"
+],
+"mp": [
+0.3
+],
+"seed": 2,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "PL_up_1",
+"prompt": "The arena of the picture seen from a completely different camera position: from the floor looking steeply up at the broken roof, a big round floodlight high in the smoke like a moon, crossing steel girders, hanging chains, embers drifting, only a thin strip of rubble at the bottom edge. Same place, same look: a dark ruined industrial hall at night, wet cracked concrete, rusted steel, hanging chains, cold blue-white floodlight through thin smoke, small warm fires. Live-action film still, dark exposure, hard rim light, film grain. Completely empty: no people, no animals, no machines, no text.",
+"refs": [
+"refs/arena.png"
+],
+"mp": [
+0.3
+],
+"seed": 1,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "PL_up_2",
+"prompt": "The arena of the picture seen from a completely different camera position: from the floor looking steeply up at the broken roof, a big round floodlight high in the smoke like a moon, crossing steel girders, hanging chains, embers drifting, only a thin strip of rubble at the bottom edge. Same place, same look: a dark ruined industrial hall at night, wet cracked concrete, rusted steel, hanging chains, cold blue-white floodlight through thin smoke, small warm fires. Live-action film still, dark exposure, hard rim light, film grain. Completely empty: no people, no animals, no machines, no text.",
+"refs": [
+"refs/arena.png"
+],
+"mp": [
+0.3
+],
+"seed": 2,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "PL_down_1",
+"prompt": "The arena of the picture seen from a completely different camera position: from a high crane looking steeply down on the wet cracked concrete floor, no ceiling, no horizon, chains hanging into the frame, a pool of cold light in the middle and firelight from the left edge. Same place, same look: a dark ruined industrial hall at night, wet cracked concrete, rusted steel, hanging chains, cold blue-white floodlight through thin smoke, small warm fires. Live-action film still, dark exposure, hard rim light, film grain. Completely empty: no people, no animals, no machines, no text.",
+"refs": [
+"refs/arena.png"
+],
+"mp": [
+0.3
+],
+"seed": 1,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "PL_down_2",
+"prompt": "The arena of the picture seen from a completely different camera position: from a high crane looking steeply down on the wet cracked concrete floor, no ceiling, no horizon, chains hanging into the frame, a pool of cold light in the middle and firelight from the left edge. Same place, same look: a dark ruined industrial hall at night, wet cracked concrete, rusted steel, hanging chains, cold blue-white floodlight through thin smoke, small warm fires. Live-action film still, dark exposure, hard rim light, film grain. Completely empty: no people, no animals, no machines, no text.",
+"refs": [
+"refs/arena.png"
+],
+"mp": [
+0.3
+],
+"seed": 2,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "PL_wreck_1",
+"prompt": "The arena of the picture seen from a completely different camera position: wide shot from low behind dark out-of-focus wreckage in the foreground, across a big open floor, two floodlights far apart in the back, thick low fog, collapsed crane on the right. Same place, same look: a dark ruined industrial hall at night, wet cracked concrete, rusted steel, hanging chains, cold blue-white floodlight through thin smoke, small warm fires. Live-action film still, dark exposure, hard rim light, film grain. Completely empty: no people, no animals, no machines, no text.",
+"refs": [
+"refs/arena.png"
+],
+"mp": [
+0.3
+],
+"seed": 1,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "PL_wreck_2",
+"prompt": "The arena of the picture seen from a completely different camera position: wide shot from low behind dark out-of-focus wreckage in the foreground, across a big open floor, two floodlights far apart in the back, thick low fog, collapsed crane on the right. Same place, same look: a dark ruined industrial hall at night, wet cracked concrete, rusted steel, hanging chains, cold blue-white floodlight through thin smoke, small warm fires. Live-action film still, dark exposure, hard rim light, film grain. Completely empty: no people, no animals, no machines, no text.",
+"refs": [
+"refs/arena.png"
+],
+"mp": [
+0.3
+],
+"seed": 2,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "PL_fire_1",
+"prompt": "The arena of the picture seen from a completely different camera position: the opposite end of the hall, a big fire burning behind a collapsed steel frame fills the back with orange light and black smoke, cold blue light only from the upper right edge, wet floor reflecting the fire. Same place, same look: a dark ruined industrial hall at night, wet cracked concrete, rusted steel, hanging chains, cold blue-white floodlight through thin smoke, small warm fires. Live-action film still, dark exposure, hard rim light, film grain. Completely empty: no people, no animals, no machines, no text.",
+"refs": [
+"refs/arena.png"
+],
+"mp": [
+0.3
+],
+"seed": 1,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "PL_fire_2",
+"prompt": "The arena of the picture seen from a completely different camera position: the opposite end of the hall, a big fire burning behind a collapsed steel frame fills the back with orange light and black smoke, cold blue light only from the upper right edge, wet floor reflecting the fire. Same place, same look: a dark ruined industrial hall at night, wet cracked concrete, rusted steel, hanging chains, cold blue-white floodlight through thin smoke, small warm fires. Live-action film still, dark exposure, hard rim light, film grain. Completely empty: no people, no animals, no machines, no text.",
+"refs": [
+"refs/arena.png"
+],
+"mp": [
+0.3
+],
+"seed": 2,
+"w": 864,
+"h": 1536,
+"steps": 4
+}
+]
