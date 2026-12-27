@@ -1,0 +1,58 @@
+[
+{
+"name": "S14P_2",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the black iron machine, add no other creatures and no people; everything on it is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. The machine falls through the air on its back, legs up, nothing has touched yet, rim light from the fire behind. The head and all four legs stay clearly visible. Dark exposure, deep blacks, big fire behind. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs3/S14P.png"
+],
+"mp": [
+0.9
+],
+"seed": 2,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S14Q_2",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the black iron machine, add no other creatures and no people; everything on it is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. The machine has smashed onto the floor on its back, legs up: the concrete slabs under it shatter and tilt up, a thick ring of dust and rubble bursts outward, sparks under its spine. The head and all four legs stay clearly visible. Dark exposure, deep blacks, big fire behind. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs3/S14Q.png"
+],
+"mp": [
+0.9
+],
+"seed": 2,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S14P_3",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the black iron machine, add no other creatures and no people; everything on it is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. The machine falls through the air on its back, legs up, nothing has touched yet, rim light from the fire behind. The head and all four legs stay clearly visible. Dark exposure, deep blacks, big fire behind. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs3/S14P.png"
+],
+"mp": [
+0.9
+],
+"seed": 3,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S14Q_3",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the black iron machine, add no other creatures and no people; everything on it is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. The machine has smashed onto the floor on its back, legs up: the concrete slabs under it shatter and tilt up, a thick ring of dust and rubble bursts outward, sparks under its spine. The head and all four legs stay clearly visible. Dark exposure, deep blacks, big fire behind. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs3/S14Q.png"
+],
+"mp": [
+0.9
+],
+"seed": 3,
+"w": 864,
+"h": 1536,
+"steps": 4
+}
+]
