@@ -1,0 +1,35 @@
+[
+ {
+  "name": "R-13a",
+  "first": "frames2/S13D.png",
+  "last": "frames2/S13_hit.png",
+  "prompt": "Photorealistic live-action blockbuster film shot, handheld camera, violent fast action, strong motion blur. A giant four-legged robotic wolf of scratched black steel plates with a spiked back, steel fangs and claws and red light glowing in its neck flies through the air with its claws forward while a colossal four-legged robotic rhinoceros, a war-worn machine of riveted hammered black steel plates with spikes along its back, fire behind gaps in its ribs, steel cables at its neck, a red-hot front horn and orange eyes below drives its horn up; the horn strikes the wolf's belly with a white-hot flash, a fan of sparks and flying steel plates. Machines weighing many tons. Cold floodlight beam through smoke behind, orange firelight at the sides, wet broken concrete, deep shadows, sharp metal reflections, film grain.",
+  "frames": 17,
+  "seed": 12
+ },
+ {
+  "name": "R-08",
+  "first": "frames2/S08D.png",
+  "last": "frames2/S08_hit.png",
+  "prompt": "Photorealistic live-action blockbuster film shot, handheld camera, violent fast action, strong motion blur. A giant four-legged robotic wolf of scratched black steel plates with a spiked back, steel fangs and claws and red light glowing in its neck drops out of the air onto the shoulder of a colossal four-legged robotic rhinoceros, a war-worn machine of riveted hammered black steel plates with spikes along its back, fire behind gaps in its ribs, steel cables at its neck, a red-hot front horn and orange eyes and rakes its claws down the armour, glowing cuts, a burst of white-hot sparks toward the camera, the rhinoceros staggers. Machines weighing many tons. Cold floodlight beam through smoke behind, orange firelight at the sides, wet broken concrete, deep shadows, sharp metal reflections, film grain.",
+  "frames": 17,
+  "seed": 14
+ },
+ {
+  "name": "R-13b",
+  "first": "frames2/S13_hit.png",
+  "last": "frames2/S13E.png",
+  "prompt": "Photorealistic live-action blockbuster film shot, handheld camera, violent fast action, strong motion blur. A colossal four-legged robotic rhinoceros, a war-worn machine of riveted hammered black steel plates with spikes along its back, fire behind gaps in its ribs, steel cables at its neck, a red-hot front horn and orange eyes drives its horn up and flips a giant four-legged robotic wolf of scratched black steel plates with a spiked back, steel fangs and claws and red light glowing in its neck high into the air, it tumbles over backwards, torn plates, bolts and sparks spinning outward, the wolf's legs and tail whipping, a dust ring racing over the floor. Machines weighing many tons. Cold floodlight beam through smoke behind, orange firelight at the sides, wet broken concrete, deep shadows, sharp metal reflections, film grain.",
+  "frames": 25,
+  "seed": 13
+ },
+ {
+  "name": "R-13a-l8",
+  "first": "frames2/S13D.png",
+  "last": "frames2/S13_hit.png",
+  "prompt": "Photorealistic live-action blockbuster film shot, handheld camera, violent fast action, strong motion blur. A giant four-legged robotic wolf of scratched black steel plates with a spiked back, steel fangs and claws and red light glowing in its neck flies through the air with its claws forward while a colossal four-legged robotic rhinoceros, a war-worn machine of riveted hammered black steel plates with spikes along its back, fire behind gaps in its ribs, steel cables at its neck, a red-hot front horn and orange eyes below drives its horn up; the horn strikes the wolf's belly with a white-hot flash, a fan of sparks and flying steel plates. Machines weighing many tons. Cold floodlight beam through smoke behind, orange firelight at the sides, wet broken concrete, deep shadows, sharp metal reflections, film grain.",
+  "frames": 17,
+  "seed": 12,
+  "lora_high": 0.8
+ }
+]
