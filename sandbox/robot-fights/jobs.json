@@ -1,0 +1,467 @@
+[
+ {
+  "name": "S07_charge_1",
+  "prompt": "24mm lens half a metre above the floor, racing backwards just ahead: the mechanical rhinoceros from image 1 gallops straight at the lens, horn lowered at the viewer, both front legs off the ground, body stretched, concrete slabs exploding up behind the hooves, floor and background streaked with motion blur, camera tilted. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png"
+  ],
+  "seed": 1,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S08_claw_rake_1",
+  "prompt": "35mm lens, side on: the mechanical wolf from image 2 is in mid-air alongside the mechanical rhinoceros from image 1, raking its front claws down the rhino's shoulder, a thick armour plate peels off, jet of white sparks and hydraulic mist, the rhino buckles sideways. Two clearly separate machines. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png",
+   "wolf.png"
+  ],
+  "seed": 1,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S13_collision_1",
+  "prompt": "35mm lens, low side view, slow motion: the mechanical rhinoceros from image 1 on the left drives its horn up under the chest of the mechanical wolf from image 2 leaping from the right, the wolf's chest armour bends and splits, its legs are flung out, metal shards and a shock ring of dust, the white flash of impact lights the undersides of both. Two clearly separate machines. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png",
+   "wolf.png"
+  ],
+  "seed": 1,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S11_flash_strike_1",
+  "prompt": "18mm lens right behind its shoulder: the mechanical wolf from image 1 dashes forward at impossible speed in a zigzag, body smeared by motion blur, red light trails from its eyes drawn through the smoke behind it, claws tearing sparks from the floor. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "wolf.png"
+  ],
+  "seed": 1,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S12_full_charge_1",
+  "prompt": "85mm lens, low three-quarter close view: the mechanical rhinoceros from image 1 rising from one knee, armour plates on neck and shoulders sliding open, white-hot reactor and spinning gears inside, horn glowing blue-white with thin electric arcs, exhaust blasting from vents, small stones lifting off the floor. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png"
+  ],
+  "seed": 1,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S05_wolf_howl_1",
+  "prompt": "35mm lens, one metre high: the mechanical wolf from image 1 throws its head back and howls, jaws wide, blade plates along its spine snapping upright with red heat between them, steam bursting from its neck. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "wolf.png"
+  ],
+  "seed": 1,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S09_bite_1",
+  "prompt": "24mm lens looking over the wolf's back: the mechanical wolf from image 2 stands on top of the back of the mechanical rhinoceros from image 1 and bites into its armoured neck, steel fangs punching through plate, sparks, the rhino bucks and twists with its head thrown up. Two clearly separate machines. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png",
+   "wolf.png"
+  ],
+  "seed": 1,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S10_thrown_1",
+  "prompt": "35mm lens, low, from behind a steel column: the mechanical wolf from image 1 flies backwards through the air and smashes into the column, the steel buckles around its body, rivets and rubble bursting toward the lens. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "wolf.png"
+  ],
+  "seed": 1,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S14_slam_1",
+  "prompt": "24mm lens looking straight down from above: the mechanical wolf from image 1 hits the concrete on its back, legs in the air, a crater cracking outward under it, ring of dust racing away. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "wolf.png"
+  ],
+  "seed": 1,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S15_aftermath_1",
+  "prompt": "35mm lens at floor level: the mechanical wolf from image 2 lies broken on its side in the near foreground, its red eye dying. Behind it the mechanical rhinoceros from image 1, damaged, armour missing, walks out of the smoke as a backlit silhouette with a faintly glowing horn. Two clearly separate machines. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png",
+   "wolf.png"
+  ],
+  "seed": 1,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S06_faceoff_1",
+  "prompt": "24mm lens, very wide, low, past foreground wreckage: on the left the mechanical rhinoceros from image 1 with its horn lowered, far across the huge ruined hall on the right the mechanical wolf from image 2 crouched to pounce, small against enormous girders and walkways, floodlights between them. Two clearly separate machines. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png",
+   "wolf.png"
+  ],
+  "seed": 1,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S02_rhino_walk_1",
+  "prompt": "24mm lens, eighty centimetres high, beside it: the mechanical rhinoceros from image 1 walks heavily out of a dust cloud from left to right, full body side view, one front hoof scraping the concrete, gears and hydraulics moving in the shoulder, hot exhaust from the vents. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png"
+  ],
+  "seed": 1,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S01_hoof_1",
+  "prompt": "24mm lens thirty centimetres off the floor: the armoured front hoof of the mechanical rhinoceros from image 1 fills the frame and smashes into the concrete, slabs tilt up, a ring of dust and fragments races at the lens, a few sparks. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png"
+  ],
+  "seed": 1,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S03_rhino_eye_1",
+  "prompt": "85mm lens at head height: extreme close-up of the head of the mechanical rhinoceros from image 1, amber eye just lighting up in the dark, exhaust snorting from the steel nostrils, horn beginning to glow. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png"
+  ],
+  "seed": 1,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S04_wolf_eye_1",
+  "prompt": "85mm lens, extreme close-up: the face of the mechanical wolf from image 1 in darkness, one red eye switching on, steam between damaged plates, steel jaw starting to open, razor thin focus. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "wolf.png"
+  ],
+  "seed": 1,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S07_charge_2",
+  "prompt": "24mm lens half a metre above the floor, racing backwards just ahead: the mechanical rhinoceros from image 1 gallops straight at the lens, horn lowered at the viewer, both front legs off the ground, body stretched, concrete slabs exploding up behind the hooves, floor and background streaked with motion blur, camera tilted. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png"
+  ],
+  "seed": 2,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S08_claw_rake_2",
+  "prompt": "35mm lens, side on: the mechanical wolf from image 2 is in mid-air alongside the mechanical rhinoceros from image 1, raking its front claws down the rhino's shoulder, a thick armour plate peels off, jet of white sparks and hydraulic mist, the rhino buckles sideways. Two clearly separate machines. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png",
+   "wolf.png"
+  ],
+  "seed": 2,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S13_collision_2",
+  "prompt": "35mm lens, low side view, slow motion: the mechanical rhinoceros from image 1 on the left drives its horn up under the chest of the mechanical wolf from image 2 leaping from the right, the wolf's chest armour bends and splits, its legs are flung out, metal shards and a shock ring of dust, the white flash of impact lights the undersides of both. Two clearly separate machines. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png",
+   "wolf.png"
+  ],
+  "seed": 2,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S11_flash_strike_2",
+  "prompt": "18mm lens right behind its shoulder: the mechanical wolf from image 1 dashes forward at impossible speed in a zigzag, body smeared by motion blur, red light trails from its eyes drawn through the smoke behind it, claws tearing sparks from the floor. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "wolf.png"
+  ],
+  "seed": 2,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S12_full_charge_2",
+  "prompt": "85mm lens, low three-quarter close view: the mechanical rhinoceros from image 1 rising from one knee, armour plates on neck and shoulders sliding open, white-hot reactor and spinning gears inside, horn glowing blue-white with thin electric arcs, exhaust blasting from vents, small stones lifting off the floor. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png"
+  ],
+  "seed": 2,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S05_wolf_howl_2",
+  "prompt": "35mm lens, one metre high: the mechanical wolf from image 1 throws its head back and howls, jaws wide, blade plates along its spine snapping upright with red heat between them, steam bursting from its neck. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "wolf.png"
+  ],
+  "seed": 2,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S09_bite_2",
+  "prompt": "24mm lens looking over the wolf's back: the mechanical wolf from image 2 stands on top of the back of the mechanical rhinoceros from image 1 and bites into its armoured neck, steel fangs punching through plate, sparks, the rhino bucks and twists with its head thrown up. Two clearly separate machines. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png",
+   "wolf.png"
+  ],
+  "seed": 2,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S10_thrown_2",
+  "prompt": "35mm lens, low, from behind a steel column: the mechanical wolf from image 1 flies backwards through the air and smashes into the column, the steel buckles around its body, rivets and rubble bursting toward the lens. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "wolf.png"
+  ],
+  "seed": 2,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S14_slam_2",
+  "prompt": "24mm lens looking straight down from above: the mechanical wolf from image 1 hits the concrete on its back, legs in the air, a crater cracking outward under it, ring of dust racing away. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "wolf.png"
+  ],
+  "seed": 2,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S15_aftermath_2",
+  "prompt": "35mm lens at floor level: the mechanical wolf from image 2 lies broken on its side in the near foreground, its red eye dying. Behind it the mechanical rhinoceros from image 1, damaged, armour missing, walks out of the smoke as a backlit silhouette with a faintly glowing horn. Two clearly separate machines. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png",
+   "wolf.png"
+  ],
+  "seed": 2,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S06_faceoff_2",
+  "prompt": "24mm lens, very wide, low, past foreground wreckage: on the left the mechanical rhinoceros from image 1 with its horn lowered, far across the huge ruined hall on the right the mechanical wolf from image 2 crouched to pounce, small against enormous girders and walkways, floodlights between them. Two clearly separate machines. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png",
+   "wolf.png"
+  ],
+  "seed": 2,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S02_rhino_walk_2",
+  "prompt": "24mm lens, eighty centimetres high, beside it: the mechanical rhinoceros from image 1 walks heavily out of a dust cloud from left to right, full body side view, one front hoof scraping the concrete, gears and hydraulics moving in the shoulder, hot exhaust from the vents. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png"
+  ],
+  "seed": 2,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S01_hoof_2",
+  "prompt": "24mm lens thirty centimetres off the floor: the armoured front hoof of the mechanical rhinoceros from image 1 fills the frame and smashes into the concrete, slabs tilt up, a ring of dust and fragments races at the lens, a few sparks. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png"
+  ],
+  "seed": 2,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S03_rhino_eye_2",
+  "prompt": "85mm lens at head height: extreme close-up of the head of the mechanical rhinoceros from image 1, amber eye just lighting up in the dark, exhaust snorting from the steel nostrils, horn beginning to glow. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png"
+  ],
+  "seed": 2,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S04_wolf_eye_2",
+  "prompt": "85mm lens, extreme close-up: the face of the mechanical wolf from image 1 in darkness, one red eye switching on, steam between damaged plates, steel jaw starting to open, razor thin focus. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "wolf.png"
+  ],
+  "seed": 2,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S07_charge_3",
+  "prompt": "24mm lens half a metre above the floor, racing backwards just ahead: the mechanical rhinoceros from image 1 gallops straight at the lens, horn lowered at the viewer, both front legs off the ground, body stretched, concrete slabs exploding up behind the hooves, floor and background streaked with motion blur, camera tilted. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png"
+  ],
+  "seed": 3,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S08_claw_rake_3",
+  "prompt": "35mm lens, side on: the mechanical wolf from image 2 is in mid-air alongside the mechanical rhinoceros from image 1, raking its front claws down the rhino's shoulder, a thick armour plate peels off, jet of white sparks and hydraulic mist, the rhino buckles sideways. Two clearly separate machines. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png",
+   "wolf.png"
+  ],
+  "seed": 3,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S13_collision_3",
+  "prompt": "35mm lens, low side view, slow motion: the mechanical rhinoceros from image 1 on the left drives its horn up under the chest of the mechanical wolf from image 2 leaping from the right, the wolf's chest armour bends and splits, its legs are flung out, metal shards and a shock ring of dust, the white flash of impact lights the undersides of both. Two clearly separate machines. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png",
+   "wolf.png"
+  ],
+  "seed": 3,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S11_flash_strike_3",
+  "prompt": "18mm lens right behind its shoulder: the mechanical wolf from image 1 dashes forward at impossible speed in a zigzag, body smeared by motion blur, red light trails from its eyes drawn through the smoke behind it, claws tearing sparks from the floor. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "wolf.png"
+  ],
+  "seed": 3,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S12_full_charge_3",
+  "prompt": "85mm lens, low three-quarter close view: the mechanical rhinoceros from image 1 rising from one knee, armour plates on neck and shoulders sliding open, white-hot reactor and spinning gears inside, horn glowing blue-white with thin electric arcs, exhaust blasting from vents, small stones lifting off the floor. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png"
+  ],
+  "seed": 3,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S05_wolf_howl_3",
+  "prompt": "35mm lens, one metre high: the mechanical wolf from image 1 throws its head back and howls, jaws wide, blade plates along its spine snapping upright with red heat between them, steam bursting from its neck. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "wolf.png"
+  ],
+  "seed": 3,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S09_bite_3",
+  "prompt": "24mm lens looking over the wolf's back: the mechanical wolf from image 2 stands on top of the back of the mechanical rhinoceros from image 1 and bites into its armoured neck, steel fangs punching through plate, sparks, the rhino bucks and twists with its head thrown up. Two clearly separate machines. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png",
+   "wolf.png"
+  ],
+  "seed": 3,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S10_thrown_3",
+  "prompt": "35mm lens, low, from behind a steel column: the mechanical wolf from image 1 flies backwards through the air and smashes into the column, the steel buckles around its body, rivets and rubble bursting toward the lens. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "wolf.png"
+  ],
+  "seed": 3,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S14_slam_3",
+  "prompt": "24mm lens looking straight down from above: the mechanical wolf from image 1 hits the concrete on its back, legs in the air, a crater cracking outward under it, ring of dust racing away. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "wolf.png"
+  ],
+  "seed": 3,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S15_aftermath_3",
+  "prompt": "35mm lens at floor level: the mechanical wolf from image 2 lies broken on its side in the near foreground, its red eye dying. Behind it the mechanical rhinoceros from image 1, damaged, armour missing, walks out of the smoke as a backlit silhouette with a faintly glowing horn. Two clearly separate machines. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png",
+   "wolf.png"
+  ],
+  "seed": 3,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S06_faceoff_3",
+  "prompt": "24mm lens, very wide, low, past foreground wreckage: on the left the mechanical rhinoceros from image 1 with its horn lowered, far across the huge ruined hall on the right the mechanical wolf from image 2 crouched to pounce, small against enormous girders and walkways, floodlights between them. Two clearly separate machines. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png",
+   "wolf.png"
+  ],
+  "seed": 3,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S02_rhino_walk_3",
+  "prompt": "24mm lens, eighty centimetres high, beside it: the mechanical rhinoceros from image 1 walks heavily out of a dust cloud from left to right, full body side view, one front hoof scraping the concrete, gears and hydraulics moving in the shoulder, hot exhaust from the vents. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png"
+  ],
+  "seed": 3,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S01_hoof_3",
+  "prompt": "24mm lens thirty centimetres off the floor: the armoured front hoof of the mechanical rhinoceros from image 1 fills the frame and smashes into the concrete, slabs tilt up, a ring of dust and fragments races at the lens, a few sparks. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png"
+  ],
+  "seed": 3,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S03_rhino_eye_3",
+  "prompt": "85mm lens at head height: extreme close-up of the head of the mechanical rhinoceros from image 1, amber eye just lighting up in the dark, exhaust snorting from the steel nostrils, horn beginning to glow. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "rhino.png"
+  ],
+  "seed": 3,
+  "w": 864,
+  "h": 1536
+ },
+ {
+  "name": "S04_wolf_eye_3",
+  "prompt": "85mm lens, extreme close-up: the face of the mechanical wolf from image 1 in darkness, one red eye switching on, steam between damaged plates, steel jaw starting to open, razor thin focus. Keep the exact same machine design, armour plates and scratched steel, but a completely new pose and camera angle. Ruined industrial combat arena at night, broken concrete floor, huge steel girders, hanging cables, cold blue-white floodlights cutting beams through thick smoke behind, small warm fires, deep shadows, bright rim light on metal edges. 35mm film still from a live-action blockbuster, real full-size practical machine as tall as a two-storey house, crushing weight, dust in the air, natural film grain.",
+  "refs": [
+   "wolf.png"
+  ],
+  "seed": 3,
+  "w": 864,
+  "h": 1536
+ }
+]
