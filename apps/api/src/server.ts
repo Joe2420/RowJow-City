@@ -11,6 +11,7 @@ import { BybitPrices } from "./paper/prices.js";
 import { releaseHolds } from "./budgets.js";
 import { autopilotTick } from "./autopilot.js";
 import { scheduleTick } from "./repeats.js";
+import { bookFixedCosts } from "./fixed-costs.js";
 import { judgeLessons } from "./lessons.js";
 import { weedMemories } from "./memory.js";
 import { applyResearchResults } from "./project-fill.js";
@@ -48,6 +49,9 @@ const autopilot = setInterval(() => {
   // First what the owner planned: repeating tasks, and tasks that waited for another one. If it fails, the autopilot still runs.
   scheduleTick(db, config.STOP_FILE)
     .then((r) => { if (r.started.length || r.released.length) app.log.info({ schedule: r }, "planned tasks started"); }, (err) => app.log.error(err, "planned tasks failed"))
+    // Bills that are due today, before anything reads the month's money.
+    .then(() => bookFixedCosts(db))
+    .then((r) => { if (r.length) app.log.info({ booked: r }, "fixed costs booked"); }, (err) => app.log.error(err, "booking fixed costs failed"))
     .then(() => autopilotTick(db, config.STOP_FILE, config.USD_PER_EUR))
     .then((r) => { if (r.approved.length || r.calledMeeting || r.closedMeeting || r.idleTasks.length || r.completed.length || r.projectSteps.length || r.ideaResearched || r.secondTries.length || r.setAside.length) app.log.info({ autopilot: r }, "townhall autopilot"); })
     // Projects whose stop rule is hit are paused (a kill switch on the project); the owner resumes or kills them.

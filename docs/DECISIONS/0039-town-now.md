@@ -1,6 +1,6 @@
 # 0039 The Town at a glance
 
-Date: 27 Dec 2026. Status: proposed.
+Date: 27 Dec 2026. Status: accepted, merged 27 Dec 2026 (PR 77).
 
 ## Context
 
