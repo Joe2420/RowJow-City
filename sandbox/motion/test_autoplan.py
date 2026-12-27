@@ -18,6 +18,7 @@ def test_rules_stage_a_bare_script_when_no_model_answers(monkeypatch):
 
 
 def test_a_model_answer_is_used_and_props_come_from_the_library(monkeypatch):
+    monkeypatch.setattr(autoplan, "MOVING", 0)  # props of still shots only
     got = {"scenes": [{"emotion": "curious", "set": "a bedroom", "keys": ["morning"], "shots": [{"gesture": "Rex yawns and rubs his eyes", "prop": "a ringing clock"}]},
                       {"emotion": "calm", "set": "a kitchen", "keys": ["water"], "shots": [{"gesture": "holds up a glass", "prop": "sparks"}, {"gesture": "nods", "prop": "a sticky note"}]},
                       {"emotion": "nonsense", "set": "a hall", "keys": ["nothing-said"], "shots": []}]}
@@ -30,6 +31,7 @@ def test_a_model_answer_is_used_and_props_come_from_the_library(monkeypatch):
 
 
 def test_every_prop_waits_for_its_shot_and_pops_on_its_word(monkeypatch):
+    monkeypatch.setattr(autoplan, "MOVING", 0)  # props of still shots only
     monkeypatch.setattr(autoplan, "ask_model", lambda p: {})
     s = autoplan.stage(bare(), log=lambda *_: None); p = autoplan.check(autoplan.plan(s), s)
     w = p["shots"][1]["props"][0]
@@ -66,3 +68,16 @@ def test_the_vision_model_places_the_nudge(tmp_path):
     assert found and moves[0]["x"] == 0.7 and moves[0]["r"] == 0.22 and moves[0]["turn"] == -5
     moves, found = clips.find_paw(str(tmp_path), "p1", ask=lambda img: {"x": 0.5, "y": 0.05})  # on the head: not a hand
     assert not found and moves[0]["x"] == 0.3
+
+
+def test_a_few_shots_really_move_but_not_the_opening_or_the_call_to_action(monkeypatch):
+    got = {"scenes": [{"emotion": "curious", "set": "a bedroom", "keys": ["morning"], "shots": [{"gesture": "Rex yawns and rubs his eyes", "prop": ""}, {"gesture": "Rex stretches and gets out of bed", "prop": ""}]},
+                      {"emotion": "calm", "set": "a kitchen", "keys": ["water"], "shots": [{"gesture": "walks to the sink and fills a glass", "prop": ""}, {"gesture": "drinks the glass in one go", "prop": "sparks"}]},
+                      {"emotion": "warm", "set": "a hall", "keys": ["WATER"], "shots": [{"gesture": "waves at the camera", "prop": ""}]}]}
+    monkeypatch.setattr(autoplan, "ask_model", lambda p: got)
+    s = autoplan.stage(bare(), log=lambda *_: None); p = autoplan.check(autoplan.plan(s), s)
+    moving = [i for i, x in enumerate(p["shots"]) if "action" in x]
+    assert 0 not in moving and all(p["shots"][i]["scene"] != 2 for i in moving) and 1 <= len(moving) <= 3
+    a = p["shots"][moving[0]]["action"]
+    assert "with his whole body" in a["move"] and a["start"].startswith("He is in the middle of it")
+    assert all(q["prop"] == "word" for i in moving for q in p["shots"][i]["props"])

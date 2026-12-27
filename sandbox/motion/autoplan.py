@@ -18,6 +18,9 @@ import json, os, re, sys, urllib.request
 OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
 MODEL = os.environ.get("STAGE_MODEL") or os.environ.get("OLLAMA_MODEL", "qwen3:8b")
 WHO = ("rex", "koda")
+# joe, 27 Dec 2026: "include real movements". This many shots per video really move (actions.py); 0 turns it off.
+MOVING = int(os.environ.get("MOVING_SHOTS", 3))
+CAMERAS = ["The camera slowly pushes in.", "The camera slowly pulls back as he comes closer.", "The camera tracks smoothly beside him."]
 
 CHARACTERS = {
     "rex": {"name": "Rex", "look": "Rex, a neon-green cartoon raptor dinosaur with a big rounded head, huge yellow eyes and small white teeth, wearing a plain open black bomber jacket and a thick gold chain", "parts": "both arms and both hands"},
@@ -234,8 +237,25 @@ def plan(script):
                 if own: hit, key = max(own, key=lambda q: len(q[1])); key = key
             props = [pick(sh.get("prop", ""), key, a, max(a, hit), pal, said)]
             shots.append({"pose": pid, "scene": i, "at": a, "props": props, "scale": 1.05, "y": 305})
+    moving(script, shots)
     return {"poses": poses, "moves": [MOVES[i % len(MOVES)] for i in range(len(script["scenes"]))], "shots": shots, "music_quiet_scene": None,
             "versions": {w: {"character": CHARACTERS[w], "sets": sets[w], "palettes": palettes} for w in WHO}, "auto": True}
+
+
+def moving(script, shots, most=None):
+    """Up to MOVING shots get real movement: the gesture as the model wrote it (a yawn, a walk), not cut down to the hands.
+    Never the opening shot (the face sells the hook) nor the last scene (the call to action looks at the camera); second shots of a scene first."""
+    most = MOVING if most is None else most; last = len(script["scenes"]) - 1
+    seen = {}; pool = []
+    for j, s in enumerate(shots):
+        k = seen.get(s["scene"], 0); seen[s["scene"]] = k + 1
+        if j and s["scene"] != last: pool.append((k == 0, j, k))
+    for n, (_, j, k) in enumerate(sorted(pool)[:most]):
+        s = shots[j]; g = script["scenes"][s["scene"]]["shots"][k].get("gesture") or ""
+        if not g.strip(): continue
+        move = re.sub(r"^\s*(rex|koda|the character|he|she|they)\s+", "", g.strip(), flags=re.I).rstrip(".")
+        s["action"] = {"start": f"He is in the middle of it: he {move[0].lower() + move[1:]}.", "move": f"He {move[0].lower() + move[1:]}, with his whole body.", "camera": CAMERAS[n % len(CAMERAS)], "seed": 3}
+        s["props"] = [q for q in s["props"] if q["prop"] == "word"]
 
 
 def check(p, script):
