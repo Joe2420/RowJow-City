@@ -382,6 +382,17 @@ describe("the channel desk", () => {
     away = false;
   });
 
+  it("does not catch up for a posting moment too close to fill, when the later ones are planned", async () => {
+    await ctx.ownerDb.query("DELETE FROM channel_posts; UPDATE tasks SET inputs = inputs - 'channel'; UPDATE channel_settings SET auto_make = true, make_from = 4, make_to = 9, days = '{1,2,3,4,5,6,7}', post_time = '18:00'");
+    const day = new Date(Date.now() + 86_400_000 * 5); day.setUTCHours(12, 0, 0, 0);  // 13:00 in Luxembourg: today's 18:00 is 5 hours away
+    const r = await owner("POST", "/posts", { taskId: await video(), version: 1 });
+    await ctx.ownerDb.query("UPDATE channel_posts SET goes_at = $2 WHERE id = $1", [r.json().id, new Date(day.getTime() + 29 * 3_600_000)]);  // tomorrow's 18:00
+    await owner("POST", "/topics", { topic: "Why we hum" });
+    away = true;
+    expect((await channelPass(deps, day)).making).toBeNull();
+    away = false;
+  });
+
   it("tells the owner when Buffer can't be used, and is quiet before it was ever set up", async () => {
     const titles = async () => (await townAlerts(ctx.db, ctx.config.STOP_FILE)).map((a) => a.title);
     expect((await titles()).filter((t) => /posted|channel|ready/i.test(t))).toEqual([]);

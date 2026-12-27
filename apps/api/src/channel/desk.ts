@@ -269,12 +269,13 @@ async function makeWhenFew(deps: DeskDeps, s: Settings, now: Date, log: Log): Pr
   return r.ok ? r.topic : null;
 }
 
-/** Whether a posting moment in the next two days has no video planned for it. */
+/** Whether a posting moment in the next two days, that a video made now could still reach, has no video planned for it. */
 async function shortSoon(deps: DeskDeps, s: Settings, now: Date): Promise<boolean> {
-  const until = new Date(now.getTime() + 48 * 3_600_000), slots: Date[] = [];
-  for (let at = nextSlot(s, now, []); at <= until && slots.length < 14; at = nextSlot(s, at, [])) slots.push(at);
+  // Only moments a video made now could still fill: about an hour to make, then never sooner than TIME_TO_LOOK.
+  const from = new Date(now.getTime() + TIME_TO_LOOK + 2 * HOUR), until = new Date(now.getTime() + 48 * HOUR), slots: Date[] = [];
+  for (let at = nextSlot(s, from, []); at <= until && slots.length < 14; at = nextSlot(s, at, [])) slots.push(at);
   if (!slots.length) return false;
-  const planned = (await deps.db.query<{ n: number }>("SELECT count(*)::int AS n FROM channel_posts WHERE state = 'queued' AND goes_at > $1 AND goes_at <= $2", [now, until])).rows[0]!.n;
+  const planned = (await deps.db.query<{ n: number }>("SELECT count(*)::int AS n FROM channel_posts WHERE state = 'queued' AND goes_at > $1 AND goes_at <= $2", [from, until])).rows[0]!.n;
   return planned < slots.length;
 }
 
