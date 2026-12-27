@@ -1,6 +1,6 @@
 # 0038 Stuck work gets a second try by itself
 
-Date: 27 Dec 2026. Status: proposed.
+Date: 27 Dec 2026. Status: accepted, merged 27 Dec 2026 (PR 74); the week's limit and the rule for Townhall proposals proposed the same day.
 
 ## Context
 
@@ -19,10 +19,13 @@ Most of those eleven stopped for reasons that no longer hold: code answers cut o
 | Task | What happens |
 | --- | --- |
 | The Town's own improvement that used its whole allowance and saved nothing | Set aside at once: the same again would cost the same again |
+| The Town's own improvement that has been stuck for a week | Set aside: what still matters is proposed again by the next Townhall |
 | The Town's own work after its second try | Set aside |
 | joe's own task after its second try | Stays blocked for him, but no longer holds up the department |
 | Something on the PC needs a fix (Docker, search, a switched-off part) | Stays blocked, holds up the department, and the bell tells joe |
 | The project's own monthly budget is used up | Goes on next month. This is no failed try |
+
+**Whose task it is.** Work a Townhall proposed counts as the Town's own, also when joe agreed to it with a click. A question the Townhall put to him, and tasks he wrote, are his. The first install showed why: all eleven stuck tasks were such proposals from 20 December, so each would have had a second try from January's budget, up to about USD 8 of the 15.
 
 **Set aside** means cancelled, with the reason kept on the task. The next project step and the next Townhall are told, so the same thing isn't proposed again as it was. joe can take cancelled work up again ("Take up again").
 
