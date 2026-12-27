@@ -1,6 +1,6 @@
 # 0037 Each agent has its own memory
 
-Date: 26 Dec 2026. Status: proposed.
+Date: 26 Dec 2026. Status: accepted, merged 26 Dec 2026 (PR 68).
 
 ## Context
 

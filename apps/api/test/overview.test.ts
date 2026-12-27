@@ -35,7 +35,7 @@ describe("alerts", () => {
   it("is quiet when nothing needs the owner", async () => expect(await alerts()).toEqual([]));
 
   it("tells what is blocked, waiting, paused or stopped, and goes quiet again when it is solved", async () => {
-    const t = (await q<{ id: string }>("INSERT INTO tasks (title, requested_by, department_id, status, status_note) VALUES ('Compare fees', 'owner', $1, 'blocked', 'No search results') RETURNING id", [staff.departmentId]))[0]!.id;
+    const t = (await q<{ id: string }>("INSERT INTO tasks (title, requested_by, department_id, status, status_note, inputs) VALUES ('Compare fees', 'owner', $1, 'blocked', 'No search results', '{\"secondTry\":{}}') RETURNING id", [staff.departmentId]))[0]!.id;
     await q("INSERT INTO projects (department_id, name, status, status_note, created_by) VALUES ($1, 'Shop', 'paused', 'Stop rule: too expensive.', 'owner'), ($1, 'Blog', 'proposed', '', 'owner')", [staff.departmentId]);
     writeFileSync(STOP, "x");
     const list = await alerts();
@@ -50,7 +50,7 @@ describe("alerts", () => {
   });
 
   it("groups many blocked tasks into one line", async () => {
-    await q("INSERT INTO tasks (title, requested_by, department_id, status) SELECT 'T' || n, 'owner', $1, 'blocked' FROM generate_series(1, 5) n", [staff.departmentId]);
+    await q("INSERT INTO tasks (title, requested_by, department_id, status, inputs) SELECT 'T' || n, 'owner', $1, 'blocked', '{\"secondTry\":{}}' FROM generate_series(1, 5) n", [staff.departmentId]);
     expect(await titles()).toEqual(["5 tasks are blocked"]);
     await q("UPDATE tasks SET status = 'cancelled'");
   });

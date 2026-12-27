@@ -199,6 +199,27 @@ describe("repeating tasks and tasks that wait", () => {
     expect(screen.queryByText(/Saved so far/)).toBeNull();
   });
 
+  it("says what happens to a stuck task, and lets joe take up work that was set aside", async () => {
+    let t = task({ id: "t2", title: "Second", status: "blocked", status_note: "timeout" });
+    const moved: unknown[] = [];
+    routes = {
+      "/api/tasks": () => [200, []],
+      "/api/tasks/t2": () => [200, { task: t, stuck: t.status === "blocked" ? { next: "town", text: "The Town tries it once more by itself." } : null, report: null, sources: [], cost: { usd: 0, modelCalls: 0 } }],
+      "/api/tasks/t2/notes": () => [200, { comments: [], files: [] }],
+      "/api/tasks/t2/transition": (_m, b) => { moved.push(b); return [200, { ok: true }]; },
+    };
+    const first = render(<TaskDetailView id="t2" />);
+    expect(await screen.findByText("The Town tries it once more by itself.")).toBeTruthy();
+    first.unmount();
+    t = task({ id: "t2", title: "Second", status: "cancelled", status_note: "Set aside after two tries. timeout" });
+    const second = render(<TaskDetailView id="t2" />);
+    expect(await screen.findByText(/Set aside after two tries/)).toBeTruthy();
+    second.unmount();
+    render(<ul><TaskRow t={t as never} /></ul>);
+    fireEvent.click(screen.getByRole("button", { name: "Take up again" }));
+    await waitFor(() => expect(moved).toEqual([{ to: "ready" }]));
+  });
+
   it("lets a task wait for another one, and shows the wait", async () => {
     const sent: unknown[] = [];
     let waitsFor: unknown[] = [];

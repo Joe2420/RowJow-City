@@ -282,7 +282,7 @@ describe("Townhall autopilot", () => {
     expect(r.approved).toEqual(["Read two more sources"]);
     expect(r.leftForJoe).toEqual(["Retry the stuck change another way"]);
     const why = (await ctx.ownerDb.query<{ waiting_reason: string }>("SELECT waiting_reason FROM townhall_proposals WHERE title = 'Retry the stuck change another way'")).rows[0]!.waiting_reason;
-    expect(why).toBe("the department has 2 blocked tasks; look at those first");
+    expect(why).toBe("the department has 2 blocked tasks, which come first");
 
     // Once joe dealt with one of them, it starts by itself on the next tick.
     await ctx.ownerDb.query("UPDATE tasks SET status = 'cancelled' WHERE id = $1", [blocked[0]]);

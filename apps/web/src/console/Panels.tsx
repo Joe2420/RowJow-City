@@ -111,7 +111,7 @@ export function TaskRow({ t }: { t: Task }) {
   const select = useTown((s) => s.select);
   const next: Record<string, string[]> = {
     proposed: ["ready", "cancelled"], awaiting_approval: ["ready", "rejected"], ready: ["cancelled"], assigned: ["ready", "cancelled"],
-    in_progress: ["cancelled"], blocked: ["ready", "cancelled"], rejected: ["ready", "archived"], approved: ["completed"], completed: ["archived"], cancelled: ["archived"],
+    in_progress: ["cancelled"], blocked: ["ready", "cancelled"], rejected: ["ready", "archived"], approved: ["completed"], completed: ["archived"], cancelled: ["ready", "archived"],
   };
   return (
     <li className="task">
@@ -125,7 +125,7 @@ export function TaskRow({ t }: { t: Task }) {
         <AssignControl t={t} />
         {["review", "approved", "completed"].includes(t.status) ? <button className="small" onClick={() => select({ kind: "task", id: t.id })}>Redo or reject…</button> : null}
         {(next[t.status] ?? []).map((to) => (
-          <button key={to} className="small" onClick={() => act(() => api.moveTask(t.id, to), ["tasks"])}>{ACTION[to] ?? to}</button>
+          <button key={to} className="small" onClick={() => act(() => api.moveTask(t.id, to), ["tasks"])}>{t.status === "cancelled" && to === "ready" ? "Take up again" : ACTION[to] ?? to}</button>
         ))}
       </span>
     </li>
@@ -244,6 +244,8 @@ export function TaskDetailView({ id, inDrawer = false }: { id: string; inDrawer?
       </dl>
       {t.purpose ? <p className="lede">Why: {t.purpose}</p> : null}
       {t.status === "blocked" && t.status_note ? <p className="error">Blocked: {t.status_note}</p> : null}
+      {d.stuck ? <p className="muted">{d.stuck.text}</p> : null}
+      {t.status === "cancelled" && t.status_note ? <p className="muted">{t.status_note}</p> : null}
       {t.status === "in_progress" && t.status_note ? <p className="muted">Now: {t.status_note}…</p> : null}
       {d.savedStep && ["blocked", "ready", "assigned"].includes(t.status) ? <p className="muted">Saved so far: {d.savedStep.step.charAt(0).toLowerCase() + d.savedStep.step.slice(1)}. The next try goes on from there, so that part is not paid for twice. If you change the task or add a comment, it starts over.</p> : null}
       {d.memory?.length ? (

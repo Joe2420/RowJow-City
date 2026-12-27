@@ -108,7 +108,7 @@ export function stopRule(p: Pick<ProjectRow, "kill_by" | "max_spend_eur" | "vali
  * The next task of an approved project that has nothing under way: one small
  * step toward the number it must reach, built on what it already finished.
  */
-export function nextStepBrief(p: Pick<ProjectRow, "name" | "target_problem" | "validation_milestone" | "success_metrics" | "risk_register" | "kill_criteria" | "kill_by" | "max_spend_eur">, done: string[]): { title: string; purpose: string; acceptance: string } {
+export function nextStepBrief(p: Pick<ProjectRow, "name" | "target_problem" | "validation_milestone" | "success_metrics" | "risk_register" | "kill_criteria" | "kill_by" | "max_spend_eur">, done: string[], aside: string[] = []): { title: string; purpose: string; acceptance: string } {
   return {
     title: `${done.length ? "Next step" : "First step"} for the project: ${p.name}`.slice(0, 200),
     purpose: [
@@ -117,6 +117,7 @@ export function nextStepBrief(p: Pick<ProjectRow, "name" | "target_problem" | "v
       p.success_metrics.length ? `Measured by: ${p.success_metrics.join("; ")}` : "",
       p.risk_register.length ? `Risks: ${p.risk_register.join("; ")}` : "",
       done.length ? `Finished so far (build on it, don't repeat it):\n${done.map((t) => `- ${t}`).join("\n")}` : "Nothing has been done for it yet.",
+      aside.length ? `Tried and set aside (don't do the same again; make it smaller or take another way):\n${aside.map((t) => `- ${t}`).join("\n")}` : "",
       "Do the one small step that brings it closest to proving itself, with this department's own tools.",
     ].filter(Boolean).join("\n\n").slice(0, 6000),
     acceptance: "One finished, usable result that moves the project toward its number, small enough for one task. Do not spend money, publish, post, send messages or create accounts: if the next step needs that, prepare everything and say exactly what the owner has to do. Never present estimates as results.",

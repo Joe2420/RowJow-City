@@ -166,7 +166,7 @@ function useDepartmentView(id: string): View {
   const mine = views.filter((v) => v.departmentId === id);
   const busy = mine.filter((v) => ["working", "reviewing", "overseeing", "queued"].includes(v.mood)).length;
   const open = tasks.filter((t) => t.department_id === id && OPEN.includes(t.status));
-  const needsYou = open.filter((t) => ["awaiting_approval", "blocked"].includes(t.status)).length;
+  const needsYou = open.filter((t) => t.status === "awaiting_approval" || (t.status === "blocked" && t.inputs?.secondTry)).length;
   const m = pnl?.departments.find((x) => x.departmentId === id);
   const tool = d ? TOOLS[d.name] : undefined;
   const board = useVillageBoard((x) => x.board);

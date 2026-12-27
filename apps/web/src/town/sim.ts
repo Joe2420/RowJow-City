@@ -130,6 +130,7 @@ export function describe(e: TownEvent, names: ReadonlyMap<string, string>): stri
       : `${who} took your instructions for ${target || "an agent"} away${refused}`;
     case "task.waits_for": return `${who} changed what a task waits for${refused}`;
     case "task.assign_later": return `${who} planned a task to start after another one${refused}`;
+    case "task.second_try": return `The Town tries a stuck task once more: ${String(args.title ?? "")}`;
     case "channel.queue": return `The Town planned a video for the channel: ${String(args.title ?? "")}`;
     case "channel.hand_over": return e.outcome === "succeeded" ? "The Town handed a video to Buffer for posting" : "Buffer didn't take a video yet";
     case "channel.posted": return `A video went out on ${args.platform === "youtube" ? "YouTube" : "TikTok"}`;
