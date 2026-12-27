@@ -278,5 +278,201 @@
 "w": 864,
 "h": 1536,
 "steps": 4
+},
+{
+"name": "S01A_4",
+"prompt": "The same film frame half a second earlier: the huge steel foot is lifted high in the upper half of the picture, clear of the ground, its three toes hanging in the air, and below it the wet concrete floor is flat and unbroken, no crater, no dust. Everything else stays exactly the same as in the picture: same machine, same dry hammered black steel plates, same arena, same camera, same light, same film grain. Photorealistic film still, no text.",
+"refs": [
+"refs3/S01-hoof-slam.png"
+],
+"mp": [
+0.9
+],
+"seed": 4,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S10A_4",
+"prompt": "The same film frame half a second earlier: the machine is still flying through the air in the left half of the picture, not touching the steel column, legs stretched out, no sparks. Everything else stays exactly the same as in the picture: same machine, same dry hammered black steel plates, same arena, same camera, same light, same film grain. Photorealistic film still, no text.",
+"refs": [
+"refs3/S10-thrown-into-column.png"
+],
+"mp": [
+0.9
+],
+"seed": 4,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S02B_4",
+"prompt": "The same film frame one step later: the machine has walked one step to the right, its other front leg is now lifted in mid step and the first one stands on the floor, dust puffs around the standing foot. Everything else stays exactly the same as in the picture: same machine, same dry hammered black steel plates, same arena, same camera, same light, same film grain. Photorealistic film still, no text.",
+"refs": [
+"refs3/S02-rhino-walk.png"
+],
+"mp": [
+0.9
+],
+"seed": 4,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S15B_4",
+"prompt": "The same film frame two seconds later: the red eye and the red lights of the fallen machine in front are switched off and dark, the standing machine behind has raised its head high toward the light, more ash falling. Everything else stays exactly the same as in the picture: same machine, same dry hammered black steel plates, same arena, same camera, same light, same film grain. Photorealistic film still, no text.",
+"refs": [
+"refs3/S15-aftermath.png"
+],
+"mp": [
+0.9
+],
+"seed": 4,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S06B_4",
+"prompt": "The same film frame one second later: the machine on the left has lowered its head with the red horn aimed forward, the machine on the right has sunk into a deep crouch ready to jump, jaws open, the steam has drifted up. Everything else stays exactly the same as in the picture: same machine, same dry hammered black steel plates, same arena, same camera, same light, same film grain. Photorealistic film still, no text.",
+"refs": [
+"refs3/S06-face-off.png"
+],
+"mp": [
+0.9
+],
+"seed": 4,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S11A_4",
+"prompt": "The same film frame half a second earlier: the smaller machine on the right is still a little away from the big machine's leg, jaws wide open, no sparks, no flying pieces. Everything else stays exactly the same as in the picture: same machine, same dry hammered black steel plates, same arena, same camera, same light, same film grain. Photorealistic film still, no text.",
+"refs": [
+"refs3/S11-leg-hit.png"
+],
+"mp": [
+0.9
+],
+"seed": 4,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S09B_4",
+"prompt": "The same film frame half a second later: the lower machine twists and throws its head up, the upper machine still holds on with its jaws in the neck, more sparks and snapped cables flying. Everything else stays exactly the same as in the picture: same machine, same dry hammered black steel plates, same arena, same camera, same light, same film grain. Photorealistic film still, no text.",
+"refs": [
+"refs3/S09-bite.png"
+],
+"mp": [
+0.9
+],
+"seed": 4,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S01A_5",
+"prompt": "The same film frame half a second earlier: the huge steel foot is lifted high in the upper half of the picture, clear of the ground, its three toes hanging in the air, and below it the wet concrete floor is flat and unbroken, no crater, no dust. Everything else stays exactly the same as in the picture: same machine, same dry hammered black steel plates, same arena, same camera, same light, same film grain. Photorealistic film still, no text.",
+"refs": [
+"refs3/S01-hoof-slam.png"
+],
+"mp": [
+0.9
+],
+"seed": 5,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S10A_5",
+"prompt": "The same film frame half a second earlier: the machine is still flying through the air in the left half of the picture, not touching the steel column, legs stretched out, no sparks. Everything else stays exactly the same as in the picture: same machine, same dry hammered black steel plates, same arena, same camera, same light, same film grain. Photorealistic film still, no text.",
+"refs": [
+"refs3/S10-thrown-into-column.png"
+],
+"mp": [
+0.9
+],
+"seed": 5,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S02B_5",
+"prompt": "The same film frame one step later: the machine has walked one step to the right, its other front leg is now lifted in mid step and the first one stands on the floor, dust puffs around the standing foot. Everything else stays exactly the same as in the picture: same machine, same dry hammered black steel plates, same arena, same camera, same light, same film grain. Photorealistic film still, no text.",
+"refs": [
+"refs3/S02-rhino-walk.png"
+],
+"mp": [
+0.9
+],
+"seed": 5,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S15B_5",
+"prompt": "The same film frame two seconds later: the red eye and the red lights of the fallen machine in front are switched off and dark, the standing machine behind has raised its head high toward the light, more ash falling. Everything else stays exactly the same as in the picture: same machine, same dry hammered black steel plates, same arena, same camera, same light, same film grain. Photorealistic film still, no text.",
+"refs": [
+"refs3/S15-aftermath.png"
+],
+"mp": [
+0.9
+],
+"seed": 5,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S06B_5",
+"prompt": "The same film frame one second later: the machine on the left has lowered its head with the red horn aimed forward, the machine on the right has sunk into a deep crouch ready to jump, jaws open, the steam has drifted up. Everything else stays exactly the same as in the picture: same machine, same dry hammered black steel plates, same arena, same camera, same light, same film grain. Photorealistic film still, no text.",
+"refs": [
+"refs3/S06-face-off.png"
+],
+"mp": [
+0.9
+],
+"seed": 5,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S11A_5",
+"prompt": "The same film frame half a second earlier: the smaller machine on the right is still a little away from the big machine's leg, jaws wide open, no sparks, no flying pieces. Everything else stays exactly the same as in the picture: same machine, same dry hammered black steel plates, same arena, same camera, same light, same film grain. Photorealistic film still, no text.",
+"refs": [
+"refs3/S11-leg-hit.png"
+],
+"mp": [
+0.9
+],
+"seed": 5,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S09B_5",
+"prompt": "The same film frame half a second later: the lower machine twists and throws its head up, the upper machine still holds on with its jaws in the neck, more sparks and snapped cables flying. Everything else stays exactly the same as in the picture: same machine, same dry hammered black steel plates, same arena, same camera, same light, same film grain. Photorealistic film still, no text.",
+"refs": [
+"refs3/S09-bite.png"
+],
+"mp": [
+0.9
+],
+"seed": 5,
+"w": 864,
+"h": 1536,
+"steps": 4
 }
 ]
