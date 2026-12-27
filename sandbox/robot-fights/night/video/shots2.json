@@ -1,0 +1,50 @@
+[
+ {
+  "name": "R-gal0",
+  "first": "frames2/G0.png",
+  "last": "frames2/G1.png",
+  "prompt": "Photorealistic live-action blockbuster film shot, handheld camera racing backwards. A colossal four-legged robotic rhinoceros of riveted hammered black steel plates with spikes along its back, fire behind gaps in its ribs, steel cables at its neck and a red-hot front horn gallops straight at the camera at full speed: the planted front leg pushes off, both front feet leave the ground, knees bending, the whole body heaves up, dust and concrete chips fly. Machine weighing many tons. Cold floodlight beam through smoke behind, orange firelight at the sides, wet broken concrete, deep shadows, sharp metal reflections, motion blur, film grain.",
+  "frames": 9,
+  "seed": 11
+ },
+ {
+  "name": "R-gal1",
+  "first": "frames2/G1.png",
+  "last": "frames2/G2.png",
+  "prompt": "Photorealistic live-action blockbuster film shot, handheld camera racing backwards. A colossal four-legged robotic rhinoceros of riveted hammered black steel plates with spikes along its back, fire behind gaps in its ribs, steel cables at its neck and a red-hot front horn gallops straight at the camera at full speed: one front leg stretches forward and slams down into the concrete while the other folds up, shoulders drop with the weight, dust and concrete chips burst out. Machine weighing many tons. Cold floodlight beam through smoke behind, orange firelight at the sides, wet broken concrete, deep shadows, sharp metal reflections, motion blur, film grain.",
+  "frames": 9,
+  "seed": 11
+ },
+ {
+  "name": "R-gal2",
+  "first": "frames2/G2.png",
+  "last": "frames2/G3.png",
+  "prompt": "Photorealistic live-action blockbuster film shot, handheld camera racing backwards. A colossal four-legged robotic rhinoceros of riveted hammered black steel plates with spikes along its back, fire behind gaps in its ribs, steel cables at its neck and a red-hot front horn gallops straight at the camera at full speed: the planted front leg pushes off, both front feet leave the ground, knees bending, the whole body heaves up, dust and concrete chips fly. Machine weighing many tons. Cold floodlight beam through smoke behind, orange firelight at the sides, wet broken concrete, deep shadows, sharp metal reflections, motion blur, film grain.",
+  "frames": 9,
+  "seed": 11
+ },
+ {
+  "name": "R-gal3",
+  "first": "frames2/G3.png",
+  "last": "frames2/G4.png",
+  "prompt": "Photorealistic live-action blockbuster film shot, handheld camera racing backwards. A colossal four-legged robotic rhinoceros of riveted hammered black steel plates with spikes along its back, fire behind gaps in its ribs, steel cables at its neck and a red-hot front horn gallops straight at the camera at full speed: one front leg stretches forward and slams down into the concrete while the other folds up, shoulders drop with the weight, dust and concrete chips burst out. Machine weighing many tons. Cold floodlight beam through smoke behind, orange firelight at the sides, wet broken concrete, deep shadows, sharp metal reflections, motion blur, film grain.",
+  "frames": 9,
+  "seed": 11
+ },
+ {
+  "name": "R-gal4",
+  "first": "frames2/G4.png",
+  "last": "frames2/G5.png",
+  "prompt": "Photorealistic live-action blockbuster film shot, handheld camera racing backwards. A colossal four-legged robotic rhinoceros of riveted hammered black steel plates with spikes along its back, fire behind gaps in its ribs, steel cables at its neck and a red-hot front horn gallops straight at the camera at full speed: the planted front leg pushes off, both front feet leave the ground, knees bending, the whole body heaves up, dust and concrete chips fly. Machine weighing many tons. Cold floodlight beam through smoke behind, orange firelight at the sides, wet broken concrete, deep shadows, sharp metal reflections, motion blur, film grain.",
+  "frames": 9,
+  "seed": 11
+ },
+ {
+  "name": "R-gal5",
+  "first": "frames2/G5.png",
+  "last": "frames2/G6.png",
+  "prompt": "Photorealistic live-action blockbuster film shot, handheld camera racing backwards. A colossal four-legged robotic rhinoceros of riveted hammered black steel plates with spikes along its back, fire behind gaps in its ribs, steel cables at its neck and a red-hot front horn gallops straight at the camera at full speed: one front leg stretches forward and slams down into the concrete while the other folds up, shoulders drop with the weight, dust and concrete chips burst out. Machine weighing many tons. Cold floodlight beam through smoke behind, orange firelight at the sides, wet broken concrete, deep shadows, sharp metal reflections, motion blur, film grain.",
+  "frames": 9,
+  "seed": 11
+ }
+]
