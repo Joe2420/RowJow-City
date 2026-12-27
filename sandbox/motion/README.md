@@ -149,8 +149,8 @@ Faster voice (measured 26 Dec 2026 on Walk It Off with Rex, RTX 3050 6 GB). The 
 ## Safe zones (26 Dec 2026)
 After the edit list, `safezones.py` checks every caption against where TikTok and YouTube Shorts draw their own
 names, captions and buttons (`SAFE_PLATFORMS=tiktok,youtube,instagram` adds Instagram's stricter ad margins), and
-writes `safezones.json` next to the video. It only reports. With `CAPTION_Y = 1490` the bigger caption words reach
-about 140 px into TikTok's bottom text area; moving them up is joe's call, since the character's hands sit above them.
+writes `safezones.json` next to the video. It only reports. At the old `CAPTION_Y = 1490` the bigger caption words reached
+about 140 px into TikTok's bottom text area, so since 27 Dec 2026 the default is 1330 (joe: higher if it's better for TikTok).
 The numbers come from the apps' ad templates and creator guides: none publishes margins for normal posts.
 
 ## Real movement (27 Dec 2026)
