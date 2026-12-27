@@ -102,7 +102,9 @@ def build(plan, voice, job, chars, plates, faces={}, actions={}):
         fr = lambda w: round(at(sc, w) * FPS)
         w, x = CHAR_W * s.get("scale", 1), s.get("x", 540); h = w * 1216 / 832; top = s.get("y", CHAR_TOP) + (CHAR_W - w) * 0.9
         props = []
-        for k, p in enumerate(s["props"]):
+        # In a moving shot the character walks through the whole picture, so a prop would land on the face: only a word stays, high up.
+        own = [{**p, "y": min(p.get("y", 960), 330), "layer": "front"} for p in s["props"] if p["prop"] == "word"] if i in actions else s["props"]
+        for k, p in enumerate(own):
             f0 = max(a, fr(p["at"]) - 3) if p["at"] > s["at"] else a
             f1 = b if p["until"] >= 99 else min(b, fr(p["until"]))
             n = min(f1 - f0, round(p.get("seconds", 99) * FPS))
