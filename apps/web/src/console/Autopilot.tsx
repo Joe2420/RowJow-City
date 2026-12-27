@@ -7,8 +7,9 @@ import { useTown } from "../store";
  * work and safe follow-ups by itself; only what really needs joe is listed
  * here. Gated work, anything the Auditor disagreed with, and decisions wait.
  */
-/** Proposals that only wait for room (daily limit or budget pace): the Townhall starts them by itself later. */
-export const QUEUED_REASONS = ["the daily limit for automatic tasks is reached", "the month's model budget is ahead of pace"];
+/** Proposals that only wait for room (daily limit, budget pace, stuck work first): the Townhall starts them by itself later. */
+const QUEUED_REASONS = ["the daily limit for automatic tasks is reached", "the month's model budget is ahead of pace"];
+export const startsByItself = (reason: string) => QUEUED_REASONS.includes(reason) || /^the department has \d+ blocked tasks/.test(reason);
 
 function ProposalCard({ w, busy, act, queued }: { w: WaitingProposal; busy: boolean; act: (fn: () => Promise<unknown>) => void; queued: boolean }) {
   return (
@@ -57,8 +58,8 @@ export function AutopilotBox() {
     try { await fn(); await refresh(["townhall", "tasks"]); await load(); } catch (e) { setError((e as Error).message.replace(/_/g, " ")); } finally { setBusy(false); }
   };
   if (!st) return null;
-  const queued = waiting.filter((w) => QUEUED_REASONS.includes(w.waiting_reason));
-  const forYou = waiting.filter((w) => !QUEUED_REASONS.includes(w.waiting_reason));
+  const queued = waiting.filter((w) => startsByItself(w.waiting_reason));
+  const forYou = waiting.filter((w) => !startsByItself(w.waiting_reason));
   return (
     <div className="autopilot">
       <AutopilotSwitches st={st} busy={busy} act={act} />
