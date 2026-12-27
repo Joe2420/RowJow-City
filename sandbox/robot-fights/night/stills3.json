@@ -474,5 +474,47 @@
 "w": 864,
 "h": 1536,
 "steps": 4
+},
+{
+"name": "S05A_4",
+"prompt": "The same film frame one second earlier: the steel wolf machine stands in the same place on four legs, but its long head hangs low below the shoulders like a stalking predator, long narrow snout pointing left, fangs bared, eyes glowing red, ears laid back, no steam. Everything else stays exactly the same as in the picture: same machine, same dry hammered black steel plates, same arena, same camera, same light, same film grain. Photorealistic film still, no text.",
+"refs": [
+"refs3/S05-wolf-howl.png"
+],
+"mp": [
+0.9
+],
+"seed": 4,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S05A_5",
+"prompt": "The same film frame one second earlier: the steel wolf machine stands in the same place on four legs, but its long head hangs low below the shoulders like a stalking predator, long narrow snout pointing left, fangs bared, eyes glowing red, ears laid back, no steam. Everything else stays exactly the same as in the picture: same machine, same dry hammered black steel plates, same arena, same camera, same light, same film grain. Photorealistic film still, no text.",
+"refs": [
+"refs3/S05-wolf-howl.png"
+],
+"mp": [
+0.9
+],
+"seed": 5,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S05A_6",
+"prompt": "The same film frame one second earlier: the steel wolf machine stands in the same place on four legs, but its long head hangs low below the shoulders like a stalking predator, long narrow snout pointing left, fangs bared, eyes glowing red, ears laid back, no steam. Everything else stays exactly the same as in the picture: same machine, same dry hammered black steel plates, same arena, same camera, same light, same film grain. Photorealistic film still, no text.",
+"refs": [
+"refs3/S05-wolf-howl.png"
+],
+"mp": [
+0.9
+],
+"seed": 6,
+"w": 864,
+"h": 1536,
+"steps": 4
 }
 ]
