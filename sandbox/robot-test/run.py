@@ -17,7 +17,10 @@ p.add_argument("--low", default="wan2.2_fun_vace_low_noise_14B_fp8_scaled.safete
 p.add_argument("--width", type=int, default=480)
 p.add_argument("--height", type=int, default=832)
 p.add_argument("--strength", type=float, default=1.0)
-p.add_argument("--seed", type=int, default=7)
+p.add_argument("--seed", type=int, default=11)
+p.add_argument("--first", help="finished picture for the first frame (optional)")
+p.add_argument("--last", help="finished picture for the last frame (optional)")
+p.add_argument("--dump", help="also save the workflow in ComfyUI's API format here")
 a = p.parse_args()
 PROMPT = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "prompt.txt"), encoding="utf-8").read().strip()
 
@@ -52,8 +55,35 @@ for i, f in enumerate(frames):
     else:
         g[f"b{i}"] = n("ImageBatch", image1=last, image2=[f"d{i}", 0])
         last = [f"b{i}", 0]
+# Pinned pictures replace their depth frame, and the mask tells the model to keep them (0) and film the rest (1).
+if a.first or a.last:
+    def black_white(key, white, count):
+        g[key] = n("EmptyImage", width=a.width, height=a.height, batch_size=count, color=0xFFFFFF if white else 0)
+    parts, masks = [], []
+    middle = len(frames) - bool(a.first) - bool(a.last)
+    for key, path in (("first", a.first), ("last", a.last)):
+        if path:
+            g[key + "_in"] = n("LoadImage", image=upload(path, f"robot_{key}.png"))
+            g[key] = n("ImageScale", image=[key + "_in", 0], upscale_method="lanczos", width=a.width, height=a.height, crop="center")
+            black_white("m_" + key, False, 1)
+    g["mid"] = n("ImageFromBatch", image=last, batch_index=int(bool(a.first)), length=middle)
+    black_white("m_mid", True, middle)
+    for key in (["first"] if a.first else []) + ["mid"] + (["last"] if a.last else []):
+        parts.append([key, 0])
+        masks.append(["m_" + key, 0])
+    for name, chain in (("pin", parts), ("pinm", masks)):
+        cur = chain[0]
+        for i, x in enumerate(chain[1:]):
+            g[f"{name}{i}"] = n("ImageBatch", image1=cur, image2=x)
+            cur = [f"{name}{i}", 0]
+        if name == "pin":
+            last = cur
+        else:
+            g["mask"] = n("ImageToMask", image=cur, channel="red")
 g["vace"] = n("WanVaceToVideo", positive=["pos", 0], negative=["neg", 0], vae=["vae", 0], width=a.width, height=a.height,
               length=len(frames), batch_size=1, strength=a.strength, control_video=last, reference_image=["refs", 0])
+if "mask" in g:
+    g["vace"]["inputs"]["control_masks"] = ["mask", 0]
 for k, unet, lora in (("h", a.high, "wan22_seko2_high.safetensors"), ("l", a.low, "wan22_seko2_low.safetensors")):
     g[k + "0"] = n("UnetLoaderGGUF", unet_name=unet) if unet.endswith(".gguf") else n("UNETLoader", unet_name=unet, weight_dtype="default")
     g[k + "1"] = n("LoraLoaderModelOnly", model=[k + "0", 0], lora_name=lora, strength_model=1.0)
@@ -64,8 +94,10 @@ g["ks2"] = n("KSamplerAdvanced", model=["l2", 0], add_noise="disable", latent_im
 g["trim"] = n("TrimVideoLatent", samples=["ks2", 0], trim_amount=["vace", 3])
 g["dec"] = n("VAEDecodeTiled", samples=["trim", 0], vae=["vae", 0], tile_size=256, overlap=64, temporal_size=64, temporal_overlap=8)
 g["vid"] = n("CreateVideo", images=["dec", 0], fps=16.0)
-g["save"] = n("SaveVideo", video=["vid", 0], filename_prefix=a.out, format="mp4", codec="h264")
+g["save"] = n("SaveVideo", video=["vid", 0], filename_prefix=a.out, **{"format": "mp4", "format.codec": "h264"})
 
+if a.dump:
+    json.dump(g, open(a.dump, "w"), indent=1)
 t = time.time()
 try:
     r = urllib.request.urlopen(urllib.request.Request(a.comfy + "/prompt", json.dumps({"prompt": g}).encode(), {"Content-Type": "application/json"}))
