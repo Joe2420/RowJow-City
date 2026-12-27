@@ -2,7 +2,7 @@
 The motion studio: short videos from a script and a shot plan, all on this PC. Every script is made twice, with Rex and with Koda, so joe can choose.
   python make.py <repo>/reference/<date>/<name>.json --name 8-TABS     (with <name>.plan.json next to it) makes 8-TABS-REX.mp4 and 8-TABS-KODA.mp4
   python make.py <job folder with script.json and plan.json> [--redo step,step]     makes one of them again
-Steps (a finished step is kept; name it after --redo to run it again): voice, poses, sets, cutouts, clips, plates, props, music, edit, sound.
+Steps (a finished step is kept; name it after --redo to run it again): voice, poses, sets, cutouts, clips, plates, actions, props, music, edit, sound.
 One graphics-card job at a time; every step's seconds go to times.json. 3D props are kept in videos/motion/props and reused.
 """
 import argparse, hashlib, json, os, re, shutil, subprocess, sys, time
@@ -155,7 +155,11 @@ def one(job, redo, stop, name=""):
     chars = {i: {"dir": f"char/{i}", "n": notes[i]["n"], "fps": notes[i]["fps"]} for i in ids}
     import clips
     faces = clips.faces(job, plan) if plan.get("face") else {}
-    made, orders, sounds = film.build(plan, voice, job, chars, read(p("plates.json")), faces)
+    acts = {}
+    if any(s.get("action") for s in plan["shots"]):
+        import actions; comfy_free(); time.sleep(2)
+        acts = T.run("real movement", lambda: actions.make(plan, voice, job, "actions" in redo))
+    made, orders, sounds = film.build(plan, voice, job, chars, read(p("plates.json")), faces, acts)
     import safezones; z = safezones.check(made); json.dump(z, open(p("safezones.json"), "w", encoding="utf8"), indent=1); print("  " + safezones.line(z), flush=True)
     T.run("3D props", lambda: props(orders, job, library))
     if faces: film.clear_faces(made, job)

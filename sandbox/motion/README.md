@@ -152,3 +152,10 @@ names, captions and buttons (`SAFE_PLATFORMS=tiktok,youtube,instagram` adds Inst
 writes `safezones.json` next to the video. It only reports. With `CAPTION_Y = 1490` the bigger caption words reach
 about 140 px into TikTok's bottom text area; moving them up is joe's call, since the character's hands sit above them.
 The numbers come from the apps' ad templates and creator guides: none publishes margins for normal posts.
+
+## Real movement (27 Dec 2026)
+joe: the character should really move, not only shake. A shot with `"action"` (see `actions.py`) is drawn as one
+picture with the character inside the set, already in the moment, and Wan 2.2 5B animates the whole picture: walking,
+yawning, stepping out of a door, with the camera moving. The editor shows that clip full frame; captions, props and sounds
+stay. 544x960, up to 73 frames (about 3 s) per shot. After a change to `Motion.tsx` the editor image must be rebuilt.
+First test: `reference/2026-12-27/walk-it-off-moving.json` (three shots of Walk It Off, captions at 1330).

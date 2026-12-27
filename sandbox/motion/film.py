@@ -92,7 +92,7 @@ def ideas(voice):
     return out
 
 
-def build(plan, voice, job, chars, plates, faces={}):
+def build(plan, voice, job, chars, plates, faces={}, actions={}):
     """edit.json for the editor, the Blender order list, and the moments that get a sound."""
     at, shots, orders, sounds = clock(voice), [], [], []; notable = ideas(voice)
     total = round(voice["seconds"] * FPS)
@@ -102,7 +102,9 @@ def build(plan, voice, job, chars, plates, faces={}):
         fr = lambda w: round(at(sc, w) * FPS)
         w, x = CHAR_W * s.get("scale", 1), s.get("x", 540); h = w * 1216 / 832; top = s.get("y", CHAR_TOP) + (CHAR_W - w) * 0.9
         props = []
-        for k, p in enumerate(s["props"]):
+        # In a moving shot the character walks through the whole picture, so a prop would land on the face: only a word stays, high up.
+        own = [{**p, "y": min(p.get("y", 960), 330), "layer": "front"} for p in s["props"] if p["prop"] == "word"] if i in actions else s["props"]
+        for k, p in enumerate(own):
             f0 = max(a, fr(p["at"]) - 3) if p["at"] > s["at"] else a
             f1 = b if p["until"] >= 99 else min(b, fr(p["until"]))
             n = min(f1 - f0, round(p.get("seconds", 99) * FPS))
@@ -135,7 +137,8 @@ def build(plan, voice, job, chars, plates, faces={}):
         shot = {"start": a, "end": b, "scene": sc, "plate": plates[sc]["file"], "plateFrom": plates[sc]["from"], "char": chars[s["pose"]], "x": x, "y": top, "w": w, "h": h,
                 "face": [x, round(top + h * 0.45)], "punches": [{"at": f - 1, "zoom": 1.2 if big == 2 else 1.1, "big": big == 2} for f, big in notable if a <= f < b], "props": props}
         for p in props: p["bumps"] = [f for f, _ in notable if p["start"] + 8 < f < p["end"] - 4]  # what is already there answers the idea word
-        if s["pose"] in faces: shot["safe"] = faces[s["pose"]][:4]
+        if i in actions: shot["film"] = actions[i]  # real movement: the editor shows this clip full frame (actions.py)
+        elif s["pose"] in faces: shot["safe"] = faces[s["pose"]][:4]
         if "ring" in s: shot["ring"] = {**s["ring"], "at": fr(s["ring"]["at"])}; sounds.append(("pop", shot["ring"]["at"], 0))
         if "dim" in s: shot["dim"] = fr(s["dim"])
         if "tense" in s: shot["tense"] = s["tense"]
