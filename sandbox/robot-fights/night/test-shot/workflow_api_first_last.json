@@ -1,0 +1,967 @@
+{
+ "clip": {
+  "class_type": "CLIPLoader",
+  "inputs": {
+   "clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+   "type": "wan",
+   "device": "default"
+  }
+ },
+ "pos": {
+  "class_type": "CLIPTextEncode",
+  "inputs": {
+   "clip": [
+    "clip",
+    0
+   ],
+   "text": "Photorealistic live-action blockbuster film shot, 24mm lens, camera low to the ground racing backwards just ahead of the subject. A colossal four-legged robotic rhinoceros, a war-worn machine whose body, legs and face are built from overlapping dry hammered black steel plates with bolted seams, rivets and bright worn edges, spikes along its back, fire burning behind gaps in its ribs, steel cables in its neck, a glowing red-hot front horn and small burning orange eyes, gallops straight at the camera over broken concrete slabs at night. Its four legs drive in a heavy galloping rhythm, clawed steel feet slam down, armour plates shift and rattle, dust and stones burst from every footfall. A cold teal floodlight beam cuts through thick smoke behind it, orange fire glows at the sides, deep shadows, sharp metal reflections, crisp detail, handheld camera shake, film grain."
+  }
+ },
+ "neg": {
+  "class_type": "CLIPTextEncode",
+  "inputs": {
+   "clip": [
+    "clip",
+    0
+   ],
+   "text": ""
+  }
+ },
+ "vae": {
+  "class_type": "VAELoader",
+  "inputs": {
+   "vae_name": "wan_2.1_vae.safetensors"
+  }
+ },
+ "ref": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_ref.png"
+  }
+ },
+ "refs": {
+  "class_type": "ImageScale",
+  "inputs": {
+   "image": [
+    "ref",
+    0
+   ],
+   "upscale_method": "lanczos",
+   "width": 480,
+   "height": 832,
+   "crop": "center"
+  }
+ },
+ "d0": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_000.png"
+  }
+ },
+ "d1": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_001.png"
+  }
+ },
+ "b1": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "d0",
+    0
+   ],
+   "image2": [
+    "d1",
+    0
+   ]
+  }
+ },
+ "d2": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_002.png"
+  }
+ },
+ "b2": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "b1",
+    0
+   ],
+   "image2": [
+    "d2",
+    0
+   ]
+  }
+ },
+ "d3": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_003.png"
+  }
+ },
+ "b3": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "b2",
+    0
+   ],
+   "image2": [
+    "d3",
+    0
+   ]
+  }
+ },
+ "d4": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_004.png"
+  }
+ },
+ "b4": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "b3",
+    0
+   ],
+   "image2": [
+    "d4",
+    0
+   ]
+  }
+ },
+ "d5": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_005.png"
+  }
+ },
+ "b5": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "b4",
+    0
+   ],
+   "image2": [
+    "d5",
+    0
+   ]
+  }
+ },
+ "d6": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_006.png"
+  }
+ },
+ "b6": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "b5",
+    0
+   ],
+   "image2": [
+    "d6",
+    0
+   ]
+  }
+ },
+ "d7": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_007.png"
+  }
+ },
+ "b7": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "b6",
+    0
+   ],
+   "image2": [
+    "d7",
+    0
+   ]
+  }
+ },
+ "d8": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_008.png"
+  }
+ },
+ "b8": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "b7",
+    0
+   ],
+   "image2": [
+    "d8",
+    0
+   ]
+  }
+ },
+ "d9": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_009.png"
+  }
+ },
+ "b9": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "b8",
+    0
+   ],
+   "image2": [
+    "d9",
+    0
+   ]
+  }
+ },
+ "d10": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_010.png"
+  }
+ },
+ "b10": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "b9",
+    0
+   ],
+   "image2": [
+    "d10",
+    0
+   ]
+  }
+ },
+ "d11": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_011.png"
+  }
+ },
+ "b11": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "b10",
+    0
+   ],
+   "image2": [
+    "d11",
+    0
+   ]
+  }
+ },
+ "d12": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_012.png"
+  }
+ },
+ "b12": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "b11",
+    0
+   ],
+   "image2": [
+    "d12",
+    0
+   ]
+  }
+ },
+ "d13": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_013.png"
+  }
+ },
+ "b13": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "b12",
+    0
+   ],
+   "image2": [
+    "d13",
+    0
+   ]
+  }
+ },
+ "d14": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_014.png"
+  }
+ },
+ "b14": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "b13",
+    0
+   ],
+   "image2": [
+    "d14",
+    0
+   ]
+  }
+ },
+ "d15": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_015.png"
+  }
+ },
+ "b15": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "b14",
+    0
+   ],
+   "image2": [
+    "d15",
+    0
+   ]
+  }
+ },
+ "d16": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_016.png"
+  }
+ },
+ "b16": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "b15",
+    0
+   ],
+   "image2": [
+    "d16",
+    0
+   ]
+  }
+ },
+ "d17": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_017.png"
+  }
+ },
+ "b17": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "b16",
+    0
+   ],
+   "image2": [
+    "d17",
+    0
+   ]
+  }
+ },
+ "d18": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_018.png"
+  }
+ },
+ "b18": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "b17",
+    0
+   ],
+   "image2": [
+    "d18",
+    0
+   ]
+  }
+ },
+ "d19": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_019.png"
+  }
+ },
+ "b19": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "b18",
+    0
+   ],
+   "image2": [
+    "d19",
+    0
+   ]
+  }
+ },
+ "d20": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_020.png"
+  }
+ },
+ "b20": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "b19",
+    0
+   ],
+   "image2": [
+    "d20",
+    0
+   ]
+  }
+ },
+ "d21": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_021.png"
+  }
+ },
+ "b21": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "b20",
+    0
+   ],
+   "image2": [
+    "d21",
+    0
+   ]
+  }
+ },
+ "d22": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_022.png"
+  }
+ },
+ "b22": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "b21",
+    0
+   ],
+   "image2": [
+    "d22",
+    0
+   ]
+  }
+ },
+ "d23": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_023.png"
+  }
+ },
+ "b23": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "b22",
+    0
+   ],
+   "image2": [
+    "d23",
+    0
+   ]
+  }
+ },
+ "d24": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_024.png"
+  }
+ },
+ "b24": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "b23",
+    0
+   ],
+   "image2": [
+    "d24",
+    0
+   ]
+  }
+ },
+ "d25": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_025.png"
+  }
+ },
+ "b25": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "b24",
+    0
+   ],
+   "image2": [
+    "d25",
+    0
+   ]
+  }
+ },
+ "d26": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_026.png"
+  }
+ },
+ "b26": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "b25",
+    0
+   ],
+   "image2": [
+    "d26",
+    0
+   ]
+  }
+ },
+ "d27": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_027.png"
+  }
+ },
+ "b27": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "b26",
+    0
+   ],
+   "image2": [
+    "d27",
+    0
+   ]
+  }
+ },
+ "d28": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_depth_028.png"
+  }
+ },
+ "b28": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "b27",
+    0
+   ],
+   "image2": [
+    "d28",
+    0
+   ]
+  }
+ },
+ "first_in": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_first.png"
+  }
+ },
+ "first": {
+  "class_type": "ImageScale",
+  "inputs": {
+   "image": [
+    "first_in",
+    0
+   ],
+   "upscale_method": "lanczos",
+   "width": 480,
+   "height": 832,
+   "crop": "center"
+  }
+ },
+ "m_first": {
+  "class_type": "EmptyImage",
+  "inputs": {
+   "width": 480,
+   "height": 832,
+   "batch_size": 1,
+   "color": 0
+  }
+ },
+ "last_in": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "robot_last.png"
+  }
+ },
+ "last": {
+  "class_type": "ImageScale",
+  "inputs": {
+   "image": [
+    "last_in",
+    0
+   ],
+   "upscale_method": "lanczos",
+   "width": 480,
+   "height": 832,
+   "crop": "center"
+  }
+ },
+ "m_last": {
+  "class_type": "EmptyImage",
+  "inputs": {
+   "width": 480,
+   "height": 832,
+   "batch_size": 1,
+   "color": 0
+  }
+ },
+ "mid": {
+  "class_type": "ImageFromBatch",
+  "inputs": {
+   "image": [
+    "b28",
+    0
+   ],
+   "batch_index": 1,
+   "length": 27
+  }
+ },
+ "m_mid": {
+  "class_type": "EmptyImage",
+  "inputs": {
+   "width": 480,
+   "height": 832,
+   "batch_size": 27,
+   "color": 16777215
+  }
+ },
+ "pin0": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "first",
+    0
+   ],
+   "image2": [
+    "mid",
+    0
+   ]
+  }
+ },
+ "pin1": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "pin0",
+    0
+   ],
+   "image2": [
+    "last",
+    0
+   ]
+  }
+ },
+ "pinm0": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "m_first",
+    0
+   ],
+   "image2": [
+    "m_mid",
+    0
+   ]
+  }
+ },
+ "pinm1": {
+  "class_type": "ImageBatch",
+  "inputs": {
+   "image1": [
+    "pinm0",
+    0
+   ],
+   "image2": [
+    "m_last",
+    0
+   ]
+  }
+ },
+ "mask": {
+  "class_type": "ImageToMask",
+  "inputs": {
+   "image": [
+    "pinm1",
+    0
+   ],
+   "channel": "red"
+  }
+ },
+ "vace": {
+  "class_type": "WanVaceToVideo",
+  "inputs": {
+   "positive": [
+    "pos",
+    0
+   ],
+   "negative": [
+    "neg",
+    0
+   ],
+   "vae": [
+    "vae",
+    0
+   ],
+   "width": 480,
+   "height": 832,
+   "length": 29,
+   "batch_size": 1,
+   "strength": 0.85,
+   "control_video": [
+    "pin1",
+    0
+   ],
+   "reference_image": [
+    "refs",
+    0
+   ],
+   "control_masks": [
+    "mask",
+    0
+   ]
+  }
+ },
+ "vacel": {
+  "class_type": "WanVaceToVideo",
+  "inputs": {
+   "positive": [
+    "pos",
+    0
+   ],
+   "negative": [
+    "neg",
+    0
+   ],
+   "vae": [
+    "vae",
+    0
+   ],
+   "width": 480,
+   "height": 832,
+   "length": 29,
+   "batch_size": 1,
+   "strength": 0.5,
+   "control_video": [
+    "pin1",
+    0
+   ],
+   "reference_image": [
+    "refs",
+    0
+   ],
+   "control_masks": [
+    "mask",
+    0
+   ]
+  }
+ },
+ "h0": {
+  "class_type": "UNETLoader",
+  "inputs": {
+   "unet_name": "wan2.2_fun_vace_high_noise_14B_fp8_scaled.safetensors",
+   "weight_dtype": "default"
+  }
+ },
+ "h1": {
+  "class_type": "LoraLoaderModelOnly",
+  "inputs": {
+   "model": [
+    "h0",
+    0
+   ],
+   "lora_name": "wan22_seko2_high.safetensors",
+   "strength_model": 1.0
+  }
+ },
+ "h2": {
+  "class_type": "ModelSamplingSD3",
+  "inputs": {
+   "model": [
+    "h1",
+    0
+   ],
+   "shift": 5.0
+  }
+ },
+ "l0": {
+  "class_type": "UNETLoader",
+  "inputs": {
+   "unet_name": "wan2.2_fun_vace_low_noise_14B_fp8_scaled.safetensors",
+   "weight_dtype": "default"
+  }
+ },
+ "l1": {
+  "class_type": "LoraLoaderModelOnly",
+  "inputs": {
+   "model": [
+    "l0",
+    0
+   ],
+   "lora_name": "wan22_seko2_low.safetensors",
+   "strength_model": 1.0
+  }
+ },
+ "l2": {
+  "class_type": "ModelSamplingSD3",
+  "inputs": {
+   "model": [
+    "l1",
+    0
+   ],
+   "shift": 5.0
+  }
+ },
+ "ks1": {
+  "class_type": "KSamplerAdvanced",
+  "inputs": {
+   "model": [
+    "h2",
+    0
+   ],
+   "add_noise": "enable",
+   "positive": [
+    "vace",
+    0
+   ],
+   "negative": [
+    "vace",
+    1
+   ],
+   "latent_image": [
+    "vace",
+    2
+   ],
+   "start_at_step": 0,
+   "end_at_step": 3,
+   "return_with_leftover_noise": "enable",
+   "noise_seed": 11,
+   "steps": 6,
+   "cfg": 1.0,
+   "sampler_name": "euler",
+   "scheduler": "simple"
+  }
+ },
+ "ks2": {
+  "class_type": "KSamplerAdvanced",
+  "inputs": {
+   "model": [
+    "l2",
+    0
+   ],
+   "add_noise": "disable",
+   "positive": [
+    "vacel",
+    0
+   ],
+   "negative": [
+    "vacel",
+    1
+   ],
+   "latent_image": [
+    "ks1",
+    0
+   ],
+   "start_at_step": 3,
+   "end_at_step": 10000,
+   "return_with_leftover_noise": "disable",
+   "noise_seed": 11,
+   "steps": 6,
+   "cfg": 1.0,
+   "sampler_name": "euler",
+   "scheduler": "simple"
+  }
+ },
+ "trim": {
+  "class_type": "TrimVideoLatent",
+  "inputs": {
+   "samples": [
+    "ks2",
+    0
+   ],
+   "trim_amount": [
+    "vace",
+    3
+   ]
+  }
+ },
+ "dec": {
+  "class_type": "VAEDecodeTiled",
+  "inputs": {
+   "samples": [
+    "trim",
+    0
+   ],
+   "vae": [
+    "vae",
+    0
+   ],
+   "tile_size": 256,
+   "overlap": 64,
+   "temporal_size": 64,
+   "temporal_overlap": 8
+  }
+ },
+ "vid": {
+  "class_type": "CreateVideo",
+  "inputs": {
+   "images": [
+    "dec",
+    0
+   ],
+   "fps": 16.0
+  }
+ },
+ "save": {
+  "class_type": "SaveVideo",
+  "inputs": {
+   "video": [
+    "vid",
+    0
+   ],
+   "filename_prefix": "robot_test",
+   "format": "mp4",
+   "format.codec": "h264"
+  }
+ }
+}

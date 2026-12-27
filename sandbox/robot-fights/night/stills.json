@@ -1,0 +1,630 @@
+[
+{
+"name": "N11_2",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the two black iron machines, add no other creatures and no people; everything on them is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. The machine on the right slams its jaws into the front leg of the bigger machine: a violent white-hot impact at that leg, long sparks toward the camera, torn iron plates and bolts flying, orange light on both bellies, floor slabs breaking, dust ring, motion blur behind the attacker. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs/N11.png"
+],
+"mp": [
+0.84
+],
+"seed": 2,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "N11_3",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the two black iron machines, add no other creatures and no people; everything on them is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. The machine on the right slams its jaws into the front leg of the bigger machine: a violent white-hot impact at that leg, long sparks toward the camera, torn iron plates and bolts flying, orange light on both bellies, floor slabs breaking, dust ring, motion blur behind the attacker. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs/N11.png"
+],
+"mp": [
+0.84
+],
+"seed": 3,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "N11_4",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the two black iron machines, add no other creatures and no people; everything on them is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. The machine on the right slams its jaws into the front leg of the bigger machine: a violent white-hot impact at that leg, long sparks toward the camera, torn iron plates and bolts flying, orange light on both bellies, floor slabs breaking, dust ring, motion blur behind the attacker. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs/N11.png"
+],
+"mp": [
+0.84
+],
+"seed": 4,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "N09_2",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the two black iron machines, add no other creatures and no people; everything on them is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. The upper machine bites into the neck cables of the lower one: white-hot sparks fan out at its jaws, snapped cables whip through the air, orange fire light on both faces, chips of iron and dust shaking off the back. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs/N09.png"
+],
+"mp": [
+0.84
+],
+"seed": 2,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "N09_3",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the two black iron machines, add no other creatures and no people; everything on them is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. The upper machine bites into the neck cables of the lower one: white-hot sparks fan out at its jaws, snapped cables whip through the air, orange fire light on both faces, chips of iron and dust shaking off the back. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs/N09.png"
+],
+"mp": [
+0.84
+],
+"seed": 3,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "N09_4",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the two black iron machines, add no other creatures and no people; everything on them is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. The upper machine bites into the neck cables of the lower one: white-hot sparks fan out at its jaws, snapped cables whip through the air, orange fire light on both faces, chips of iron and dust shaking off the back. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs/N09.png"
+],
+"mp": [
+0.84
+],
+"seed": 4,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "N06_2",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the two black iron machines, add no other creatures and no people; everything on them is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. Tense stand-off: the near machine on the left breathes hot steam from its nose, the far machine on the right crouches with red glowing eyes, low dust crawls over the floor between them, small sparks drift, wind-blown ash. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs/N06.png"
+],
+"mp": [
+0.84
+],
+"seed": 2,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "N06_3",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the two black iron machines, add no other creatures and no people; everything on them is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. Tense stand-off: the near machine on the left breathes hot steam from its nose, the far machine on the right crouches with red glowing eyes, low dust crawls over the floor between them, small sparks drift, wind-blown ash. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs/N06.png"
+],
+"mp": [
+0.84
+],
+"seed": 3,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "N06_4",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the two black iron machines, add no other creatures and no people; everything on them is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. Tense stand-off: the near machine on the left breathes hot steam from its nose, the far machine on the right crouches with red glowing eyes, low dust crawls over the floor between them, small sparks drift, wind-blown ash. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs/N06.png"
+],
+"mp": [
+0.84
+],
+"seed": 4,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "N15_2",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the two black iron machines, add no other creatures and no people; everything on them is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. After the fight: the machine in the foreground lies destroyed on the broken floor, its red light almost out, plates dented, black smoke and a few sparks rising from its neck, bent iron pieces around it; the other machine stands victorious behind it, steaming, dust settling, ash falling. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs/N15.png"
+],
+"mp": [
+0.84
+],
+"seed": 2,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "N15_3",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the two black iron machines, add no other creatures and no people; everything on them is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. After the fight: the machine in the foreground lies destroyed on the broken floor, its red light almost out, plates dented, black smoke and a few sparks rising from its neck, bent iron pieces around it; the other machine stands victorious behind it, steaming, dust settling, ash falling. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs/N15.png"
+],
+"mp": [
+0.84
+],
+"seed": 3,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "N15_4",
+"prompt": "Finish this rough film frame so it looks like one real photograph. Do not change the shape, pose, size or position of the two black iron machines, add no other creatures and no people; everything on them is dry hammered black steel plate with rivets and bright worn edges. Cold blue-white floodlight from behind gives bright rim light on every metal edge, orange firelight from the sides, real contact shadows, thin smoke, wet cracked concrete. After the fight: the machine in the foreground lies destroyed on the broken floor, its red light almost out, plates dented, black smoke and a few sparks rising from its neck, bent iron pieces around it; the other machine stands victorious behind it, steaming, dust settling, ash falling. Dark exposure, deep blacks. 35mm film still from a live-action blockbuster, film grain.",
+"refs": [
+"refs/N15.png"
+],
+"mp": [
+0.84
+],
+"seed": 4,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "GAL_1",
+"prompt": "The very same rhinoceros war machine as in image 1: same three horns with the red-hot front one, cable neck, riveted scratched black iron plates, furnace slits glowing in the belly. Racing at full gallop straight at the camera, 24mm lens almost on the floor: chest and head huge in the frame, head lowered with the red-hot horn aimed at the lens, one front leg stretched forward and slamming into the floor, the other front leg folded in the air, hind legs driving behind, concrete chunks and dust exploding under its feet, motion blur on the legs and floor. Its three horns stay exactly as in image 1: the curved red-hot horn on the nose, a small dark steel one behind it, and the tallest one, long curved dark steel, on the forehead. It runs through the arena of image 2: a dark ruined industrial hall at night, wet cracked concrete, hanging chains, one cold blue-white floodlight through thin smoke behind, small warm fires at the sides. Live-action film still, real heavy machine weighing many tons, every surface is dry, hard, hammered black steel plate with bolted seams, bright worn edges, scratches, dents, rust and soot, matte with sharp metallic glints, hard rim light, deep shadows, dark exposure, thin smoke, film grain. Only this one machine, no other creatures, no people, no text.",
+"refs": [
+"refs/forge.png",
+"refs/arena.png"
+],
+"mp": [
+0.9,
+0.35
+],
+"seed": 1,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "GAL_2",
+"prompt": "The very same rhinoceros war machine as in image 1: same three horns with the red-hot front one, cable neck, riveted scratched black iron plates, furnace slits glowing in the belly. Racing at full gallop straight at the camera, 24mm lens almost on the floor: chest and head huge in the frame, head lowered with the red-hot horn aimed at the lens, one front leg stretched forward and slamming into the floor, the other front leg folded in the air, hind legs driving behind, concrete chunks and dust exploding under its feet, motion blur on the legs and floor. Its three horns stay exactly as in image 1: the curved red-hot horn on the nose, a small dark steel one behind it, and the tallest one, long curved dark steel, on the forehead. It runs through the arena of image 2: a dark ruined industrial hall at night, wet cracked concrete, hanging chains, one cold blue-white floodlight through thin smoke behind, small warm fires at the sides. Live-action film still, real heavy machine weighing many tons, every surface is dry, hard, hammered black steel plate with bolted seams, bright worn edges, scratches, dents, rust and soot, matte with sharp metallic glints, hard rim light, deep shadows, dark exposure, thin smoke, film grain. Only this one machine, no other creatures, no people, no text.",
+"refs": [
+"refs/forge.png",
+"refs/arena.png"
+],
+"mp": [
+0.9,
+0.35
+],
+"seed": 2,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "GAL_3",
+"prompt": "The very same rhinoceros war machine as in image 1: same three horns with the red-hot front one, cable neck, riveted scratched black iron plates, furnace slits glowing in the belly. Racing at full gallop straight at the camera, 24mm lens almost on the floor: chest and head huge in the frame, head lowered with the red-hot horn aimed at the lens, one front leg stretched forward and slamming into the floor, the other front leg folded in the air, hind legs driving behind, concrete chunks and dust exploding under its feet, motion blur on the legs and floor. Its three horns stay exactly as in image 1: the curved red-hot horn on the nose, a small dark steel one behind it, and the tallest one, long curved dark steel, on the forehead. It runs through the arena of image 2: a dark ruined industrial hall at night, wet cracked concrete, hanging chains, one cold blue-white floodlight through thin smoke behind, small warm fires at the sides. Live-action film still, real heavy machine weighing many tons, every surface is dry, hard, hammered black steel plate with bolted seams, bright worn edges, scratches, dents, rust and soot, matte with sharp metallic glints, hard rim light, deep shadows, dark exposure, thin smoke, film grain. Only this one machine, no other creatures, no people, no text.",
+"refs": [
+"refs/forge.png",
+"refs/arena.png"
+],
+"mp": [
+0.9,
+0.35
+],
+"seed": 3,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "GAL_4",
+"prompt": "The very same rhinoceros war machine as in image 1: same three horns with the red-hot front one, cable neck, riveted scratched black iron plates, furnace slits glowing in the belly. Racing at full gallop straight at the camera, 24mm lens almost on the floor: chest and head huge in the frame, head lowered with the red-hot horn aimed at the lens, one front leg stretched forward and slamming into the floor, the other front leg folded in the air, hind legs driving behind, concrete chunks and dust exploding under its feet, motion blur on the legs and floor. Its three horns stay exactly as in image 1: the curved red-hot horn on the nose, a small dark steel one behind it, and the tallest one, long curved dark steel, on the forehead. It runs through the arena of image 2: a dark ruined industrial hall at night, wet cracked concrete, hanging chains, one cold blue-white floodlight through thin smoke behind, small warm fires at the sides. Live-action film still, real heavy machine weighing many tons, every surface is dry, hard, hammered black steel plate with bolted seams, bright worn edges, scratches, dents, rust and soot, matte with sharp metallic glints, hard rim light, deep shadows, dark exposure, thin smoke, film grain. Only this one machine, no other creatures, no people, no text.",
+"refs": [
+"refs/forge.png",
+"refs/arena.png"
+],
+"mp": [
+0.9,
+0.35
+],
+"seed": 4,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "GAL_5",
+"prompt": "The very same rhinoceros war machine as in image 1: same three horns with the red-hot front one, cable neck, riveted scratched black iron plates, furnace slits glowing in the belly. Racing at full gallop straight at the camera, 24mm lens almost on the floor: chest and head huge in the frame, head lowered with the red-hot horn aimed at the lens, one front leg stretched forward and slamming into the floor, the other front leg folded in the air, hind legs driving behind, concrete chunks and dust exploding under its feet, motion blur on the legs and floor. Its three horns stay exactly as in image 1: the curved red-hot horn on the nose, a small dark steel one behind it, and the tallest one, long curved dark steel, on the forehead. It runs through the arena of image 2: a dark ruined industrial hall at night, wet cracked concrete, hanging chains, one cold blue-white floodlight through thin smoke behind, small warm fires at the sides. Live-action film still, real heavy machine weighing many tons, every surface is dry, hard, hammered black steel plate with bolted seams, bright worn edges, scratches, dents, rust and soot, matte with sharp metallic glints, hard rim light, deep shadows, dark exposure, thin smoke, film grain. Only this one machine, no other creatures, no people, no text.",
+"refs": [
+"refs/forge.png",
+"refs/arena.png"
+],
+"mp": [
+0.9,
+0.35
+],
+"seed": 5,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S02_12",
+"prompt": "The very same rhinoceros war machine as in image 1: same three horns with the red-hot front one, cable neck, riveted scratched black iron plates, furnace slits glowing in the belly. Low side view with a 24mm lens near the floor, walking heavily to the right out of dust, one front leg lifted in mid step, the whole body in frame, all four legs visible, dust falling from the plates. Its three horns stay exactly as in image 1: the curved red-hot horn on the nose, a small dark steel one behind it, and the tallest one, long curved dark steel, on the forehead. It stands in the arena of image 2: a dark ruined industrial hall at night, wet cracked concrete, hanging chains, one cold blue-white floodlight through thin smoke behind, small warm fires at the sides. Live-action film still, real heavy machine weighing many tons, every surface is dry, hard, hammered black steel plate with bolted seams, bright worn edges, scratches, dents, rust and soot, matte with sharp metallic glints, hard rim light, deep shadows, dark exposure, thin smoke, film grain. Only this one machine, no other creatures, no people, no text.",
+"refs": [
+"refs/forge.png",
+"refs/arena.png"
+],
+"mp": [
+0.9,
+0.35
+],
+"seed": 12,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S02_13",
+"prompt": "The very same rhinoceros war machine as in image 1: same three horns with the red-hot front one, cable neck, riveted scratched black iron plates, furnace slits glowing in the belly. Low side view with a 24mm lens near the floor, walking heavily to the right out of dust, one front leg lifted in mid step, the whole body in frame, all four legs visible, dust falling from the plates. Its three horns stay exactly as in image 1: the curved red-hot horn on the nose, a small dark steel one behind it, and the tallest one, long curved dark steel, on the forehead. It stands in the arena of image 2: a dark ruined industrial hall at night, wet cracked concrete, hanging chains, one cold blue-white floodlight through thin smoke behind, small warm fires at the sides. Live-action film still, real heavy machine weighing many tons, every surface is dry, hard, hammered black steel plate with bolted seams, bright worn edges, scratches, dents, rust and soot, matte with sharp metallic glints, hard rim light, deep shadows, dark exposure, thin smoke, film grain. Only this one machine, no other creatures, no people, no text.",
+"refs": [
+"refs/forge.png",
+"refs/arena.png"
+],
+"mp": [
+0.9,
+0.35
+],
+"seed": 13,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S02_14",
+"prompt": "The very same rhinoceros war machine as in image 1: same three horns with the red-hot front one, cable neck, riveted scratched black iron plates, furnace slits glowing in the belly. Low side view with a 24mm lens near the floor, walking heavily to the right out of dust, one front leg lifted in mid step, the whole body in frame, all four legs visible, dust falling from the plates. Its three horns stay exactly as in image 1: the curved red-hot horn on the nose, a small dark steel one behind it, and the tallest one, long curved dark steel, on the forehead. It stands in the arena of image 2: a dark ruined industrial hall at night, wet cracked concrete, hanging chains, one cold blue-white floodlight through thin smoke behind, small warm fires at the sides. Live-action film still, real heavy machine weighing many tons, every surface is dry, hard, hammered black steel plate with bolted seams, bright worn edges, scratches, dents, rust and soot, matte with sharp metallic glints, hard rim light, deep shadows, dark exposure, thin smoke, film grain. Only this one machine, no other creatures, no people, no text.",
+"refs": [
+"refs/forge.png",
+"refs/arena.png"
+],
+"mp": [
+0.9,
+0.35
+],
+"seed": 14,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S10_11",
+"prompt": "The very same wolf war machine as in image 1: same head, tall ears, steel fangs, riveted scratched black iron plates, spiked back, red glowing gaps in the neck. Thrown through the air sideways, its back smashing into a thick riveted steel column on the right that buckles and bends, legs flung out, sparks and metal shards bursting from the impact, low angle, 35mm lens. It stands in the arena of image 2: a dark ruined industrial hall at night, wet cracked concrete, hanging chains, one cold blue-white floodlight through thin smoke behind, small warm fires at the sides. Live-action film still, real heavy machine weighing many tons, every surface is dry, hard, hammered black steel plate with bolted seams, bright worn edges, scratches, dents, rust and soot, matte with sharp metallic glints, hard rim light, deep shadows, dark exposure, thin smoke, film grain. Only this one machine, no other creatures, no people, no text.",
+"refs": [
+"refs/furnace.png",
+"refs/arena.png"
+],
+"mp": [
+0.9,
+0.35
+],
+"seed": 11,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S10_12",
+"prompt": "The very same wolf war machine as in image 1: same head, tall ears, steel fangs, riveted scratched black iron plates, spiked back, red glowing gaps in the neck. Thrown through the air sideways, its back smashing into a thick riveted steel column on the right that buckles and bends, legs flung out, sparks and metal shards bursting from the impact, low angle, 35mm lens. It stands in the arena of image 2: a dark ruined industrial hall at night, wet cracked concrete, hanging chains, one cold blue-white floodlight through thin smoke behind, small warm fires at the sides. Live-action film still, real heavy machine weighing many tons, every surface is dry, hard, hammered black steel plate with bolted seams, bright worn edges, scratches, dents, rust and soot, matte with sharp metallic glints, hard rim light, deep shadows, dark exposure, thin smoke, film grain. Only this one machine, no other creatures, no people, no text.",
+"refs": [
+"refs/furnace.png",
+"refs/arena.png"
+],
+"mp": [
+0.9,
+0.35
+],
+"seed": 12,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S10_13",
+"prompt": "The very same wolf war machine as in image 1: same head, tall ears, steel fangs, riveted scratched black iron plates, spiked back, red glowing gaps in the neck. Thrown through the air sideways, its back smashing into a thick riveted steel column on the right that buckles and bends, legs flung out, sparks and metal shards bursting from the impact, low angle, 35mm lens. It stands in the arena of image 2: a dark ruined industrial hall at night, wet cracked concrete, hanging chains, one cold blue-white floodlight through thin smoke behind, small warm fires at the sides. Live-action film still, real heavy machine weighing many tons, every surface is dry, hard, hammered black steel plate with bolted seams, bright worn edges, scratches, dents, rust and soot, matte with sharp metallic glints, hard rim light, deep shadows, dark exposure, thin smoke, film grain. Only this one machine, no other creatures, no people, no text.",
+"refs": [
+"refs/furnace.png",
+"refs/arena.png"
+],
+"mp": [
+0.9,
+0.35
+],
+"seed": 13,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S10_14",
+"prompt": "The very same wolf war machine as in image 1: same head, tall ears, steel fangs, riveted scratched black iron plates, spiked back, red glowing gaps in the neck. Thrown through the air sideways, its back smashing into a thick riveted steel column on the right that buckles and bends, legs flung out, sparks and metal shards bursting from the impact, low angle, 35mm lens. It stands in the arena of image 2: a dark ruined industrial hall at night, wet cracked concrete, hanging chains, one cold blue-white floodlight through thin smoke behind, small warm fires at the sides. Live-action film still, real heavy machine weighing many tons, every surface is dry, hard, hammered black steel plate with bolted seams, bright worn edges, scratches, dents, rust and soot, matte with sharp metallic glints, hard rim light, deep shadows, dark exposure, thin smoke, film grain. Only this one machine, no other creatures, no people, no text.",
+"refs": [
+"refs/furnace.png",
+"refs/arena.png"
+],
+"mp": [
+0.9,
+0.35
+],
+"seed": 14,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S03_11",
+"prompt": "The very same rhinoceros war machine as in image 1: same three horns with the red-hot front one, cable neck, riveted scratched black iron plates, furnace slits glowing in the belly. Tight close-up of its head with an 85mm lens, three-quarter view facing right, head hanging low in shadow, one small amber eye just lit, hot breath blowing from the nostrils, front horn starting to glow, background out of focus. It stands in the arena of image 2: a dark ruined industrial hall at night, wet cracked concrete, hanging chains, one cold blue-white floodlight through thin smoke behind, small warm fires at the sides. Live-action film still, real heavy machine weighing many tons, every surface is dry, hard, hammered black steel plate with bolted seams, bright worn edges, scratches, dents, rust and soot, matte with sharp metallic glints, hard rim light, deep shadows, dark exposure, thin smoke, film grain. Only this one machine, no other creatures, no people, no text. Its three horns stay exactly as in image 1: the curved red-hot horn on the nose, a small dark steel one behind it, and the tallest one, long curved dark steel, on the forehead.",
+"refs": [
+"refs/head.png",
+"refs/arena.png"
+],
+"mp": [
+0.9,
+0.35
+],
+"seed": 11,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S03_12",
+"prompt": "The very same rhinoceros war machine as in image 1: same three horns with the red-hot front one, cable neck, riveted scratched black iron plates, furnace slits glowing in the belly. Tight close-up of its head with an 85mm lens, three-quarter view facing right, head hanging low in shadow, one small amber eye just lit, hot breath blowing from the nostrils, front horn starting to glow, background out of focus. It stands in the arena of image 2: a dark ruined industrial hall at night, wet cracked concrete, hanging chains, one cold blue-white floodlight through thin smoke behind, small warm fires at the sides. Live-action film still, real heavy machine weighing many tons, every surface is dry, hard, hammered black steel plate with bolted seams, bright worn edges, scratches, dents, rust and soot, matte with sharp metallic glints, hard rim light, deep shadows, dark exposure, thin smoke, film grain. Only this one machine, no other creatures, no people, no text. Its three horns stay exactly as in image 1: the curved red-hot horn on the nose, a small dark steel one behind it, and the tallest one, long curved dark steel, on the forehead.",
+"refs": [
+"refs/head.png",
+"refs/arena.png"
+],
+"mp": [
+0.9,
+0.35
+],
+"seed": 12,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S03_13",
+"prompt": "The very same rhinoceros war machine as in image 1: same three horns with the red-hot front one, cable neck, riveted scratched black iron plates, furnace slits glowing in the belly. Tight close-up of its head with an 85mm lens, three-quarter view facing right, head hanging low in shadow, one small amber eye just lit, hot breath blowing from the nostrils, front horn starting to glow, background out of focus. It stands in the arena of image 2: a dark ruined industrial hall at night, wet cracked concrete, hanging chains, one cold blue-white floodlight through thin smoke behind, small warm fires at the sides. Live-action film still, real heavy machine weighing many tons, every surface is dry, hard, hammered black steel plate with bolted seams, bright worn edges, scratches, dents, rust and soot, matte with sharp metallic glints, hard rim light, deep shadows, dark exposure, thin smoke, film grain. Only this one machine, no other creatures, no people, no text. Its three horns stay exactly as in image 1: the curved red-hot horn on the nose, a small dark steel one behind it, and the tallest one, long curved dark steel, on the forehead.",
+"refs": [
+"refs/head.png",
+"refs/arena.png"
+],
+"mp": [
+0.9,
+0.35
+],
+"seed": 13,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S14_12",
+"prompt": "The very same wolf war machine as in image 1: same head, tall ears, steel fangs, riveted scratched black iron plates, spiked back, red glowing gaps in the neck. Seen from high above looking straight down: it has crashed onto its back in the middle of a fresh crater, four legs in the air, belly plates torn open with orange sparks, broken concrete and a ring of dust around it. It stands in the arena of image 2: a dark ruined industrial hall at night, wet cracked concrete, hanging chains, one cold blue-white floodlight through thin smoke behind, small warm fires at the sides. Live-action film still, real heavy machine weighing many tons, every surface is dry, hard, hammered black steel plate with bolted seams, bright worn edges, scratches, dents, rust and soot, matte with sharp metallic glints, hard rim light, deep shadows, dark exposure, thin smoke, film grain. Only this one machine, no other creatures, no people, no text.",
+"refs": [
+"refs/furnace.png",
+"refs/arena.png"
+],
+"mp": [
+0.9,
+0.35
+],
+"seed": 12,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S14_13",
+"prompt": "The very same wolf war machine as in image 1: same head, tall ears, steel fangs, riveted scratched black iron plates, spiked back, red glowing gaps in the neck. Seen from high above looking straight down: it has crashed onto its back in the middle of a fresh crater, four legs in the air, belly plates torn open with orange sparks, broken concrete and a ring of dust around it. It stands in the arena of image 2: a dark ruined industrial hall at night, wet cracked concrete, hanging chains, one cold blue-white floodlight through thin smoke behind, small warm fires at the sides. Live-action film still, real heavy machine weighing many tons, every surface is dry, hard, hammered black steel plate with bolted seams, bright worn edges, scratches, dents, rust and soot, matte with sharp metallic glints, hard rim light, deep shadows, dark exposure, thin smoke, film grain. Only this one machine, no other creatures, no people, no text.",
+"refs": [
+"refs/furnace.png",
+"refs/arena.png"
+],
+"mp": [
+0.9,
+0.35
+],
+"seed": 13,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S01b_22",
+"prompt": "Extreme low close-up from the floor with a 24mm lens. The same giant armoured iron leg and three-toed hoof as in image 1, seen from the front, fills almost the whole frame from top to bottom, and slams down into the wet concrete floor of the arena of image 2. The floor breaks in a crater, slabs crack and lift, chunks, dust burst toward the lens. Only this one leg and foot is visible, cut off by the top of the frame, no head, no horn, no body. Dry hammered black steel plates with rivets, bright scratched edges and dents, orange furnace glow from above, one cold blue-white floodlight behind through smoke, live-action film still, real machine weighing many tons, motion blur in the flying debris, deep shadows, film grain. No people, no text.",
+"refs": [
+"refs/leg.png",
+"refs/arena.png"
+],
+"mp": [
+0.9,
+0.35
+],
+"seed": 22,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S01b_23",
+"prompt": "Extreme low close-up from the floor with a 24mm lens. The same giant armoured iron leg and three-toed hoof as in image 1, seen from the front, fills almost the whole frame from top to bottom, and slams down into the wet concrete floor of the arena of image 2. The floor breaks in a crater, slabs crack and lift, chunks, dust burst toward the lens. Only this one leg and foot is visible, cut off by the top of the frame, no head, no horn, no body. Dry hammered black steel plates with rivets, bright scratched edges and dents, orange furnace glow from above, one cold blue-white floodlight behind through smoke, live-action film still, real machine weighing many tons, motion blur in the flying debris, deep shadows, film grain. No people, no text.",
+"refs": [
+"refs/leg.png",
+"refs/arena.png"
+],
+"mp": [
+0.9,
+0.35
+],
+"seed": 23,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "S05_12",
+"prompt": "The very same wolf war machine as in image 1: same head, tall ears, steel fangs, riveted scratched black iron plates, spiked back, red glowing gaps in the neck. Full body, low angle with a 35mm lens, standing on all four legs in three-quarter view facing left, head thrown back howling at the ceiling, jaws wide open, breath steaming, spikes on the back raised, all four paws on the floor. It stands in the arena of image 2: a dark ruined industrial hall at night, wet cracked concrete, hanging chains, one cold blue-white floodlight through thin smoke behind, small warm fires at the sides. Live-action film still, real heavy machine weighing many tons, every surface is dry, hard, hammered black steel plate with bolted seams, bright worn edges, scratches, dents, rust and soot, matte with sharp metallic glints, hard rim light, deep shadows, dark exposure, thin smoke, film grain. Only this one machine, no other creatures, no people, no text.",
+"refs": [
+"refs/furnace.png",
+"refs/arena.png"
+],
+"mp": [
+0.9,
+0.35
+],
+"seed": 12,
+"w": 864,
+"h": 1536,
+"steps": 4
+},
+{
+"name": "rhino-gallop_5",
+"prompt": "The very same machine as in the picture: same head, three horns with the red-hot front one, cable neck, plates, furnace slits, spikes, same scratched black iron, same thick heavy legs. New pose: galloping at full speed toward the camera in three-quarter view, both front legs lifted off the ground and bent at the knee, chest high, hind legs pushing far behind, body leaning forward, head lowered with the horn aimed forward. Plain light grey studio background, soft even light, no people, no smoke, whole machine inside the frame, all four legs complete with visible joints.",
+"refs": [
+"refs/forge.png"
+],
+"mp": [
+0.9
+],
+"seed": 5,
+"w": 1088,
+"h": 1088,
+"steps": 4
+},
+{
+"name": "rhino-gallop_6",
+"prompt": "The very same machine as in the picture: same head, three horns with the red-hot front one, cable neck, plates, furnace slits, spikes, same scratched black iron, same thick heavy legs. New pose: galloping at full speed toward the camera in three-quarter view, both front legs lifted off the ground and bent at the knee, chest high, hind legs pushing far behind, body leaning forward, head lowered with the horn aimed forward. Plain light grey studio background, soft even light, no people, no smoke, whole machine inside the frame, all four legs complete with visible joints.",
+"refs": [
+"refs/forge.png"
+],
+"mp": [
+0.9
+],
+"seed": 6,
+"w": 1088,
+"h": 1088,
+"steps": 4
+},
+{
+"name": "wolf-thrown_5",
+"prompt": "The very same machine as in the picture: same head, plates, glow, claws, back spikes and scratched black iron, same thick heavy legs. New pose: thrown into the air, side view, body bent around a hit to the belly, back arched, head thrown up, all four legs flung out and dangling. Plain light grey studio background, soft even light, no people, no smoke, whole machine inside the frame, all four legs complete with visible joints, tail visible.",
+"refs": [
+"refs/furnace.png"
+],
+"mp": [
+0.9
+],
+"seed": 5,
+"w": 1088,
+"h": 1088,
+"steps": 4
+},
+{
+"name": "wolf-thrown_6",
+"prompt": "The very same machine as in the picture: same head, plates, glow, claws, back spikes and scratched black iron, same thick heavy legs. New pose: thrown into the air, side view, body bent around a hit to the belly, back arched, head thrown up, all four legs flung out and dangling. Plain light grey studio background, soft even light, no people, no smoke, whole machine inside the frame, all four legs complete with visible joints, tail visible.",
+"refs": [
+"refs/furnace.png"
+],
+"mp": [
+0.9
+],
+"seed": 6,
+"w": 1088,
+"h": 1088,
+"steps": 4
+},
+{
+"name": "rhino-2-front_5",
+"prompt": "Exact front view, facing the camera, head straight, camera at chest height. The very same black iron rhinoceros machine: same head shape, same red-hot front horn, short horn and tall second horn, same hammered overlapping plates, cable neck, furnace fire glowing through the slits along the ribs, spikes on the hump, same thick legs and hooves. Plain light grey studio background, soft even light, no smoke, no people, whole machine inside the frame, all four legs visible and complete, standing straight. ",
+"refs": [
+"refs/forge.png"
+],
+"mp": [
+0.9
+],
+"seed": 5,
+"w": 1088,
+"h": 1088,
+"steps": 4
+},
+{
+"name": "wolf-1-front_5",
+"prompt": "Exact front view, facing the camera, head straight, camera at chest height. The very same black iron wolf machine: same head, long muzzle, tall ears, same plates, red heat glowing through the neck and ribs, spiked back, tail of overlapping steel plates, clawed feet, same scratched forged metal. Plain light grey studio background, soft even light, no smoke, no people, whole machine inside the frame, all four legs visible and complete, standing straight, tail visible. ",
+"refs": [
+"refs/furnace.png"
+],
+"mp": [
+0.9
+],
+"seed": 5,
+"w": 1088,
+"h": 1088,
+"steps": 4
+},
+{
+"name": "rhino-2-back_5",
+"prompt": "Exact rear view from directly behind, camera at body height, showing the back plates, hips, hind legs and short tail. The very same black iron rhinoceros machine: same head shape, same red-hot front horn, short horn and tall second horn, same hammered overlapping plates, cable neck, furnace fire glowing through the slits along the ribs, spikes on the hump, same thick legs and hooves. Plain light grey studio background, soft even light, no smoke, no people, whole machine inside the frame, all four legs visible and complete, standing straight. ",
+"refs": [
+"refs/forge.png"
+],
+"mp": [
+0.9
+],
+"seed": 5,
+"w": 1088,
+"h": 1088,
+"steps": 4
+},
+{
+"name": "wolf-1-back_5",
+"prompt": "Exact rear view from directly behind, camera at body height, showing the back plates, hips, hind legs and tail. The very same black iron wolf machine: same head, long muzzle, tall ears, same plates, red heat glowing through the neck and ribs, spiked back, tail of overlapping steel plates, clawed feet, same scratched forged metal. Plain light grey studio background, soft even light, no smoke, no people, whole machine inside the frame, all four legs visible and complete, standing straight, tail visible. ",
+"refs": [
+"refs/furnace.png"
+],
+"mp": [
+0.9
+],
+"seed": 5,
+"w": 1088,
+"h": 1088,
+"steps": 4
+},
+{
+"name": "rhino-2-head_5",
+"prompt": "Close-up of the head in exact side view facing left, jaws open, showing steel teeth, jaw hinge, eye socket, horns, ear and neck plates. The very same black iron rhinoceros machine: same head shape, same red-hot front horn, short horn and tall second horn, same hammered overlapping plates, cable neck, furnace fire glowing through the slits along the ribs, spikes on the hump, same thick legs and hooves. Plain light grey studio background, soft even light, no smoke, no people, whole machine inside the frame, all four legs visible and complete, standing straight. ",
+"refs": [
+"refs/forge.png"
+],
+"mp": [
+0.9
+],
+"seed": 5,
+"w": 1088,
+"h": 1088,
+"steps": 4
+},
+{
+"name": "wolf-1-head_5",
+"prompt": "Close-up of the head in exact side view facing left, jaws open, showing fangs, jaw hinge, eye socket, ear and neck plates. The very same black iron wolf machine: same head, long muzzle, tall ears, same plates, red heat glowing through the neck and ribs, spiked back, tail of overlapping steel plates, clawed feet, same scratched forged metal. Plain light grey studio background, soft even light, no smoke, no people, whole machine inside the frame, all four legs visible and complete, standing straight, tail visible. ",
+"refs": [
+"refs/furnace.png"
+],
+"mp": [
+0.9
+],
+"seed": 5,
+"w": 1088,
+"h": 1088,
+"steps": 4
+}
+]
