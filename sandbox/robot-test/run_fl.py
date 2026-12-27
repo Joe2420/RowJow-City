@@ -2,6 +2,9 @@
 
 python run_fl.py shots.json 02:40 [--comfy http://127.0.0.1:8188] [--out out]
 shots.json: [{"name": "S07a", "first": "a.png", "last": "b.png", "prompt": "...", "frames": 29, "seed": 11}, ...]
+Optional: "depth": folder with one PNG per frame (the 3D guide film; the movement follows it), "ref": picture that
+sets the look, "strength" and "strength_low" (how closely the depth is followed, default 0.85 and 0.5),
+"lora_high" (strength, default 1.0). With "depth", first and last are optional; if given, they must match its pose.
 Picture paths are relative to shots.json. One shot at a time, in order. A shot whose mp4 is already in --out is skipped.
 Stops at the given local time: no shot starts that would not fit, and a shot still running then is interrupted.
 Each shot gives out/<name>.mp4 (16 fps) and lossless frames in out/<name>/. Models are unloaded at the end.
@@ -58,7 +61,7 @@ def upload(path, name):
     return json.load(urllib.request.urlopen(r, timeout=60))["name"]
 
 
-def workflow(s, first, last):
+def workflow(s, up):
     w, hgt, f = s.get("width", a.width), s.get("height", a.height), s.get("frames", 29)
     n = lambda c, **i: {"class_type": c, "inputs": i}
     empty = lambda count, color: n("EmptyImage", width=w, height=hgt, batch_size=count, color=color)
@@ -68,33 +71,54 @@ def workflow(s, first, last):
         "pos": n("CLIPTextEncode", clip=["clip", 0], text=s["prompt"]),
         "neg": n("CLIPTextEncode", clip=["clip", 0], text=""),
         "vae": n("VAELoader", vae_name=a.vae),
-        "first_in": n("LoadImage", image=first), "last_in": n("LoadImage", image=last),
-        "first": fit("first_in"), "last": fit("last_in"),
-        # grey = nothing given; mask 0 (black) keeps the picture, 1 (white) lets the model film it
-        "grey": empty(f - 2, 0x7F7F7F), "black": empty(1, 0), "white": empty(f - 2, 0xFFFFFF),
-        "v1": n("ImageBatch", image1=["first", 0], image2=["grey", 0]),
-        "v2": n("ImageBatch", image1=["v1", 0], image2=["last", 0]),
-        "k1": n("ImageBatch", image1=["black", 0], image2=["white", 0]),
-        "k2": n("ImageBatch", image1=["k1", 0], image2=["black", 0]),
-        "mask": n("ImageToMask", image=["k2", 0], channel="red"),
-        "vace": n("WanVaceToVideo", positive=["pos", 0], negative=["neg", 0], vae=["vae", 0], width=w, height=hgt, length=f,
-                  batch_size=1, strength=1.0, control_video=["v2", 0], control_masks=["mask", 0]),
         "euler": n("KSamplerSelect", sampler_name="euler"),
         "noise": n("RandomNoise", noise_seed=s.get("seed", 11)),
         "quiet": n("DisableNoise"),
     }
+    # One row per frame span: the picture or guide, and its mask. Mask 0 (black) keeps the picture, 1 (white) films it.
+    def chain(name, parts):
+        cur = parts[0]
+        for i, x in enumerate(parts[1:]):
+            g[f"{name}{i}"] = n("ImageBatch", image1=cur, image2=x)
+            cur = [f"{name}{i}", 0]
+        return cur
+
+    for k in ("first", "last", "ref"):
+        if k in up:
+            g[k + "_in"] = n("LoadImage", image=up[k])
+            g[k] = fit(k + "_in")
+    start, end = int("first" in up), f - int("last" in up)
+    if "depth" in up:
+        for i in range(start, end):
+            g[f"d{i}"] = n("LoadImage", image=up["depth"][i])
+        middle = [[f"d{i}", 0] for i in range(start, end)]
+    else:
+        g["grey"] = empty(end - start, 0x7F7F7F)
+        middle = [["grey", 0]]
+    g["white"], g["black"] = empty(end - start, 0xFFFFFF), empty(1, 0)
+    head, tail = [["first", 0]] * start, [["last", 0]] * (f - end)
+    video = chain("v", head + middle + tail)
+    mask = chain("k", [["black", 0]] * len(head) + [["white", 0]] + [["black", 0]] * len(tail))
+    g["mask"] = n("ImageToMask", image=mask, channel="red")
+    strong = {"h": s.get("strength", 0.85 if "depth" in up else 1.0), "l": s.get("strength_low", 0.5 if "depth" in up else 1.0)}
+    for k in "hl":
+        g[k + "_vace"] = n("WanVaceToVideo", positive=["pos", 0], negative=["neg", 0], vae=["vae", 0], width=w, height=hgt,
+                           length=f, batch_size=1, strength=strong[k], control_video=video, control_masks=["mask", 0])
+        if "ref" in up:
+            g[k + "_vace"]["inputs"]["reference_image"] = ["ref", 0]
     for k, unet, lora, sig, noise, latent in (
-        ("h", a.high, a.lora_high, HIGH, "noise", ["vace", 2]),
+        ("h", a.high, a.lora_high, HIGH, "noise", ["h_vace", 2]),
         ("l", a.low, a.lora_low, LOW, "quiet", ["h_run", 0]),
     ):
         g[k + "_unet"] = n("UNETLoader", unet_name=unet, weight_dtype="default")
-        g[k + "_lora"] = n("LoraLoaderModelOnly", model=[k + "_unet", 0], lora_name=lora, strength_model=1.0)
+        g[k + "_lora"] = n("LoraLoaderModelOnly", model=[k + "_unet", 0], lora_name=lora, strength_model=s.get("lora_high", 1.0) if k == "h" else 1.0)
         g[k + "_shift"] = n("ModelSamplingSD3", model=[k + "_lora", 0], shift=5.0)
         g[k + "_sig"] = n("ManualSigmas", sigmas=sig)
-        g[k + "_guide"] = n("BasicGuider", model=[k + "_shift", 0], conditioning=["vace", 0])
+        g[k + "_guide"] = n("BasicGuider", model=[k + "_shift", 0], conditioning=[k + "_vace", 0])
         g[k + "_run"] = n("SamplerCustomAdvanced", noise=[noise, 0], guider=[k + "_guide", 0], sampler=["euler", 0],
                           sigmas=[k + "_sig", 0], latent_image=latent)
-    g["dec"] = n("VAEDecodeTiled", samples=["l_run", 0], vae=["vae", 0], tile_size=256, overlap=64, temporal_size=64, temporal_overlap=8)
+    g["trim"] = n("TrimVideoLatent", samples=["l_run", 0], trim_amount=["l_vace", 3])
+    g["dec"] = n("VAEDecodeTiled", samples=["trim", 0], vae=["vae", 0], tile_size=256, overlap=64, temporal_size=64, temporal_overlap=8)
     g["vid"] = n("CreateVideo", images=["dec", 0], fps=16.0)
     g["save"] = n("SaveVideo", video=["vid", 0], filename_prefix=f"robotfight/{s['name']}", **{"format": "mp4", "format.codec": "h264"})
     g["frames"] = n("SaveImage", images=["dec", 0], filename_prefix=f"robotfight/{s['name']}_frames/f")
@@ -116,11 +140,20 @@ def stop(pid):
     api("/queue", {"delete": [pid]})
 
 
+def guide(s, base):
+    """The depth frames of a shot, spread evenly over its length if their number differs."""
+    d = os.path.join(base, s["depth"])
+    files = sorted(os.path.join(d, x) for x in os.listdir(d) if x.lower().endswith(".png"))
+    f = s.get("frames", 29)
+    return [files[round(i * (len(files) - 1) / (f - 1))] for i in range(f)]
+
+
 def film(s, base):
-    first = upload(os.path.join(base, s["first"]), f"rf_{s['name']}_first.png")
-    last = upload(os.path.join(base, s["last"]), f"rf_{s['name']}_last.png")
+    up = {k: upload(os.path.join(base, s[k]), f"rf_{s['name']}_{k}.png") for k in ("first", "last", "ref") if s.get(k)}
+    if s.get("depth"):
+        up["depth"] = [upload(x, f"rf_{s['name']}_d{i:03d}.png") for i, x in enumerate(guide(s, base))]
     t = time.time()
-    pid = api("/prompt", {"prompt": workflow(s, first, last)})["prompt_id"]
+    pid = api("/prompt", {"prompt": workflow(s, up)})["prompt_id"]
     say(s["name"], "started", pid)
     try:
         while True:
@@ -151,11 +184,13 @@ with open(a.shots, encoding="utf-8") as f:
 base = os.path.dirname(os.path.abspath(a.shots))
 os.makedirs(a.out, exist_ok=True)
 info = api("/object_info")
-bad = [f"ComfyUI has no node {c}" for c in ("WanVaceToVideo", "ManualSigmas", "SamplerCustomAdvanced", "BasicGuider", "DisableNoise") if c not in info]
+bad = [f"ComfyUI has no node {c}" for c in ("WanVaceToVideo", "ManualSigmas", "SamplerCustomAdvanced", "BasicGuider", "DisableNoise", "TrimVideoLatent") if c not in info]
 for s in shots:
     if s.get("frames", 29) % 4 != 1 or s.get("frames", 29) < 5:
         bad.append(f"{s['name']}: frames must be 4k+1, for example 29 or 33")
-    bad += [f"{s['name']}: missing {s[k]}" for k in ("first", "last") if not os.path.exists(os.path.join(base, s[k]))]
+    bad += [f"{s['name']}: missing {s[k]}" for k in ("first", "last", "ref", "depth") if s.get(k) and not os.path.exists(os.path.join(base, s[k]))]
+    if not s.get("depth") and not (s.get("first") and s.get("last")):
+        bad.append(f"{s['name']}: needs first and last, or depth")
 if bad:
     sys.exit("\n".join(bad))
 
