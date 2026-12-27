@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactElement } from "react";
 import { api, type Approval, type CodeInfo, type Costs, type MediaLibrary, type MediaRender, type Task, type TaskDetail } from "../api";
 import { useTown } from "../store";
 import { MOOD_COLOR, MOOD_LABEL, agentViews, inTown, describe } from "../town/sim";
+import { TownNow } from "./TownNow";
 import { TownhallSection } from "./Townhall";
 import { DepartmentsPanel } from "./Departments";
 import { MoneyPanel } from "./Money";
@@ -563,6 +564,7 @@ export function Console() {
   const byStatus = useMemo(() => STATUS_ORDER.map((s) => [s, tasks.filter((t) => t.status === s)] as const).filter(([, l]) => l.length), [tasks]);
   return (
     <main className="console">
+      <TownNow />
       <section>
         <h2>Waiting for you ({approvals.length})</h2>
         {approvals.length ? approvals.map((a) => <ApprovalCard key={a.id} a={a} />) : <p className="muted">Nothing is waiting for you.</p>}

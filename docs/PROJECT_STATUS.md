@@ -16,9 +16,13 @@ Last updated: 27 Dec 2026.
 | 9. Hardening and scale | In progress | Security review, load test, restore test, failure drills. |
 | Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8, PR 9: bots' demo trades as paper results and evidence) | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
 
-## Stuck work gets a second try by itself (merged 27 Dec, PR 74)
+## The Town at a glance (in review)
 
-A blocked task no longer waits for joe and holds up its department. The Town tries it once more when the budget has room, one at a time, project and video work first. If that fails too, the Town's own work is set aside with its reason and joe's own task is left for him. In review: the Town's own improvements that were stuck for a week are set aside without a second try. No migration. See [DECISIONS/0038](DECISIONS/0038-second-try.md).
+The console opens with "The Town now": what is running and whether a restart is safe, what comes next and what holds it up, eight weeks of results, and this month's money. Read from records, no model call, no migration. See [DECISIONS/0039](DECISIONS/0039-town-now.md).
+
+## Stuck work gets a second try by itself (merged 27 Dec, PRs 74 and 76)
+
+A blocked task no longer waits for joe and holds up its department. The Town tries it once more when the budget has room, one at a time, project and video work first. If that fails too, the Town's own work is set aside with its reason and joe's own task is left for him. The Town's own improvements that were stuck for a week are set aside without a second try. No migration. See [DECISIONS/0038](DECISIONS/0038-second-try.md).
 
 ## Each agent has its own memory (merged 26 Dec, PR 68)
 

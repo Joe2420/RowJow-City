@@ -1,6 +1,6 @@
 # 0038 Stuck work gets a second try by itself
 
-Date: 27 Dec 2026. Status: accepted, merged 27 Dec 2026 (PR 74); the week's limit and the rule for Townhall proposals proposed the same day.
+Date: 27 Dec 2026. Status: accepted, merged 27 Dec 2026 (PR 74); the week's limit and the rule for Townhall proposals merged the same day (PR 76).
 
 ## Context
 

@@ -12,6 +12,7 @@ import { withTransaction } from "../db.js";
 import { exportZip } from "../export.js";
 import { halfPriceMode } from "../half-price.js";
 import { checkServices, servicesOf } from "../services.js";
+import { townNow } from "../town-now.js";
 
 const BACKUP = /^rowjow-(auto-)?(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z\.dump$/;
 const Limit = z.object({
@@ -28,6 +29,8 @@ export function settingsRoutes({ config, db, backups, keeper, model }: AppDeps):
       await rollMonthlyBudgets(db);
       return townAlerts(db, config.STOP_FILE);
     });
+
+    app.get("/town-now", async () => townNow(db, config.STOP_FILE, config.USD_PER_EUR));
 
     app.get("/settings", async () => {
       const files = backups && existsSync(backups.dir) ? readdirSync(backups.dir).flatMap((name) => {

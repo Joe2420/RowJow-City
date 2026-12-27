@@ -232,6 +232,17 @@ export interface TownAlert {
   id: string; level: "urgent" | "warn" | "info"; title: string; detail: string;
   open: { kind: "task"; id: string } | { kind: "agent"; id: string } | { kind: "department"; id: string } | { kind: "hall" } | { kind: "projects" } | { kind: "settings" };
 }
+/** The Town at a glance, from its own records (apps/api/src/town-now.ts). */
+export interface TownNow {
+  at: string;
+  running: { kind: "video" | "task" | "review" | "townhall" | "answers"; title: string; who: string | null; since: string | null; taskId: string | null }[];
+  restart: { ok: boolean; why: string };
+  next: { what: string; when: string | null; why: string }[];
+  done: { taskId: string; title: string; at: string }[];
+  weeks: { week: string; finished: number; back: number; costUsd: number; posted: number; views: number }[];
+  trend: { word: "better" | "worse" | "mixed" | "the same" | "too early"; said: string };
+  money: { revenue: number; costs: number; net: number };
+}
 export type HalfPrice = "town" | "all" | "off";
 export interface SettingsView {
   models: { use: string; model: string }[];
@@ -347,6 +358,7 @@ export const api = {
   lessons: (agentId: string) => call<Lesson[]>("GET", `/api/lessons?agentId=${agentId}`),
   switchLesson: (id: string, on: boolean) => call<{ ok: true }>("POST", `/api/lessons/${id}/switch`, { on }),
   moveTask: (id: string, to: string, note?: string) => call("POST", `/api/tasks/${id}/transition`, note ? { to, note } : { to }),
+  townNow: () => call<TownNow>("GET", "/api/town-now"),
   alerts: () => call<TownAlert[]>("GET", "/api/alerts"),
   settings: () => call<SettingsView>("GET", "/api/settings"),
   services: () => call<ServiceState[]>("GET", "/api/services"),
