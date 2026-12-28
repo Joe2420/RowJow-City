@@ -37,6 +37,7 @@
     "agents:serve": "pnpm --filter @rowjow/policy run build && pnpm --filter @rowjow/worker run serve",
     "eval:research": "pnpm --filter @rowjow/policy run build && pnpm --filter @rowjow/api run eval:research",
     "channel:add": "pnpm --filter @rowjow/api run channel:add",
+    "channel:swap": "pnpm --filter @rowjow/api run channel:swap",
     "lab": "pnpm --filter @rowjow/trading-lab run build && pnpm --filter @rowjow/api run lab"
   },
   "devDependencies": {
