@@ -337,10 +337,10 @@
    "scale": 1.05,
    "y": 305,
    "action": {
-    "start": "He stands in the cosy evening bedroom holding a glowing smartphone out at arm's length, turned towards the open door to the hallway.",
-    "move": "He walks away through the open door carrying the glowing phone at arm's length like something smelly, looking back over his shoulder with a cheeky grin.",
+    "start": "He stands in the cosy evening bedroom wearing his backwards orange cap, holding a glowing smartphone out at arm's length, turned towards the open door to the hallway.",
+    "move": "He walks towards the open door carrying the glowing phone at arm's length like something smelly, his backwards orange cap staying on his head, and looks back over his shoulder with a cheeky grin.",
     "camera": "The camera tracks smoothly beside him.",
-    "seed": 3
+    "seed": 4
    }
   },
   {
