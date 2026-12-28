@@ -1,0 +1,504 @@
+{
+ "poses": [
+  {
+   "id": "h1",
+   "pose": "He looks straight at the camera with a knowing half-smile, one eyebrow raised, both arms crossed loosely in front of his chest.",
+   "light": "fresh soft morning daylight and a teal rim light",
+   "backdrop": "soft teal",
+   "seed": 7,
+   "gesture": "He nods very slightly, his eyes blink slowly.",
+   "clip_frames": 14
+  },
+  {
+   "id": "h2",
+   "pose": "He says no: one open furry paw is held up flat towards the camera at chest height like a stop sign, head tilted a little, eyebrows up, a doubtful crooked closed mouth, both eyes open, looking at the camera.",
+   "light": "bright warm daylight and a pink rim light",
+   "backdrop": "warm plum",
+   "seed": 9,
+   "nudge": [
+    {
+     "x": 0.25,
+     "y": 0.68,
+     "r": 0.15,
+     "dx": 0.012,
+     "turn": 8
+    }
+   ]
+  },
+  {
+   "id": "h3",
+   "pose": "He points far to the side with one straight stretched-out arm, at chest height, towards the edge of the picture. Completely unimpressed deadpan face: both eyes half closed in the same way, flat straight mouth, looking at the camera.",
+   "light": "bright warm daylight and a pink rim light",
+   "backdrop": "warm plum",
+   "seed": 9,
+   "nudge": [
+    {
+     "x": 0.15,
+     "y": 0.58,
+     "r": 0.14,
+     "dx": -0.02
+    }
+   ]
+  },
+  {
+   "id": "h4",
+   "pose": "He holds one plain orange sneaker with a white sole in front of his chest with both hands and looks at the camera with a warm happy smile.",
+   "light": "warm golden lamp light and a soft orange rim light",
+   "backdrop": "warm brown",
+   "seed": 7,
+   "extra": "The sneaker is completely plain, without any logo, stripe or mark. ",
+   "nudge": [
+    {
+     "x": 0.5,
+     "y": 0.73,
+     "r": 0.24,
+     "dy": -0.02,
+     "turn": 2
+    }
+   ]
+  },
+  {
+   "id": "h5",
+   "pose": "He gives a calm, encouraging look into the camera, gentle smile, one open hand held out palm up at chest height, the other hand on his heart.",
+   "light": "warm golden lamp light and a soft orange rim light",
+   "backdrop": "warm brown",
+   "seed": 7,
+   "nudge": [
+    {
+     "x": 0.33,
+     "y": 0.75,
+     "r": 0.14,
+     "dy": -0.02,
+     "turn": -3
+    }
+   ]
+  },
+  {
+   "id": "h6",
+   "pose": "He raises one eyebrow high, cheeky crooked smile, one hand on his chin, looking at the camera.",
+   "light": "soft violet evening light and a cyan rim light",
+   "backdrop": "dark purple",
+   "seed": 7,
+   "gesture": "He rubs his chin slowly with his paw and raises one eyebrow."
+  },
+  {
+   "id": "h7",
+   "pose": "He waves goodbye: one open hand is raised beside his head, palm to the camera, fingers spread, happy cheeky grin, looking at the camera.",
+   "light": "soft violet evening light and a cyan rim light",
+   "backdrop": "dark purple",
+   "seed": 7,
+   "nudge": [
+    {
+     "x": 0.15,
+     "y": 0.53,
+     "r": 0.16,
+     "turn": 14
+    }
+   ]
+  },
+  {
+   "id": "h8",
+   "pose": "He gives a big clear thumbs up towards the camera with one hand at chest height and winks with one eye, warm grin.",
+   "light": "warm golden morning sunlight and a soft peach rim light",
+   "backdrop": "warm peach",
+   "seed": 7,
+   "nudge": [
+    {
+     "x": 0.27,
+     "y": 0.71,
+     "r": 0.14,
+     "dy": -0.035,
+     "turn": 6
+    }
+   ]
+  }
+ ],
+ "moves": [
+  {
+   "x": 0.05,
+   "push": 0.1
+  },
+  {
+   "x": -0.05,
+   "push": 0.09
+  },
+  {
+   "x": 0.03,
+   "push": 0.13
+  },
+  {
+   "x": -0.05,
+   "push": 0.08
+  },
+  {
+   "y": 0.02,
+   "push": 0.12
+  }
+ ],
+ "shots": [
+  {
+   "pose": "h1",
+   "scene": 0,
+   "at": 0,
+   "props": [
+    {
+     "prop": "dumbbell",
+     "at": 0,
+     "until": 99,
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "color": "#ff4d8d",
+     "color2": "#8b5cff",
+     "lead": 0.1
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "h2",
+   "scene": 1,
+   "at": 0,
+   "props": [
+    {
+     "prop": "word",
+     "at": 0,
+     "until": 99,
+     "size": [
+      1060,
+      520
+     ],
+     "height": 4.6,
+     "x": 540,
+     "y": 350,
+     "text": "WILLPOWER",
+     "fit": 8.6,
+     "tall": 4.2,
+     "color": "#ffffff",
+     "color2": "#8b5cff",
+     "when": {
+      "strike": 2.15
+     },
+     "sfx": [
+      [
+       "strike",
+       2.15
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "h3",
+   "scene": 1,
+   "at": 3,
+   "props": [
+    {
+     "prop": "shoes",
+     "at": 3,
+     "until": 99,
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "under": "boxes",
+     "color": "#ff7a3c",
+     "sfx": [
+      [
+       "thud",
+       3.4
+      ],
+      [
+       "thud",
+       4.2
+      ],
+      [
+       "tap",
+       5
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305,
+   "action": {
+    "start": "He stands in the cosy living room right next to a bulging wooden closet stuffed to the top with cardboard boxes and clothes, one arm buried deep inside it, searching.",
+    "move": "He digs through the overstuffed closet, boxes and clothes tumble out around him, he pulls out one orange sneaker and gives a tired sigh.",
+    "camera": "The camera slowly pushes in.",
+    "seed": 3
+   }
+  },
+  {
+   "pose": "h4",
+   "scene": 2,
+   "at": 0,
+   "props": [
+    {
+     "prop": "shoes",
+     "at": 1,
+     "until": 99,
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "color": "#ff7a3c",
+     "when": {
+      "at": 3
+     },
+     "sfx": [
+      [
+       "thud",
+       3
+      ],
+      [
+       "sparkle",
+       3.3
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305,
+   "action": {
+    "start": "He kneels on the doormat by the wooden front door in the warmly lit hallway, holding a pair of orange sneakers with white soles in both hands.",
+    "move": "He sets the orange sneakers neatly side by side on the doormat by the door, gives them a little pat, stands up and smiles proudly.",
+    "camera": "The camera slowly pulls back.",
+    "seed": 3
+   }
+  },
+  {
+   "pose": "h5",
+   "scene": 2,
+   "at": 6,
+   "props": [
+    {
+     "prop": "word",
+     "at": 10.6,
+     "until": 99,
+     "size": [
+      1060,
+      520
+     ],
+     "height": 4.6,
+     "x": 540,
+     "y": 350,
+     "text": "EASY",
+     "fit": 7.2,
+     "tall": 4.2,
+     "color": "#ffffff",
+     "color2": "#ff8a3c"
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "h6",
+   "scene": 3,
+   "at": 0,
+   "props": [
+    {
+     "prop": "walker",
+     "at": 1.5,
+     "until": 99,
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "color": "#8b5cff",
+     "color2": "#ff7a3c",
+     "when": {
+      "at": 5.2
+     },
+     "sfx": [
+      [
+       "steps",
+       5.2
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305,
+   "action": {
+    "start": "He stands in the cosy evening bedroom holding a glowing smartphone out at arm's length, turned towards the open door to the hallway.",
+    "move": "He walks away through the open door carrying the glowing phone at arm's length like something smelly, looking back over his shoulder with a cheeky grin.",
+    "camera": "The camera tracks smoothly beside him.",
+    "seed": 3
+   }
+  },
+  {
+   "pose": "h7",
+   "scene": 3,
+   "at": 7,
+   "props": [
+    {
+     "prop": "door",
+     "at": 7,
+     "until": 99,
+     "size": [
+      620,
+      640
+     ],
+     "height": 6.4,
+     "x": 540,
+     "y": 330,
+     "when": {
+      "at": 10.4
+     },
+     "lead": 0.1,
+     "sfx": [
+      [
+       "latch",
+       10.4
+      ]
+     ]
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  },
+  {
+   "pose": "h8",
+   "scene": 4,
+   "at": 0,
+   "props": [
+    {
+     "prop": "shoes",
+     "at": 0,
+     "until": 5.4,
+     "size": [
+      1080,
+      620
+     ],
+     "height": 6.2,
+     "x": 540,
+     "y": 330,
+     "color": "#ff7a3c",
+     "when": {
+      "at": 1.4
+     },
+     "sfx": [
+      [
+       "thud",
+       1.4
+      ],
+      [
+       "sparkle",
+       1.7
+      ]
+     ]
+    },
+    {
+     "prop": "word",
+     "at": 6,
+     "until": 99,
+     "size": [
+      1060,
+      520
+     ],
+     "height": 4.6,
+     "x": 540,
+     "y": 350,
+     "text": "LAZY",
+     "fit": 7.4,
+     "tall": 4.2,
+     "color": "#ffffff",
+     "color2": "#ff5a36"
+    }
+   ],
+   "scale": 1.05,
+   "y": 305
+  }
+ ],
+ "music_quiet_scene": 2,
+ "character": {
+  "name": "Koda",
+  "look": "Koda, a chunky cartoon red panda with thin round glasses with clear lenses and big dark brown eyes, a plain backwards orange cap, a plain purple hoodie and orange-red fur with cream cheeks"
+ },
+ "face": {
+  "pose": "h1",
+  "box": [
+   0.32,
+   0.4,
+   0.76,
+   0.585
+  ]
+ },
+ "sets": [
+  {
+   "id": "s1",
+   "set_prompt": "A cosy modern living room in the morning: a wooden closet with its door half open, clothes and boxes spilling out, a sofa, plants, a big window with soft morning light, teal and gold light.",
+   "seed": 5
+  },
+  {
+   "id": "s2",
+   "set_prompt": "A cosy modern living room: a wooden closet at the back, bulging, stuffed to the top with cardboard boxes, balls and clothes falling out, plants, playful pink and warm daylight.",
+   "seed": 5
+  },
+  {
+   "id": "s3",
+   "set_prompt": "A cosy apartment hallway in the evening: a wooden front door at the back, a doormat, a small bench, coats on hooks, a lamp switched on, warm golden lamp light.",
+   "seed": 5
+  },
+  {
+   "id": "s4",
+   "set_prompt": "A cosy bedroom in the evening: a bed at the side, an open door at the back that shows a warmly lit hallway with a small shelf, plants, violet and cyan evening light.",
+   "seed": 5
+  },
+  {
+   "id": "s5",
+   "set_prompt": "A cosy apartment hallway in the morning: a wooden front door wide open at the back, golden sunlight streaming in, a doormat, coats on hooks, floating dust in the sunbeams, peach and gold light.",
+   "seed": 5
+  }
+ ],
+ "palettes": [
+  {
+   "accent": "#38e1ff",
+   "accent2": "#ffc46b",
+   "dark": "#0a2230",
+   "pop": "#38e1ff"
+  },
+  {
+   "accent": "#ff6fae",
+   "accent2": "#ff9a4d",
+   "dark": "#2e0f2a",
+   "pop": "#ffd23a"
+  },
+  {
+   "accent": "#ffc46b",
+   "accent2": "#ff8a4c",
+   "dark": "#2c1408",
+   "pop": "#ffd25e"
+  },
+  {
+   "accent": "#38e1ff",
+   "accent2": "#8b5cff",
+   "dark": "#120a2e",
+   "pop": "#6fe9ff"
+  },
+  {
+   "accent": "#ffd25e",
+   "accent2": "#ff7a59",
+   "dark": "#2a1210",
+   "pop": "#ffd25e"
+  }
+ ],
+ "caption_y": 1330
+}
