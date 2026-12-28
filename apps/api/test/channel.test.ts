@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { townAlerts } from "../src/alerts.js";
 import { bufferPublisher, Refused, type NewPost, type Publisher, type ServicePost } from "../src/channel/buffer.js";
 import { channelPass, type DeskDeps } from "../src/channel/desk.js";
+import { freeSwap, swapVideo } from "../src/channel/swap.js";
 import { atLocal, mp4Ms, nextSlot } from "../src/channel/plan.js";
 import { bodyFor, checkedTexts, checkedTopics, lookFirst, writeTexts, type ChannelWriter } from "../src/channel/texts.js";
 import type { MotionStudio } from "../src/media/motion.js";
@@ -333,6 +334,33 @@ describe("the channel desk", () => {
     await channelPass(deps, p.soon);
     expect(there.size).toBe(0);
     expect((await owner("PATCH", `/posts/${p.id}`, { goesAt: "2020-01-01T00:00:00Z" })).statusCode).toBe(404);
+  });
+
+  it("puts a newer version of a video in its place, and never has both at Buffer", async () => {
+    const p = await planned("Lazy habits");
+    await channelPass(deps, p.soon);
+    expect(there.size).toBe(1);
+    const newer = path.join(mediaDir, "newer.mp4");
+    writeFileSync(newer, mp4(23_000, "newer"));
+    await expect(swapVideo(ctx.db, mediaDir, "Another one", newer, p.soon)).rejects.toThrow(/No planned video/);
+    await expect(swapVideo(ctx.db, mediaDir, "Lazy habits", newer, later(p.at, -30))).rejects.toThrow(/too late/);
+    const r = await swapVideo(ctx.db, mediaDir, "Lazy habits", newer, p.soon);
+    expect(r).toMatchObject({ goesAt: p.at, again: false });
+    // The old one is still there, so the new one waits, also when the service can't be reached.
+    expect(await freeSwap(ctx.db, r.postId)).toBe(false);
+    const works = service.remove;
+    service.remove = async () => { throw new Error("fetch failed"); };
+    try { await channelPass(deps, later(p.soon, 5)); } finally { service.remove = works; }
+    expect(await freeSwap(ctx.db, r.postId)).toBe(false);
+    expect(there.size).toBe(1);
+    await channelPass(deps, later(p.soon, 10));
+    expect(there.size).toBe(0);
+    expect(await freeSwap(ctx.db, r.postId)).toBe(true);
+    await channelPass(deps, later(p.soon, 15));
+    expect([...there.values()]).toMatchObject([{ dueAt: p.at.toISOString() }]);
+    expect(await row(r.postId)).toMatchObject({ version: 2, look_first: null, state: "queued", title: (await row(p.id)).title });
+    // Running it again changes nothing.
+    expect(await swapVideo(ctx.db, mediaDir, "Lazy habits", newer, p.soon)).toEqual({ postId: r.postId, goesAt: p.at, again: true });
   });
 
   it("plans one video per date, in order, and moves them when the days change", async () => {

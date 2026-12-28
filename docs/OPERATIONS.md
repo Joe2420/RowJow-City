@@ -89,6 +89,8 @@ One-time setup: connect TikTok at [buffer.com](https://buffer.com) (the free pla
 
 `pnpm channel:add <folder>` plans finished videos from a folder with a `posts.json`. Running it again adds nothing twice.
 
+`pnpm channel:swap "<title>" <file.mp4>` puts a newer version of a planned video in its place, with the same words and date. Keep the Town running: it takes the old version back from Buffer first.
+
 ### Captions for your own clips (faster-whisper, optional)
 
 For videos you film or voice yourself (narrated Town videos already have word timings from Kokoro):
