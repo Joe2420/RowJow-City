@@ -12,7 +12,8 @@ cut-out over the moving backdrop. Captions, props and sounds stay as they are.
 import io, json, os
 import numpy as np
 from PIL import Image
-from common import FPS, comfy_run, comfy_upload, wan, zimage
+import smooth
+from common import FPS, comfy_free, comfy_run, comfy_upload, wan, zimage
 from pictures import FILM
 
 W, H, CLIP_FPS = 544, 960, 24  # multiples of 32; bigger than this hung the decode on the 6 GB card
@@ -69,4 +70,22 @@ def make(plan, voice, job, redo=False):
         out[i] = {"dir": f"action/{i + 1}", "n": len(raw), "fps": CLIP_FPS}
         json.dump(out[i], open(done, "w"))
         print(f"  shot {i + 1}: {len(raw)} frames of real movement", flush=True)
+    return smoothed(job, out)
+
+
+def smoothed(job, out):
+    """In-between frames for every shot not smoothed yet (24 -> 48 a second), once the clips are made: ComfyUI's models are
+    let go first, since the card has 6 GB. A shot keeps its 24 frames a second when the kit is missing."""
+    todo = [i for i, o in out.items() if not o.get("smooth")]
+    if not todo or not smooth.ready(): return out
+    comfy_free()
+    for i in todo:
+        o = out[i]; d = os.path.join(job, "public", o["dir"])
+        frames = [np.asarray(Image.open(os.path.join(d, f"{k:04d}.webp")).convert("RGB")) for k in range(o["n"])]
+        more = smooth.between(frames)
+        for k, f in enumerate(more): Image.fromarray(f).save(os.path.join(d, f"{k:04d}.webp"), "WEBP", quality=93, method=1)
+        out[i] = {**o, "n": len(more), "fps": o["fps"] * smooth.TIMES, "smooth": smooth.TIMES}
+        json.dump(out[i], open(os.path.join(d, "done.json"), "w"))
+        print(f"  shot {i + 1}: smoothed to {len(more)} frames", flush=True)
+    smooth.free()
     return out
