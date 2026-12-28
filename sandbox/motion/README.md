@@ -159,3 +159,6 @@ picture with the character inside the set, already in the moment, and Wan 2.2 5B
 yawning, stepping out of a door, with the camera moving. The editor shows that clip full frame; captions, props and sounds
 stay. 544x960, up to 73 frames (about 3 s) per shot. After a change to `Motion.tsx` the editor image must be rebuilt.
 First test: `reference/2026-12-27/walk-it-off-moving.json` (three shots of Walk It Off, captions at 1330).
+
+## Smoother movement (RIFE)
+Wan draws 24 frames a second. After all the moving shots are made, `actions.smoothed` lets ComfyUI's models go and draws an in-between frame for each pair with Practical-RIFE v4.26 (MIT), so each shot plays at 48 frames a second. The kit (smooth.py, train_log/ with flownet.pkl, model/) is not in the repository. It lives at `RIFE_KIT` (default `C:\Users\joep0\AI\rife`), copied from the project's free-tools/rife/kit. Without it, shots stay at 24. `SMOOTH_FRAMES=1` turns it off. Shots already made are smoothed on the next run, once (done.json gets `"smooth": 2`).
