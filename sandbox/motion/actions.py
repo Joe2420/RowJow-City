@@ -9,7 +9,7 @@ cut-out over the moving backdrop. Captions, props and sounds stay as they are.
              "move": "He steps out of the door and walks toward the camera, swinging his arms.",
              "camera": "The camera slowly pulls back.", "seed": 3}
 """
-import io, json, os
+import io, json, math, os
 import numpy as np
 from PIL import Image
 import smooth
@@ -40,9 +40,10 @@ def move_prompt(char, a):
 
 
 def length(seconds):
-    """Wan wants 4k+1 frames: enough for the shot at 24 a second, at most MOST."""
-    n = min(MOST, max(33, round(seconds * CLIP_FPS)))
-    return n - (n - 1) % 4
+    """Wan wants 4k+1 frames: at least the whole shot at 24 a second (rounded up, so no frame has to be shown twice), at most MOST."""
+    n = min(MOST, max(33, math.ceil(seconds * CLIP_FPS) + 1))
+    n += -(n - 1) % 4
+    return min(n, MOST)
 
 
 def shot_seconds(plan, voice, i):

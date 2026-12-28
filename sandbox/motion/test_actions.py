@@ -2,7 +2,8 @@ import actions as A
 
 
 def test_clip_length_is_4k_plus_1_and_capped():
-    assert A.length(1.0) == 33 and A.length(2.0) == 45 and A.length(9) == 73
+    assert A.length(1.0) == 33 and A.length(2.0) == 49 and A.length(9) == 73
+    assert all((A.length(s) - 1) / 24 >= s for s in (1.5, 2.2, 2.7))  # never shorter than the shot (28 Dec: 4 frames shown twice)
     assert all((A.length(s) - 1) % 4 == 0 for s in (0.3, 1.7, 2.2, 3.1))
 
 
