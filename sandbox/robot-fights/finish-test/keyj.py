@@ -1,0 +1,3 @@
+import json,sys
+P="Finish this half-done film frame as one real 35mm film frame from a live action blockbuster. Keep every finished area exactly as it is: same machine, same cracked black steel plates, same bolts, same glowing horn, same wall cracks, same cold blue light and smoke, same colours. Some areas are still a smooth grey unfinished 3D render: give them the same worn, real materials and light as the finished areas next to them. Do not change the shape, pose, size or position of anything, same camera, sharp focus."
+json.dump([dict(name=f"/root/fin/n{f}.png",refs=[f"/root/fin/i{f}.png"],rs=[576,1024],w=1024,h=576,seed=4,prompt=P) for f in map(int,sys.argv[2:])],open(sys.argv[1],'w'))
