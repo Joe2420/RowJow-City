@@ -1,0 +1,223 @@
+[
+ {
+  "name": "50_s4",
+  "refs": [
+   "k10r5_50.png"
+  ],
+  "mp": [
+   0.5625
+  ],
+  "w": 1024,
+  "h": 576,
+  "seed": 4,
+  "prompt": "Finish this half-done film frame as one real 35mm film frame from a live action blockbuster. Keep every finished area exactly as it is: same machines, same black steel plates, same bolts, same glow, same walls, same cold blue light and smoke, same colours. Some areas are still a smooth grey unfinished 3D render: give them the same worn, real materials and light as the finished areas next to them. Do not change the shape, pose, size or position of anything, add nothing, same camera, sharp focus."
+ },
+ {
+  "name": "50_s5",
+  "refs": [
+   "k10r5_50.png"
+  ],
+  "mp": [
+   0.5625
+  ],
+  "w": 1024,
+  "h": 576,
+  "seed": 5,
+  "prompt": "Finish this half-done film frame as one real 35mm film frame from a live action blockbuster. Keep every finished area exactly as it is: same machines, same black steel plates, same bolts, same glow, same walls, same cold blue light and smoke, same colours. Some areas are still a smooth grey unfinished 3D render: give them the same worn, real materials and light as the finished areas next to them. Do not change the shape, pose, size or position of anything, add nothing, same camera, sharp focus."
+ },
+ {
+  "name": "93_s4",
+  "refs": [
+   "k10r5_93.png"
+  ],
+  "mp": [
+   0.5625
+  ],
+  "w": 1024,
+  "h": 576,
+  "seed": 4,
+  "prompt": "Finish this half-done film frame as one real 35mm film frame from a live action blockbuster. Keep every finished area exactly as it is: same machines, same black steel plates, same bolts, same glow, same walls, same cold blue light and smoke, same colours. Some areas are still a smooth grey unfinished 3D render: give them the same worn, real materials and light as the finished areas next to them. Do not change the shape, pose, size or position of anything, add nothing, same camera, sharp focus."
+ },
+ {
+  "name": "93_s5",
+  "refs": [
+   "k10r5_93.png"
+  ],
+  "mp": [
+   0.5625
+  ],
+  "w": 1024,
+  "h": 576,
+  "seed": 5,
+  "prompt": "Finish this half-done film frame as one real 35mm film frame from a live action blockbuster. Keep every finished area exactly as it is: same machines, same black steel plates, same bolts, same glow, same walls, same cold blue light and smoke, same colours. Some areas are still a smooth grey unfinished 3D render: give them the same worn, real materials and light as the finished areas next to them. Do not change the shape, pose, size or position of anything, add nothing, same camera, sharp focus."
+ },
+ {
+  "name": "113_s4",
+  "refs": [
+   "k10r5_113.png"
+  ],
+  "mp": [
+   0.5625
+  ],
+  "w": 1024,
+  "h": 576,
+  "seed": 4,
+  "prompt": "Finish this half-done film frame as one real 35mm film frame from a live action blockbuster. Keep every finished area exactly as it is: same machines, same black steel plates, same bolts, same glow, same walls, same cold blue light and smoke, same colours. Some areas are still a smooth grey unfinished 3D render: give them the same worn, real materials and light as the finished areas next to them. Do not change the shape, pose, size or position of anything, add nothing, same camera, sharp focus."
+ },
+ {
+  "name": "113_s5",
+  "refs": [
+   "k10r5_113.png"
+  ],
+  "mp": [
+   0.5625
+  ],
+  "w": 1024,
+  "h": 576,
+  "seed": 5,
+  "prompt": "Finish this half-done film frame as one real 35mm film frame from a live action blockbuster. Keep every finished area exactly as it is: same machines, same black steel plates, same bolts, same glow, same walls, same cold blue light and smoke, same colours. Some areas are still a smooth grey unfinished 3D render: give them the same worn, real materials and light as the finished areas next to them. Do not change the shape, pose, size or position of anything, add nothing, same camera, sharp focus."
+ },
+ {
+  "name": "153_s4",
+  "refs": [
+   "k10r5_153.png"
+  ],
+  "mp": [
+   0.5625
+  ],
+  "w": 1024,
+  "h": 576,
+  "seed": 4,
+  "prompt": "Finish this half-done film frame as one real 35mm film frame from a live action blockbuster. Keep every finished area exactly as it is: same machines, same black steel plates, same bolts, same glow, same walls, same cold blue light and smoke, same colours. Some areas are still a smooth grey unfinished 3D render: give them the same worn, real materials and light as the finished areas next to them. Do not change the shape, pose, size or position of anything, add nothing, same camera, sharp focus."
+ },
+ {
+  "name": "153_s5",
+  "refs": [
+   "k10r5_153.png"
+  ],
+  "mp": [
+   0.5625
+  ],
+  "w": 1024,
+  "h": 576,
+  "seed": 5,
+  "prompt": "Finish this half-done film frame as one real 35mm film frame from a live action blockbuster. Keep every finished area exactly as it is: same machines, same black steel plates, same bolts, same glow, same walls, same cold blue light and smoke, same colours. Some areas are still a smooth grey unfinished 3D render: give them the same worn, real materials and light as the finished areas next to them. Do not change the shape, pose, size or position of anything, add nothing, same camera, sharp focus."
+ },
+ {
+  "name": "239_s4",
+  "refs": [
+   "k10r5_239.png"
+  ],
+  "mp": [
+   0.5625
+  ],
+  "w": 1024,
+  "h": 576,
+  "seed": 4,
+  "prompt": "Finish this half-done film frame as one real 35mm film frame from a live action blockbuster. Keep every finished area exactly as it is: same machines, same black steel plates, same bolts, same glow, same walls, same cold blue light and smoke, same colours. Some areas are still a smooth grey unfinished 3D render: give them the same worn, real materials and light as the finished areas next to them. Do not change the shape, pose, size or position of anything, add nothing, same camera, sharp focus."
+ },
+ {
+  "name": "239_s5",
+  "refs": [
+   "k10r5_239.png"
+  ],
+  "mp": [
+   0.5625
+  ],
+  "w": 1024,
+  "h": 576,
+  "seed": 5,
+  "prompt": "Finish this half-done film frame as one real 35mm film frame from a live action blockbuster. Keep every finished area exactly as it is: same machines, same black steel plates, same bolts, same glow, same walls, same cold blue light and smoke, same colours. Some areas are still a smooth grey unfinished 3D render: give them the same worn, real materials and light as the finished areas next to them. Do not change the shape, pose, size or position of anything, add nothing, same camera, sharp focus."
+ },
+ {
+  "name": "211_s4",
+  "refs": [
+   "k10r5_211.png"
+  ],
+  "mp": [
+   0.5625
+  ],
+  "w": 1024,
+  "h": 576,
+  "seed": 4,
+  "prompt": "Finish this half-done film frame as one real 35mm film frame from a live action blockbuster. Keep every finished area exactly as it is: same machines, same black steel plates, same bolts, same glow, same walls, same cold blue light and smoke, same colours. Some areas are still a smooth grey unfinished 3D render: give them the same worn, real materials and light as the finished areas next to them. Do not change the shape, pose, size or position of anything, add nothing, same camera, sharp focus."
+ },
+ {
+  "name": "211_s5",
+  "refs": [
+   "k10r5_211.png"
+  ],
+  "mp": [
+   0.5625
+  ],
+  "w": 1024,
+  "h": 576,
+  "seed": 5,
+  "prompt": "Finish this half-done film frame as one real 35mm film frame from a live action blockbuster. Keep every finished area exactly as it is: same machines, same black steel plates, same bolts, same glow, same walls, same cold blue light and smoke, same colours. Some areas are still a smooth grey unfinished 3D render: give them the same worn, real materials and light as the finished areas next to them. Do not change the shape, pose, size or position of anything, add nothing, same camera, sharp focus."
+ },
+ {
+  "name": "168c_t4",
+  "refs": [
+   "k10r5_t168c.png"
+  ],
+  "mp": [
+   0.5625
+  ],
+  "w": 1024,
+  "h": 576,
+  "seed": 4,
+  "prompt": "Turn this rough 3D render into one real 35mm film frame from a live action blockbuster. Trace it exactly: every outline, leg, foot, plate, horn and block stays at the same place with the same size and pose, same camera, nothing added, nothing removed. A massive armoured iron rhinoceros robot stands on four thick legs, seen from the side, its front horn glows bright red along its whole length. Body of dry hammered black steel plates with bolted seams, rivets, bright worn edges, scratches and soot; orange furnace fire glows only in the narrow gaps of its flank. At the right edge part of a second black spiked iron machine with red glowing seams. Pale broken concrete blocks. Dark concrete hall, cold blue floodlight from above through thin smoke, deep shadows, sharp focus."
+ },
+ {
+  "name": "168c_t5",
+  "refs": [
+   "k10r5_t168c.png"
+  ],
+  "mp": [
+   0.5625
+  ],
+  "w": 1024,
+  "h": 576,
+  "seed": 5,
+  "prompt": "Turn this rough 3D render into one real 35mm film frame from a live action blockbuster. Trace it exactly: every outline, leg, foot, plate, horn and block stays at the same place with the same size and pose, same camera, nothing added, nothing removed. A massive armoured iron rhinoceros robot stands on four thick legs, seen from the side, its front horn glows bright red along its whole length. Body of dry hammered black steel plates with bolted seams, rivets, bright worn edges, scratches and soot; orange furnace fire glows only in the narrow gaps of its flank. At the right edge part of a second black spiked iron machine with red glowing seams. Pale broken concrete blocks. Dark concrete hall, cold blue floodlight from above through thin smoke, deep shadows, sharp focus."
+ },
+ {
+  "name": "168c_t6",
+  "refs": [
+   "k10r5_t168c.png"
+  ],
+  "mp": [
+   0.5625
+  ],
+  "w": 1024,
+  "h": 576,
+  "seed": 6,
+  "prompt": "Turn this rough 3D render into one real 35mm film frame from a live action blockbuster. Trace it exactly: every outline, leg, foot, plate, horn and block stays at the same place with the same size and pose, same camera, nothing added, nothing removed. A massive armoured iron rhinoceros robot stands on four thick legs, seen from the side, its front horn glows bright red along its whole length. Body of dry hammered black steel plates with bolted seams, rivets, bright worn edges, scratches and soot; orange furnace fire glows only in the narrow gaps of its flank. At the right edge part of a second black spiked iron machine with red glowing seams. Pale broken concrete blocks. Dark concrete hall, cold blue floodlight from above through thin smoke, deep shadows, sharp focus."
+ },
+ {
+  "name": "168c_i4",
+  "refs": [
+   "k10r5_i168c.png"
+  ],
+  "mp": [
+   0.5625
+  ],
+  "w": 1024,
+  "h": 576,
+  "seed": 4,
+  "prompt": "Turn this rough 3D render into one real 35mm film frame from a live action blockbuster. Trace it exactly: every outline, leg, foot, plate, horn and block stays at the same place with the same size and pose, same camera, nothing added, nothing removed. A massive armoured iron rhinoceros robot stands on four thick legs, seen from the side, its front horn glows bright red along its whole length. Body of dry hammered black steel plates with bolted seams, rivets, bright worn edges, scratches and soot; orange furnace fire glows only in the narrow gaps of its flank. At the right edge part of a second black spiked iron machine with red glowing seams. Pale broken concrete blocks. Dark concrete hall, cold blue floodlight from above through thin smoke, deep shadows, sharp focus."
+ },
+ {
+  "name": "168c_i5",
+  "refs": [
+   "k10r5_i168c.png"
+  ],
+  "mp": [
+   0.5625
+  ],
+  "w": 1024,
+  "h": 576,
+  "seed": 5,
+  "prompt": "Turn this rough 3D render into one real 35mm film frame from a live action blockbuster. Trace it exactly: every outline, leg, foot, plate, horn and block stays at the same place with the same size and pose, same camera, nothing added, nothing removed. A massive armoured iron rhinoceros robot stands on four thick legs, seen from the side, its front horn glows bright red along its whole length. Body of dry hammered black steel plates with bolted seams, rivets, bright worn edges, scratches and soot; orange furnace fire glows only in the narrow gaps of its flank. At the right edge part of a second black spiked iron machine with red glowing seams. Pale broken concrete blocks. Dark concrete hall, cold blue floodlight from above through thin smoke, deep shadows, sharp focus."
+ }
+]
