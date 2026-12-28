@@ -2,11 +2,11 @@
 
 Wan draws 24 frames a second, and a quick move judders on a phone. RIFE draws a frame between each pair, so a shot
 plays at 48. The kit (smooth.py, train_log/ with the weights, model/) lives outside the repository, at RIFE_KIT
-(default C:\\Users\\joep0\\AI\\rife); without it the shots stay as they are. SMOOTH_FRAMES=1 switches it off.
+(default sandbox/motion/rife-kit, weights fetched once with rife-kit/get_weights.py); without them the shots stay as they are. SMOOTH_FRAMES=1 switches it off.
 """
 import os, sys
 
-KIT = os.environ.get("RIFE_KIT", r"C:\Users\joep0\AI\rife")
+KIT = os.environ.get("RIFE_KIT", os.path.join(os.path.dirname(os.path.abspath(__file__)), "rife-kit"))
 TIMES = int(os.environ.get("SMOOTH_FRAMES", 2))
 _model = None
 
