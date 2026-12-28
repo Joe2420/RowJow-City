@@ -1,0 +1,54 @@
+[
+ {
+  "name": "127_s4",
+  "refs": [
+   "k10r12_127.png"
+  ],
+  "mp": [
+   0.5625
+  ],
+  "w": 1024,
+  "h": 576,
+  "seed": 4,
+  "prompt": "Finish this half-done film frame as one real 35mm film frame from a live action blockbuster. Keep every finished area exactly as it is: same machines, same black steel plates, same bolts, same glow, same walls, same cold blue light and smoke, same colours. Some areas are still a smooth grey unfinished 3D render: give them the same worn, real materials and light as the finished areas next to them. Do not change the shape, pose, size or position of anything, add nothing, same camera, sharp focus."
+ },
+ {
+  "name": "127_s5",
+  "refs": [
+   "k10r12_127.png"
+  ],
+  "mp": [
+   0.5625
+  ],
+  "w": 1024,
+  "h": 576,
+  "seed": 5,
+  "prompt": "Finish this half-done film frame as one real 35mm film frame from a live action blockbuster. Keep every finished area exactly as it is: same machines, same black steel plates, same bolts, same glow, same walls, same cold blue light and smoke, same colours. Some areas are still a smooth grey unfinished 3D render: give them the same worn, real materials and light as the finished areas next to them. Do not change the shape, pose, size or position of anything, add nothing, same camera, sharp focus."
+ },
+ {
+  "name": "141_s4",
+  "refs": [
+   "k10r12_141.png"
+  ],
+  "mp": [
+   0.5625
+  ],
+  "w": 1024,
+  "h": 576,
+  "seed": 4,
+  "prompt": "Finish this half-done film frame as one real 35mm film frame from a live action blockbuster. Keep every finished area exactly as it is: same machines, same black steel plates, same bolts, same glow, same walls, same cold blue light and smoke, same colours. Some areas are still a smooth grey unfinished 3D render: give them the same worn, real materials and light as the finished areas next to them. Do not change the shape, pose, size or position of anything, add nothing, same camera, sharp focus."
+ },
+ {
+  "name": "141_s5",
+  "refs": [
+   "k10r12_141.png"
+  ],
+  "mp": [
+   0.5625
+  ],
+  "w": 1024,
+  "h": 576,
+  "seed": 5,
+  "prompt": "Finish this half-done film frame as one real 35mm film frame from a live action blockbuster. Keep every finished area exactly as it is: same machines, same black steel plates, same bolts, same glow, same walls, same cold blue light and smoke, same colours. Some areas are still a smooth grey unfinished 3D render: give them the same worn, real materials and light as the finished areas next to them. Do not change the shape, pose, size or position of anything, add nothing, same camera, sharp focus."
+ }
+]
