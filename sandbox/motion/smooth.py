@@ -45,6 +45,24 @@ def between(frames, times=None, model=None):
     return out
 
 
+def retime(frames, src, dst, model=None):
+    """The clip at dst frames a second instead of src, each new frame drawn at its own moment between the two around it
+    (24 -> 30: a film at 30 showing a 48 clip skips frames unevenly, 28 Dec test). Same length in seconds."""
+    if dst <= src or len(frames) < 2: return list(frames)
+    import numpy as np, torch
+    from torch.nn import functional as F
+    m = model or _load(); h, w = frames[0].shape[:2]; ph, pw = ((h - 1) // 128 + 1) * 128, ((w - 1) // 128 + 1) * 128
+    dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    t = lambda f: F.pad(torch.from_numpy(np.array(f)).permute(2, 0, 1)[None].to(dev).float() / 255.0, (0, pw - w, 0, ph - h))
+    out, n = [], int((len(frames) - 1) * dst / src + 0.5) + 1
+    for j in range(n):
+        p = min(j * src / dst, len(frames) - 1); i = int(p); k = p - i
+        if k < 1e-3 or i + 1 >= len(frames): out.append(frames[i]); continue
+        mid = m.inference(t(frames[i]), t(frames[i + 1]), k, 0.5)
+        out.append((mid[0, :, :h, :w].clamp(0, 1) * 255).round().byte().permute(1, 2, 0).cpu().numpy())
+    return out
+
+
 def free():
     global _model
     if _model is not None:

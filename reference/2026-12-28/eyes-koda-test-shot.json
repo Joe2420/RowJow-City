@@ -281,9 +281,10 @@
    "scale": 1.05,
    "y": 305,
    "action": {
-    "start": "He stands at the window of the cosy room with both paws resting on the windowsill, looking calmly out into the far distance.",
-    "move": "He keeps both paws on the windowsill, slowly lifts his gaze to the far horizon, breathes out and lets his shoulders relax. Slow, gentle, calm movement.",
-    "camera": "The camera very slowly pushes in.",
+    "start": "He stands right in front of the big window, seen from the side, both paws resting on the windowsill, looking out at the far distance.",
+    "move": "He keeps looking out of the window, slowly breathes in and out, his shoulders sink a little and he blinks slowly.",
+    "camera": "The camera stays almost still.",
+    "energy": "calm",
     "seed": 3
    }
   },
