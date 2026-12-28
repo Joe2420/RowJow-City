@@ -1,0 +1,75 @@
+{
+ "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+ "blender": "5.3.1",
+ "size": [
+  1920,
+  1080
+ ],
+ "runs": [
+  {
+   "label": "cycles_64",
+   "size": [
+    1920,
+    1080
+   ],
+   "seconds": [
+    88.6,
+    29.8,
+    30.7
+   ],
+   "gpu_after": "NVIDIA GeForce RTX 3050, 3519 MiB, 6144 MiB, 621.47"
+  },
+  {
+   "label": "cycles_192",
+   "size": [
+    1920,
+    1080
+   ],
+   "seconds": [
+    52.6,
+    52.6,
+    52.9
+   ],
+   "gpu_after": "NVIDIA GeForce RTX 3050, 3461 MiB, 6144 MiB, 621.47"
+  },
+  {
+   "label": "cycles_64_blur",
+   "size": [
+    1920,
+    1080
+   ],
+   "seconds": [
+    87.8,
+    31.5
+   ],
+   "gpu_after": "NVIDIA GeForce RTX 3050, 3479 MiB, 6144 MiB, 621.47"
+  },
+  {
+   "label": "cycles_64_nofog",
+   "size": [
+    1920,
+    1080
+   ],
+   "seconds": [
+    14.6,
+    14.7
+   ],
+   "gpu_after": "NVIDIA GeForce RTX 3050, 3431 MiB, 6144 MiB, 621.47"
+  },
+  {
+   "label": "eevee_64",
+   "size": [
+    1920,
+    1080
+   ],
+   "seconds": [
+    12.6,
+    3.6,
+    3.8
+   ],
+   "gpu_after": "NVIDIA GeForce RTX 3050, 4034 MiB, 6144 MiB, 621.47"
+  }
+ ],
+ "gpu_before": "NVIDIA GeForce RTX 3050, 1906 MiB, 6144 MiB, 621.47",
+ "optix": true
+}
