@@ -9,7 +9,7 @@ cut-out over the moving backdrop. Captions, props and sounds stay as they are.
              "move": "He steps out of the door and walks toward the camera, swinging his arms.",
              "camera": "The camera slowly pulls back.", "seed": 3}
 """
-import io, json, os
+import io, json, math, os
 import numpy as np
 from PIL import Image
 import smooth
@@ -22,19 +22,28 @@ MOST = 73  # about 3 seconds, the longest the card handles in one go; a longer s
 
 def picture_prompt(char, s, a):
     place = s["set_prompt"].replace("A scene, nobody in it, no text: ", "").replace("Nobody is there", "")
-    return (f"{a.get('framing', 'Medium-wide shot, the whole body in view, eye level')}, vertical 9:16. {char['look']}, in this place: {place} "
-            f"{a['start']} Both eyes open and bright, a clear lively face. {s.get('light', '')} No text, no letters. {FILM}, depth of field.")
+    # What he does comes before the room: placed after it, the start was lost (28 Dec test: "at the window" came out mid-room).
+    return (f"{a.get('framing', 'Medium-wide shot, the whole body in view, eye level')}, vertical 9:16. {char['look']}. {a['start']} In this place: {place} "
+            f"Both eyes open and bright, a clear lively face. {s.get('light', '')} No text, no letters. {FILM}, depth of field.")
+
+
+CALM = ("Small, slow, gentle movement: he stays where he is, his arms stay low and close to his body, his mouth stays closed, "
+        "no gestures, no waving, no presenting. Smooth high quality 3D animated feature film, the same face, colours and clothes from the first to the last frame.")
+BIG = ("Natural, confident, full-body movement with weight and follow-through, smooth high quality 3D animated feature film, "
+       "the same face, colours and clothes from the first to the last frame.")
 
 
 def move_prompt(char, a):
+    """energy "calm": the few-step model turns any move into big presenting arms unless told otherwise (28 Dec: joe found the moves goofy)."""
     return (f"{char['name']}, the same cartoon character in every frame: {a['move']} {a.get('camera', 'The camera follows smoothly.')} "
-            "Natural, confident, full-body movement with weight and follow-through, smooth high quality 3D animated feature film, the same face, colours and clothes from the first to the last frame.")
+            + (CALM if a.get("energy") == "calm" else BIG))
 
 
 def length(seconds):
-    """Wan wants 4k+1 frames: enough for the shot at 24 a second, at most MOST."""
-    n = min(MOST, max(33, round(seconds * CLIP_FPS)))
-    return n - (n - 1) % 4
+    """Wan wants 4k+1 frames: at least the whole shot at 24 a second (rounded up, so no frame has to be shown twice), at most MOST."""
+    n = min(MOST, max(33, math.ceil(seconds * CLIP_FPS) + 1))
+    n += -(n - 1) % 4
+    return min(n, MOST)
 
 
 def shot_seconds(plan, voice, i):
@@ -74,17 +83,18 @@ def make(plan, voice, job, redo=False):
 
 
 def smoothed(job, out):
-    """In-between frames for every shot not smoothed yet (24 -> 48 a second), once the clips are made: ComfyUI's models are
-    let go first, since the card has 6 GB. A shot keeps its 24 frames a second when the kit is missing."""
+    """Frames for every shot not smoothed yet at the film's own rate (24 -> 30 a second, each one drawn at its true moment, so
+    no frame is shown twice or skipped), once the clips are made: ComfyUI's models are let go first, since the card has 6 GB.
+    A shot keeps its 24 frames a second when the kit is missing."""
     todo = [i for i, o in out.items() if not o.get("smooth")]
     if not todo or not smooth.ready(): return out
     comfy_free()
     for i in todo:
         o = out[i]; d = os.path.join(job, "public", o["dir"])
         frames = [np.asarray(Image.open(os.path.join(d, f"{k:04d}.webp")).convert("RGB")) for k in range(o["n"])]
-        more = smooth.between(frames)
+        more = smooth.retime(frames, o["fps"], FPS)
         for k, f in enumerate(more): Image.fromarray(f).save(os.path.join(d, f"{k:04d}.webp"), "WEBP", quality=93, method=1)
-        out[i] = {**o, "n": len(more), "fps": o["fps"] * smooth.TIMES, "smooth": smooth.TIMES}
+        out[i] = {**o, "n": len(more), "fps": FPS, "smooth": FPS}
         json.dump(out[i], open(os.path.join(d, "done.json"), "w"))
         print(f"  shot {i + 1}: smoothed to {len(more)} frames", flush=True)
     smooth.free()

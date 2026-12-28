@@ -13,3 +13,4 @@ backups/
 
 # Videos made by Video and Media (kept on this PC, never committed)
 videos/
+sandbox/motion/rife-kit/train_log/flownet.pkl
