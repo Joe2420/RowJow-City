@@ -423,22 +423,44 @@ export function judgeNote(o: JudgeAnswers & { seen?: string; written?: string },
   return `Shows: ${String(o.seen ?? "").replace(/[.\s]+$/, "").slice(0, 110)}. ${misses}.`.slice(0, 260);
 }
 
+/**
+ * The JSON in a model's answer. Takes it out of a code fence or surrounding words; an empty or cut-off answer
+ * throws with the reason Ollama gave, so the log says why (until 28 Dec it only said "Unexpected end of JSON input").
+ */
+export function readJson<T>(content: string | undefined, doneReason?: string): T {
+  const text = (content ?? "").trim();
+  const why = doneReason && doneReason !== "stop" ? ` (stopped: ${doneReason})` : "";
+  if (!text) throw new Error(`The picture check gave an empty answer${why}`);
+  try { return JSON.parse(text) as T; } catch { /* try the part between the outer braces */ }
+  const a = text.indexOf("{"), b = text.lastIndexOf("}");
+  if (a >= 0 && b > a) { try { return JSON.parse(text.slice(a, b + 1)) as T; } catch { /* cut off */ } }
+  throw new Error(`The picture check's answer was cut off after ${text.length} characters${why}`);
+}
+
 /** model: the vision model that looks; textModel: the model that compares (defaults to the vision model). */
 export function ollamaJudge(baseUrl: string, model: string, fetchImpl: typeof fetch = fetch, textModel = model, retryMs = 4000): TwoStepJudge {
-  // One failed answer (a model that did not load in time, cut-off JSON) gets a second try.
+  // A failed answer (a model that did not load in time, cut-off or empty JSON) is asked again, twice. At temperature 0
+  // the same question gives the same broken answer again (28 Dec practice: 4 of 17 pictures lost both tries and were
+  // redrawn for nothing), so a second or third try lets the model vary a little and gives it more room to finish.
   const chat = async <T>(m: string, content: string, format: object, png?: Buffer): Promise<T> => {
-    try { return await ask<T>(m, content, format, png); } catch { await new Promise((ok) => setTimeout(ok, retryMs)); return ask<T>(m, content, format, png); }
+    let last: unknown;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt) await new Promise((ok) => setTimeout(ok, retryMs));
+      try { return await ask<T>(m, content, format, png, attempt); } catch (e) { last = e; }
+    }
+    throw last;
   };
-  const ask = async <T>(m: string, content: string, format: object, png?: Buffer): Promise<T> => {
+  const ask = async <T>(m: string, content: string, format: object, png: Buffer | undefined, attempt: number): Promise<T> => {
+    const options = attempt ? { temperature: 0.3, seed: attempt, num_predict: 2048 } : { temperature: 0, num_predict: 1024 };
     const r = await fetchImpl(new URL("/api/chat", baseUrl).toString(), {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ model: m, stream: false, think: m !== model || /qwen3/i.test(m) ? false : undefined, keep_alive: "2m", options: { temperature: 0, num_predict: 1024 }, format, messages: [{ role: "user", content, ...(png ? { images: [png.toString("base64")] } : {}) }] }),
+      body: JSON.stringify({ model: m, stream: false, think: m !== model || /qwen3/i.test(m) ? false : undefined, keep_alive: "2m", options, format, messages: [{ role: "user", content, ...(png ? { images: [png.toString("base64")] } : {}) }] }),
       signal: AbortSignal.timeout(3 * 60_000),
     });
     if (!r.ok) throw new Error(`The picture check answered ${r.status}`);
-    const j = (await r.json()) as { message?: { content?: string } };
-    return JSON.parse(j.message?.content ?? "{}") as T;
+    const j = (await r.json()) as { message?: { content?: string }; done_reason?: string };
+    return readJson<T>(j.message?.content, j.done_reason);
   };
   const unload = (m: string) => fetchImpl(new URL("/api/generate", baseUrl).toString(), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: m, keep_alive: 0 }), signal: AbortSignal.timeout(20_000) }).catch(() => undefined);
   const look = (png: Buffer) => chat<Look>(model, lookQuestion(), LOOK_FORMAT, png).then(async (seen): Promise<Look> => ({ ...seen, written: (await chat<{ written?: string }>(model, readQuestion(), READ_FORMAT, png)).written ?? "" }));
