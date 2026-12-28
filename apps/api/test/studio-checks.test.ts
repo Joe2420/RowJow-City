@@ -130,3 +130,30 @@ describe("writing inside the pictures (Rex, 21 Dec: \"1 hour scropled\")", () =>
     expect(bad.note).toContain('reads "1 hour scropled", wanted "1 HOUR"');
   });
 });
+
+describe("picture check answers that are cut off or empty (28 Dec practice: 4 of 17 lost)", () => {
+  it("reads JSON from a fence or with words around it, and says why an answer could not be read", async () => {
+    const { readJson } = await import("../src/media/director.js");
+    expect(readJson<{ a: number }>('```json\n{"a": 1}\n```')).toEqual({ a: 1 });
+    expect(() => readJson("")).toThrow("empty answer");
+    expect(() => readJson('{"seen": "a dino', "length")).toThrow("cut off after 16 characters (stopped: length)");
+  });
+  it("asks again with a little freedom and more room, so the same broken answer does not come back", async () => {
+    const asked: Array<{ temperature: number; num_predict: number }> = [];
+    let n = 0;
+    const judge = ollamaJudge("http://o", "see", (async (_u: string | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      if (body.messages[0].images) asked.push(body.options);
+      const m = body.messages[0] as { content: string; images?: string[] };
+      // The first two looks at the picture break: one empty, one cut off.
+      if (m.images && !m.content.includes("Write exactly any text") && n++ < 2) return Response.json({ message: { content: n === 1 ? "" : '{"seen": "raptor' } });
+      const o = m.images ? (m.content.includes("Write exactly any text") ? { written: "" } : { seen: "raptor with a phone", character: "raptor", objects: "phone", action: "stares", anatomy: "clean", text: "none", lower_third: "calm" })
+        : m.content.startsWith("The brief") ? { key_objects: ["phone"] } : { found: ["phone"], line_match: 5, star: "on_model" };
+      return Response.json({ message: { content: JSON.stringify(o) } });
+    }) as typeof fetch, "think", 0);
+    const r = await judge.score(Buffer.from([1]), "line", "brief", "Rex");
+    expect(r.score).toBeGreaterThan(0);
+    expect(asked.slice(0, 3).map((o) => o.temperature)).toEqual([0, 0.3, 0.3]);
+    expect(asked[1]!.num_predict).toBe(2048);
+  });
+});
