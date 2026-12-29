@@ -70,6 +70,9 @@ def _ollama(q, img_b64=None, ask=None):
     with urllib.request.urlopen(req, timeout=180) as r: return js.loads(js.loads(r.read())["response"])
 
 
+SOFT = {"looks_at"}  # 29 Dec: the model says "forward" for nine of ten gazes; reported, never a reason to redraw
+
+
 def expected(a):
     """What the start picture must show. A plan can say it in a["expect"] (e.g. {"pose": "sitting", "looks_at": ["window", "hills"]});
     otherwise it is read from the start sentence. Paws are not asked: the model mixes up paws and feet (29 Dec)."""
@@ -87,12 +90,12 @@ def look(img_b64, a, name, ask=None):
     (29 Dec: asked "how well does it match?" it gave every wrong picture 5 of 5, and asked to compare it came back empty)."""
     seen = _ollama(SEE.format(name=name), img_b64, ask)
     if not isinstance(seen, dict) or not seen: raise ValueError("empty description")
-    missed = []
+    missed, notes = [], []
     for k, want in expected(a).items():
         got = str(seen.get(k, "")).lower()
         ok = any(w.lower() in got for w in want) if isinstance(want, list) else got.strip() == str(want).lower()
-        if not ok: missed.append(f"{k}: wanted {want}, saw {got or '?'}")
-    return {**seen, "missed": missed, "all_met": not missed}
+        if not ok: (notes if k in SOFT else missed).append(f"{k}: wanted {want}, saw {got or '?'}")
+    return {**seen, "missed": missed, "notes": notes, "all_met": not missed}
 
 
 def start_score(seen, a):
@@ -100,7 +103,7 @@ def start_score(seen, a):
     (28 Dec: an open mouth in the start picture stayed open all shot)."""
     calm = a.get("energy") == "calm"
     return (10 - 2 * len(seen.get("missed") or []) + (2 if seen.get("mouth") == "closed" else 0 if calm else 1)
-            + (1 if seen.get("arms") == "low" or not calm else 0) - (5 if seen.get("body") == "broken" else 0))
+            + (1 if not calm or any(w in str(seen.get("arms", "")).lower() for w in ("low", "side", "lap", "rest")) else 0) - (5 if seen.get("body") == "broken" else 0))
 
 
 def best_start(char, place, a, pic, i, ask=None, draw=None, free=None):

@@ -38,9 +38,9 @@ def test_the_picture_that_meets_the_plan_is_kept(tmp_path):
     from PIL import Image
     freed = []
     pic = str(tmp_path / "action_4.png")
-    k, met = A.best_start({"name": "Koda"}, {"set_prompt": "a room"}, PLAN, pic, 3, ask=_asker([CLEAN, SITS, {**SITS, "looks_at": "the camera"}]),
+    k, met = A.best_start({"name": "Koda"}, {"set_prompt": "a room"}, PLAN, pic, 3, ask=_asker([CLEAN, {**SITS, "looks_at": "forward"}, SITS]),
                           draw=_draw, free=lambda: freed.append(1))
-    assert (k, met) == (1, True) and freed == [1] and Image.open(pic).getpixel((0, 0))[0] == 13
+    assert (k, met) == (1, True) and freed == [1] and Image.open(pic).getpixel((0, 0))[0] == 13  # gaze is only a note
     assert (tmp_path / "action_4.other0.png").exists()
 
 
@@ -67,3 +67,8 @@ def test_a_calm_start_needs_a_closed_mouth():
     calm = {"energy": "calm"}
     assert A.start_score({"missed": [], "mouth": "closed", "arms": "low"}, calm) > A.start_score({"missed": [], "mouth": "open", "arms": "raised"}, calm)
     assert A.start_score({"missed": [], "mouth": "open"}, calm) > A.start_score({"missed": ["paws", "eyes"], "mouth": "closed", "arms": "low"}, calm)
+
+
+def test_arms_by_his_sides_count_as_low():
+    calm = {"energy": "calm"}
+    assert A.start_score({"missed": [], "arms": "by his sides"}, calm) == A.start_score({"missed": [], "arms": "low"}, calm)
