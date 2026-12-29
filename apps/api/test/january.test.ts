@@ -88,7 +88,7 @@ describe("the first morning of a month", () => {
     const api = `http://127.0.0.1:${(ctx.app.server.address() as AddressInfo).port}`;
     // The night before: the budget is used up, one hold was left by a call that the PC's shutdown cut off.
     await q("UPDATE budgets SET spent_actual = 14.96, committed = 0.31, period_start = (date_trunc('month', now()) - interval '1 month')::date WHERE scope_id = 'anthropic'");
-    for (const k of ["engineer", "producer", "paperTrader"] as const) await q("UPDATE agents SET status = 'paused' WHERE id = $1", [made.agents[k].id]);
+    for (const k of ["engineer", "engineer2", "producer", "paperTrader"] as const) await q("UPDATE agents SET status = 'paused' WHERE id = $1", [made.agents[k]!.id]);
     const project = (await q<{ id: string }>("INSERT INTO projects (department_id, name, status, created_by) VALUES ($1, 'Shop', 'paused', 'owner') RETURNING id", [made.departmentId]))[0]!.id;
     await q("INSERT INTO kill_switches (scope_type, scope_id, reason, set_by) VALUES ('project', $1, 'Stop rule', 'stop-rule')", [project]);
     const paused = await assigned("Next step for the shop", project);
@@ -114,7 +114,7 @@ describe("the first morning of a month", () => {
       said.push(`# ${round} ${JSON.stringify({ ...t, pace: t.pace?.spent })}`);
       let did = 0;
       for (const lane of LANES) {
-        if (lane === "engineer" || lane === "producer" || lane === "paperTrader") continue;
+        if (lane.startsWith("engineer") || lane === "producer" || lane === "paperTrader") continue;
         const r = await lanePass(lane, staff, (l) => said.push(`${lane}: ${l}`), { retries });
         did += r.did;
         if (r.halted) said.push(`${lane} HALTED ${r.halted}`);

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { saveWork, savedWork } from "./saved.js";
+import { forgetWork, saveWork, savedWork } from "./saved.js";
 import type { CheckName, CheckRun, Town } from "./town.js";
 
 /**
@@ -74,20 +74,32 @@ const READ_BUDGET = 140_000;
 
 export type EngChange = { path: string; action: "edit" | "write" | "delete"; content: string; edits?: Array<{ find: string; replace: string }> };
 
+/** Text as the model is shown it: on Windows a checkout can have \r\n line ends, which no answer copies. */
+const plain = (text: string) => text.replace(/\r\n/g, "\n");
+
+/** Where the text to find is, not counting spaces at line ends; null when it isn't there exactly once. */
+function looseMatch(text: string, find: string): { at: number; length: number } | null {
+  const lines = find.split("\n").map((l) => l.trimEnd().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (!find.trim()) return null;
+  const all = [...text.matchAll(new RegExp(lines.join("[ \\t]*\\n"), "g"))];
+  return all.length === 1 ? { at: all[0]!.index, length: all[0]![0].length } : null;
+}
+
 /** Applies "edit" changes to a file's text. Each find must occur exactly once; problems come back as plain lines. */
 export function applyEdits(text: string, path: string, edits: ReadonlyArray<{ find: string; replace: string }>): { text: string; problems: string[] } {
   const problems: string[] = [];
-  let out = text;
+  let out = plain(text);
   for (const [i, e] of edits.entries()) {
-    const n = e.find ? out.split(e.find).length - 1 : 0;
-    if (n !== 1) {
+    const find = plain(e.find);
+    const n = find ? out.split(find).length - 1 : 0;
+    const hit = n === 1 ? { at: out.indexOf(find), length: find.length } : n === 0 ? looseMatch(out, find) : null;
+    if (!hit) {
       problems.push(`${path}, edit ${i + 1}: the "find" text occurs ${n} times (it must occur exactly once). Copy it exactly from the current file and include enough lines to make it unique.`);
       continue;
     }
-    const at = out.indexOf(e.find);
-    out = out.slice(0, at) + e.replace + out.slice(at + e.find.length);
+    out = out.slice(0, hit.at) + plain(e.replace) + out.slice(hit.at + hit.length);
   }
-  return { text: out, problems };
+  return { text: text.includes("\r\n") ? out.replace(/\n/g, "\r\n") : out, problems };
 }
 const MAX_FIXES = 2;
 
@@ -159,22 +171,30 @@ export async function runEngineering(town: Town, taskId: string): Promise<Engine
     files.push({ path, content });
   }
   log.push(`Read ${files.length} file(s): ${files.map((f) => f.path).join(", ")}`);
+  if (!files.length) {
+    // Written blind, the change came out empty and was paid for all the same (29 Dec 2026).
+    await forgetWork(town, taskId);
+    throw new Error("the plan named none of the files that exist, so there was nothing to change. If the task is to run or look something up, it is no work for an Engineer; otherwise say which part of the code it is about.");
+  }
 
   // 3. Write, check, fix.
   let summary = saved?.summary ?? "";
   let changed = new Set<string>(before.files);
   let feedback = saved?.feedback ?? "";
   let runs: CheckRun[] = [];
+  let lastHash = saved?.round && !saved.wrote ? before.hash : "";
+  /** Files that were to be edited but came out the same are in no diff; the fix has to see them too. */
+  const aimed = new Set<string>();
   for (let round = saved?.round ?? 0; round <= MAX_FIXES; round++) {
     const editProblems: string[] = [];
     const written = saved?.wrote && round === saved.round;
     if (written) editProblems.push(...saved.editProblems);
     else {
       await town.progress(taskId, round === 0 ? "Writing the code" : `Fixing a failed check (attempt ${round} of ${MAX_FIXES})`);
-      const shown = round === 0 ? files : await Promise.all([...changed].filter((x) => !x.endsWith("/")).map(async (path) => ({ path, content: (await town.readFile(taskId, path).catch(() => "(deleted)")) })));
+      const shown = round === 0 ? files : await Promise.all([...new Set([...changed, ...aimed])].filter((x) => !x.endsWith("/")).map(async (path) => ({ path, content: (await town.readFile(taskId, path).catch(() => "(deleted)")) })));
       const w = await town.model({
         taskId, purpose: round === 0 ? "write code change" : "fix code change", system: ENG_WRITE_SYSTEM, maxTokens: 32_000, effort: "medium",
-        user: `${brief}${notes}\n\nApproach:\n${p.approach}\n\nFiles:\n${shown.map((f) => fence(f.path, f.content)).join("\n\n")}${feedback}`,
+        user: `${brief}${notes}\n\nApproach:\n${p.approach}\n\nFiles:\n${shown.map((f) => fence(f.path, plain(f.content))).join("\n\n")}${feedback}`,
         jsonSchema: ENG_WRITE_SCHEMA as unknown as Record<string, unknown>,
       });
       costUsd += w.costUsd;
@@ -197,7 +217,9 @@ export async function runEngineering(town: Town, taskId: string): Promise<Engine
           await town.writeFile(taskId, c.path, c.action === "delete" ? null : c.content);
         }
         changed.add(c.path);
+        if (known.has(c.path)) aimed.add(c.path);
       }
+      for (const p of editProblems) log.push(`  ${p}`);
       log.push(`${round === 0 ? "Wrote" : "Fixed"} ${out.changes.length} file(s).`);
     }
 
@@ -216,6 +238,11 @@ export async function runEngineering(town: Town, taskId: string): Promise<Engine
     const findings = diff.findings ?? (diff.secrets ?? []).map((f) => `Possible secret at ${f.file}:${f.line} (${f.rule}): ${f.message}`);
     if (findings.length) log.push(`  code scan: ${findings.length} finding(s) to fix`);
     if (!failed.length && !findings.length && !editProblems.length) break;
+    if (round && diff.hash === lastHash && (failed.length || editProblems.length)) {
+      await forgetWork(town, taskId);
+      throw new Error(`its fix changed nothing, so the check that failed fails again (${failed[0]?.check ?? "edits"}). ${editProblems[0] ?? "The answer held no usable change."}`);
+    }
+    lastHash = diff.hash;
     const secretNote = findings.length
       ? `\n<check name="town-code-scan">\n${findings.join("\n")}\nFix each one. Never put keys or tokens in code: read them from the environment (process.env).\n</check>`
       : "";

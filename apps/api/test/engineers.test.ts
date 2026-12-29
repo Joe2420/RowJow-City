@@ -71,4 +71,12 @@ describe("two Engineers", () => {
     await ctx.app.inject({ method: "POST", url: `/agent/tasks/${again}/transition`, headers: { authorization: `Bearer ${staff.agents.auditor.token}` }, payload: { to: "in_progress", reviewerOutcome: { verdict: "changes_requested", notes: "Fix it." } } });
     expect(await whoHas(again)).toEqual([two]);
   });
+
+  it("a paused one's work doesn't look open, so the Chief of Staff doesn't wait for it", async () => {
+    await task("in_progress", [one]);
+    const mine = async () => (await ctx.app.inject({ method: "GET", url: "/agent/tasks", headers: { authorization: `Bearer ${staff.agents.engineer.token}` } })).json() as unknown[];
+    expect(await mine()).toHaveLength(1);
+    await q("INSERT INTO kill_switches (scope_type, scope_id, active, reason, set_by) VALUES ('agent', $1, true, 'test', 'test')", [one]);
+    expect(await mine()).toEqual([]);
+  });
 });

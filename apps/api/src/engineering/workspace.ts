@@ -66,7 +66,7 @@ export class Workspaces {
     const branch = `agent/${slug}-${taskId.slice(0, 8)}`;
     await mkdir(this.root, { recursive: true });
     if (existsSync(dir)) await rm(dir, { recursive: true, force: true });
-    await git(this.root, ["clone", "--quiet", "--no-checkout", "--no-hardlinks", this.repo, dir]);
+    await git(this.root, ["clone", "--quiet", "--config", "core.autocrlf=false", "--config", "core.eol=lf", "--no-checkout", "--no-hardlinks", this.repo, dir]);
     // A clone copies branches only; the base is a remote-tracking ref, so bring those too.
     await git(dir, ["fetch", "--quiet", this.repo, "+refs/remotes/origin/*:refs/remotes/upstream/*"]);
     await git(dir, ["checkout", "--quiet", "-b", branch, baseSha]);

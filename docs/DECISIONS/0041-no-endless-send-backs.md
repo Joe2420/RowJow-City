@@ -1,6 +1,6 @@
 # 0041 Work is not sent back for ever
 
-Date: 29 Dec 2026. Status: proposed.
+Date: 29 Dec 2026. Status: merged (PR 84, 29 Dec 2026).
 
 ## Context
 
