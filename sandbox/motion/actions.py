@@ -58,33 +58,41 @@ def shot_seconds(plan, voice, i):
 TRIES = int(os.environ.get("START_TRIES", 3))
 VISION = os.environ.get("VISION_MODEL", "qwen3-vl:4b")  # Apache-2.0
 SEE = """Describe this picture of the cartoon character {name} plainly, as JSON. Do not guess what was meant, say only what is visible:
-{{"pose": "standing", "sitting", "lying" or other, "feet_on": what his feet or legs stand or sit on, "paws_touch": what his paws or hands touch or hold ("nothing" if none),
+{{"pose": "standing", "sitting", "lying" or other, "on": what he stands or sits on,
 "looks_at": where he looks, "eyes": "open" or "closed", "mouth": "closed" or "open", "arms": "low" (by his sides, on a surface, or in his lap) or "raised",
 "body": "clean" or "broken" (extra or missing limbs, melted face)}}"""
-CHECK = """A picture was meant to show exactly this: "{start}"
-Someone who looked at the picture saw only this: {seen}
-Go through every requirement in the plan (pose, what the feet are on, what the paws touch, where he looks, eyes, mouth). Be strict: standing ON a surface
-is not resting the paws on it. Answer as JSON: {{"missed": [each requirement the picture does not show, in a few words], "all_met": true or false}}"""
-
-
 def _ollama(q, img_b64=None, ask=None):
     import json as js, urllib.request
     if ask: return ask(img_b64, q)
     body = js.dumps({"model": VISION, "prompt": q, **({"images": [img_b64]} if img_b64 else {}), "stream": False, "format": "json", "keep_alive": "1m",
-                     **({"think": False} if "qwen3" in VISION else {}), "options": {"temperature": 0, "num_predict": 512}}).encode()
+                     **({"think": False} if "qwen3" in VISION else {}), "options": {"temperature": 0, "num_predict": 2048}}).encode()
     req = urllib.request.Request(os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434") + "/api/generate", data=body, headers={"content-type": "application/json"})
     with urllib.request.urlopen(req, timeout=180) as r: return js.loads(js.loads(r.read())["response"])
 
 
+def expected(a):
+    """What the start picture must show. A plan can say it in a["expect"] (e.g. {"pose": "sitting", "looks_at": ["window", "hills"]});
+    otherwise it is read from the start sentence. Paws are not asked: the model mixes up paws and feet (29 Dec)."""
+    if "expect" in a: return a["expect"]
+    t, e = a["start"].lower(), {}
+    for word, pose in (("sits", "sitting"), ("sitting", "sitting"), ("stands", "standing"), ("standing", "standing"), ("lies ", "lying"), ("lying", "lying")):
+        if word in t: e["pose"] = pose; break
+    if "mouth closed" in t: e["mouth"] = "closed"
+    if "eyes gently closed" in t or "eyes closed" in t: e["eyes"] = "closed"
+    return e
+
+
 def look(img_b64, a, name, ask=None):
-    """Two steps (29 Dec: asked "how well does it match?", the model gave every wrong picture 5 of 5): first it says
-    what it sees without knowing the plan, then the plan is checked point by point against that description."""
-    import json as js
+    """The model says what it sees without knowing the plan; code compares that with what the plan expects
+    (29 Dec: asked "how well does it match?" it gave every wrong picture 5 of 5, and asked to compare it came back empty)."""
     seen = _ollama(SEE.format(name=name), img_b64, ask)
-    verdict = _ollama(CHECK.format(start=a["start"], seen=js.dumps(seen)), None, ask)
-    missed = verdict.get("missed") or []
-    if not isinstance(missed, list): missed = [str(missed)]
-    return {**seen, "missed": missed, "all_met": bool(verdict.get("all_met")) and not missed}
+    if not isinstance(seen, dict) or not seen: raise ValueError("empty description")
+    missed = []
+    for k, want in expected(a).items():
+        got = str(seen.get(k, "")).lower()
+        ok = any(w.lower() in got for w in want) if isinstance(want, list) else got.strip() == str(want).lower()
+        if not ok: missed.append(f"{k}: wanted {want}, saw {got or '?'}")
+    return {**seen, "missed": missed, "all_met": not missed}
 
 
 def start_score(seen, a):
@@ -112,15 +120,16 @@ def best_start(char, place, a, pic, i, ask=None, draw=None, free=None):
         for sd, im in zip(new, new_pics):
             buf = io.BytesIO(); im.resize((416, round(416 * H / W))).save(buf, "JPEG", quality=88)
             try: seen = look(base64.b64encode(buf.getvalue()).decode(), a, char["name"], ask); sc = start_score(seen, a)
-            except Exception as e: seen, sc = {"error": str(e)[:60]}, -9
+            except Exception as e: seen, sc = {"error": str(e)[:80]}, -9  # a failed check is not a bad picture
             seeds.append(sd); pics.append(im); scores.append(sc); met.append(bool(seen.get("all_met")))
+            failed = all(sc == -9 for sc in scores)
             print(f"  shot {i + 1} start, seed {sd}: {sc} {seen}", flush=True)
-        if any(met): break
+        if any(met) or failed: break
     k = max(range(len(pics)), key=lambda j: (met[j], scores[j]))
     pics[k].save(pic)
     for j, im in enumerate(pics):
         if j != k: im.save(pic.replace(".png", f".other{j}.png"))
-    note = "" if met[k] else "  WARNING: no start picture shows the whole plan; simplify this shot's start"
+    note = "" if met[k] else ("  WARNING: the picture check failed, first picture kept" if failed else "  WARNING: no start picture shows the whole plan; simplify this shot's start")
     print(f"  shot {i + 1}: start picture seed {seeds[k]} kept ({scores[k]}){note}", flush=True)
     return k, met[k]
 

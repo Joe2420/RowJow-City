@@ -288,11 +288,22 @@
       "scale": 1.05,
       "y": 305,
       "action": {
-        "start": "He sits in a cosy armchair right next to the big window, seen from the side, his paws resting in his lap, mouth closed, looking out at hills far away.",
+        "start": "He sits in a cosy armchair right next to the big window, seen from the side with his face turned away from the camera towards the window, his paws resting in his lap, mouth closed, looking out at hills far away.",
         "move": "He keeps looking out at the hills far away, slowly breathes in and out, his shoulders sink a little and he blinks slowly.",
         "camera": "The camera stays almost still.",
         "energy": "calm",
-        "seed": 3
+        "seed": 3,
+        "expect": {
+          "pose": "sitting",
+          "mouth": "closed",
+          "looks_at": [
+            "window",
+            "hills",
+            "outside",
+            "distance",
+            "far"
+          ]
+        }
       }
     },
     {

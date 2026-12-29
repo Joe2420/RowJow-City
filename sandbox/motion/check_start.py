@@ -1,6 +1,7 @@
 """Rate start pictures that already exist, without drawing anything (a test of the vision check).
 python check_start.py <plan.json> <shot number> <picture.png> [more pictures...]"""
-import base64, io, json, sys
+import base64, io, json, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from PIL import Image
 import actions as A
 

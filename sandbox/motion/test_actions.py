@@ -24,34 +24,43 @@ def _draw(seed):
 
 
 def _asker(views):
-    """views: per picture (seen, missed). The describe call has an image, the check call has none."""
-    it = iter(views); cur = {}
-    def ask(img, q):
-        if img is not None: cur["v"] = next(it); return cur["v"][0]
-        return {"missed": cur["v"][1], "all_met": not cur["v"][1]}
-    return ask
+    it = iter(views)
+    return lambda img, q: next(it)
 
 
 CLEAN = {"pose": "standing", "mouth": "closed", "arms": "low", "body": "clean"}
-PLAN = {"start": "He stands by the window, both paws resting flat on the windowsill.", "move": "He breathes.", "energy": "calm", "seed": 3}
+PLAN = {"start": "He sits in an armchair by the window, mouth closed, looking out at the hills.", "move": "He breathes.", "energy": "calm", "seed": 3,
+        "expect": {"pose": "sitting", "mouth": "closed", "looks_at": ["window", "hills", "outside"]}}
+SITS = {**CLEAN, "pose": "sitting", "looks_at": "out of the window"}
 
 
 def test_the_picture_that_meets_the_plan_is_kept(tmp_path):
     from PIL import Image
     freed = []
-    ask = _asker([(CLEAN, ["paws on the sill (he stands on it)"]), (CLEAN, []), ({**CLEAN, "mouth": "open"}, ["mouth closed"])])
     pic = str(tmp_path / "action_4.png")
-    k, met = A.best_start({"name": "Koda"}, {"set_prompt": "a room"}, PLAN, pic, 3, ask=ask, draw=_draw, free=lambda: freed.append(1))
+    k, met = A.best_start({"name": "Koda"}, {"set_prompt": "a room"}, PLAN, pic, 3, ask=_asker([CLEAN, SITS, {**SITS, "looks_at": "the camera"}]),
+                          draw=_draw, free=lambda: freed.append(1))
     assert (k, met) == (1, True) and freed == [1] and Image.open(pic).getpixel((0, 0))[0] == 13
     assert (tmp_path / "action_4.other0.png").exists()
 
 
 def test_when_nothing_fits_three_more_are_drawn_then_it_warns(tmp_path, capsys):
-    wrong = (CLEAN, ["paws on the sill (he stands on it)"])
     pic = str(tmp_path / "action_4.png")
-    k, met = A.best_start({"name": "Koda"}, {"set_prompt": "a room"}, PLAN, pic, 3, ask=_asker([wrong] * 6), draw=_draw, free=lambda: None)
+    k, met = A.best_start({"name": "Koda"}, {"set_prompt": "a room"}, PLAN, pic, 3, ask=_asker([CLEAN] * 6), draw=_draw, free=lambda: None)
     assert met is False and (tmp_path / "action_4.other5.png").exists()
-    assert "WARNING" in capsys.readouterr().out
+    assert "simplify" in capsys.readouterr().out
+
+
+def test_a_failed_check_draws_no_more(tmp_path, capsys):
+    pic = str(tmp_path / "action_4.png")
+    k, met = A.best_start({"name": "Koda"}, {"set_prompt": "a room"}, PLAN, pic, 3, ask=_asker([{}] * 3), draw=_draw, free=lambda: None)
+    assert (k, met) == (0, False) and not (tmp_path / "action_4.other3.png").exists()
+    assert "check failed" in capsys.readouterr().out
+
+
+def test_what_to_expect_is_read_from_the_start_sentence():
+    assert A.expected({"start": "He sits in a cosy armchair, mouth closed, looking out."}) == {"pose": "sitting", "mouth": "closed"}
+    assert A.expected({"start": "He stands by the window, eyes gently closed, mouth closed."}) == {"pose": "standing", "mouth": "closed", "eyes": "closed"}
 
 
 def test_a_calm_start_needs_a_closed_mouth():
