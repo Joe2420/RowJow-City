@@ -89,6 +89,9 @@ export async function loadSettings(db: Db | pg.PoolClient): Promise<AutopilotSet
   return { autopilot: s?.autopilot ?? false, idleWork: s?.idle_work ?? false, maxAutoTasksPerDay: s?.max_auto_tasks_per_day ?? 0 };
 }
 
+/** In a month's last days the whole rest of its cap may be used: it doesn't carry over (joe, 29 Dec 2026: "so the town can run for a bit"). */
+export const USE_IT_UP_DAYS = 3;
+
 /** Spreads the monthly model cap over the month, so agents that are always busy cannot spend it in the first week. */
 export async function budgetPace(db: Db | pg.PoolClient, now = new Date()): Promise<Pace> {
   await rollMonthlyBudgets(db);
@@ -105,8 +108,12 @@ export async function budgetPace(db: Db | pg.PoolClient, now = new Date()): Prom
   // After a top-up the fresh cap is spread over the days that are left, not over the whole month.
   const reset = b.reset_at?.getTime() ?? 0;
   if (reset >= monthStart && reset <= now.getTime()) fraction = (now.getTime() - reset + 3_600_000) / (monthEnd - reset);
+  const last = monthEnd - now.getTime() <= USE_IT_UP_DAYS * 86_400_000;
+  if (last) fraction = 1;
   const allowedByToday = Math.min(cap, cap * fraction + 0.5);
-  return { ok: spent < allowedByToday, spent: Math.round(spent * 100) / 100, allowedByToday: Math.round(allowedByToday * 100) / 100, cap };
+  // With the whole cap open, nothing new starts on a rest that is too small to finish it.
+  const ok = spent < allowedByToday && (!last || cap - spent >= TOWNHALL_RESERVE_USD);
+  return { ok, spent: Math.round(spent * 100) / 100, allowedByToday: Math.round(allowedByToday * 100) / 100, cap };
 }
 
 async function autoTasksToday(tx: pg.PoolClient): Promise<number> {
@@ -119,21 +126,17 @@ async function autoTasksToday(tx: pg.PoolClient): Promise<number> {
 interface PendingRow { project_status: string | null; id: string; meeting_id: string; kind: string; required_gates: string[]; auditor_stance: string | null; department_id: string; title: string; waiting_reason: string }
 
 /** Why a proposal must wait for joe, or null if the Townhall may approve it now. */
-/** A department with this many tasks blocked gets no automatic follow-ups until those had their second try (second-try.ts). */
-export const MAX_BLOCKED_FOR_AUTO = 2;
-
-export function waitReason(p: Pick<PendingRow, "kind" | "required_gates" | "auditor_stance">, f: { killed: boolean; roomToday: boolean; paceOk: boolean; blocked?: number; project?: string | null }): string | null {
+export function waitReason(p: Pick<PendingRow, "kind" | "required_gates" | "auditor_stance">, f: { killed: boolean; roomToday: boolean; paceOk: boolean; project?: string | null }): string | null {
   if (p.kind !== "implement") return "a decision for you";
   if (p.required_gates.length) return `needs your approval (${p.required_gates.join(", ")})`;
   if (p.auditor_stance !== "agree") return p.auditor_stance === "dissent" ? "the Auditor disagreed" : "the Auditor gave no view";
   if (f.killed) return "the department's kill switch is on";
   if (f.project && f.project !== "active") return PROJECT_REASON;
-  // Failed tries cost the most money (20 Dec 2026: 53% of the day's spend went to work that ended up blocked).
-  if ((f.blocked ?? 0) >= MAX_BLOCKED_FOR_AUTO) return `the department has ${f.blocked} blocked tasks, which come first`;
   if (!f.roomToday) return "the daily limit for automatic tasks is reached";
   if (!f.paceOk) return "the month's model budget is ahead of pace";
   return null;
 }
+/** Until 29 Dec 2026 two blocked tasks kept a department's follow-ups waiting. Proposals that still say so are looked at again. */
 export const BLOCKED_REASON_LIKE = "the department has % blocked tasks%";
 /** Work for a project the owner hasn't approved, or that is paused or stopped, never starts by itself. */
 const PROJECT_REASON = "its project isn't running; approve or resume that first";
@@ -275,8 +278,7 @@ export async function autopilotTick(db: Db, stopFile: string, usdPerEur: number,
         continue;
       }
       const gates = await ownerGatesAtStart(tx, p.department_id, p.required_gates);
-      const blocked = Number((await tx.query<{ n: string }>(`SELECT count(*) AS n FROM tasks t WHERE department_id = $1 AND ${HOLDS_SQL}`, [p.department_id])).rows[0]!.n);
-      const reason = waitReason({ ...p, required_gates: gates }, { killed: await killed(tx, p.department_id), roomToday: today < settings.maxAutoTasksPerDay, paceOk: pace.ok, blocked, project: p.project_status });
+      const reason = waitReason({ ...p, required_gates: gates }, { killed: await killed(tx, p.department_id), roomToday: today < settings.maxAutoTasksPerDay, paceOk: pace.ok, project: p.project_status });
       if (reason) {
         if (reason !== p.waiting_reason) await tx.query("UPDATE townhall_proposals SET waiting_reason = $2 WHERE id = $1", [p.id, reason]);
         out.leftForJoe.push(p.title);
@@ -314,7 +316,7 @@ export async function autopilotTick(db: Db, stopFile: string, usdPerEur: number,
 
     await shareWork(tx);
 
-    // Stuck work: it holds up its department and project, and a Townhall should hear what was set aside.
+    // Stuck work: it holds up only its own project, and a Townhall should hear what was set aside.
     Object.assign(out, await secondTries(tx, stopFile, pace, now));
 
     // 5. Finished work waiting and no meeting running: call one (it costs model calls, so it respects the pace; see townhallTrigger).
@@ -363,7 +365,7 @@ export async function autopilotTick(db: Db, stopFile: string, usdPerEur: number,
       const free = await tx.query(
         `SELECT 1 FROM departments d WHERE d.name = 'Research and Strategy' AND d.status <> 'archived'
             AND EXISTS (SELECT 1 FROM agents a WHERE a.department_id = d.id AND a.status = 'active' AND a.role = 'specialist')
-            AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.department_id = d.id AND (t.status IN ('ready','assigned','in_progress','review') OR ${HOLDS_SQL}))
+            AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.department_id = d.id AND t.status IN ('ready','assigned','in_progress','review'))
             AND NOT EXISTS (SELECT 1 FROM kill_switches k WHERE k.active AND k.scope_type = 'department' AND k.scope_id = d.id::text)`,
       );
       const idea = free.rowCount ? await nextIdea(tx) : null;
@@ -380,12 +382,12 @@ export async function autopilotTick(db: Db, stopFile: string, usdPerEur: number,
           WHERE d.status <> 'archived'
             AND EXISTS (SELECT 1 FROM agents a WHERE a.department_id = d.id AND a.status = 'active' AND a.role = 'specialist')
             AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.department_id = d.id
-                             AND (t.status IN ('proposed','awaiting_approval','ready','assigned','in_progress','review','approved') OR ${HOLDS_SQL}))
+                             AND t.status IN ('proposed','awaiting_approval','ready','assigned','in_progress','review','approved'))
             AND NOT EXISTS (SELECT 1 FROM kill_switches k WHERE k.active AND k.scope_type = 'department' AND k.scope_id = d.id::text)
-            -- No new improvement task where the last one was rejected or cancelled in the last 3 days: it would likely go the same way.
+            -- No new improvement task where the last one is stuck, or was rejected or cancelled in the last 3 days: it would likely go the same way.
             AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.id = (SELECT t2.id FROM tasks t2 WHERE t2.department_id = d.id AND t2.requested_by = $1
                                                                   AND t2.inputs ? 'improve' ORDER BY t2.created_at DESC LIMIT 1)
-                             AND t.status IN ('rejected','cancelled') AND t.updated_at > $2::timestamptz - interval '3 days')
+                             AND (${HOLDS_SQL} OR (t.status IN ('rejected','cancelled') AND t.updated_at > $2::timestamptz - interval '3 days')))
           ORDER BY d.name`, [AUTOPILOT, now.toISOString()],
       )).rows;
       for (const d of idle) {

@@ -61,7 +61,7 @@ export function nextFor(t: Pick<Stuck, "status_note" | "tried" | "owners" | "ear
   return "second try";
 }
 
-/** A blocked task that still holds up its department and project ("t" is the tasks table). joe's own task doesn't after its second try. */
+/** A blocked task that still holds up the next step of its own project, or the next improvement task after it ("t" is the tasks table). Nothing else waits for it. joe's own task doesn't after its second try. */
 export const HOLDS_SQL = "(t.status = 'blocked' AND NOT COALESCE((t.inputs->'secondTry'->>'letGo')::boolean, false))";
 
 export async function stuckTasks(q: Db | pg.PoolClient, opts: { id?: string; now?: Date } = {}): Promise<Stuck[]> {
@@ -127,8 +127,8 @@ export async function secondTries(tx: pg.PoolClient, stopFile: string, pace: { s
     const free = await tx.query(
       `SELECT 1 FROM tasks t JOIN departments d ON d.id = t.department_id LEFT JOIN projects p ON p.id = t.project_id
         WHERE t.id = $1 AND d.status <> 'archived' AND (t.project_id IS NULL OR p.status = 'active')
-          AND EXISTS (SELECT 1 FROM agents a WHERE a.department_id = d.id AND a.status = 'active' AND a.role = 'specialist')
-          AND NOT EXISTS (SELECT 1 FROM tasks o WHERE o.department_id = d.id AND o.status IN ('assigned','in_progress'))
+          AND EXISTS (SELECT 1 FROM agents a WHERE a.department_id = d.id AND a.status = 'active' AND a.role = 'specialist'
+                         AND NOT EXISTS (SELECT 1 FROM tasks o WHERE a.id = ANY(o.assignees) AND o.status IN ('assigned','in_progress')))
           AND NOT EXISTS (SELECT 1 FROM kill_switches k WHERE k.active AND ((k.scope_type = 'department' AND k.scope_id = d.id::text) OR (k.scope_type = 'project' AND k.scope_id = t.project_id::text)))`, [t.id]);
     if (!free.rowCount) continue;
     // Running out of the project's money was no failed try.

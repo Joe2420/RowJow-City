@@ -75,10 +75,10 @@ async function whatsNext(db: Db, stopFile: string, now: Date): Promise<Next[]> {
   const pace = await budgetPace(db, now);
   const settings = await loadSettings(db);
   if (pace.cap !== null && !pace.ok) {
-    const full = pace.spent >= 0.97 * pace.cap;
+    const full = pace.spent >= 0.97 * pace.cap || pace.allowedByToday >= pace.cap;
     const money = `$${pace.spent.toFixed(2)} of $${pace.cap.toFixed(2)}`;
     out.push(full
-      ? { what: "Paid work", when: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString(), why: `This month's model budget is used up (${money}). Free work goes on.` }
+      ? { what: "Paid work", when: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString(), why: `This month's model budget is as good as used up (${money}). Free work goes on.` }
       : { what: "Paid work", when: null, why: `It is ahead of the month's pace (${money} spent, $${pace.allowedByToday.toFixed(2)} allowed by today). It goes on as the month catches up.` });
   }
 

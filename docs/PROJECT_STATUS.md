@@ -16,7 +16,11 @@ Last updated: 29 Dec 2026.
 | 9. Hardening and scale | In progress | Security review, load test, restore test, failure drills. |
 | Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8, PR 9: bots' demo trades as paper results and evidence) | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
 
-## Code redos that fit the task's limit (in review)
+## Blocked work holds up nothing else (in review)
+
+A blocked task no longer keeps its department waiting, and in the last three days of a month the Town may use what is left of that month's cap. No migration. See [DECISIONS/0044](DECISIONS/0044-blocked-work-holds-up-nothing.md).
+
+## Code redos that fit the task's limit (merged 29 Dec, PR 86)
 
 Code that was sent back is redone on the stronger model only when the task's own limit can pay for it, and no redo starts that can't be finished. Work that was handed in gets its second try instead of being cancelled. No migration. See [DECISIONS/0043](DECISIONS/0043-redos-that-fit.md).
 
