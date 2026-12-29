@@ -223,11 +223,14 @@
       "scale": 1.05,
       "y": 305,
       "action": {
-        "start": "He sits at the desk in front of the glowing computer screen, seen from the side, mouth closed, squinting tiredly at the screen.",
-        "move": "He slowly leans back a little from the screen and blinks tiredly a few times.",
+        "start": "He sits at the desk in front of the glowing computer screen, seen from behind over his shoulder, his face turned to the screen and away from the camera.",
+        "move": "He slowly leans back in his chair, away from the screen, and his shoulders drop a little as he lets out a tired breath.",
         "camera": "The camera very slowly pushes in.",
         "energy": "calm",
-        "seed": 3
+        "seed": 3,
+        "expect": {
+          "pose": "sitting"
+        }
       }
     },
     {

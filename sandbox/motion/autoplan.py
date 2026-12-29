@@ -244,7 +244,8 @@ def plan(script):
 
 def moving(script, shots, most=None):
     """Up to MOVING shots get real movement: the gesture as the model wrote it (a yawn, a walk), not cut down to the hands.
-    Never the opening shot (the face sells the hook) nor the last scene (the call to action looks at the camera); second shots of a scene first."""
+    Never the opening shot (the face sells the hook) nor the last scene (the call to action looks at the camera); second shots of a scene first.
+    Nothing syncs the mouth in a moving shot, so he is seen from the side with his mouth closed (29 Dec, joe on Koda's mouth)."""
     most = MOVING if most is None else most; last = len(script["scenes"]) - 1
     seen = {}; pool = []
     for j, s in enumerate(shots):
@@ -254,7 +255,7 @@ def moving(script, shots, most=None):
         s = shots[j]; g = script["scenes"][s["scene"]]["shots"][k].get("gesture") or ""
         if not g.strip(): continue
         move = re.sub(r"^\s*(rex|koda|the character|he|she|they)\s+", "", g.strip(), flags=re.I).rstrip(".")
-        s["action"] = {"start": f"He is in the middle of it: he {move[0].lower() + move[1:]}.", "move": f"He {move[0].lower() + move[1:]}, with his whole body.", "camera": CAMERAS[n % len(CAMERAS)], "seed": 3}
+        s["action"] = {"start": f"He is in the middle of it: he {move[0].lower() + move[1:]}, seen from the side, not facing the camera, mouth closed.", "move": f"He {move[0].lower() + move[1:]}, with his whole body.", "camera": CAMERAS[n % len(CAMERAS)], "seed": 3}
         s["props"] = [q for q in s["props"] if q["prop"] == "word"]
 
 

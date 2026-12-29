@@ -28,13 +28,14 @@ def picture_prompt(char, s, a):
 
 
 CALM = ("Small, slow, gentle movement: he stays where he is, his arms stay low and close to his body, his mouth stays closed, "
-        "no gestures, no waving, no presenting. Smooth high quality 3D animated feature film, the same face, colours and clothes from the first to the last frame.")
-BIG = ("Natural, confident, full-body movement with weight and follow-through, smooth high quality 3D animated feature film, "
+        "he does not talk, no gestures, no waving, no presenting. Smooth high quality 3D animated feature film, the same face, colours and clothes from the first to the last frame.")
+BIG = ("Natural, confident, full-body movement with weight and follow-through, his mouth stays closed, he does not talk, smooth high quality 3D animated feature film, "
        "the same face, colours and clothes from the first to the last frame.")
 
 
 def move_prompt(char, a):
-    """energy "calm": the few-step model turns any move into big presenting arms unless told otherwise (28 Dec: joe found the moves goofy)."""
+    """The voice plays over a moving shot but nothing syncs the mouth to it, so he never talks here (29 Dec: joe saw
+    Koda's mouth make up its own shapes during "Screens all day will do that"). energy "calm": the few-step model turns any move into big presenting arms unless told otherwise (28 Dec: joe found the moves goofy)."""
     return (f"{char['name']}, the same cartoon character in every frame: {a['move']} {a.get('camera', 'The camera follows smoothly.')} "
             + (CALM if a.get("energy") == "calm" else BIG))
 
