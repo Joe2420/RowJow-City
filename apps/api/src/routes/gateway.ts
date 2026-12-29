@@ -559,8 +559,8 @@ export function gatewayRoutes({ config, db, model, local, clock, search, fetchPa
     // Work waiting for this agent: tasks it leads or is assigned (open), or reviews (auditors).
     // Work of a project that is paused or has spent its budget is held back: offered, it would only be
     // refused, and an agent stops at a refusal, so all its other tasks would wait behind it.
-    // The same for a stopped department: its hand-ins could be reviewed (and paid) but the verdict not saved.
-    const heldBack = `EXISTS (SELECT 1 FROM kill_switches k WHERE k.active AND ((k.scope_type = 'project' AND k.scope_id = project_id::text) OR (k.scope_type = 'department' AND k.scope_id = department_id::text)))
+    // The same for a paused agent (the Chief of Staff waits until nobody has open work), and for a stopped department: its hand-ins could be reviewed (and paid) but the verdict not saved.
+    const heldBack = `EXISTS (SELECT 1 FROM kill_switches k WHERE k.active AND ((k.scope_type = 'project' AND k.scope_id = project_id::text) OR (k.scope_type = 'department' AND k.scope_id = department_id::text) OR (k.scope_type = 'agent' AND k.scope_id = $1::text)))
         OR EXISTS (SELECT 1 FROM budgets b WHERE b.status = 'active' AND b.hard_stop AND b.scope_type = 'project' AND b.scope_id = project_id::text AND b.spent_actual >= b.limit_amount)`;
     app.get("/tasks", async (req) => {
       const agentId = me(req);

@@ -35,7 +35,7 @@ const stamp = () => new Date().toLocaleTimeString("en-GB", { hour12: false });
 const log = (line: string) => console.log(`[agents ${stamp()}] ${line}`);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export const LANES = ["engineer", "producer", "paperTrader", "analyst", "researcher", "auditor", "chief"] as const;
+export const LANES = ["engineer", "engineer2", "engineer3", "producer", "paperTrader", "analyst", "researcher", "auditor", "chief"] as const;
 export type Lane = (typeof LANES)[number];
 export type Staff = Partial<Record<Lane, Town | null>>;
 type PassOpts = NonNullable<Parameters<typeof workPass>[3]>;

@@ -16,7 +16,11 @@ Last updated: 29 Dec 2026.
 | 9. Hardening and scale | In progress | Security review, load test, restore test, failure drills. |
 | Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8, PR 9: bots' demo trades as paper results and evidence) | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
 
-## Work is not sent back for ever (in review, PR 84)
+## Two Engineers, and edits that work on Windows (in review)
+
+A second Engineer with the same rights shares the code work. The edits of several lines that never matched on Windows now do. No migration; run `pnpm agents:setup` with the Town stopped. See [DECISIONS/0042](DECISIONS/0042-two-engineers.md).
+
+## Work is not sent back for ever (merged 29 Dec, PR 84)
 
 The Auditor sends one task back three times at most, and only once when the same text comes in again. It goes on with reviews while a Townhall check waits, and the Townhall page says what it waits for. No migration. See [DECISIONS/0041](DECISIONS/0041-no-endless-send-backs.md).
 

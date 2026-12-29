@@ -1,3 +1,4 @@
+import { passOn } from "../colleagues.js";
 import { stuckView } from "../second-try.js";
 import { dropStep, savedStep } from "../saved-steps.js";
 import { ownerGatesAtStart } from "../start-gates.js";
@@ -189,6 +190,8 @@ async function transition(
     ]);
   }
   if (overrules) await dropFactsOf(tx, taskId);
+  // Sent back: nobody works on it this moment, so a colleague without work can go on with it.
+  if (task.status === "review" && to === "in_progress") await passOn(tx, taskId);
   // A fresh trip into review needs a fresh review; an old verdict never carries over.
   if (to === "review") await tx.query("UPDATE tasks SET reviewer_outcome = NULL, reviewed_by = NULL WHERE id = $1", [taskId]);
   // Handed in, or over: the agent's saved step has done its job.

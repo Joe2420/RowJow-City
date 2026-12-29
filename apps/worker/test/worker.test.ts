@@ -627,6 +627,34 @@ describe("engineer", () => {
     expect(applyEdits("one two", "f", [{ find: "two", replace: "2" }, { find: "one", replace: "1" }])).toEqual({ text: "1 2", problems: [] });
   });
 
+  it("matches edits on Windows line ends and stray spaces, and keeps the file's own line ends", async () => {
+    const { applyEdits } = await import("../src/engineer.js");
+    expect(applyEdits("const a = 1;\r\nconst b = 2;\r\n", "f", [{ find: "const a = 1;\nconst b = 2;", replace: "const a = 1;\nconst skip = 0;\nconst b = 2;" }]))
+      .toEqual({ text: "const a = 1;\r\nconst skip = 0;\r\nconst b = 2;\r\n", problems: [] });
+    expect(applyEdits("if (x) {  \n  go();\n}\n", "f", [{ find: "if (x) {\n  go();", replace: "if (x) {\n  stay();" }])).toEqual({ text: "if (x) {\n  stay();\n}\n", problems: [] });
+    expect(applyEdits("a \nb\na \nb\n", "f", [{ find: "a\nb\n", replace: "x" }]).problems[0]).toMatch(/occurs/);
+  });
+
+  it("stops when a fix changes nothing, instead of paying for the same again", async () => {
+    const { runEngineering } = await import("../src/engineer.js");
+    const e = engTown([
+      { summary: "# Add b", changes: [{ path: "apps/worker/src/a.ts", action: "write", content: "export const b: number = 'x';\n" }] },
+      { summary: "", changes: [{ path: "apps/worker/src/a.ts", action: "edit", content: "", edits: [{ find: "not there", replace: "fixed" }] }] },
+      { summary: "", changes: [] },
+    ]);
+    await expect(runEngineering(e.town, "e")).rejects.toThrow(/fix changed nothing.*"find" text occurs 0 times/s);
+    expect(e.calls.filter((c) => c === "model:fix code change")).toHaveLength(1);
+    expect(e.calls).not.toContain("submit");
+  });
+
+  it("doesn't write code without having read any", async () => {
+    const { runEngineering } = await import("../src/engineer.js");
+    const e = engTown([]);
+    const town: Town = { ...e.town, model: async (r) => { e.calls.push(`model:${r.purpose}`); return { text: JSON.stringify({ approach: "Run it.", read: ["not/there.ts"] }), costUsd: 0.01 }; } };
+    await expect(runEngineering(town, "e")).rejects.toThrow(/none of the files/);
+    expect(e.calls.filter((c) => c.startsWith("model:"))).toEqual(["model:plan code change"]);
+  });
+
   it("goes on where it was cut off, as long as the workspace is as it left it", async () => {
     const { runEngineering } = await import("../src/engineer.js");
     const first = { summary: "# Add b", changes: [{ path: "apps/worker/src/a.ts", action: "write", content: "export const b: number = 'x';\n" }] };
@@ -652,7 +680,7 @@ describe("engineer", () => {
   it("parks a cut-off answer with a plain reason", async () => {
     const { runEngineering } = await import("../src/engineer.js");
     const e = engTown([]);
-    const town: Town = { ...e.town, model: async (r) => (r.purpose === "plan code change" ? { text: JSON.stringify({ approach: "x", read: [] }), costUsd: 0 } : { text: '{"summary":"# B","changes":[{"path":"a","act', costUsd: 0.4 }) };
+    const town: Town = { ...e.town, model: async (r) => (r.purpose === "plan code change" ? { text: JSON.stringify({ approach: "x", read: ["apps/worker/src/a.ts"] }), costUsd: 0 } : { text: '{"summary":"# B","changes":[{"path":"a","act', costUsd: 0.4 }) };
     await expect(runEngineering(town, "e")).rejects.toThrow(/too long for one answer/);
   });
 
