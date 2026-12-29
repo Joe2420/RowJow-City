@@ -1,6 +1,6 @@
 # 0043 Redos that fit the task's limit
 
-Date: 29 Dec 2026. Status: proposed.
+Date: 29 Dec 2026. Status: accepted, merged 29 Dec 2026 (PR 86).
 
 ## Context
 

@@ -52,7 +52,7 @@ Work that starts by itself, within the daily limit and the budget pace:
 - research on the best idea the Auditor agreed with;
 - an improvement task for an idle department, aimed at its weakest number.
 
-A department with 2 or more blocked tasks gets no automatic Townhall follow-ups until the owner has looked at them.
+A blocked task holds up only the next step of its own project. The rest of its department and the other departments go on (DECISIONS/0044).
 
 ## Projects
 

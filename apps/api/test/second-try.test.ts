@@ -178,6 +178,31 @@ describe("after the second try", () => {
     expect((await detail(id)).stuck).toMatchObject({ next: "owner" });
   });
 
+  it("a blocked task leaves the rest of its department free for other work", async () => {
+    await stuck("Compare spoons", { hours: 0 });
+    await q("UPDATE townhall_settings SET idle_work = true");
+    expect((await tick()).idleTasks).toContain("Research and Strategy");
+  });
+
+  it("but no new improvement task while the last one is the one that is stuck", async () => {
+    await stuck("Improve reports", { hours: 0, inputs: { improve: { measure: "x" } } });
+    await q("UPDATE townhall_settings SET idle_work = true");
+    expect((await tick()).idleTasks).not.toContain("Research and Strategy");
+  });
+
+  it("goes to a free Engineer while the other one works", async () => {
+    const id = await stuck("Change a page", { dept: staff.engineeringId });
+    const [one, two] = [staff.agents.engineer.id, staff.agents.engineer2!.id];
+    const busy = (who: string) => q("INSERT INTO tasks (title, requested_by, department_id, status, assignees) VALUES ('Under way', 'owner', $1, 'in_progress', $2)", [staff.engineeringId, [who]]);
+    await busy(one);
+    expect((await tick()).secondTries).toEqual(["Change a page"]);
+    expect((await get(id)).assignees).toEqual([two]);
+    await fails(id);
+    await q("UPDATE tasks SET inputs = '{}' WHERE id = $1", [id]);
+    await busy(two);
+    expect((await tick()).secondTries).toEqual([]);
+  });
+
   it("keeps work that needs a fix on this PC, and tells joe", async () => {
     const id = await stuck("Compare mugs", { note: "The Researcher could not finish: No search results: is SearXNG running?" });
     await tick();
