@@ -87,6 +87,9 @@ export function providerProblem(e: unknown): { cause: ProviderCause; detail: str
 const resultOf = (m: { id: string; model: string; content: Array<{ type: string; text?: string }>; stop_reason: string | null; usage: ModelResult["usage"] }): ModelResult =>
   ({ id: m.id, model: m.model, text: m.content.map((b) => (b.type === "text" ? b.text ?? "" : "")).join(""), stopReason: m.stop_reason, usage: m.usage });
 
+/** Above this many tokens the answer is streamed: the SDK refuses a plain call that could take over ten minutes. */
+const STREAM_ABOVE = 16_000;
+
 /** Models that take server-side fallbacks (a safety decline is retried on another model inside the call). */
 const HAS_SERVER_FALLBACK = /^claude-(opus-5-5|opus-5|sonnet-5-5|fable-5)/;
 
@@ -132,7 +135,7 @@ export class AnthropicModel implements ModelClient {
 
   async complete(req: ModelRequest): Promise<ModelResult> {
     const model = req.model || this.model;
-    const res = await this.client.beta.messages.create({
+    const params = {
       model,
       max_tokens: req.maxTokens,
       ...(HAS_SERVER_FALLBACK.test(model) ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
@@ -140,9 +143,10 @@ export class AnthropicModel implements ModelClient {
       messages: withCacheBreak(req.messages, req.cacheChars),
       output_config: {
         effort: req.effort,
-        ...(req.jsonSchema ? { format: { type: "json_schema", schema: req.jsonSchema } } : {}),
+        ...(req.jsonSchema ? { format: { type: "json_schema" as const, schema: req.jsonSchema } } : {}),
       },
-    });
+    } satisfies Anthropic.Beta.MessageCreateParamsNonStreaming;
+    const res = req.maxTokens > STREAM_ABOVE ? await this.client.beta.messages.stream(params).finalMessage() : await this.client.beta.messages.create(params);
     if (res.stop_reason === "refusal") {
       const d = res.stop_details;
       throw new ModelUnavailable(`The model declined (${d?.category ?? "no category"}).`, { model: res.model, usage: res.usage }, true);

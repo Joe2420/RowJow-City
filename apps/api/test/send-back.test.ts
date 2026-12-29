@@ -67,4 +67,13 @@ describe("work that is sent back", () => {
     await handIn("With fees");
     expect((await sendBack()).status).toBe("in_progress");
   });
+
+  it("isn't offered for a paid review while its department is stopped", async () => {
+    await handIn("Text");
+    const offered = async () => ((await ctx.app.inject({ method: "GET", url: "/agent/tasks", headers: { authorization: `Bearer ${staff.agents.auditor.token}` } })).json() as Array<{ id: string }>).some((t) => t.id === id);
+    expect(await offered()).toBe(true);
+    await q("INSERT INTO kill_switches (scope_type, scope_id, active, reason, set_by) VALUES ('department', $1, true, 'test', 'test')", [staff.departmentId]);
+    expect(await offered()).toBe(false);
+    await q("DELETE FROM kill_switches WHERE reason = 'test'");
+  });
 });

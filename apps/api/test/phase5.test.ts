@@ -16,6 +16,7 @@ import { login, setup, type TestCtx } from "./helpers.js";
  */
 let reviewVerdict: "accepted" | "changes_requested" = "accepted";
 let modelDown = false;
+let drafts = 0;
 const model: ModelClient = {
   enabled: true,
   model: "claude-opus-5-5",
@@ -27,7 +28,7 @@ const model: ModelClient = {
     else if (r.system.includes("choose which search results")) text = JSON.stringify({ read: [1, 2, 3] });
     else if (r.system.includes("write research reports")) {
       const urls = [...user.matchAll(/<source n="(\d+)" url="([^"]+)">/g)].map((m) => ({ n: m[1], url: m[2] }));
-      text = `# EU AI Act for small firms\n\nMost small firms using AI face light duties, mainly transparency, unless their system is high risk [1].\n\n## What applies\n\nObligations scale with the risk of the use case, and most office uses are minimal risk with no new duties [1]. Providers of high-risk systems carry the heavier load, including documentation and conformity checks [2].\n\n## Costs\n\nThe sources give no reliable figure for compliance costs for a firm this size, so none is given here [2].\n\n## Sources\n\n${urls.map((u) => `[${u.n}] Source ${u.n} - ${u.url}`).filter((_, i) => i < 2).join("\n")}\n`;
+      text = `# EU AI Act for small firms\n\nMost small firms using AI face light duties, mainly transparency, unless their system is high risk [1].\n\n## What applies\n\nObligations scale with the risk of the use case, and most office uses are minimal risk with no new duties [1]. Providers of high-risk systems carry the heavier load, including documentation and conformity checks [2].\n\n## Costs\n\nThe sources give no reliable figure for compliance costs for a firm this size, so none is given here (draft ${++drafts}) [2].\n\n## Sources\n\n${urls.map((u) => `[${u.n}] Source ${u.n} - ${u.url}`).filter((_, i) => i < 2).join("\n")}\n`;
     } else if (r.system.includes("Audit & Review office")) text = JSON.stringify({ verdict: reviewVerdict, notes: reviewVerdict === "accepted" ? "Claims match the sources." : "Claim in Costs is not in source 2.", issues: reviewVerdict === "accepted" ? [] : ["[2] does not discuss costs."] });
     else throw new Error(`unexpected prompt: ${r.system.slice(0, 40)}`);
     return { id: `msg_${Math.random().toString(36).slice(2)}`, model: "claude-opus-5-5", text, stopReason: "end_turn", usage: { input_tokens: 3000, output_tokens: 500 } };
