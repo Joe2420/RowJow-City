@@ -16,7 +16,7 @@ Last updated: 27 Dec 2026.
 | 9. Hardening and scale | In progress | Security review, load test, restore test, failure drills. |
 | Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8, PR 9: bots' demo trades as paper results and evidence) | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
 
-## Fixed costs, and what the Town must earn (in review)
+## Fixed costs, and what the Town must earn (merged, PR 78)
 
 joe enters a bill that comes back once, and the Town books it on its day. The Money panel says what the Town must earn in a month to pay for itself, and steps back to earlier months. Migration 0058, no model call. See [DECISIONS/0040](DECISIONS/0040-fixed-costs.md).
 

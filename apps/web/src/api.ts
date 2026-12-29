@@ -89,7 +89,7 @@ export interface OwnScene { heading: string; narration: string; footage?: string
 
 /** Phase 6: the Townhall. */
 export type MeetingStatus = "preparing" | "auditing" | "open" | "closed" | "cancelled";
-export interface MeetingSummary { id: string; title: string; status: MeetingStatus; created_at: string; closed_at: string | null; proposals: number; pending: number; dissent: number }
+export interface MeetingSummary { id: string; title: string; status: MeetingStatus; created_at: string; closed_at: string | null; proposals: number; pending: number; dissent: number; waiting_since?: string | null }
 export interface MeetingItem { id: string; position: number; kind: "review" | "department_report" | "finance" | "report"; department_id: string | null; source_task_id: string | null; title: string; body_md: string }
 export interface Proposal {
   id: string; item_id: string | null; department_id: string; department_name: string; kind: "implement" | "decide"; title: string; purpose: string;
@@ -105,6 +105,8 @@ export interface MeetingDetail {
   proposals: Proposal[];
   dissent: Dissent[];
   cost: { usd: number; modelCalls: number };
+  /** Since when its half-price answer is on its way. */
+  waitingSince?: string | null;
 }
 
 /** Phase 8 groundwork: ideas and projects. Estimates are never results. */

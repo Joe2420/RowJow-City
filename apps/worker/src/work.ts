@@ -71,6 +71,8 @@ export async function workPass(
     only?: string; skip?: ReadonlySet<string>; onFail?: (taskId: string) => void; onWait?: (taskId: string) => void;
     /** A review waits for the budget or the day's share: try it again soon, it is not a failure. */
     onPause?: (taskId: string) => void;
+    /** Townhall checks whose half-price answer is on its way (kept by the caller across passes), so it is said once. */
+    waiting?: Set<string>;
     /** A task, review or Townhall step went well: its earlier failures no longer count. */
     onDone?: (id: string) => void;
     /** Hiccups per task so far (kept by the caller across passes); after MAX_RETRIES the task is parked, not retried. */
@@ -172,15 +174,29 @@ export async function workPass(
     if (!town) continue;
     for (const m of await town.meetings()) {
       if (opts.skip?.has(m.id)) continue;
-      log(`${label} "${m.title}"...`);
+      const again = opts.waiting?.has(m.id);
+      if (!again) log(`${label} "${m.title}"...`);
       try {
-        const r = await step(town, m.id);
+        // The Auditor has reviews to do as well, so it never sits and waits for its Townhall answer.
+        const r = await step(town === auditor ? town.hasty ?? town : town, m.id);
+        opts.waiting?.delete(m.id);
         opts.onDone?.(m.id);
         out.costUsd += r.costUsd;
         out.did++;
         log(`  ${r.did}. Cost: $${r.costUsd.toFixed(4)}`);
       } catch (e) {
+        if (e instanceof TownError && e.code === "answer_pending") {
+          if (!again) log(`  ${explain(e)} Reviews go ahead meanwhile.`);
+          opts.waiting?.add(m.id);
+          (opts.onWait ?? opts.onFail)?.(m.id);
+          continue;
+        }
+        opts.waiting?.delete(m.id);
         log(`  ${explain(e)}`);
+        if (town === auditor && e instanceof TownError && PASSES.has(e.code)) {
+          (opts.onPause ?? opts.onFail)?.(m.id);
+          continue;
+        }
         if (isHalt(e)) return { ...out, halted: explain(e) };
         opts.onFail?.(m.id);
       }

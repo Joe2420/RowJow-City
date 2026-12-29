@@ -27,3 +27,9 @@ joe, 25 Dec: the month's budget should get more finished work out of the tokens.
 - If the PC goes off in the second between sending and saving the call's id, that call is lost and paid for.
 - The model's fallback for declined requests doesn't exist in batches; a decline is redone directly.
 - Not tried with the real service yet: that costs money, so it waits for January's budget.
+
+## Update, 29 Dec 2026
+
+- **Off.** The first real use worked: four answers came in about two minutes each. The fifth, the Auditor's check of a Townhall, was still out after a quarter of an hour, and joe doesn't want the Town to wait for answers. The choice in Settings is "off" on his PC since 29 Dec. The code stays, for when it is wanted again.
+- **The Auditor never sits and waits.** Its Townhall check was waited for on the spot, so finished reviews were left lying. Now it goes on with reviews and asks again every 30 seconds. The same goes for a check that waits for the budget or the day's share.
+- **The Townhall page says it.** While an answer is on its way, the page shows since when, and that it goes on by itself.

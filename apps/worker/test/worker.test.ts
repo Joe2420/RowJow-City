@@ -165,6 +165,24 @@ describe("an answer at half price", () => {
     const r = await workPass(null, later(f.town, 1), () => {}, { onPause: (id) => paused.push(id) });
     expect([r.halted, paused]).toEqual([null, ["t"]]);
   });
+  it("doesn't hold up the Auditor's reviews while a Townhall check is on its way, and says so once", async () => {
+    const f = fakeTown([JSON.stringify({ notes: "Fine.", positions: [{ proposal: 1, stance: "agree", reason: "" }] })], true);
+    const audited: unknown[] = [];
+    const meeting = { meeting: { id: "m", title: "Townhall", status: "auditing" }, items: [], proposals: [{ id: "p1", item_id: null, department_id: "d", department_name: "Research", kind: "implement", title: "Do it", purpose: "Because", required_gates: [] }], ideas: [], scorecards: [], checks: [], departments: [] };
+    const plain = later({ ...f.town, myTasks: async () => [], meetings: async () => [{ id: "m", title: "Townhall", status: "auditing" }], meeting: async () => meeting as never, auditMeeting: async (_id, b) => { audited.push(b); } }, 2);
+    const slept: number[] = [];
+    const town = patient(plain, () => {}, async (ms) => { slept.push(ms); });
+    const lines: string[] = [];
+    const waited: string[] = [];
+    const waiting = new Set<string>();
+    const opts = { onWait: (id: string) => waited.push(id), onFail: () => { throw new Error("no failure"); }, waiting };
+    for (let i = 0; i < 2; i++) expect((await workPass(null, town, (l) => lines.push(l), opts)).halted).toBeNull();
+    expect([slept, waited, audited]).toEqual([[], ["m", "m"], []]);
+    expect(lines.filter((l) => /half price/.test(l))).toHaveLength(1);
+    expect((await workPass(null, town, (l) => lines.push(l), opts)).did).toBe(1);
+    expect(audited).toHaveLength(1);
+    expect(waiting.size).toBe(0);
+  });
 });
 
 describe("work that was cut off", () => {
