@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -78,6 +79,9 @@ export function runDocker(args: string[], name: string, stopFile: string, timeou
   });
 }
 
+/** Two Engineers can run a check at the same moment. */
+const containerName = (what: string) => `rowjow-${what}-${randomUUID()}`;
+
 export class DockerSandbox implements Sandbox {
   readonly enabled = true;
   constructor(
@@ -119,7 +123,7 @@ export class DockerSandbox implements Sandbox {
     const own = await this.docker([
       "--network", "none", "--cap-drop", "ALL", "--cap-add", "CHOWN", "--security-opt", "no-new-privileges",
       "-v", `${this.store}:/store`, this.image, "sh", "-c", "mkdir -p /store/pnpm /store/corepack /store/prepared && if [ \"$(stat -c %U /store/pnpm)\" != node ]; then chown -R node:node /store; fi && chown node:node /store /store/pnpm /store/corepack /store/prepared",
-    ], `rowjow-own-${Date.now()}`);
+    ], containerName("own"));
     if (own.exitCode !== 0) return own;
     // Only the manifests are copied in: no code from the workspace runs while the network is on.
     const script = [
@@ -134,7 +138,7 @@ export class DockerSandbox implements Sandbox {
       "touch /store/prepared/$key",
       "echo prepared",
     ].join(" && ");
-    return this.docker([...this.base(true), "-v", `${dir}:/src:ro`, "-w", "/work", this.image, "sh", "-c", script], `rowjow-prep-${Date.now()}`);
+    return this.docker([...this.base(true), "-v", `${dir}:/src:ro`, "-w", "/work", this.image, "sh", "-c", script], containerName("prep"));
   }
 
   check(dir: string, name: CheckName): Promise<CheckResult> {
@@ -150,7 +154,7 @@ export class DockerSandbox implements Sandbox {
       "corepack pnpm --filter @rowjow/policy --filter @rowjow/trading-lab run build >/dev/null",
       `corepack ${CHECKS[name]}`,
     ].join(" && ");
-    return this.docker([...this.base(false), "-v", `${dir}:/src:ro`, "-w", "/work", this.image, "sh", "-c", script], `rowjow-check-${Date.now()}`);
+    return this.docker([...this.base(false), "-v", `${dir}:/src:ro`, "-w", "/work", this.image, "sh", "-c", script], containerName("check"));
   }
 
   /**
@@ -175,7 +179,7 @@ export class DockerSandbox implements Sandbox {
     return this.docker([
       ...this.base(false, "1000:1000"), "--shm-size", "256m", "-v", `${dir}:/src:ro`, "-v", `${TOWN_PAGES}:/town:ro`, "-w", "/work",
       this.pagesImage, "sh", "-c", script,
-    ], `rowjow-pages-${Date.now()}`);
+    ], containerName("pages"));
   }
 }
 

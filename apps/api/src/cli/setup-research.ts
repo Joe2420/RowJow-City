@@ -19,7 +19,7 @@ while (!existsSync(path.join(root, "pnpm-workspace.yaml")) && path.dirname(root)
 
 try {
   await client.query("BEGIN");
-  const r = await setupResearchDepartment(client);
+  const r = await setupResearchDepartment(client, Number(process.env.ENGINEERS) || 2);
   const hired = await renewStaffKeys(client, staffKeysFile(config.STAFF_KEYS_FILE));
   await client.query("COMMIT");
   const dir = path.join(root, ".rowjow");

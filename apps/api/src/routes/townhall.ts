@@ -1,3 +1,4 @@
+import { pickWorker } from "../colleagues.js";
 import { ownerGatesAtStart } from "../start-gates.js";
 import { actionPayloadHash, checkPolicy } from "@rowjow/policy";
 import type { FastifyPluginAsync } from "fastify";
@@ -323,11 +324,8 @@ export async function decideProposal(
 export async function startTask(tx: pg.PoolClient, stopFile: string, taskId: string, departmentId: string, by: TownhallActor, prefer: string[] = []): Promise<string | null> {
   const who = by.kind === "owner" ? { kind: "owner" as const } : { kind: "system" as const };
   const ready = await transitionTask(tx, stopFile, taskId, "ready", who, auditActor(by));
-  const worker = await tx.query<{ id: string }>(
-    "SELECT id FROM agents WHERE department_id = $1 AND status = 'active' AND role = 'specialist' ORDER BY id = ANY($2::uuid[]) DESC, created_at LIMIT 1", [departmentId, prefer],
-  );
-  if (!ready.ok || !worker.rows[0]) return null;
-  const assignedTo = worker.rows[0].id;
+  const assignedTo = await pickWorker(tx, departmentId, prefer);
+  if (!ready.ok || !assignedTo) return null;
   await tx.query("UPDATE tasks SET assignees = $2 WHERE id = $1", [taskId, [assignedTo]]);
   const assigned = await transitionTask(tx, stopFile, taskId, "assigned", who, auditActor(by));
   return assigned.ok ? assignedTo : null;

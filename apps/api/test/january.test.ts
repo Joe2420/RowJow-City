@@ -100,7 +100,7 @@ describe("the first morning of a month", () => {
     let waits = 0;
     // A wait moves the rehearsed clock on, as the real wait would.
     const town = (key: string) => patient(townClient(api, key), () => {}, async (ms) => { waits++; gwNow = new Date(gwNow.getTime() + ms); });
-    const staff: Staff = Object.fromEntries(LANES.map((l) => [l, town(made.agents[l as keyof typeof made.agents].token)]));
+    const staff: Staff = Object.fromEntries(LANES.map((l) => { const key = made.agents[l as keyof typeof made.agents]?.token; return [l, key ? town(key) : null]; }));
     const first = new Date();
     const morning = Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), 1, 7);
     gwNow = new Date(morning);

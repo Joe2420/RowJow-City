@@ -25,7 +25,7 @@ const TRADING = "Trading OS";
 const FINANCE = "Finance and Operations";
 
 interface Spec {
-  key: "lead" | "researcher" | "auditor" | "chief" | "engineeringLead" | "engineer" | "mediaLead" | "producer" | "deskLead" | "paperTrader" | "financeLead" | "analyst";
+  key: "lead" | "researcher" | "auditor" | "chief" | "engineeringLead" | "engineer" | "engineer2" | "engineer3" | "mediaLead" | "producer" | "deskLead" | "paperTrader" | "financeLead" | "analyst";
   /** Department by name; Research and Strategy when not given. */
   department?: string;
   name: string;
@@ -35,6 +35,17 @@ interface Spec {
   home?: "town";
   grants: Array<{ capability: string; scope: "department" | "anthropic" | "global" | "repo" | null }>;
 }
+
+const ENGINEER: Omit<Spec, "key" | "name"> = {
+  role: "specialist", department: ENGINEERING,
+  mission: "Makes small, tested code changes in a private copy of the Town's code. Hands in a patch; never merges or deploys.",
+  grants: [
+    { capability: "model.invoke", scope: "anthropic" }, { capability: "repo.read", scope: "repo" }, { capability: "repo.branch.push", scope: "repo" },
+    { capability: "sandbox.exec", scope: "repo" }, { capability: "task.update", scope: "department" }, { capability: "doc.draft", scope: "department" },
+  ],
+};
+/** Each works in its own copy of the code, one task each (colleagues.ts). Every one more spends the same budget faster. */
+export const MAX_ENGINEERS = 3;
 
 const STAFF: Spec[] = [
   {
@@ -69,14 +80,9 @@ const STAFF: Spec[] = [
     mission: "Runs Software and Engineering: turns requests into small, testable engineering tasks and assigns them.",
     grants: [{ capability: "task.update", scope: "department" }, { capability: "task.assign", scope: "department" }, { capability: "repo.read", scope: "repo" }],
   },
-  {
-    key: "engineer", name: "Engineer", role: "specialist", department: ENGINEERING,
-    mission: "Makes small, tested code changes in a private copy of the Town's code. Hands in a patch; never merges or deploys.",
-    grants: [
-      { capability: "model.invoke", scope: "anthropic" }, { capability: "repo.read", scope: "repo" }, { capability: "repo.branch.push", scope: "repo" },
-      { capability: "sandbox.exec", scope: "repo" }, { capability: "task.update", scope: "department" }, { capability: "doc.draft", scope: "department" },
-    ],
-  },
+  { key: "engineer", name: "Engineer", ...ENGINEER },
+  { key: "engineer2", name: "Engineer 2", ...ENGINEER },
+  { key: "engineer3", name: "Engineer 3", ...ENGINEER },
   {
     key: "mediaLead", name: "Media Lead", role: "department_head", department: MEDIA,
     mission: "Runs Video and Media: turns approved reports and requests into short video briefs and assigns them.",
@@ -121,9 +127,10 @@ const STAFF: Spec[] = [
 /** The one repository agents work on in v1: this Town's own code. */
 export const TOWN_REPO = "town";
 
-export interface StaffResult { departmentId: string; engineeringId: string; mediaId: string; tradingId: string; financeId: string; agents: Record<Spec["key"], { id: string; name: string; token: string; created: boolean }> }
+export interface StaffResult { departmentId: string; engineeringId: string; mediaId: string; tradingId: string; financeId: string; agents: Record<Exclude<Spec["key"], "engineer2" | "engineer3">, Hire> & { engineer2?: Hire; engineer3?: Hire } }
+interface Hire { id: string; name: string; token: string; created: boolean }
 
-export async function setupResearchDepartment(db: Queryable): Promise<StaffResult> {
+export async function setupResearchDepartment(db: Queryable, engineers = 2): Promise<StaffResult> {
   const d = await db.query<{ id: string }>("SELECT id FROM departments WHERE name = $1", [DEPARTMENT]);
   const departmentId = d.rows[0]?.id;
   if (!departmentId) throw new Error(`Department "${DEPARTMENT}" not found. Run db:migrate first.`);
@@ -142,7 +149,8 @@ export async function setupResearchDepartment(db: Queryable): Promise<StaffResul
   const deptOf = (s: Spec) => (s.department === ENGINEERING ? engineeringId : s.department === MEDIA ? mediaId : s.department === TRADING ? tradingId : s.department === FINANCE ? financeId : departmentId);
   const agents = {} as StaffResult["agents"];
 
-  for (const s of STAFF) {
+  const spare = ["engineer2", "engineer3"].slice(Math.max(0, Math.min(MAX_ENGINEERS, engineers) - 1));
+  for (const s of STAFF.filter((x) => !spare.includes(x.key))) {
     const home = s.home === "town" ? null : deptOf(s);
     const existing = await db.query<{ id: string }>(
       "SELECT id FROM agents WHERE department_id IS NOT DISTINCT FROM $1 AND display_name = $2 AND status <> 'retired' ORDER BY created_at LIMIT 1",

@@ -119,9 +119,9 @@ async function newTask(title: string, assignee = staff.agents.engineer.id) {
 const status = async (code: Promise<unknown>) => code.then(() => 200, (e: { status: number }) => e.status);
 
 describe("Phase 7: Software and Engineering", () => {
-  it("staffs the department with an Engineering Lead and an Engineer", async () => {
+  it("staffs the department with an Engineering Lead and two Engineers", async () => {
     const a = await ctx.ownerDb.query("SELECT display_name, role FROM agents WHERE department_id = $1 ORDER BY display_name", [staff.engineeringId]);
-    expect(a.rows).toEqual([{ display_name: "Engineer", role: "specialist" }, { display_name: "Engineering Lead", role: "department_head" }]);
+    expect(a.rows).toEqual([{ display_name: "Engineer", role: "specialist" }, { display_name: "Engineer 2", role: "specialist" }, { display_name: "Engineering Lead", role: "department_head" }]);
   });
 
   it("runs a task end to end: workspace, write, checks, fix, hand-in, review, owner push of a branch", async () => {

@@ -10,6 +10,7 @@ import { sameWork } from "./search.js";
 import { nextIdea, startIdeaResearch } from "./ideas.js";
 import { nextStepBrief, PROJECT_COLS, type ProjectRow } from "./projects.js";
 import { improveFocus } from "./scorecard.js";
+import { shareWork } from "./colleagues.js";
 import { HOLDS_SQL, secondTries } from "./second-try.js";
 import { readStop } from "./stop.js";
 
@@ -310,6 +311,8 @@ export async function autopilotTick(db: Db, stopFile: string, usdPerEur: number,
       const r = await transitionTask(tx, stopFile, t.id, "completed", { kind: "system" }, { actorType: "system", actorId: null });
       if (r.ok) out.completed.push(t.title);
     }
+
+    await shareWork(tx);
 
     // Stuck work: it holds up its department and project, and a Townhall should hear what was set aside.
     Object.assign(out, await secondTries(tx, stopFile, pace, now));

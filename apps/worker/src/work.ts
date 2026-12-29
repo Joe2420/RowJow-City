@@ -79,7 +79,7 @@ export async function workPass(
     retries?: Map<string, number>;
     /** Name of the agent in the researcher's place, when it is one hired for another department. */
     researcherName?: string;
-    chief?: Town | null; engineer?: Town | null; producer?: Town | null; paperTrader?: Town | null; analyst?: Town | null;
+    chief?: Town | null; engineer?: Town | null; engineer2?: Town | null; engineer3?: Town | null; producer?: Town | null; paperTrader?: Town | null; analyst?: Town | null;
   } = {},
 ): Promise<PassResult> {
   const out: PassResult = { costUsd: 0, did: 0, halted: null };
@@ -130,6 +130,8 @@ export async function workPass(
   }
   const workers: Array<[string, Town | null | undefined, Job]> = [
     ["Engineer", opts.engineer, runEngineering],
+    ["Engineer 2", opts.engineer2, runEngineering],
+    ["Engineer 3", opts.engineer3, runEngineering],
     ["Producer", opts.producer, runMedia],
     ["Paper Trader", opts.paperTrader, runPaper],
     ["Finance Analyst", opts.analyst, runFinance],
