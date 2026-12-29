@@ -172,6 +172,9 @@ async function buildAgenda(tx: pg.PoolClient, meetingId: string, since: Date, us
   return { finance, items: pos };
 }
 
+/** Since when a meeting's half-price answer is on its way; null when nothing is asked. */
+const WAITING_SQL = "(SELECT min(b.sent_at) FROM model_batches b WHERE b.meeting_id = m.id AND b.status IN ('sending', 'waiting') AND b.used_at IS NULL)";
+
 async function meetingView(db: pg.PoolClient | AppDeps["db"], id: string, owner: boolean) {
   const m = await db.query("SELECT * FROM townhall_meetings WHERE id = $1", [id]);
   if (!m.rowCount) return null;
@@ -193,6 +196,7 @@ async function meetingView(db: pg.PoolClient | AppDeps["db"], id: string, owner:
   const out: Row = { meeting: m.rows[0], items: items.rows, proposals: proposals.rows, ideas: ideas.rows, dissent: dissent.rows, scorecards: scorecards.rows, checks: checks.rows };
   if (owner) {
     const c = await db.query<{ usd: string; calls: string }>("SELECT COALESCE(sum(amount),0) AS usd, count(*) AS calls FROM cost_entries WHERE meeting_id = $1 AND kind = 'actual'", [id]);
+    out.waitingSince = (await db.query<{ at: Date | null }>(`SELECT ${WAITING_SQL} AS at FROM townhall_meetings m WHERE m.id = $1`, [id])).rows[0]!.at;
     out.cost = { usd: Number(c.rows[0]!.usd), modelCalls: Number(c.rows[0]!.calls) };
   }
   return out;
@@ -353,7 +357,7 @@ export function townhallRoutes({ config, db }: AppDeps): FastifyPluginAsync {
 
     app.get("/townhall", async () => {
       return (await db.query(
-        `SELECT m.id, m.title, m.status, m.created_at, m.closed_at,
+        `SELECT m.id, m.title, m.status, m.created_at, m.closed_at, ${WAITING_SQL} AS waiting_since,
                 (SELECT count(*)::int FROM townhall_proposals p WHERE p.meeting_id = m.id) AS proposals,
                 (SELECT count(*)::int FROM townhall_proposals p WHERE p.meeting_id = m.id AND p.decision = 'pending') AS pending,
                 (SELECT count(*)::int FROM townhall_dissent x WHERE x.meeting_id = m.id) AS dissent

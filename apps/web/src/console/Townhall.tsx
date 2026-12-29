@@ -43,7 +43,15 @@ export function TownhallSection() {
     if (!id) { setD(null); return; }
     api.meeting(id).then((x) => { if (on) setD(x); }, (e: Error) => setError(e.message));
     return () => { on = false; };
-  }, [id, stamp?.status, stamp?.pending, stamp?.proposals, setError]);
+  }, [id, stamp?.status, stamp?.pending, stamp?.proposals, stamp?.waiting_since, setError]);
+
+  // While the agents are busy with it, look again now and then: an answer that comes in changes nothing in the list.
+  const busyId = stamp && ["preparing", "auditing"].includes(stamp.status) ? stamp.id : null;
+  useEffect(() => {
+    if (!busyId) return;
+    const t = setInterval(() => void refresh(["townhall"]), 30_000);
+    return () => clearInterval(t);
+  }, [busyId, refresh]);
 
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -74,6 +82,9 @@ export function TownhallSection() {
         <>
           <h3>{m.title} {openId && openId !== live?.id ? <button className="small" onClick={() => setOpenId(null)}>Back</button> : null}</h3>
           <p className={m.status === "open" ? "" : "muted"}>{STATUS[m.status]}{d.cost.modelCalls ? ` Cost so far: $${d.cost.usd.toFixed(3)}.` : ""}</p>
+          {d.waitingSince && ["preparing", "auditing"].includes(m.status) ? (
+            <p role="status">Waiting for an answer at half price since {new Date(d.waitingSince).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}. It mostly takes less than an hour, at most a day. It goes on by itself.</p>
+          ) : null}
           {d.items.filter((it) => it.kind === "review").map((it) => (
             <details key={it.id} className="card" open><summary><strong>What worked, what didn't</strong></summary><ReportBody md={it.body_md} /></details>
           ))}

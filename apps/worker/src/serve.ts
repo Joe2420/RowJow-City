@@ -104,6 +104,7 @@ const hiredOf = (cfg: AgentsConfig): Hired[] => {
 
 async function runLane(lane: Lane | "departments", retryAt: Map<string, number>, retries: Map<string, number>, failed: Map<string, number>): Promise<never> {
   let lastNote = "";
+  const waiting = new Set<string>();
   let halts = 0;
   const note = (s: string) => {
     if (s !== lastNote) log(`(${lane}) ${s}`);
@@ -133,6 +134,7 @@ async function runLane(lane: Lane | "departments", retryAt: Map<string, number>,
         onWait: (id: string) => retryAt.set(id, Date.now() + WAIT_MS),
         onPause: (id: string) => retryAt.set(id, Date.now() + PAUSE_MS),
         retries,
+        waiting,
       };
       const r = lane === "departments" ? await departmentPass(hiredOf(cfg), say, opts)
         : await lanePass(lane, staffOf(cfg), say, { ...opts, ...(lane === "chief" ? { departments: hiredOf(cfg) } : {}) });

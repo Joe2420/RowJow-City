@@ -75,10 +75,17 @@ async function reviewPaper(town: Town, taskId: string, task: { title: string; pu
     return { verdict: "accepted", notes: `Checked by fixed rules, without a model: ${trades}. Each setup was on the Lab's list, trend, stop and target follow the desk's rule at the prices of that moment, and the note is paper only.`, issues: [], costUsd: 0 };
   }
   const setups = brief.setups.map((s) => `- ${s.asset} | ${s.indicators} | ${s.verdict} | ${s.trades} trades, expectancy ${s.expectancy} ${s.unit}`).join("\n");
-  const markets = brief.markets.map((m) => `${m.asset}: candles 1h ${JSON.stringify(m.candles1h.slice(-48))}`).join("\n");
-  const user = `${briefText(task)}\n\nThe fixed checks could not confirm these points, so look at them first:\n<unconfirmed>\n${open.map((x) => `- ${x}`).join("\n")}\n</unconfirmed>\n\nThe Lab's setups:\n<setups>\n${setups || "(none)"}\n</setups>\n\nRecent prices:\n<markets>\n${markets || "(none)"}\n</markets>\n\nHand-in under review:\n<report>\n${report.body_md}\n</report>`;
+  // Prices from when each trade opened: today's say nothing about a trade of last week.
+  const then = brief.mine.flatMap((p) => {
+    const e = brief.evidence?.find((x) => x.positionId === p.id);
+    return e?.candles1h.length ? [`${p.asset}, up to the hour the trade opened (${p.openedAt}): candles 1h ${JSON.stringify(e.candles1h)}`] : [];
+  });
+  const markets = (then.length ? then : brief.markets.map((m) => `${m.asset}: candles 1h ${JSON.stringify(m.candles1h.slice(-48))}`)).join("\n");
+  const user = `${briefText(task)}\n\nThe fixed checks could not confirm these points, so look at them first:\n<unconfirmed>\n${open.map((x) => `- ${x}`).join("\n")}\n</unconfirmed>\n\nThe Lab's setups:\n<setups>\n${setups || "(none)"}\n</setups>\n\nPrices:\n<markets>\n${markets || "(none)"}\n</markets>\n\nHand-in under review:\n<report>\n${report.body_md}\n</report>`;
   const r = await town.model({ taskId, purpose: "paper desk review", system: PAPER_REVIEW_SYSTEM, user, maxTokens: 3000, effort: "medium", jsonSchema: REVIEW_SCHEMA as unknown as Record<string, unknown> });
-  return { ...(JSON.parse(r.text) as Omit<ReviewResult, "costUsd">), costUsd: r.costUsd };
+  const v = JSON.parse(r.text) as Omit<ReviewResult, "costUsd">;
+  // Code wrote this hand-in, so notes can't change it: sent back, the desk would hand in the very same text.
+  return { ...v, verdict: v.verdict === "changes_requested" ? "rejected" : v.verdict, costUsd: r.costUsd };
 }
 
 export const FINANCE_REVIEW_SYSTEM = `You are the auditor in Rowjow City's independent Audit & Review office. You review a finance report written by the Finance Analyst for the owner. The figures were gathered by the Town from its own records; the report ends with them. You did not write it and have no stake in it passing.

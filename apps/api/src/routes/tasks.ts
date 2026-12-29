@@ -95,6 +95,30 @@ async function requestStartApprovals(tx: pg.PoolClient, taskId: string, agentId:
   return filed;
 }
 
+/** How often the Auditor may send one task back before it ends: every round pays for the work and its review again. */
+export const SEND_BACKS = 3;
+
+/**
+ * Why a task that is sent back once more won't get better, or null when another round makes sense. Counts from
+ * the owner's last word or the Town's second try. On 29 Dec 2026 the paper desk handed in the same text every
+ * 15 seconds and every review was paid; a task's own allowance does not cover reviews.
+ */
+async function noUseSendingBack(tx: pg.PoolClient, taskId: string): Promise<string | null> {
+  const r = (await tx.query<{ back: number; same: boolean }>(
+    `WITH since AS (
+       SELECT COALESCE(max(occurred_at), '-infinity'::timestamptz) AS at FROM audit_events
+        WHERE target_type = 'task' AND target_id = $1 AND outcome = 'succeeded'
+          AND ((action = 'task.transition' AND actor_type = 'owner') OR action = 'task.second_try')),
+     last AS (SELECT body_md, created_at, row_number() OVER (ORDER BY version DESC) AS n FROM task_reports WHERE task_id = $1::uuid)
+     SELECT (SELECT count(*)::int FROM audit_events, since
+              WHERE target_type = 'task' AND target_id = $1 AND action = 'task.transition' AND actor_type = 'agent' AND outcome = 'succeeded'
+                AND args_summary->>'from' = 'review' AND args_summary->>'to' = 'in_progress' AND occurred_at > since.at) AS back,
+            COALESCE((SELECT btrim(a.body_md) = btrim(b.body_md) FROM last a JOIN last b ON b.n = 2 WHERE a.n = 1), false) AS same`, [taskId])).rows[0]!;
+  if (r.back && r.same) return "Ended here: the agent handed in the same text again, so another round would only cost money.";
+  if (r.back >= SEND_BACKS) return `Ended here: it was sent back ${r.back} times and still doesn't pass.`;
+  return null;
+}
+
 /** The single place a task changes state. Runs inside the caller's transaction. */
 async function transition(
   tx: pg.PoolClient,
@@ -126,6 +150,13 @@ async function transition(
   if (overrules) {
     const notes = ownerSaid || "The owner was not happy with this answer and sent it back.";
     reviewerOutcome = { verdict: to === "rejected" ? "rejected" : "changes_requested", notes: `From the owner: ${notes}` };
+  }
+  if (who.kind === "agent" && task.status === "review" && to === "in_progress" && reviewerOutcome) {
+    const why = await noUseSendingBack(tx, taskId);
+    if (why) {
+      to = "rejected";
+      reviewerOutcome = { verdict: "rejected", notes: `${why}\n\n${reviewerOutcome.notes}`.slice(0, 4000) };
+    }
   }
   const recordsReview = (task.status === "review" || overrules) && reviewerOutcome !== undefined;
   // Gates that don't stop the start of work in this department (see start-gates.ts) count as satisfied here.

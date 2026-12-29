@@ -1,6 +1,6 @@
 # 0040 Fixed costs, and what the Town must earn
 
-Date: 27 Dec 2026. Status: proposed.
+Date: 27 Dec 2026. Status: merged (PR 78, 27 Dec 2026).
 
 ## Context
 

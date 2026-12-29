@@ -179,6 +179,18 @@ describe("a whole task", () => {
     expect((await budget()).held).toBe(0);
   });
 
+  it("a meeting says since when it waits for an answer", async () => {
+    const [m] = await q<{ id: string }>("INSERT INTO townhall_meetings (title, status, called_by, period_start, period_end) VALUES ('W', 'auditing', $1, now(), now()) RETURNING id", [AUTOPILOT]);
+    const since = async () => [(await owner("GET", `/api/townhall/${m!.id}`)).json().waitingSince, (await owner("GET", "/api/townhall")).json().find((x: { id: string }) => x.id === m!.id).waiting_since];
+    expect(await since()).toEqual([null, null]);
+    const [b] = await q<{ id: string; sent_at: Date }>(
+      "INSERT INTO model_batches (batch_id, agent_id, meeting_id, purpose, request_hash, args, holds, status) VALUES ('b', $1, $2, 'townhall audit', 'h-wait', '{}', '[]', 'waiting') RETURNING id, sent_at", [staff.agents.researcher.id, m!.id]);
+    expect(await since()).toEqual([b!.sent_at.toISOString(), b!.sent_at.toISOString()]);
+    await q("UPDATE model_batches SET status = 'ready' WHERE id = $1", [b!.id]);
+    expect(await since()).toEqual([null, null]);
+    await q("DELETE FROM model_batches WHERE id = $1", [b!.id]);
+    await q("UPDATE townhall_meetings SET status = 'cancelled' WHERE id = $1", [m!.id]);
+  });
   it("the Town's own meetings wait, the owner's don't", async () => {
     const chief = townClient(`http://127.0.0.1:${(ctx.app.server.address() as AddressInfo).port}`, staff.agents.chief.token);
     for (const [by, waits] of [[AUTOPILOT, true], ["owner", false]] as const) {
