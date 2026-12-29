@@ -55,6 +55,55 @@ def shot_seconds(plan, voice, i):
     return max(0.5, b - a)
 
 
+TRIES = int(os.environ.get("START_TRIES", 3))
+VISION = os.environ.get("VISION_MODEL", "qwen3-vl:4b")  # Apache-2.0
+LOOK = """A picture of the cartoon character {name} for an animated film. It should show exactly this: "{start}"
+Answer as JSON: {{"match": 1-5 (how exactly the picture shows that description: pose, place, where the paws are, where he looks),
+"mouth": "closed" or "open", "arms": "low" (by his sides, on a surface, or in his lap) or "raised", "body": "clean" or "broken" (extra or missing limbs, melted face)}}"""
+
+
+def look(img_b64, a, name, ask=None):
+    """What the local vision model sees in a start picture."""
+    import json as js, urllib.request
+    q = LOOK.format(name=name, start=a["start"])
+    if ask: return ask(img_b64, q)
+    body = js.dumps({"model": VISION, "prompt": q, "images": [img_b64], "stream": False, "format": "json", "keep_alive": "1m",
+                     **({"think": False} if "qwen3" in VISION else {}), "options": {"temperature": 0, "num_predict": 512}}).encode()
+    req = urllib.request.Request(os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434") + "/api/generate", data=body, headers={"content-type": "application/json"})
+    with urllib.request.urlopen(req, timeout=180) as r: return js.loads(js.loads(r.read())["response"])
+
+
+def start_score(seen, a):
+    """Higher is better. A calm shot needs a closed mouth and low arms (28 Dec: an open mouth in the start stayed open all shot)."""
+    try: m = int(seen.get("match", 0))
+    except (TypeError, ValueError): m = 0
+    calm = a.get("energy") == "calm"
+    return (m + (2 if seen.get("mouth") == "closed" else 0 if calm else 1) + (1 if seen.get("arms") == "low" or not calm else 0)
+            - (5 if seen.get("body") == "broken" else 0))
+
+
+def best_start(char, place, a, pic, i, ask=None, draw=None, free=None):
+    """Draws the start picture with up to TRIES seeds and keeps the one the vision model finds closest to the plan
+    (28 Dec: four tries by hand missed "paws on the windowsill"; the pose comes from this picture, not from the movement)."""
+    import base64
+    draw = draw or (lambda seed: comfy_run(zimage(picture_prompt(char, place, a), 864, 1536, seed))[0])
+    seeds = [a.get("seed", 3) + 10 * k for k in range(max(1, TRIES))]
+    pics = [Image.open(io.BytesIO(draw(sd))).convert("RGB").resize((W, H), Image.LANCZOS) for sd in seeds]
+    if len(pics) == 1: pics[0].save(pic); return 0
+    (free or comfy_free)()  # the 6 GB card can't hold the picture model and the vision model together
+    scores = []
+    for sd, im in zip(seeds, pics):
+        buf = io.BytesIO(); im.resize((416, round(416 * H / W))).save(buf, "JPEG", quality=88)
+        try: seen = look(base64.b64encode(buf.getvalue()).decode(), a, char["name"], ask); sc = start_score(seen, a)
+        except Exception as e: seen, sc = {"error": str(e)[:60]}, -9
+        scores.append(sc); print(f"  shot {i + 1} start, seed {sd}: {sc} {seen}", flush=True)
+    k = max(range(len(pics)), key=lambda j: scores[j]); pics[k].save(pic)
+    for j, im in enumerate(pics):
+        if j != k: im.save(pic.replace(".png", f".other{j}.png"))
+    print(f"  shot {i + 1}: start picture seed {seeds[k]} kept ({scores[k]})", flush=True)
+    return k
+
+
 def make(plan, voice, job, redo=False):
     """public/action/<shot>/0000.webp ... for every shot with an "action". Returns {shot index: {"dir", "n", "fps"}}."""
     char, sets, out = plan["character"], plan["sets"], {}
@@ -65,9 +114,7 @@ def make(plan, voice, job, redo=False):
         if os.path.exists(done) and not redo: out[i] = json.load(open(done)); continue
         os.makedirs(d, exist_ok=True)
         pic = os.path.join(job, f"action_{i + 1}.png")
-        if redo or not os.path.exists(pic):
-            raw = comfy_run(zimage(picture_prompt(char, sets[s["scene"]], a), 864, 1536, a.get("seed", 3)))[0]
-            Image.open(io.BytesIO(raw)).convert("RGB").resize((W, H), Image.LANCZOS).save(pic)
+        if redo or not os.path.exists(pic): best_start(char, sets[s["scene"]], a, pic, i)
         src = Image.open(pic).convert("RGB"); buf = io.BytesIO(); src.save(buf, "PNG")
         n = length(shot_seconds(plan, voice, i))
         raw = comfy_run(wan(comfy_upload(buf.getvalue(), f"action_{i + 1}.png"), move_prompt(char, a), W, H, n, a.get("seed", 3), a.get("steps", 4)))

@@ -430,18 +430,19 @@ export function judgeNote(o: JudgeAnswers & { seen?: string; written?: string },
 export function readJson<T>(content: string | undefined, doneReason?: string): T {
   const text = (content ?? "").trim();
   const why = doneReason && doneReason !== "stop" ? ` (stopped: ${doneReason})` : "";
-  if (!text) throw new Error(`The picture check gave an empty answer${why}`);
+  if (!text) throw new Error(`Empty answer${why}`);
   try { return JSON.parse(text) as T; } catch { /* try the part between the outer braces */ }
   const a = text.indexOf("{"), b = text.lastIndexOf("}");
   if (a >= 0 && b > a) { try { return JSON.parse(text.slice(a, b + 1)) as T; } catch { /* cut off */ } }
-  throw new Error(`The picture check's answer was cut off after ${text.length} characters${why}`);
+  throw new Error(`Answer cut off after ${text.length} characters${why}`);
 }
 
 /** model: the vision model that looks; textModel: the model that compares (defaults to the vision model). */
 export function ollamaJudge(baseUrl: string, model: string, fetchImpl: typeof fetch = fetch, textModel = model, retryMs = 4000): TwoStepJudge {
   // A failed answer (a model that did not load in time, cut-off or empty JSON) is asked again, twice. At temperature 0
   // the same question gives the same broken answer again (28 Dec practice: 4 of 17 pictures lost both tries and were
-  // redrawn for nothing), so a second or third try lets the model vary a little and gives it more room to finish.
+  // redrawn for nothing), so a second or third try lets the model vary a little and gives it more room to finish. The third
+  // goes without the JSON schema (29 Dec: 3 pictures still got empty answers on all tries); readJson finds the JSON in plain text.
   const chat = async <T>(m: string, content: string, format: object, png?: Buffer): Promise<T> => {
     let last: unknown;
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -455,7 +456,7 @@ export function ollamaJudge(baseUrl: string, model: string, fetchImpl: typeof fe
     const r = await fetchImpl(new URL("/api/chat", baseUrl).toString(), {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ model: m, stream: false, think: m !== model || /qwen3/i.test(m) ? false : undefined, keep_alive: "2m", options, format, messages: [{ role: "user", content, ...(png ? { images: [png.toString("base64")] } : {}) }] }),
+      body: JSON.stringify({ model: m, stream: false, think: m !== model || /qwen3/i.test(m) ? false : undefined, keep_alive: "2m", options, ...(attempt < 2 ? { format } : {}), messages: [{ role: "user", content, ...(png ? { images: [png.toString("base64")] } : {}) }] }),
       signal: AbortSignal.timeout(3 * 60_000),
     });
     if (!r.ok) throw new Error(`The picture check answered ${r.status}`);
