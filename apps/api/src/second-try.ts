@@ -35,7 +35,7 @@ export interface Stuck {
   owners: boolean;
   /** Work toward income: a running project, or the video channel. */
   earns: boolean;
-  /** Its agent saved where it was, so a second try doesn't pay for everything again. */
+  /** Something is left of the first try: a saved step, or work handed in with the Auditor's notes on it. A second try goes on from there. */
   saved: boolean;
   this_month: boolean;
   /** Blocked for STALE_DAYS or longer. */
@@ -69,7 +69,7 @@ export async function stuckTasks(q: Db | pg.PoolClient, opts: { id?: string; now
     `SELECT t.id, t.title, t.status_note, t.updated_at::text AS at, t.department_id, t.assignees,
             COALESCE(t.inputs ? 'secondTry', false) AS tried, t.requested_by LIKE 'owner%' AND NOT EXISTS (SELECT 1 FROM townhall_proposals w WHERE w.follow_up_task_id = t.id AND w.kind = 'implement') AS owners,
             (p.status IS NOT DISTINCT FROM 'active' OR d.name = 'Video and Media') AS earns,
-            EXISTS (SELECT 1 FROM task_saved_steps s WHERE s.task_id = t.id) AS saved,
+            (EXISTS (SELECT 1 FROM task_saved_steps s WHERE s.task_id = t.id) OR EXISTS (SELECT 1 FROM task_reports r WHERE r.task_id = t.id)) AS saved,
             t.updated_at >= date_trunc('month', $2::timestamptz AT TIME ZONE 'utc') AT TIME ZONE 'utc' AS this_month,
             t.updated_at <= $2::timestamptz - make_interval(days => ${STALE_DAYS}) AS stale
        FROM tasks t JOIN departments d ON d.id = t.department_id LEFT JOIN projects p ON p.id = t.project_id

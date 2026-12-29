@@ -96,6 +96,19 @@ export function routeFor(
   return { local: false, claude, why: "main model" };
 }
 
+/** What writing a change again takes in answers, thinking included: the plan, the code and a small fix. */
+const REDO_TOKENS = 20_000;
+
+/**
+ * Code that was sent back, against what is left of the task's own allowance. On 29 Dec 2026 one redo on the
+ * stronger model cost USD 0.72 of 0.75, and another paid for a new plan with nothing left to write the code.
+ * So the stronger model is for tasks that can pay for a whole redo on it, and no redo starts that can't be finished.
+ */
+export function redoRoom(inputChars: number, leftUsd: number, main: string, strong: string | undefined): { strong: boolean; start: boolean } {
+  const whole = (m: string) => upperBoundUsd(m, inputChars, REDO_TOKENS);
+  return { strong: !!strong && leftUsd >= whole(strong), start: leftUsd >= whole(main) };
+}
+
 const ModelBody = z.object({
   taskId: z.string().uuid().optional(),
   meetingId: z.string().uuid().optional(),
@@ -153,13 +166,14 @@ export async function taskAllowance(db: pg.PoolClient | Db, taskId: string, limi
   return { calls, usd, over: calls >= limits.maxCalls || usd >= limits.maxUsd };
 }
 
-/** Refuses and audits the call when the task has used its allowance. Auditors reviewing are let through. */
-async function checkAllowance(tx: pg.PoolClient, agentId: string, capability: string, taskId: string, limits: { maxCalls: number; maxUsd: number }): Promise<{ ok: true } | { ok: false; reason: string }> {
+/** Refuses and audits the call when the task has used its allowance, or has too little left to finish what it would start (`short`). Auditors reviewing are let through. */
+async function checkAllowance(tx: pg.PoolClient, agentId: string, capability: string, taskId: string, limits: { maxCalls: number; maxUsd: number }, short = false): Promise<{ ok: true } | { ok: false; reason: string }> {
   const a = await taskAllowance(tx, taskId, limits);
-  if (!a.over) return { ok: true };
+  // A task that has paid for nothing yet always starts, however small its limit is.
+  if (!a.over && !(short && a.usd > 0)) return { ok: true };
   await recordAudit(tx, {
     actorType: "agent", actorId: agentId, action: `gateway.${capability}`, targetType: "task", targetId: taskId,
-    args: { reason: "task_limit_reached", calls: a.calls, usd: Number(a.usd.toFixed(4)), maxCalls: limits.maxCalls, maxUsd: limits.maxUsd }, outcome: "refused",
+    args: { reason: "task_limit_reached", calls: a.calls, usd: Number(a.usd.toFixed(4)), maxCalls: limits.maxCalls, maxUsd: limits.maxUsd, ...(a.over ? {} : { short: true }) }, outcome: "refused",
   });
   return { ok: false, reason: "task_limit_reached" };
 }
@@ -286,7 +300,10 @@ export function gatewayRoutes({ config, db, model, local, clock, search, fetchPa
       const sentBack = b.taskId && (LOCAL_FIRST_PURPOSES.has(b.purpose) || HARD_PURPOSES.has(b.purpose))
         ? Number((await db.query<{ n: string }>("SELECT count(*) AS n FROM task_reports WHERE task_id = $1", [b.taskId])).rows[0]?.n ?? 0)
         : 0;
-      const route = routeFor(b.purpose, sentBack, { ...config, localEnabled: local.enabled });
+      const redo = b.taskId && sentBack > 0 && HARD_PURPOSES.has(b.purpose)
+        ? redoRoom(inputChars, limits.maxUsd - (await taskAllowance(db, b.taskId, limits)).usd, model.model, config.AGENT_MODEL_STRONG)
+        : null;
+      const route = routeFor(b.purpose, sentBack, { ...config, ...(redo && !redo.strong ? { AGENT_MODEL_STRONG: "" } : {}), localEnabled: local.enabled });
 
       // 0. Basic work: the free local model first. Nothing is reserved or spent; the agent's rights and the stop still apply.
       if (route.local) {
@@ -369,7 +386,7 @@ export function gatewayRoutes({ config, db, model, local, clock, search, fetchPa
           const on = await taskFor(tx, agentId, b.taskId);
           target = on ? taskTarget(on.task) : null;
           if (on && !on.reviewing) {
-            const allowed = await checkAllowance(tx, agentId, "model.invoke", b.taskId, limits);
+            const allowed = await checkAllowance(tx, agentId, "model.invoke", b.taskId, limits, b.purpose === "plan code change" && redo?.start === false);
             if (!allowed.ok) return allowed;
           }
         } else target = await meetingFor(tx, agentId, b.meetingId!);

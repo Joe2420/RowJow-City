@@ -57,7 +57,7 @@ export function explain(e: unknown): string {
     if (e.code === "model_unavailable") return `The models can't be used right now: ${e.message.replace(/^.*model_unavailable /, "")}`;
     if (e.code === "project_budget_used_up") return "this project's own budget has no room for the next step. Raise the project's budget and send the task back to \"ready\", or leave it.";
     if (e.code === "model_failed") return `The model call failed: ${e.message}`;
-    if (e.code === "task_limit_reached") return "Stopped: this task used up its own allowance of model calls or spend (TASK_MAX_CALLS / TASK_MAX_USD), so it waits for you instead of using more of the monthly budget. Its work so far is on the task; send it back to \"ready\" to give it a fresh allowance.";
+    if (e.code === "task_limit_reached") return "Stopped: this task used up its own allowance of model calls or spend (TASK_MAX_CALLS / TASK_MAX_USD), or has too little left to finish, so it waits for you instead of using more of the monthly budget. Its work so far is on the task; send it back to \"ready\" to give it a fresh allowance.";
     if (e.code === "awaiting_owner_approval") return "Waiting for your approval in the inbox before starting (the task needs an approval gate).";
   }
   return (e as Error).message;
