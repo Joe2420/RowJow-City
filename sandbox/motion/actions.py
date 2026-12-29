@@ -57,51 +57,72 @@ def shot_seconds(plan, voice, i):
 
 TRIES = int(os.environ.get("START_TRIES", 3))
 VISION = os.environ.get("VISION_MODEL", "qwen3-vl:4b")  # Apache-2.0
-LOOK = """A picture of the cartoon character {name} for an animated film. It should show exactly this: "{start}"
-Answer as JSON: {{"match": 1-5 (how exactly the picture shows that description: pose, place, where the paws are, where he looks),
-"mouth": "closed" or "open", "arms": "low" (by his sides, on a surface, or in his lap) or "raised", "body": "clean" or "broken" (extra or missing limbs, melted face)}}"""
+SEE = """Describe this picture of the cartoon character {name} plainly, as JSON. Do not guess what was meant, say only what is visible:
+{{"pose": "standing", "sitting", "lying" or other, "feet_on": what his feet or legs stand or sit on, "paws_touch": what his paws or hands touch or hold ("nothing" if none),
+"looks_at": where he looks, "eyes": "open" or "closed", "mouth": "closed" or "open", "arms": "low" (by his sides, on a surface, or in his lap) or "raised",
+"body": "clean" or "broken" (extra or missing limbs, melted face)}}"""
+CHECK = """A picture was meant to show exactly this: "{start}"
+Someone who looked at the picture saw only this: {seen}
+Go through every requirement in the plan (pose, what the feet are on, what the paws touch, where he looks, eyes, mouth). Be strict: standing ON a surface
+is not resting the paws on it. Answer as JSON: {{"missed": [each requirement the picture does not show, in a few words], "all_met": true or false}}"""
 
 
-def look(img_b64, a, name, ask=None):
-    """What the local vision model sees in a start picture."""
+def _ollama(q, img_b64=None, ask=None):
     import json as js, urllib.request
-    q = LOOK.format(name=name, start=a["start"])
     if ask: return ask(img_b64, q)
-    body = js.dumps({"model": VISION, "prompt": q, "images": [img_b64], "stream": False, "format": "json", "keep_alive": "1m",
+    body = js.dumps({"model": VISION, "prompt": q, **({"images": [img_b64]} if img_b64 else {}), "stream": False, "format": "json", "keep_alive": "1m",
                      **({"think": False} if "qwen3" in VISION else {}), "options": {"temperature": 0, "num_predict": 512}}).encode()
     req = urllib.request.Request(os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434") + "/api/generate", data=body, headers={"content-type": "application/json"})
     with urllib.request.urlopen(req, timeout=180) as r: return js.loads(js.loads(r.read())["response"])
 
 
+def look(img_b64, a, name, ask=None):
+    """Two steps (29 Dec: asked "how well does it match?", the model gave every wrong picture 5 of 5): first it says
+    what it sees without knowing the plan, then the plan is checked point by point against that description."""
+    import json as js
+    seen = _ollama(SEE.format(name=name), img_b64, ask)
+    verdict = _ollama(CHECK.format(start=a["start"], seen=js.dumps(seen)), None, ask)
+    missed = verdict.get("missed") or []
+    if not isinstance(missed, list): missed = [str(missed)]
+    return {**seen, "missed": missed, "all_met": bool(verdict.get("all_met")) and not missed}
+
+
 def start_score(seen, a):
-    """Higher is better. A calm shot needs a closed mouth and low arms (28 Dec: an open mouth in the start stayed open all shot)."""
-    try: m = int(seen.get("match", 0))
-    except (TypeError, ValueError): m = 0
+    """Higher is better: every missed requirement costs 2. A calm shot also needs a closed mouth and low arms
+    (28 Dec: an open mouth in the start picture stayed open all shot)."""
     calm = a.get("energy") == "calm"
-    return (m + (2 if seen.get("mouth") == "closed" else 0 if calm else 1) + (1 if seen.get("arms") == "low" or not calm else 0)
-            - (5 if seen.get("body") == "broken" else 0))
+    return (10 - 2 * len(seen.get("missed") or []) + (2 if seen.get("mouth") == "closed" else 0 if calm else 1)
+            + (1 if seen.get("arms") == "low" or not calm else 0) - (5 if seen.get("body") == "broken" else 0))
 
 
 def best_start(char, place, a, pic, i, ask=None, draw=None, free=None):
-    """Draws the start picture with up to TRIES seeds and keeps the one the vision model finds closest to the plan
-    (28 Dec: four tries by hand missed "paws on the windowsill"; the pose comes from this picture, not from the movement)."""
+    """Draws the start picture with up to TRIES seeds, then up to TRIES more if none shows everything the plan asks,
+    and keeps the one closest to the plan (28 Dec: five seeds by hand missed "paws on the windowsill"; the pose comes
+    from this picture, not from the movement). Returns (index kept, whether it met the whole plan)."""
     import base64
     draw = draw or (lambda seed: comfy_run(zimage(picture_prompt(char, place, a), 864, 1536, seed))[0])
-    seeds = [a.get("seed", 3) + 10 * k for k in range(max(1, TRIES))]
-    pics = [Image.open(io.BytesIO(draw(sd))).convert("RGB").resize((W, H), Image.LANCZOS) for sd in seeds]
-    if len(pics) == 1: pics[0].save(pic); return 0
-    (free or comfy_free)()  # the 6 GB card can't hold the picture model and the vision model together
-    scores = []
-    for sd, im in zip(seeds, pics):
-        buf = io.BytesIO(); im.resize((416, round(416 * H / W))).save(buf, "JPEG", quality=88)
-        try: seen = look(base64.b64encode(buf.getvalue()).decode(), a, char["name"], ask); sc = start_score(seen, a)
-        except Exception as e: seen, sc = {"error": str(e)[:60]}, -9
-        scores.append(sc); print(f"  shot {i + 1} start, seed {sd}: {sc} {seen}", flush=True)
-    k = max(range(len(pics)), key=lambda j: scores[j]); pics[k].save(pic)
+    base, n = a.get("seed", 3), max(1, TRIES)
+    if n == 1:
+        Image.open(io.BytesIO(draw(base))).convert("RGB").resize((W, H), Image.LANCZOS).save(pic); return 0, None
+    seeds, pics, scores, met = [], [], [], []
+    for rnd in range(2):
+        new = [base + 10 * k for k in range(rnd * n, (rnd + 1) * n)]
+        new_pics = [Image.open(io.BytesIO(draw(sd))).convert("RGB").resize((W, H), Image.LANCZOS) for sd in new]
+        (free or comfy_free)()  # the 6 GB card can't hold the picture model and the vision model together
+        for sd, im in zip(new, new_pics):
+            buf = io.BytesIO(); im.resize((416, round(416 * H / W))).save(buf, "JPEG", quality=88)
+            try: seen = look(base64.b64encode(buf.getvalue()).decode(), a, char["name"], ask); sc = start_score(seen, a)
+            except Exception as e: seen, sc = {"error": str(e)[:60]}, -9
+            seeds.append(sd); pics.append(im); scores.append(sc); met.append(bool(seen.get("all_met")))
+            print(f"  shot {i + 1} start, seed {sd}: {sc} {seen}", flush=True)
+        if any(met): break
+    k = max(range(len(pics)), key=lambda j: (met[j], scores[j]))
+    pics[k].save(pic)
     for j, im in enumerate(pics):
         if j != k: im.save(pic.replace(".png", f".other{j}.png"))
-    print(f"  shot {i + 1}: start picture seed {seeds[k]} kept ({scores[k]})", flush=True)
-    return k
+    note = "" if met[k] else "  WARNING: no start picture shows the whole plan; simplify this shot's start"
+    print(f"  shot {i + 1}: start picture seed {seeds[k]} kept ({scores[k]}){note}", flush=True)
+    return k, met[k]
 
 
 def make(plan, voice, job, redo=False):

@@ -17,22 +17,44 @@ def test_prompts_put_the_character_in_the_set_and_name_the_move():
     assert "hops once" in m and "pulls back" in m
 
 
-def test_the_best_start_picture_is_kept(tmp_path):
+def _draw(seed):
     import io
     from PIL import Image
-    def draw(seed):
-        b = io.BytesIO(); Image.new("RGB", (8, 14), (seed, 0, 0)).save(b, "PNG"); return b.getvalue()
-    answers = iter([{"match": 2, "mouth": "open", "arms": "raised", "body": "clean"},
-                    {"match": 5, "mouth": "closed", "arms": "low", "body": "clean"},
-                    {"match": 5, "mouth": "closed", "arms": "low", "body": "broken"}])
+    b = io.BytesIO(); Image.new("RGB", (8, 14), (seed, 0, 0)).save(b, "PNG"); return b.getvalue()
+
+
+def _asker(views):
+    """views: per picture (seen, missed). The describe call has an image, the check call has none."""
+    it = iter(views); cur = {}
+    def ask(img, q):
+        if img is not None: cur["v"] = next(it); return cur["v"][0]
+        return {"missed": cur["v"][1], "all_met": not cur["v"][1]}
+    return ask
+
+
+CLEAN = {"pose": "standing", "mouth": "closed", "arms": "low", "body": "clean"}
+PLAN = {"start": "He stands by the window, both paws resting flat on the windowsill.", "move": "He breathes.", "energy": "calm", "seed": 3}
+
+
+def test_the_picture_that_meets_the_plan_is_kept(tmp_path):
+    from PIL import Image
     freed = []
-    a = {"start": "He rests both paws on the windowsill.", "move": "He breathes.", "energy": "calm", "seed": 3}
+    ask = _asker([(CLEAN, ["paws on the sill (he stands on it)"]), (CLEAN, []), ({**CLEAN, "mouth": "open"}, ["mouth closed"])])
     pic = str(tmp_path / "action_4.png")
-    k = A.best_start({"name": "Koda", "look": "Koda"}, {"set_prompt": "a room"}, a, pic, 3, ask=lambda img, q: next(answers), draw=draw, free=lambda: freed.append(1))
-    assert k == 1 and freed == [1] and Image.open(pic).getpixel((0, 0))[0] == 13
+    k, met = A.best_start({"name": "Koda"}, {"set_prompt": "a room"}, PLAN, pic, 3, ask=ask, draw=_draw, free=lambda: freed.append(1))
+    assert (k, met) == (1, True) and freed == [1] and Image.open(pic).getpixel((0, 0))[0] == 13
     assert (tmp_path / "action_4.other0.png").exists()
+
+
+def test_when_nothing_fits_three_more_are_drawn_then_it_warns(tmp_path, capsys):
+    wrong = (CLEAN, ["paws on the sill (he stands on it)"])
+    pic = str(tmp_path / "action_4.png")
+    k, met = A.best_start({"name": "Koda"}, {"set_prompt": "a room"}, PLAN, pic, 3, ask=_asker([wrong] * 6), draw=_draw, free=lambda: None)
+    assert met is False and (tmp_path / "action_4.other5.png").exists()
+    assert "WARNING" in capsys.readouterr().out
 
 
 def test_a_calm_start_needs_a_closed_mouth():
     calm = {"energy": "calm"}
-    assert A.start_score({"match": 4, "mouth": "closed", "arms": "low"}, calm) > A.start_score({"match": 5, "mouth": "open", "arms": "raised"}, calm)
+    assert A.start_score({"missed": [], "mouth": "closed", "arms": "low"}, calm) > A.start_score({"missed": [], "mouth": "open", "arms": "raised"}, calm)
+    assert A.start_score({"missed": [], "mouth": "open"}, calm) > A.start_score({"missed": ["paws", "eyes"], "mouth": "closed", "arms": "low"}, calm)
