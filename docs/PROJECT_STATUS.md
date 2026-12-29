@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 27 Dec 2026.
+Last updated: 29 Dec 2026.
 
 | Phase | State | Evidence / gate |
 | --- | --- | --- |
@@ -15,6 +15,10 @@ Last updated: 27 Dec 2026.
 | 8. Economic operations | **In progress** | Ideas and projects with budgets and stop rules merged 17 Dec 2026 (PR 19), projects that need only a name merged 22 Dec (PR 27), the Town's own ideas and project steps merged 22 Dec (PR 28), agents that learn from sent-back work merged 22 Dec (PR 30), income per project and budget suggestions merged 22 Dec (PR 31), departments added in the console merged 22 Dec (PR 32). Instructions per agent, with versions, merged 25 Dec (PR 51). Results, rights and an own limit per agent merged 25 Dec (PR 52). A free check of paper trades merged 25 Dec (PR 53). What the Town knows merged 25 Dec (PR 55). Repeating tasks and tasks that wait merged 25 Dec (PR 56). The Town without a window merged 26 Dec (PR 60). The channel desk, the first real income route, merged the same day (PR 61). Agents go on where they stopped (PR 63), half-price answers (PR 65), learning from the videos' views (PR 67) and each agent's own memory (PR 68) merged 26 Dec. A second try for stuck work merged 27 Dec (PR 74). |
 | 9. Hardening and scale | In progress | Security review, load test, restore test, failure drills. |
 | Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8, PR 9: bots' demo trades as paper results and evidence) | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
+
+## Work is not sent back for ever (in review, PR 84)
+
+The Auditor sends one task back three times at most, and only once when the same text comes in again. It goes on with reviews while a Townhall check waits, and the Townhall page says what it waits for. No migration. See [DECISIONS/0041](DECISIONS/0041-no-endless-send-backs.md).
 
 ## Fixed costs, and what the Town must earn (merged, PR 78)
 

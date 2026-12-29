@@ -78,7 +78,9 @@ async function reviewPaper(town: Town, taskId: string, task: { title: string; pu
   const markets = brief.markets.map((m) => `${m.asset}: candles 1h ${JSON.stringify(m.candles1h.slice(-48))}`).join("\n");
   const user = `${briefText(task)}\n\nThe fixed checks could not confirm these points, so look at them first:\n<unconfirmed>\n${open.map((x) => `- ${x}`).join("\n")}\n</unconfirmed>\n\nThe Lab's setups:\n<setups>\n${setups || "(none)"}\n</setups>\n\nRecent prices:\n<markets>\n${markets || "(none)"}\n</markets>\n\nHand-in under review:\n<report>\n${report.body_md}\n</report>`;
   const r = await town.model({ taskId, purpose: "paper desk review", system: PAPER_REVIEW_SYSTEM, user, maxTokens: 3000, effort: "medium", jsonSchema: REVIEW_SCHEMA as unknown as Record<string, unknown> });
-  return { ...(JSON.parse(r.text) as Omit<ReviewResult, "costUsd">), costUsd: r.costUsd };
+  const v = JSON.parse(r.text) as Omit<ReviewResult, "costUsd">;
+  // Code wrote this hand-in, so notes can't change it: sent back, the desk would hand in the very same text.
+  return { ...v, verdict: v.verdict === "changes_requested" ? "rejected" : v.verdict, costUsd: r.costUsd };
 }
 
 export const FINANCE_REVIEW_SYSTEM = `You are the auditor in Rowjow City's independent Audit & Review office. You review a finance report written by the Finance Analyst for the owner. The figures were gathered by the Town from its own records; the report ends with them. You did not write it and have no stake in it passing.

@@ -761,6 +761,14 @@ describe("paper trader", () => {
     expect(r.verdict).toBe("accepted");
     expect(f.moves).toEqual(["approved:accepted"]);
   });
+
+  it("never sends a paper hand-in back: code wrote it, so it would come back the same", async () => {
+    const f = fakeTown([JSON.stringify({ verdict: "changes_requested", notes: "Contradicts itself.", issues: [] })], true);
+    f.town.paperBrief = async () => brief();
+    f.town.report = async () => ({ id: "r", version: 1, body_md: "# Paper desk", checks: { ok: true, problems: [], kind: "paper" } });
+    await runReview(f.town, "t");
+    expect(f.moves).toEqual(["rejected:rejected"]);
+  });
 });
 
 describe("the free check of paper trades", () => {
