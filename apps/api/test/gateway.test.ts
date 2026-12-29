@@ -7,7 +7,7 @@ import { ModelUnavailable, providerProblem, withCacheBreak, type ModelClient, ty
 import { GatewayError, htmlToText, isPrivateAddress, readableText, safeFetch, type SearchClient } from "../src/gateway/web.js";
 import { doclingReader } from "../src/gateway/pdf.js";
 import { costUsd } from "../src/pricing.js";
-import { modelFor, paceRefusal, routeFor } from "../src/routes/gateway.js";
+import { modelFor, paceRefusal, redoRoom, routeFor } from "../src/routes/gateway.js";
 import { LocalDown, LocalFailed, contextFor, ollamaModel, type LocalModel } from "../src/gateway/local.js";
 import { makePdf } from "./pdf-fixture.js";
 import { lastAudit, login, setup, type TestCtx } from "./helpers.js";
@@ -536,6 +536,40 @@ describe("tool gateway: the day's share of the monthly budget", () => {
     expect(paceRefusal({ ...pace, spent: 1.2 }, "project")).toMatch(/next share/);
     expect(paceRefusal({ ...pace, spent: 1.8 }, "under way")).toMatch(/next share/);
     expect(paceRefusal({ ...pace, cap: null }, "new")).toBeNull();
+  });
+});
+
+describe("tool gateway: redoing code within the task's own limit", () => {
+  it("takes the stronger model only when a whole redo on it fits, and starts none that can't be finished", () => {
+    const room = (left: number, strong: string | undefined = "claude-fable-5-2") => redoRoom(30_000, left, "claude-opus-5-5", strong);
+    expect(room(2)).toEqual({ strong: true, start: true });
+    expect(room(0.75)).toEqual({ strong: false, start: true }); // the limit on joe's PC
+    expect(room(0.3)).toEqual({ strong: false, start: false });
+    expect(room(2, "")).toEqual({ strong: false, start: true });
+  });
+
+  it("goes by what the task has left: strong, then the main model, then no new plan", async () => {
+    const r = await agent("specialist", researcherGrants());
+    const taskId = await taskFor(r.id);
+    await ctx.ownerDb.query("UPDATE budgets SET spent_actual = 0, committed = 0");
+    const ask = (purpose: string) => call(r.token, "/agent/model", { taskId, purpose, system: "s", messages: [{ role: "user", content: `${purpose} ${seen.length}` }], maxTokens: 3000 });
+    const spend = (usd: number) => ctx.ownerDb.query("INSERT INTO cost_entries (kind, task_id, provider, amount, currency, source) VALUES ('actual', $1, 'anthropic', $2, 'USD', 'test')", [taskId, usd]);
+    const max = ctx.config.TASK_MAX_USD;
+    await ctx.ownerDb.query("INSERT INTO task_reports (task_id, version, author_id, body_md) VALUES ($1, 1, $2, 'sent back')", [taskId, r.id]);
+    expect((await ask("plan code change")).statusCode).toBe(200);
+    expect(seen.at(-1)!.model).toBe("claude-fable-5-2");
+    await spend(max - 0.75);
+    expect((await ask("write code change")).statusCode).toBe(200);
+    expect(seen.at(-1)!.model).toBeUndefined();
+    await spend(0.35);
+    const n = seen.length;
+    const res = await ask("plan code change");
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toEqual({ error: "task_limit_reached" });
+    expect(seen.length).toBe(n);
+    expect((await lastAudit(ctx.ownerDb)).args_summary).toMatchObject({ reason: "task_limit_reached", short: true });
+    // Code already planned is still written.
+    expect((await ask("write code change")).statusCode).toBe(200);
   });
 });
 

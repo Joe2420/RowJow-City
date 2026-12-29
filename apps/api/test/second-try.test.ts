@@ -138,6 +138,14 @@ describe("after the second try", () => {
     expect((await get(paid)).status).toBe("assigned");
   });
 
+  it("goes on with work that was handed in and sent back, instead of throwing it away", async () => {
+    const id = await stuck("Half-good change", { note: `The Engineer could not finish: ${allowance}` });
+    await q("INSERT INTO task_reports (task_id, version, author_id, body_md) VALUES ($1, 1, $2, '# Change')", [id, staff.agents.engineer.id]);
+    const r = await tick();
+    expect(r.setAside).toEqual([]);
+    expect(r.secondTries).toEqual(["Half-good change"]);
+  });
+
   it("counts a Townhall proposal joe agreed to as the Town's own work, and sets it aside when it is a week old", async () => {
     // The eleven tasks of 20 Dec 2026: all proposed by the Town, approved by joe with a click.
     const follow = async (id: string, kind = "implement") => {

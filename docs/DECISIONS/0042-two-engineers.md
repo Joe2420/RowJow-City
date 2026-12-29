@@ -1,6 +1,6 @@
 # 0042 Two Engineers, and edits that work on Windows
 
-Date: 29 Dec 2026. Status: proposed.
+Date: 29 Dec 2026. Status: accepted, merged 29 Dec 2026 (PR 85).
 
 ## Context
 
