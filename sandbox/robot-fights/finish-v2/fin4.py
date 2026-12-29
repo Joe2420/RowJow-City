@@ -13,7 +13,7 @@ G=lambda f:cv2.cvtColor(np.clip(rough(f),0,255).astype(np.uint8),cv2.COLOR_BGR2G
 for f in FS:
     o=cv2.imread(f'/root/fn/o2/{f:04d}.png')[...,::-1].astype(np.float32)/255
     if f>=50:
-        I=np.load(f'/root/fn/id/{f:04d}.npy'); import glob; k=sorted([int(p.split('/k')[-1].split('_')[0]) for p in glob.glob(f'/root/fn/pos/k*_{f:04d}.npz')],key=lambda q:abs(q-f)); k=[q for q in k if q!=f]; q=moving(k[0],f)&(I==0) if k else np.zeros((h,w),bool); q=cv2.GaussianBlur(cv2.erode(q.astype(np.uint8),np.ones((2,2))).astype(np.float32),(0,0),1)[...,None]*.7; g=o.mean(2,keepdims=True)*np.array([.96,1.,1.04],np.float32); o=o*(1-q)+g*q
+        I=np.load(f'/root/fn/id/{f:04d}.npy'); import glob; k=sorted([int(p.split('/k')[-1].split('_')[0]) for p in glob.glob(f'/root/fn/pos/k*_{f:04d}.npz')],key=lambda q:abs(q-f)); k=[q for q in k if q!=f]; q=moving(k[0],f)&(I==0) if k and not 190<=f<197 else np.zeros((h,w),bool); q=cv2.GaussianBlur(cv2.erode(q.astype(np.uint8),np.ones((2,2))).astype(np.float32),(0,0),1)[...,None]*.7; g=o.mean(2,keepdims=True)*np.array([.96,1.,1.04],np.float32); o=o*(1-q)+g*q
     z=zz(f); lin=inv(o).astype(np.float32)
     def C(p,s): dust.PU=p; dust.SPK=s; dust.SPKL=np.zeros((h,w,3),np.float32); return dust.comp(f,lin.copy(),z)
     b=C([],[]); T=lambda q:tone(np.maximum(q,0)).astype(np.float32); d=cv2.GaussianBlur(T(C(PU,[]))-T(b),(0,0),1.2); g=d.mean(2,keepdims=True); d=np.where(g>0,g*np.array([.72,.95,1.12],np.float32),g*.45)*.8
