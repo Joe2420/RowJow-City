@@ -127,6 +127,15 @@ describe("Townhall look-ahead", () => {
     expect(focus.purpose).toMatch(/Two claims had no source/);
     expect(focus.purpose).toMatch(/Do not spend money, publish/);
 
+    // The whole notes, so the last point counts too; praise for accepted work is not a reason to send back.
+    await task("Report C", "rejected", staff.departmentId, `${"Long reasons. ".repeat(200)}The last point.`);
+    const praised = await task("Report D", "approved");
+    await ctx.ownerDb.query(`UPDATE tasks SET reviewer_outcome = '{"verdict":"accepted","notes":"Well done."}' WHERE id = $1`, [praised]);
+    const whole = await withTransaction(ctx.db, (tx) => improveFocus(tx, staff.departmentId, "Research and Strategy"));
+    expect(whole.purpose).toContain("The last point.");
+    expect(whole.purpose).not.toContain("Well done.");
+    await ctx.ownerDb.query("UPDATE tasks SET status = 'archived', reviewer_outcome = NULL WHERE title IN ('Report C', 'Report D')");
+
     // A department with nothing finished gets a first-result task instead.
     const media = await withTransaction(ctx.db, (tx) => improveFocus(tx, staff.mediaId, "Video and Media"));
     expect(media).toMatchObject({ measure: "finished", title: "Improve Video and Media: deliver a first finished result" });

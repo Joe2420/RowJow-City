@@ -231,27 +231,29 @@ export async function improveFocus(db: pg.PoolClient, departmentId: string, name
   const since = new Date(at.getTime() - 14 * 86_400_000);
   const card = (await computeScorecards(db, since, at, departmentId))[0];
   const ask = "Do not spend money, publish, post, send messages or create accounts. If the fix needs any of that, describe it so the Townhall can bring it to joe.";
-  if (card && card.sentBack >= 1 && (card.sendBackRate ?? 0) >= 0.25) {
-    const notes = (await db.query<{ title: string; notes: string }>(
-      `SELECT t.title, t.reviewer_outcome->>'notes' AS notes FROM tasks t
-        WHERE t.department_id = $1 AND t.reviewer_outcome->>'notes' IS NOT NULL AND t.updated_at >= $2
-        ORDER BY t.updated_at DESC LIMIT 3`, [departmentId, since],
-    )).rows;
+  // Whole notes (4,000 characters at most): cut off after 600, both improvement tasks of 29 Dec 2026 guessed at the rest and failed review.
+  const notes = (await db.query<{ title: string; notes: string }>(
+    `SELECT t.title, t.reviewer_outcome->>'notes' AS notes FROM tasks t
+      WHERE t.department_id = $1 AND t.reviewer_outcome->>'verdict' IN ('changes_requested','rejected') AND btrim(t.reviewer_outcome->>'notes') <> '' AND t.updated_at >= $2
+      ORDER BY t.updated_at DESC LIMIT 3`, [departmentId, since],
+  )).rows.map((n) => `Review notes on "${n.title}": ${n.notes}`);
+  // Without notes to learn from there is nothing to find out.
+  if (notes.length && card && card.sentBack >= 1 && (card.sendBackRate ?? 0) >= 0.25) {
     return {
       title: `Improve ${name}: fewer results sent back`,
       measure: "sentBack",
       purpose: [
         `In the last 14 days ${card.sentBack} result(s) were sent back and ${card.finished} finished. Find the most common reason in the review notes below and fix that cause in how this department works, so the next result passes first time.`,
-        ...notes.map((n) => `Review notes on "${n.title}": ${String(n.notes).slice(0, 600)}`),
+        ...notes,
         ask,
       ].join("\n\n"),
     };
   }
-  if (card && card.rejected >= 1) {
+  if (notes.length && card && card.rejected >= 1) {
     return {
       title: `Improve ${name}: learn from rejected work`,
       measure: "rejected",
-      purpose: [`${card.rejected} result(s) were rejected in the last 14 days. Read why, write down what to do differently, and redo the most useful one the better way.`, ask].join("\n\n"),
+      purpose: [`${card.rejected} result(s) were rejected in the last 14 days. Read why in the review notes below, write down what to do differently, and redo the most useful one the better way.`, ...notes, ask].join("\n\n"),
     };
   }
   if (card && card.finished >= 2 && card.costPerFinishedUsd !== null && card.costPerFinishedUsd > 0.5) {
