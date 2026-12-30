@@ -1,3 +1,4 @@
+import { IDENTITY } from "../channel/identity.js";
 import { z } from "zod";
 import { cleanScene } from "./clean.js";
 import { MOODS } from "./look.js";
@@ -28,6 +29,7 @@ export const noWriter: ScriptWriter = {
 };
 
 export const WRITER_PROMPT = `You write scripts for viral vertical short videos (TikTok, Reels, YouTube Shorts) for an animated channel. A fictional animated host acts the script out while the voice speaks.
+${IDENTITY}
 
 What makes it good (this is what separates a viral short from a boring one):
 - Open on a specific picture or a contradiction the viewer recognises from their own life, never on a definition or "Did you know".
@@ -40,6 +42,7 @@ What makes it good (this is what separates a viral short from a boring one):
 
 Write 4 to 6 scenes, 25 to 45 seconds spoken in total (70 to 120 words).
 - Scene 1 is the HOOK. Its heading is a scroll-stopping line under 32 characters (a bold claim, a contradiction or a direct question to the viewer). Its narration is one or two very short sentences, under 3 seconds, that open a loop the viewer needs closed.
+- The opening seconds: the very first words are the most surprising line of the whole video. By second 5 (the end of scene 1 or the first words of scene 2) the viewer sees one concrete detail: a thing, a place or a moment they can picture. Then give a reason to stay to the end: promise the one thing only the last scene gives ("the fix takes one breath", "the last one is the one that works").
 - Middle scenes: one idea each, with tension: a mistake, what it costs, the fix. Use vivid everyday images. Short punchy sentences of 4 to 12 words. Talk to "you".
 - Last scene: the payoff, then one line that invites a comment or a follow. If viewers should comment a word, it is a word they heard in scene 1.
 - Headings: under 28 characters, no punctuation at the end, Title Case not required.

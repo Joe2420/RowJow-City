@@ -434,3 +434,19 @@ describe("the channel desk", () => {
     expect(await titles()).toContain("YouTube is not ready for posting");
   });
 });
+
+describe("ten titles, the strongest kept (30 Dec)", () => {
+  const scenes = [{ narration: "Your eyes burn by four. Look out of the window for a breath." }];
+  const ten = (titles: string[], pick: number) => ({ titles: titles.map((title) => ({ title, kind: "story" })), pick, caption: "Look up once. When did you last?", hashtags: ["eyes", "focus", "calm"] });
+  it("keeps the picked title", () => {
+    const t = checkedTexts(ten(["Why your eyes burn at four", "The window trick", "Stop staring"], 1), "Rest your eyes", scenes);
+    expect(t?.title).toBe("The window trick");
+  });
+  it("falls back to the next fair title when the pick breaks a rule", () => {
+    const t = checkedTexts(ten(["Koda knows why your eyes burn", "Your eyes burn after 9 minutes", "Why your eyes burn at four"], 0), "Rest your eyes", scenes);
+    expect(t?.title).toBe("Why your eyes burn at four");
+  });
+  it("still reads a single title", () => {
+    expect(checkedTexts({ title: "Why your eyes burn at four", caption: "Look up once. When did you last?", hashtags: ["eyes"] }, "Rest your eyes", scenes)?.title).toBe("Why your eyes burn at four");
+  });
+});
