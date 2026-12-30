@@ -5,12 +5,13 @@ import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { townAlerts } from "../src/alerts.js";
 import { bufferPublisher, Refused, type NewPost, type Publisher, type ServicePost } from "../src/channel/buffer.js";
-import { channelPass, type DeskDeps } from "../src/channel/desk.js";
+import { channelPass, makeNext, type DeskDeps } from "../src/channel/desk.js";
 import { freeSwap, swapVideo } from "../src/channel/swap.js";
+import { READY_SCRIPTS } from "../src/channel/ready-scripts.js";
 import { atLocal, mp4Ms, nextSlot } from "../src/channel/plan.js";
 import { bodyFor, checkedTexts, checkedTopics, lookFirst, writeTexts, type ChannelWriter } from "../src/channel/texts.js";
 import type { MotionStudio } from "../src/media/motion.js";
-import type { ScriptWriter } from "../src/media/writer.js";
+import { looseEnding, madeUpStats, repeatedLines, wordCount, type ScriptWriter } from "../src/media/writer.js";
 import { ownRenders } from "../src/routes/media.js";
 import { setupResearchDepartment } from "../src/setup-research.js";
 import { login, setup, type TestCtx } from "./helpers.js";
@@ -159,7 +160,7 @@ beforeAll(async () => {
   mediaDir = mkdtempSync(path.join(tmpdir(), "rowjow-channel-"));
   const parts = { motion, writer, mediaDir, publisher: service, channelWriter, gpuIdle: async () => idle, pcUnused: async () => away };
   ctx = await setup(`/tmp/rowjow-test-stop-channel-${process.pid}`, parts);
-  deps = { ...parts, config: ctx.config, db: ctx.db };
+  deps = { ...parts, config: ctx.config, db: ctx.db, readyScripts: [] };
   await setupResearchDepartment(ctx.ownerDb);
   cookie = await login(ctx.app);
   const d = (await ctx.ownerDb.query("SELECT d.id, a.id AS agent FROM departments d JOIN agents a ON a.department_id = d.id WHERE d.name = 'Video and Media' LIMIT 1")).rows[0];
@@ -374,6 +375,15 @@ describe("the channel desk", () => {
     expect(at[0]! < at[1]! && at[1]! < at[2]!).toBe(true);
   });
 
+  it("makes the ready scripts first, each once and with its own post words, but after the owner's topics", async () => {
+    const two = READY_SCRIPTS.slice(0, 2), d = { ...deps, readyScripts: two };
+    await ctx.ownerDb.query("INSERT INTO channel_topics (topic, made_by) VALUES ('Why the town idea waits', 'town'), ('Why joe wants this one', 'owner')");
+    const names: string[] = [];
+    for (let i = 0; i < 4; i++) { const r = await makeNext(d, () => undefined); names.push(r.ok ? r.topic : r.error); await Promise.all([...ownRenders]); }
+    expect(names).toEqual(["Why joe wants this one", two[0]!.title, two[1]!.title, "Why the town idea waits"]);
+    await channelPass(d, new Date());
+    expect((await ctx.ownerDb.query("SELECT title, caption FROM channel_posts WHERE title = $1", [two[0]!.post.title])).rows).toEqual([{ title: two[0]!.post.title, caption: two[0]!.post.caption }]);
+  });
   it("makes videos only in its hours, on a free PC, when few are ready, and not all night", async () => {
     await ctx.ownerDb.query("UPDATE channel_settings SET auto_make = true, make_from = 4, make_to = 9");
     const night = new Date(Date.now() + 86_400_000 * 2); night.setUTCHours(4, 30, 0, 0); // 5:30 or 6:30 in Luxembourg
@@ -474,5 +484,20 @@ describe("titles that are labels (30 Dec, first try with the real model)", () =>
   });
   it("lets real titles with such words pass", () => {
     for (const t of ["The story your desk tells", "Your list is too long"]) expect(checkedTexts(post([t]), "Top three", scenes)?.title).toBe(t);
+  });
+});
+
+describe("the ready scripts", () => {
+  it("keep every rule of the channel", () => {
+    expect(new Set(READY_SCRIPTS.map((x) => x.title.toLowerCase())).size).toBe(READY_SCRIPTS.length);
+    for (const x of READY_SCRIPTS) {
+      const said = x.scenes.map((s) => ({ heading: s.heading ?? "", narration: s.narration }));
+      expect([x.title, checkedTexts(x.post, x.title, x.scenes)]).toEqual([x.title, x.post]);
+      expect([x.title, lookFirst(x.post, x.scenes, 22_000), madeUpStats(said, ""), repeatedLines(said), looseEnding(said)]).toEqual([x.title, null, [], [], []]);
+      expect(x.post.caption.length, x.title).toBeGreaterThanOrEqual(50);
+      expect(wordCount(said), x.title).toBeGreaterThanOrEqual(54);
+      expect(wordCount(said), x.title).toBeLessThanOrEqual(78);
+      for (const s of said) expect([s.heading, s.heading.length <= 32]).toEqual([s.heading, true]);
+    }
   });
 });

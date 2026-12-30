@@ -549,7 +549,7 @@ export async function startStudio(
     const t = await tx.query<{ id: string }>(
       `INSERT INTO tasks (title, purpose, requested_by, department_id, status, reviewer_outcome, inputs, status_note)
        VALUES ($1, $2, $3, $4, 'completed', $5, $6, $7) RETURNING id`,
-      [title, b.topic ? `A video about "${b.topic}", told by ${name}. The free model on this PC writes the script; the studio on this PC makes the video.` : `Your script, told by ${name}. Made by the studio on this PC without a paid model call.`, `${by.type}:${by.id}`, dept.id,
+      [title, b.topic ? `A video about "${b.topic}", told by ${name}. The free model on this PC writes the script; the studio on this PC makes the video.` : by.type === "system" ? `A ready script for the channel, told by ${name}. Made by the studio on this PC without a paid model call.` : `Your script, told by ${name}. Made by the studio on this PC without a paid model call.`, `${by.type}:${by.id}`, dept.id,
         JSON.stringify({ verdict: b.topic ? "own_topic" : "own_script", notes: "Made by the Rex and Koda studio on this PC. No agent or Auditor was involved." }),
         JSON.stringify({ ownScript: true, studio: true, ...(by.type === "system" ? { channel: true } : {}), ...(b.topic ? { topic: b.topic } : {}) }), b.topic ? "Writing the script" : "Starting the studio"],
     );

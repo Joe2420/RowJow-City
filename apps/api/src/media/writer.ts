@@ -131,7 +131,7 @@ const SCALES: Record<string, number> = { hundred: 100, thousand: 1000, million: 
 const NUMBER_WORD = `(?:${[...Object.keys(TENS), ...Object.keys(UNITS), ...Object.keys(SCALES)].sort((a, b) => b.length - a.length).join("|")})`;
 const NUMBER = `(?:\\d[\\d,]*(?:\\.\\d+)?|\\b${NUMBER_WORD}(?:[\\s-]+${NUMBER_WORD})*)`;
 /** A number with a time or quantity unit: "23 minutes", "ninety-six times", "40 per night", "9 out of 10", "20%". */
-const CLAIM = new RegExp(`(?<![\\w.,])(${NUMBER})[\\s-]*(%|x\\b|(?:percent|per|out\\s+of)\\b|(?:(?:more|extra|full|whole|straight|entire)\\s+)?(?:seconds?|minutes?|mins?|hours?|hrs?|days?|nights?|weeks?|months?|years?|decades?|times?)\\b)`, "gi");
+const CLAIM = new RegExp(`(?<![\\w.,])(${NUMBER})(?:st|nd|rd|th)?[\\s-]*(%|x\\b|(?:percent|per|out\\s+of)\\b|(?:(?:more|extra|full|whole|straight|entire)\\s+)?(?:seconds?|minutes?|mins?|hours?|hrs?|days?|nights?|weeks?|months?|years?|decades?|times?)\\b)`, "gi");
 
 /** "1,000" and "twenty-three" as numbers. */
 function numberValue(text: string): number {
@@ -237,7 +237,9 @@ export function mendEnding<T extends { heading: string; narration: string }>(sce
   const hook = new Set(keyWords(hookText));
   const starred = [...hookText.matchAll(/\*([^*]+)\*/g)].flatMap((m) => m[1]!.split(/\s+/));
   const word = [...starred, ...hookText.split(/\s+/).sort((a, b) => b.length - a.length)].map((w) => w.replace(/[^\p{L}\d]/gu, "")).find((w) => keyWords(w).length);
-  const fixCta = (t: string) => (word ? t.replace(CTA, (all, verb: string, gap: string, a: string, w: string, b: string) => (ctaWords(all).length && !hook.has(stem(w.toLowerCase())) ? `${verb}${gap}${a}${word.toUpperCase()}${b}` : all)) : t);
+  const swap = (t: string) => (word ? t.replace(CTA, (all, verb: string, gap: string, a: string, w: string, b: string) => (ctaWords(all).length && !hook.has(stem(w.toLowerCase())) ? `${verb}${gap}${a}${word.toUpperCase()}${b}` : all)) : t);
+  // The reason after the word belonged to the old word ("Comment SCROLLING if you squeezed tonight", 30 Dec), so it goes too.
+  const fixCta = (t: string) => sentences(t).map((l) => { const n = swap(l); return n === l ? l : n.replace(/\s+if\s+you\b[^.!?…]*/i, " if this is you"); }).join(" ");
   return scenes.map((s, i) => {
     const kept = sentences(s.narration).filter((l) => !twice.has(l.replace(/\*/g, ""))).join(" ");
     const narration = i && kept.replace(/\*/g, "").length >= 20 ? ((kept.match(/\*/g)?.length ?? 0) % 2 ? kept.replace(/\*/g, "") : kept) : s.narration;

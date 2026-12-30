@@ -78,7 +78,8 @@ export function writersRoom(baseUrl: string, model: string, opts: { fetchImpl?: 
       let angle = "";
       try {
         const a = await askJson<{ angles: Array<{ hook: string; insight: string; step?: string; payoff: string; score: number }>; best: number }>(baseUrl, model, ANGLES_PROMPT, `Topic: ${topic.slice(0, 300)}\nNotes: ${notes.slice(0, 1500) || "none"}${host}${opening ? `\nEvery hook is ${opening}.` : ""}`, ANGLES_SCHEMA, f);
-        const best = a.angles[a.best] ?? [...a.angles].sort((x, y) => y.score - x.score)[0];
+        // The highest score, not the index the model gives: it counted from 1 and took a 6 over a 9 (30 Dec).
+        const best = [...a.angles].sort((x, y) => y.score - x.score)[0];
         if (best) angle = `Angle chosen in the writers' room (use it): hook "${best.hook}"; the insight: ${best.insight}; ${best.step ? `the one step, said whole in the scene before the last: "${best.step}"; ` : ""}the payoff: "${best.payoff}".`;
         log(`angles: ${a.angles.map((x) => `${x.score} ${x.hook}`).join(" | ")}`);
       } catch (e) { log(`angles skipped: ${(e as Error).message.slice(0, 120)}`); }
@@ -117,7 +118,7 @@ export function writersRoom(baseUrl: string, model: string, opts: { fetchImpl?: 
           const again = await writer.write(topic, `${brief}\nRewrite this draft, keeping what works and applying every fix.\nDraft:\n${lines(best.draft)}\nFixes:\n- ${fixes.join("\n- ")}`, facts, opening);
           const c = await score(again);
           log(`critique ${rewrite + 2}: ${JSON.stringify(c.scores)}`);
-          if (worth(c.scores) >= worth(best.scores)) best = { draft: again, ...c };
+          if (worth(c.scores) >= worth(best.scores) && (c.scores.useful ?? 10) >= (best.scores.useful ?? 10) - 1) best = { draft: again, ...c };
           draft = best.draft;
         }
       } catch (e) { log(`critique skipped: ${(e as Error).message.slice(0, 120)}`); }

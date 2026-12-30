@@ -4,6 +4,7 @@ import path from "node:path";
 import type { AppDeps } from "../app.js";
 import { recordAudit } from "../audit.js";
 import type { Db } from "../db.js";
+import { READY_SCRIPTS, type ReadyScript } from "./ready-scripts.js";
 import { PRACTICE_TOPICS } from "../media/practice.js";
 import { updateRules } from "../media/videolab.js";
 import { makingVideo, mediaDirFor, startStudio } from "../routes/media.js";
@@ -18,7 +19,7 @@ import { bodyFor, checkedTopics, lookFirst, tidyTags, writeTexts, type PostTexts
  * it to the posting service, check that it went out and read back how it did. Fixed rules in code decide;
  * no agent can reach any of this. Everything is in the database, so it goes on where it was after a stop.
  */
-export type DeskDeps = Pick<AppDeps, "config" | "db" | "mediaDir" | "writer" | "motion" | "publisher" | "channelWriter" | "gpuIdle"> & Partial<Pick<AppDeps, "pcUnused">>;
+export type DeskDeps = Pick<AppDeps, "config" | "db" | "mediaDir" | "writer" | "motion" | "publisher" | "channelWriter" | "gpuIdle"> & Partial<Pick<AppDeps, "pcUnused">> & { readyScripts?: ReadyScript[] };
 type Log = (what: string, error?: unknown) => void;
 
 export interface Settings {
@@ -237,11 +238,25 @@ export async function nextTopic(deps: Pick<DeskDeps, "db" | "channelWriter">, s:
   return pick();
 }
 
+/** The next finished script that has not been made yet. The owner's own topics go first. */
+export async function nextReady(db: DeskDeps["db"], scripts: ReadyScript[]): Promise<ReadyScript | null> {
+  if ((await db.query("SELECT 1 FROM channel_topics WHERE status = 'new' AND made_by = 'owner' LIMIT 1")).rowCount) return null;
+  const used = new Set((await db.query<{ t: string }>("SELECT lower(topic) AS t FROM channel_topics WHERE status <> 'new'")).rows.map((r) => r.t));
+  return scripts.find((x) => !used.has(x.title.toLowerCase())) ?? null;
+}
+
 /** Starts the next video. The owner's button skips the night hours; the Town itself waits for a free PC. */
 export async function makeNext(deps: DeskDeps, log: Log): Promise<{ ok: true; taskId: string; topic: string } | { ok: false; code: number; error: string; detail: string }> {
   // Checked before a topic is asked for, so nothing is loaded for a video that can't be made.
   if (makingVideo()) return { ok: false, code: 409, error: "already_making_a_video", detail: "A video is being made right now. One at a time." };
   if (!deps.motion.enabled || !deps.writer.enabled) return { ok: false, code: 424, error: "studio_off", detail: "The Rex and Koda studio or the free scriptwriter is not set up on this PC." };
+  const ready = await nextReady(deps.db, deps.readyScripts ?? READY_SCRIPTS);
+  if (ready) {
+    const r = await startStudio(deps, { type: "system", id: "channel" }, { title: ready.title, scenes: ready.scenes.map((x) => ({ heading: x.heading ?? "", narration: x.narration })), notes: "" }, (e) => log("a channel video failed", e));
+    if (!r.ok) return r;
+    await deps.db.query("INSERT INTO channel_topics (topic, made_by, status, task_id) VALUES ($1, 'town', 'used', $2) ON CONFLICT ((lower(topic))) DO UPDATE SET status = 'used', task_id = EXCLUDED.task_id", [ready.title, r.taskId]);
+    return { ...r, topic: ready.title };
+  }
   const topic = await nextTopic(deps, await settingsOf(deps.db));
   if (!topic) return { ok: false, code: 409, error: "no_topic", detail: "There is no topic left. Add one." };
   const r = await startStudio(deps, { type: "system", id: "channel" }, { topic: topic.topic, notes: topic.notes }, (e) => log("a channel video failed", e));
@@ -282,14 +297,14 @@ async function shortSoon(deps: DeskDeps, s: Settings, now: Date): Promise<boolea
 /** Videos the desk had made that aren't planned yet. */
 async function queueFinished(deps: DeskDeps, now: Date): Promise<number> {
   if (makingVideo()) return 0;
-  const done = (await deps.db.query<{ id: string }>(
-    `SELECT t.id FROM tasks t WHERE t.inputs->>'channel' = 'true' AND t.created_at > $1::timestamptz - interval '30 days'
+  const done = (await deps.db.query<{ id: string; title: string }>(
+    `SELECT t.id, t.title FROM tasks t WHERE t.inputs->>'channel' = 'true' AND t.created_at > $1::timestamptz - interval '30 days'
         AND EXISTS (SELECT 1 FROM task_media_renders r WHERE r.task_id = t.id AND r.ok) AND NOT EXISTS (SELECT 1 FROM channel_posts p WHERE p.task_id = t.id)
       ORDER BY t.created_at`, [now])).rows;
   let n = 0;
   for (const t of done) {
     const version = await versionFor(deps.db, t.id);
-    if (version && await queueVideo(deps, t.id, version, now)) n++;
+    if (version && await queueVideo(deps, t.id, version, now, (deps.readyScripts ?? READY_SCRIPTS).find((x) => x.title === t.title)?.post)) n++;
   }
   return n;
 }
