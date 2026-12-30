@@ -5,7 +5,7 @@ import { withTransaction } from "./db.js";
 import { symbolFor } from "./paper/engine.js";
 import type { PriceSource } from "./paper/prices.js";
 import { readStop } from "./stop.js";
-import { runLibraryPass, type LibraryPassResult } from "./strategy-library.js";
+import { CREW, runLibraryPass, type CrewAgent, type LibraryPassResult } from "./strategy-library.js";
 
 /**
  * The backtest agent (Backtesting house in the Trading village). It asks the
@@ -104,16 +104,49 @@ export async function runBatch(db: Db, prices: PriceSource, target: Target, sour
 
 export type AgentPass = { ran: false; reason: string } | ({ ran: true } & LibraryPassResult);
 
-/** One pass of the backtest agent over the Lab's markets and its strategy library. */
+/** What each of the three backtest agents is doing right now, for the trading floor. */
+export interface CrewMember { agent: CrewAgent; name: string; state: "working" | "waiting" | "idle"; doing: string; since: string }
+// Filled on first use: backtest.ts and strategy-library.ts import each other.
+const crewState = {} as Record<CrewAgent, CrewMember>;
+const member = (k: CrewAgent): CrewMember => (crewState[k] ??= { agent: k, name: CREW[k].name, state: "idle", doing: CREW[k].job, since: new Date().toISOString() });
+let running: Promise<AgentPass> | null = null;
+
+export function backtestCrew(): { busy: boolean; members: CrewMember[] } {
+  return { busy: running !== null, members: (Object.keys(CREW) as CrewAgent[]).map((k) => ({ ...member(k) })) };
+}
+
+/**
+ * One pass of the backtest crew over the Lab's markets and the strategy
+ * library. Only one pass at a time, whether the timer or the owner starts it:
+ * a second call while one runs gets { ran: false }.
+ */
 export async function runBacktestAgent(db: Db, prices: PriceSource, cfg: { stopFile: string; now?: number }): Promise<AgentPass> {
-  if (!prices.enabled) return { ran: false, reason: "market data is switched off (PAPER=off)" };
-  const stop = await readStop(db, cfg.stopFile);
-  if (stop.globalStop || stop.stopFile) return { ran: false, reason: "emergency stop is on" };
-  const killed = await db.query(
-    `SELECT 1 FROM kill_switches k JOIN departments d ON k.scope_type = 'department' AND k.scope_id = d.id::text
-      WHERE k.active AND d.name = 'Backtesting' LIMIT 1`,
-  );
-  if (killed.rowCount) return { ran: false, reason: "Backtesting kill switch is on" };
-  // One pass = the standard strategies plus the whole strategy library and joe's indicators (DECISIONS/0024).
-  return { ran: true, ...(await runLibraryPass(db, prices, { ...(cfg.now ? { now: cfg.now } : {}) })) };
+  if (running) return { ran: false, reason: "a pass is already running" };
+  const p = (async (): Promise<AgentPass> => {
+    if (!prices.enabled) return { ran: false, reason: "market data is switched off (PAPER=off)" };
+    const stop = await readStop(db, cfg.stopFile);
+    if (stop.globalStop || stop.stopFile) return { ran: false, reason: "emergency stop is on" };
+    const killed = await db.query(
+      `SELECT 1 FROM kill_switches k JOIN departments d ON k.scope_type = 'department' AND k.scope_id = d.id::text
+        WHERE k.active AND d.name = 'Backtesting' LIMIT 1`,
+    );
+    if (killed.rowCount) return { ran: false, reason: "Backtesting kill switch is on" };
+    const set = (agent: CrewAgent, doing: string, state: "working" | "waiting" | "done" = "working") => {
+      crewState[agent] = { agent, name: CREW[agent].name, state: state === "done" ? "idle" : state, doing: doing.slice(0, 200), since: new Date().toISOString() };
+    };
+    try {
+      // The strategy hunter and the indicator tester side by side, the critic on their approvals (DECISIONS/0024, 0046).
+      const r = await runLibraryPass(db, prices, { ...(cfg.now ? { now: cfg.now } : {}), hooks: { status: set } });
+      const by = (a: CrewAgent) => r.decisions.filter((d) => d.agent === a);
+      set("strategies", `Done: checked ${by("strategies").length} strategies, ${by("strategies").filter((d) => d.after === "approved").length} approved`, "done");
+      set("indicators", `Done: checked ${by("indicators").length} of your indicators, ${by("indicators").filter((d) => d.after === "approved").length} worth including`, "done");
+      if (r.critic) set("critic", r.critic.reviewed ? `Done: tried to break ${r.critic.reviewed} approval${r.critic.reviewed === 1 ? "" : "s"}, broke ${r.critic.broken}` : "Done: nothing was approved to try to break", "done");
+      return { ran: true, ...r };
+    } catch (e) {
+      for (const a of Object.keys(CREW) as CrewAgent[]) if (member(a).state !== "idle") set(a, `Stopped: ${(e as Error).message}`, "done");
+      throw e;
+    }
+  })();
+  running = p;
+  try { return await p; } finally { running = null; }
 }

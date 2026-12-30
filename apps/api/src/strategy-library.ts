@@ -5,6 +5,7 @@ import {
   type Aggregate, type Bar, type BacktestResult, type BacktestStats, type BacktestVerdict, type Decision, type EntryMatch,
   type IndicatorRules, type LibraryEntry, type LibraryStatus, type Playbook, type Recipe, type Series, type Trade,
 } from "@rowjow/trading-lab";
+import { critique, lateStrategy, type CriticReport } from "@rowjow/trading-lab";
 import { recordAudit } from "./audit.js";
 import { fetchBars, pickTargets, type Target } from "./backtest.js";
 import type { Db } from "./db.js";
@@ -50,13 +51,14 @@ export const LIBRARY_PASS = {
   maxCopyPerReal: 3,
 } as const;
 
-interface LibRow { key: string; name: string; kind: "recipe" | "indicator"; recipe: unknown; origin: string; source: string | null; parent_key: string | null; status: LibraryStatus | null; checks: number }
+interface LibRow { key: string; name: string; kind: "recipe" | "indicator"; recipe: unknown; origin: string; source: string | null; parent_key: string | null; status: LibraryStatus | null; checks: number; broken_at: Date | null }
 
 async function loadLibrary(db: Db): Promise<LibRow[]> {
   const r = await db.query<LibRow>(
     `SELECT l.key, l.name, l.kind, l.recipe, l.origin, l.source, l.parent_key,
             (SELECT c.status_after FROM strategy_checks c WHERE c.key = l.key ORDER BY c.created_at DESC LIMIT 1) AS status,
-            (SELECT count(*)::int FROM strategy_checks c WHERE c.key = l.key) AS checks
+            (SELECT count(*)::int FROM strategy_checks c WHERE c.key = l.key) AS checks,
+            (SELECT max(c.created_at) FROM strategy_checks c WHERE c.key = l.key AND c.agent = 'critic' AND c.evidence->'critic'->>'verdict' = 'broken') AS broken_at
        FROM strategy_library l ORDER BY l.created_at`,
   );
   return r.rows;
@@ -142,37 +144,221 @@ const shortHash = (s: string) => { let h = 5381; for (let i = 0; i < s.length; i
 
 export interface LibraryPassResult {
   passId: string;
-  markets: Array<{ symbol: string; intervalMin: number; role: string; batchId: string }>;
-  decisions: Array<{ key: string; name: string; before: LibraryStatus; after: LibraryStatus; reason: string }>;
+  markets: Array<{ symbol: string; intervalMin: number; role: string; batchId: string; agent?: CrewAgent }>;
+  decisions: Array<{ key: string; name: string; before: LibraryStatus; after: LibraryStatus; reason: string; agent?: CrewAgent }>;
   failed: string[];
+  /** What the critic did with this pass's approvals. */
+  critic?: { reviewed: number; broken: number; warnings: number };
 }
 
 /**
- * One full pass. Stores one batch per market (candles once) with every run on
- * it, the new library entries, and one check per strategy.
+ * The backtest crew (joe, 30 Dec 2026: three backtest agents, working in
+ * parallel; DECISIONS/0046). The strategy hunter and the indicator tester
+ * split the old single agent's work; the critic tries to break whatever
+ * either of them approves, starting on each approval as it comes in.
  */
-export async function runLibraryPass(db: Db, prices: PriceSource, opts: { now?: number; playbook?: Playbook | null } = {}): Promise<LibraryPassResult> {
-  const passId = randomUUID();
-  const failed: string[] = [];
-  const pb = opts.playbook !== undefined ? opts.playbook : (await db.query<{ playbook: Playbook }>("SELECT playbook FROM trading_lab_playbooks ORDER BY id DESC LIMIT 1")).rows[0]?.playbook ?? null;
-  const lib = await loadLibrary(db);
-  const statusOf = new Map(lib.map((r) => [r.key, r.status ?? "testing"] as const));
-  const checksOf = new Map(lib.map((r) => [r.key, r.checks] as const));
+export type CrewAgent = "strategies" | "indicators" | "critic";
+export const CREW: Record<CrewAgent, { name: string; job: string }> = {
+  strategies: { name: "Strategy hunter", job: "Finds new strategies, tests them and re-checks the approved ones" },
+  indicators: { name: "Indicator tester", job: "Replays your ROWJOW indicators on the coins your bots trade" },
+  critic: { name: "Critic", job: "Tries to break everything the other two approve" },
+};
+export const CREW_RULES = {
+  /** Candle downloads at once for the whole crew, so Bybit's rate limit holds. */
+  maxDownloads: 2,
+  /** Approvals the critic looks at per pass, and markets per approval. */
+  maxReviews: 16,
+  marketsPerReview: 4,
+  /** An indicator the critic broke is not approved again for this long. */
+  criticCooldownDays: 7,
+} as const;
 
-  // Which recipes run this pass.
-  const recipes = lib.filter((r) => r.kind === "recipe" && validRecipe(r.recipe));
-  const approved = recipes.filter((r) => statusOf.get(r.key) === "approved").slice(0, LIBRARY_PASS.maxApproved);
-  const testing = recipes.filter((r) => statusOf.get(r.key) === "testing").slice(0, LIBRARY_PASS.maxTesting);
+export interface CrewHooks {
+  /** What an agent is doing right now, for the trading floor. */
+  status?(agent: CrewAgent, doing: string, state?: "working" | "waiting" | "done"): void;
+}
+
+/** One approval handed to the critic. */
+interface CriticItem {
+  key: string; name: string; kind: "recipe" | "indicator"; from: CrewAgent; approvedReason: string;
+  markets: Array<{ target: Target; bars: Bar[]; full: BacktestResult }>;
+  rerun(bars: Bar[], target: Target): Promise<BacktestResult>;
+  late: ((bars: Bar[], target: Target) => BacktestResult) | null;
+  /** Resolves once the approving check is saved, so the critic's check comes after it. */
+  stored: Promise<boolean>;
+}
+
+/** Candles shared by the crew: each market downloaded once, a few downloads at a time. */
+export class SharedCandles {
+  private readonly cache = new Map<string, Promise<Bar[]>>();
+  private active = 0;
+  private readonly waiting: Array<() => void> = [];
+  readonly prices: PriceSource;
+  constructor(prices: PriceSource, private readonly now: number | undefined, private readonly max: number = CREW_RULES.maxDownloads) {
+    const slot = <T>(fn: () => Promise<T>) => this.slot(fn);
+    // Every request to the price source goes through the same few slots.
+    this.prices = {
+      enabled: prices.enabled,
+      candles: (s, i, o) => slot(() => prices.candles(s, i, o)),
+      ...(prices.openInterest ? { openInterest: (s: string, i: number, o: { start: number; end: number }) => slot(() => prices.openInterest!(s, i, o)) } : {}),
+    } as PriceSource;
+  }
+  private async slot<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.active >= this.max) await new Promise<void>((r) => this.waiting.push(r));
+    this.active++;
+    try { return await fn(); } finally { this.active--; this.waiting.shift()?.(); }
+  }
+  /** The latest `count` candles, or the `count` before `before` (ms) for the critic's older window. */
+  get(symbol: string, intervalMin: number, count: number, before?: number): Promise<Bar[]> {
+    const k = `${symbol}|${intervalMin}|${count}|${before ?? "now"}`;
+    let p = this.cache.get(k);
+    if (!p) {
+      p = fetchBars(this.prices, symbol, intervalMin, count, before ?? this.now).then((bars) => {
+        if (bars.length < 300) throw new Error(`only ${bars.length} candles`);
+        return bars;
+      });
+      this.cache.set(k, p);
+    }
+    return p;
+  }
+}
+
+/** Lets the other agents run between two heavy steps. */
+const breathe = () => new Promise<void>((r) => setImmediate(r));
+
+interface PassContext {
+  passId: string; now?: number; pb: Playbook | null; lib: LibRow[];
+  statusOf: Map<string, LibraryStatus>; checksOf: Map<string, number>; brokenAt: Map<string, number>;
+  candles: SharedCandles; hooks: CrewHooks; toCritic(item: CriticItem): void;
+}
+
+interface AgentRun { agent: CrewAgent; markets: LibraryPassResult["markets"]; verdicts: Verdict[]; names: Map<string, string>; failed: string[] }
+
+/** A deferred promise: the agent resolves it once its checks are saved. */
+function deferred<T>(): { promise: Promise<T>; resolve(v: T): void } {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>((r) => { resolve = r; });
+  return { promise, resolve };
+}
+
+/** Bars for an agent's market, noting a failure instead of throwing. */
+async function marketFor(ctx: PassContext, markets: Map<string, Market>, failed: string[], target: Target, role: Market["role"]): Promise<Market | null> {
+  const k = `${target.symbol}|${target.intervalMin}`;
+  if (markets.has(k)) return markets.get(k)!;
+  try {
+    const bars = await ctx.candles.get(target.symbol, target.intervalMin, LIBRARY_PASS.bars);
+    const m: Market = { target, bars, runs: [], role };
+    markets.set(k, m);
+    return m;
+  } catch (e) {
+    failed.push(`${target.symbol} ${target.intervalMin}m: ${(e as Error).message}`);
+    return null;
+  }
+}
+
+/** The strategy hunter: standard strategies, the library, new candidates, hold-out markets. */
+async function huntStrategies(db: Db, ctx: PassContext): Promise<AgentRun> {
+  const say = (d: string) => ctx.hooks.status?.("strategies", d);
+  const failed: string[] = [];
+  const recipes = ctx.lib.filter((r) => r.kind === "recipe" && validRecipe(r.recipe));
+  const approved = recipes.filter((r) => ctx.statusOf.get(r.key) === "approved").slice(0, LIBRARY_PASS.maxApproved);
+  const testing = recipes.filter((r) => ctx.statusOf.get(r.key) === "testing").slice(0, LIBRARY_PASS.maxTesting);
   const toEntry = (r: LibRow): LibraryEntry => ({ key: r.key, name: r.name, recipe: r.recipe as Recipe, origin: r.origin as LibraryEntry["origin"], source: r.source, parentKey: r.parent_key });
   const fresh = proposeCandidates({
-    known: new Set(lib.map((r) => r.key)),
+    known: new Set(ctx.lib.map((r) => r.key)),
     parents: [...approved, ...testing].map(toEntry),
     count: LIBRARY_PASS.newCandidates,
-    seed: lib.length * 7919 + (opts.now ?? Date.now()) % 100_000,
+    seed: ctx.lib.length * 7919 + (ctx.now ?? Date.now()) % 100_000,
   });
   const runSet: LibraryEntry[] = [...approved.map(toEntry), ...testing.map(toEntry), ...fresh];
+  const selection = pickTargets(ctx.pb);
+  const holdout = holdoutTargets(selection);
+  const markets = new Map<string, Market>();
 
-  // joe's indicators: rules from the feed, coins and real entries from the Lab's trades.
+  // 1. Selection markets: the standard strategies plus every library recipe.
+  const selChecks = new Map<string, Array<{ symbol: string; intervalMin: number; target: Target; bars: Bar[]; full: BacktestResult; learn: BacktestStats; unseen: BacktestStats }>>();
+  for (const [i, t] of selection.entries()) {
+    say(`Testing ${runSet.length} strategies on ${t.symbol.replace(/USDT$/, "")} ${t.intervalMin}m (market ${i + 1} of ${selection.length})`);
+    const m = await marketFor(ctx, markets, failed, t, "selection");
+    if (!m) continue;
+    for (const s of testAll(m.bars, t.intervalMin)) {
+      m.runs.push({ strategy: s.strategy, name: s.name, params: s.params, description: s.description, verdict: s.verdict, reason: s.reason, learn: s.inSample, unseen: s.outOfSample, full: s.full, tried: s.tried });
+    }
+    for (const e of runSet) {
+      const c = checkStrategy(m.bars, recipeStrategy(e.recipe, e.key), t.symbol, t.intervalMin);
+      (selChecks.get(e.key) ?? selChecks.set(e.key, []).get(e.key)!).push({ ...c, target: t, bars: m.bars });
+      const v = marketVerdict(c.learn, c.unseen);
+      m.runs.push({ strategy: `lib:${e.key}`, name: e.name, params: e.recipe, description: c.full.description, ...v, learn: c.learn, unseen: c.unseen, full: c.full, tried: [] });
+    }
+    await breathe();
+  }
+
+  // 2. Hold-out markets: only for strategies that passed selection or are approved.
+  const passedSelection = runSet.filter((e) => {
+    const a = aggregate(selChecks.get(e.key) ?? []);
+    return ctx.statusOf.get(e.key) === "approved" || judge("testing", 0, a, null).status !== "rejected" && a.learnR > 0 && a.unseenR > 0;
+  });
+  const holdChecks = new Map<string, Array<{ target: Target; bars: Bar[]; full: BacktestResult }>>();
+  if (passedSelection.length) {
+    for (const t of holdout) {
+      say(`Confirming ${passedSelection.length} good-looking strateg${passedSelection.length === 1 ? "y" : "ies"} on the hold-out market ${t.symbol.replace(/USDT$/, "")}`);
+      const m = await marketFor(ctx, markets, failed, t, "holdout");
+      if (!m) continue;
+      for (const e of passedSelection) {
+        const c = checkStrategy(m.bars, recipeStrategy(e.recipe, e.key), t.symbol, t.intervalMin);
+        (holdChecks.get(e.key) ?? holdChecks.set(e.key, []).get(e.key)!).push({ target: t, bars: m.bars, full: c.full });
+        const v = marketVerdict(c.learn, c.unseen);
+        m.runs.push({ strategy: `lib:${e.key}`, name: e.name, params: e.recipe, description: c.full.description, ...v, reason: `Hold-out check. ${v.reason}`, learn: c.learn, unseen: c.unseen, full: c.full, tried: [] });
+      }
+      await breathe();
+    }
+  }
+
+  // 3. Decisions; approvals go to the critic straight away.
+  const verdicts: Verdict[] = [];
+  const saved = deferred<boolean>();
+  for (const e of runSet) {
+    const sc = selChecks.get(e.key) ?? [];
+    if (!sc.length) continue;
+    const sel = aggregate(sc);
+    const hc = holdChecks.get(e.key);
+    const hold = hc && hc.length ? aggregate(hc) : null;
+    const before = ctx.statusOf.get(e.key) ?? "testing";
+    const decision = judge(before, ctx.checksOf.get(e.key) ?? 0, sel, hold);
+    verdicts.push({
+      key: e.key, before, decision,
+      evidence: {
+        selection: sel, holdout: hold,
+        markets: sc.map((c) => ({ symbol: c.symbol, intervalMin: c.intervalMin, learn: { trades: c.learn.trades, netR: c.learn.netR }, unseen: { trades: c.unseen.trades, netR: c.unseen.netR, profitFactor: c.unseen.profitFactor } })),
+      },
+    });
+    if (decision.status === "approved") {
+      const strat = recipeStrategy(e.recipe, e.key);
+      ctx.toCritic({
+        key: e.key, name: e.name, kind: "recipe", from: "strategies", approvedReason: decision.reason,
+        markets: [...sc, ...(hc ?? [])].map((c) => ({ target: c.target, bars: c.bars, full: c.full })),
+        rerun: async (bars, t) => checkStrategy(bars, strat, t.symbol, t.intervalMin).full,
+        late: (bars, t) => checkStrategy(bars, lateStrategy(strat), t.symbol, t.intervalMin).full,
+        stored: saved.promise,
+      });
+    }
+  }
+  say("Saving what it found");
+  try {
+    const out = await storeRun(db, ctx, "strategies", markets, verdicts, fresh, failed);
+    saved.resolve(true);
+    const names = new Map<string, string>([...ctx.lib.map((r) => [r.key, r.name] as const), ...fresh.map((e) => [e.key, e.name] as const)]);
+    return { agent: "strategies", markets: out, verdicts, names, failed };
+  } catch (e) {
+    saved.resolve(false);
+    throw e;
+  }
+}
+
+/** The indicator tester: joe's own indicators on the coins and candle lengths their bots use. */
+async function testIndicators(db: Db, ctx: PassContext): Promise<AgentRun> {
+  const say = (d: string) => ctx.hooks.status?.("indicators", d);
+  const failed: string[] = [];
   const indRows = (await db.query<{ name: string; rules: unknown; timeframe: string | null }>("SELECT name, rules, timeframe FROM trading_lab_indicators ORDER BY updated_at DESC")).rows;
   const trades = (await db.query<{ trade: Trade }>("SELECT trade FROM trading_lab_trades")).rows.map((r) => r.trade);
   const byName = new Map<string, Trade[]>();
@@ -201,86 +387,30 @@ export async function runLibraryPass(db: Db, prices: PriceSource, opts: { now?: 
     .sort((a, b) => b.trades.length - a.trades.length)
     .slice(0, LIBRARY_PASS.maxIndicators);
 
-  // Candles, fetched once per market.
-  const selection = pickTargets(pb);
-  const holdout = holdoutTargets(selection);
-  const barCache = new Map<string, Bar[]>();
-  const getBars = async (symbol: string, intervalMin: number): Promise<Bar[] | null> => {
-    const k = `${symbol}|${intervalMin}`;
-    if (barCache.has(k)) return barCache.get(k)!;
-    try {
-      const bars = await fetchBars(prices, symbol, intervalMin, LIBRARY_PASS.bars, opts.now);
-      if (bars.length < 300) throw new Error(`only ${bars.length} candles`);
-      barCache.set(k, bars);
-      return bars;
-    } catch (e) {
-      failed.push(`${symbol} ${intervalMin}m: ${(e as Error).message}`);
-      return null;
-    }
-  };
   const markets = new Map<string, Market>();
-  const market = async (target: Target, role: Market["role"]): Promise<Market | null> => {
-    const k = `${target.symbol}|${target.intervalMin}`;
-    if (markets.has(k)) return markets.get(k)!;
-    const bars = await getBars(target.symbol, target.intervalMin);
-    if (!bars) return null;
-    const m: Market = { target, bars, runs: [], role };
-    markets.set(k, m);
-    return m;
-  };
-
-  // 1. Selection markets: the standard strategies (as before) plus every library recipe.
-  const selChecks = new Map<string, Array<{ symbol: string; intervalMin: number; full: BacktestResult; learn: BacktestStats; unseen: BacktestStats }>>();
-  for (const t of selection) {
-    const m = await market(t, "selection");
-    if (!m) continue;
-    for (const s of testAll(m.bars, t.intervalMin)) {
-      m.runs.push({ strategy: s.strategy, name: s.name, params: s.params, description: s.description, verdict: s.verdict, reason: s.reason, learn: s.inSample, unseen: s.outOfSample, full: s.full, tried: s.tried });
-    }
-    for (const e of runSet) {
-      const c = checkStrategy(m.bars, recipeStrategy(e.recipe, e.key), t.symbol, t.intervalMin);
-      (selChecks.get(e.key) ?? selChecks.set(e.key, []).get(e.key)!).push(c);
-      const v = marketVerdict(c.learn, c.unseen);
-      m.runs.push({ strategy: `lib:${e.key}`, name: e.name, params: e.recipe, description: c.full.description, ...v, learn: c.learn, unseen: c.unseen, full: c.full, tried: [] });
-    }
-  }
-
-  // 2. Hold-out markets: only for strategies that passed selection or are approved.
-  const passedSelection = runSet.filter((e) => {
-    const a = aggregate(selChecks.get(e.key) ?? []);
-    return statusOf.get(e.key) === "approved" || judge("testing", 0, a, null).status !== "rejected" && a.learnR > 0 && a.unseenR > 0;
-  });
-  const holdChecks = new Map<string, Array<{ full: BacktestResult }>>();
-  if (passedSelection.length) {
-    for (const t of holdout) {
-      const m = await market(t, "holdout");
-      if (!m) continue;
-      for (const e of passedSelection) {
-        const c = checkStrategy(m.bars, recipeStrategy(e.recipe, e.key), t.symbol, t.intervalMin);
-        (holdChecks.get(e.key) ?? holdChecks.set(e.key, []).get(e.key)!).push(c);
-        const v = marketVerdict(c.learn, c.unseen);
-        m.runs.push({ strategy: `lib:${e.key}`, name: e.name, params: e.recipe, description: c.full.description, ...v, reason: `Hold-out check. ${v.reason}`, learn: c.learn, unseen: c.unseen, full: c.full, tried: [] });
-      }
-    }
-  }
-
-  // 3. joe's indicators on their own coins and candle length.
   const verdicts: Verdict[] = [];
   const indicatorEntries: LibraryEntry[] = [];
-  for (const ind of indicators) {
+  const saved = deferred<boolean>();
+  for (const [n, ind] of indicators.entries()) {
+    say(`Replaying ${ind.name} on ${ind.coins.map((c) => c.symbol.replace(/USDT$|USDC$/, "")).join(", ")} (${n + 1} of ${indicators.length})`);
     const checks: Array<{ full: BacktestResult }> = [];
+    const forCritic: CriticItem["markets"] = [];
     const perMarket: Array<Record<string, unknown>> = [];
     let real = 0, matched = 0, copy = 0, copySpan = 0, copySpanR = 0, spanRealR = 0;
     const untested = new Set<string>();
     const assumed = new Set<string>();
     let realTrades = 0, realR = 0, realWins = 0;
+    const needsOi = (ind.rules.conditions ?? []).some((c) => c.type === "oi_change" && c.required !== false);
+    const replay = async (bars: readonly Bar[], symbol: string, intervalMin: number) => {
+      const oi = needsOi ? await oiSeries(ctx.candles.prices, symbol, intervalMin, bars) : null;
+      const split = Math.floor(bars.length * BACKTEST_RULES.inSample);
+      return { rep: replayRules(bars, ind.rules, { name: ind.name, intervalMin, oi, oosFrom: split }), split };
+    };
     for (const { symbol, intervalMin } of ind.coins) {
-      const m = await market({ symbol, intervalMin, family: ind.name, reason: `Your indicator ${ind.name} on the coin its bots trade.` }, "indicator");
+      const target: Target = { symbol, intervalMin, family: ind.name, reason: `Your indicator ${ind.name} on the coin its bots trade.` };
+      const m = await marketFor(ctx, markets, failed, target, "indicator");
       if (!m) continue;
-      const needsOi = (ind.rules.conditions ?? []).some((c) => c.type === "oi_change" && c.required !== false);
-      const oi = needsOi ? await oiSeries(prices, symbol, intervalMin, m.bars) : null;
-      const split = Math.floor(m.bars.length * BACKTEST_RULES.inSample);
-      const rep = replayRules(m.bars, ind.rules, { name: ind.name, intervalMin, oi, oosFrom: split });
+      const { rep, split } = await replay(m.bars, symbol, intervalMin);
       rep.untested.forEach((u) => untested.add(u));
       rep.assumed.forEach((u) => assumed.add(u));
       const { learn, unseen } = splitStats(rep.trades, rep.equity, split, intervalMin);
@@ -294,6 +424,7 @@ export async function runLibraryPass(db: Db, prices: PriceSource, opts: { now?: 
       realTrades += realR_.length; realR += coinR; realWins += realR_.filter((t) => (t.r as number) > 0).length;
       real += mm.real; matched += mm.matched; copy += mm.copyTrades; copySpan += mm.copyInSpan; copySpanR += mm.copyInSpanR; spanRealR += mm.realR;
       checks.push({ full: rep });
+      forCritic.push({ target, bars: m.bars, full: rep });
       const v = marketVerdict(learn, unseen);
       const notes = [rep.untested.length ? `not testable: ${rep.untested.join(", ")}` : "", rep.assumed.length ? `assumed met (no data): ${rep.assumed.join(", ")}` : ""].filter(Boolean).join("; ");
       m.runs.push({
@@ -302,43 +433,106 @@ export async function runLibraryPass(db: Db, prices: PriceSource, opts: { now?: 
         learn, unseen, full: rep, tried: [], detailed: true,
       });
       perMarket.push({ symbol, intervalMin, real: { trades: realR_.length, netR: coinR }, learn: { trades: learn.trades, netR: learn.netR }, unseen: { trades: unseen.trades, netR: unseen.netR, profitFactor: unseen.profitFactor }, match: mm });
+      await breathe();
     }
     if (!checks.length) continue;
     const sel = aggregate(checks);
     const match: EntryMatch = { real, matched, copyTrades: copy, rate: real ? Math.round((matched / real) * 100) / 100 : null, copyInSpan: copySpan, copyInSpanR: Math.round(copySpanR * 100) / 100, realR: Math.round(spanRealR * 100) / 100 };
-    const before = statusOf.get(ind.key) ?? "testing";
+    const before = ctx.statusOf.get(ind.key) ?? "testing";
     const decision = judgeIndicator(before, sel, match);
+    // The critic broke it lately: don't approve it again until the cool-down is over.
+    const broke = ctx.brokenAt.get(ind.key);
+    const nowMs = ctx.now ?? Date.now();
+    if (decision.status === "approved" && before !== "approved" && broke && nowMs - broke < CREW_RULES.criticCooldownDays * 86_400_000) {
+      decision.status = "testing";
+      decision.reason = `Looks good again, but the critic broke it on ${new Date(broke).toISOString().slice(0, 10)}; it waits ${CREW_RULES.criticCooldownDays} days before another try. ${decision.reason}`;
+    }
     const extra = [untested.size ? `Could not test: ${[...untested].join(", ")}.` : "", assumed.size ? `Treated as met for lack of data: ${[...assumed].join(", ")}.` : ""].filter(Boolean).join(" ");
     if (extra) decision.reason = `${decision.reason} ${extra}`;
     indicatorEntries.push({ key: ind.key, name: ind.name, recipe: { indicator: ind.name, rules: ind.rules } as unknown as Recipe, origin: "builtin", source: "your journal app's indicator rules", parentKey: null });
     const realSum = { trades: realTrades, netR: Math.round(realR * 100) / 100, avgR: realTrades ? Math.round((realR / realTrades) * 1000) / 1000 : null, winRate: realTrades ? Math.round((realWins / realTrades) * 100) / 100 : null };
     if (realTrades) decision.reason = `${decision.reason} Your bots made ${realSum.netR >= 0 ? "+" : ""}${realSum.netR}R over ${realTrades} real trades on these coins.`;
     verdicts.push({ key: ind.key, before, decision, evidence: { selection: sel, match, markets: perMarket, real: realSum, realTrades: ind.trades.length, untested: [...untested], assumed: [...assumed] } });
+    if (decision.status === "approved") {
+      ctx.toCritic({
+        key: ind.key, name: ind.name, kind: "indicator", from: "indicators", approvedReason: decision.reason, markets: forCritic,
+        rerun: async (bars, t) => (await replay(bars, t.symbol, t.intervalMin)).rep,
+        late: null, stored: saved.promise,
+      });
+    }
   }
+  say("Saving what it found");
+  try {
+    const out = await storeRun(db, ctx, "indicators", markets, verdicts, indicatorEntries, failed);
+    saved.resolve(true);
+    return { agent: "indicators", markets: out, verdicts, names: new Map(indicatorEntries.map((e) => [e.key, e.name] as const)), failed };
+  } catch (e) {
+    saved.resolve(false);
+    throw e;
+  }
+}
 
-  // 4. Decisions for the recipes.
-  for (const e of runSet) {
-    const sc = selChecks.get(e.key) ?? [];
-    if (!sc.length) continue;
-    const sel = aggregate(sc);
-    const hc = holdChecks.get(e.key);
-    const hold = hc && hc.length ? aggregate(hc) : null;
-    const before = statusOf.get(e.key) ?? "testing";
-    const decision = judge(before, checksOf.get(e.key) ?? 0, sel, hold);
+/** The critic: takes each approval as it arrives and tries to break it. */
+async function runCritic(db: Db, ctx: PassContext, next: () => Promise<CriticItem | null>): Promise<{ verdicts: Verdict[]; reviewed: number; broken: number; warnings: number }> {
+  const say = (d: string, state?: "working" | "waiting") => ctx.hooks.status?.("critic", d, state);
+  const verdicts: Verdict[] = [];
+  let reviewed = 0, broken = 0, warnings = 0;
+  say("Waiting for the first approval to try to break", "waiting");
+  for (let item = await next(); item; item = await next()) {
+    if (reviewed >= CREW_RULES.maxReviews) continue;
+    reviewed++;
+    say(`Trying to break ${item.name}: older candles, double costs, luck${item.late ? ", one candle late" : ""}`);
+    const use = item.markets.slice(0, CREW_RULES.marketsPerReview);
+    const older: BacktestResult[] = [];
+    for (const m of use) {
+      try {
+        const bars = await ctx.candles.get(m.target.symbol, m.target.intervalMin, LIBRARY_PASS.bars, m.bars[0]!.t);
+        older.push(await item.rerun(bars, m.target));
+      } catch { /* a market without older candles is just left out */ }
+      await breathe();
+    }
+    const late = item.late ? use.map((m) => item!.late!(m.bars, m.target)) : null;
+    const report = critique({ runs: item.markets.map((m) => m.full), older: older.length ? older : null, late });
+    if (report.verdict === "broken") broken++;
+    else if (report.verdict === "warning") warnings++;
+    const wasApproved = ctx.statusOf.get(item.key) === "approved";
+    const after: LibraryStatus = report.verdict === "broken" ? (wasApproved ? "retired" : "rejected") : "approved";
+    const approvedBy = item.from === "strategies" ? CREW.strategies.name : CREW.indicators.name;
     verdicts.push({
-      key: e.key, before, decision,
-      evidence: {
-        selection: sel, holdout: hold,
-        markets: sc.map((c) => ({ symbol: c.symbol, intervalMin: c.intervalMin, learn: { trades: c.learn.trades, netR: c.learn.netR }, unseen: { trades: c.unseen.trades, netR: c.unseen.netR, profitFactor: c.unseen.profitFactor } })),
+      key: item.key, before: "approved",
+      decision: { status: after, reason: report.verdict === "survived" ? `${report.summary} ${approvedBy}: ${item.approvedReason}` : report.summary },
+      evidence: { critic: report, approvedBy, markets: use.map((m) => `${m.target.symbol} ${m.target.intervalMin}m`) },
+    });
+    say(`${item.name}: ${report.verdict === "broken" ? "broke it" : report.verdict === "warning" ? "one warning" : "could not break it"}. Waiting for the next approval`, "waiting");
+    // Save after the approving agent saved its own check, so the critic's word is the latest.
+    if (await item.stored) await storeCritic(db, ctx, item, verdicts.at(-1)!, report);
+  }
+  say(reviewed ? `Done: looked at ${reviewed} approval${reviewed === 1 ? "" : "s"}, broke ${broken}` : "Done: nothing was approved this pass", "done" as never);
+  return { verdicts, reviewed, broken, warnings };
+}
+
+async function storeCritic(db: Db, ctx: PassContext, item: CriticItem, v: Verdict, report: CriticReport): Promise<void> {
+  await withTransaction(db, async (tx) => {
+    await tx.query(
+      `INSERT INTO strategy_checks (pass_id, key, status_before, status_after, reason, evidence, agent) VALUES ($1, $2, $3, $4, $5, $6, 'critic')`,
+      [ctx.passId, v.key, v.before, v.decision.status, v.decision.reason.slice(0, 4000), JSON.stringify(v.evidence)],
+    );
+    await recordAudit(tx, {
+      actorType: "system", action: "backtest.critic_review", targetType: "department", targetId: null, outcome: "succeeded",
+      args: {
+        passId: ctx.passId, key: item.key.slice(0, 120), name: item.name.slice(0, 120), kind: item.kind, verdict: report.verdict, after: v.decision.status,
+        tests: report.tests.map((t) => `${t.label}: ${t.outcome}`),
       },
     });
-  }
+  });
+}
 
-  // Store everything in one transaction.
-  const stored = await withTransaction(db, async (tx) => {
+/** Saves one agent's batches, new library entries and checks, in one transaction. */
+async function storeRun(db: Db, ctx: PassContext, agent: CrewAgent, markets: Map<string, Market>, verdicts: Verdict[], newEntries: LibraryEntry[], failed: string[]): Promise<LibraryPassResult["markets"]> {
+  return withTransaction(db, async (tx) => {
     const out: LibraryPassResult["markets"] = [];
-    for (const e of [...fresh, ...indicatorEntries]) {
-      if (statusOf.has(e.key)) continue;
+    for (const e of newEntries) {
+      if (ctx.statusOf.has(e.key)) continue;
       await tx.query(
         `INSERT INTO strategy_library (key, kind, name, recipe, origin, source, parent_key) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (key) DO NOTHING`,
         [e.key, e.key.startsWith("joe:") ? "indicator" : "recipe", e.name.slice(0, 200), JSON.stringify(e.recipe), e.key.startsWith("joe:") ? "joe" : e.origin, e.source?.slice(0, 300) ?? null, e.parentKey],
@@ -346,15 +540,14 @@ export async function runLibraryPass(db: Db, prices: PriceSource, opts: { now?: 
     }
     for (const m of markets.values()) {
       if (!m.runs.length) continue;
-      const roleText = m.role === "selection" ? m.target.reason : m.role === "holdout" ? m.target.reason : m.target.reason;
       const b = await tx.query<{ id: string }>(
-        `INSERT INTO backtest_batches (source, symbol, interval_min, reason, family, from_t, to_t, bars, candles)
-         VALUES ('agent', $1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-        [m.target.symbol, m.target.intervalMin, roleText.slice(0, 400), m.target.family, new Date(m.bars[0]!.t), new Date(m.bars.at(-1)!.t), m.bars.length,
-          JSON.stringify(m.bars.map((k) => [k.t, k.o, k.h, k.l, k.c]))],
+        `INSERT INTO backtest_batches (source, symbol, interval_min, reason, family, from_t, to_t, bars, candles, agent)
+         VALUES ('agent', $1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+        [m.target.symbol, m.target.intervalMin, m.target.reason.slice(0, 400), m.target.family, new Date(m.bars[0]!.t), new Date(m.bars.at(-1)!.t), m.bars.length,
+          JSON.stringify(m.bars.map((k) => [k.t, k.o, k.h, k.l, k.c])), agent],
       );
       const id = b.rows[0]!.id;
-      out.push({ symbol: m.target.symbol, intervalMin: m.target.intervalMin, role: m.role, batchId: id });
+      out.push({ symbol: m.target.symbol, intervalMin: m.target.intervalMin, role: m.role, batchId: id, agent });
       const order: Record<BacktestVerdict, number> = { promising: 0, mixed: 1, overfit: 2, too_few_trades: 3, losing: 4 };
       const runs = [...m.runs].sort((a, b) => order[a.verdict] - order[b.verdict] || b.unseen.netR - a.unseen.netR);
       for (const [rank, r] of runs.entries()) {
@@ -369,25 +562,69 @@ export async function runLibraryPass(db: Db, prices: PriceSource, opts: { now?: 
     }
     for (const v of verdicts) {
       await tx.query(
-        `INSERT INTO strategy_checks (pass_id, key, status_before, status_after, reason, evidence) VALUES ($1, $2, $3, $4, $5, $6)`,
-        [passId, v.key, v.before, v.decision.status, v.decision.reason, JSON.stringify(v.evidence)],
+        `INSERT INTO strategy_checks (pass_id, key, status_before, status_after, reason, evidence, agent) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [ctx.passId, v.key, v.before, v.decision.status, v.decision.reason, JSON.stringify(v.evidence), agent],
       );
     }
-    const changed = verdicts.filter((v) => v.before !== v.decision.status || !statusOf.has(v.key));
+    const changed = verdicts.filter((v) => v.before !== v.decision.status || !ctx.statusOf.has(v.key));
     await recordAudit(tx, {
       actorType: "system", action: "backtest.library_pass", targetType: "department", targetId: null, outcome: "succeeded",
       args: {
-        passId, markets: out.map((m) => `${m.symbol} ${m.intervalMin}m (${m.role})`), tested: verdicts.length, newCandidates: fresh.length,
+        passId: ctx.passId, agent, markets: out.map((m) => `${m.symbol} ${m.intervalMin}m (${m.role})`), tested: verdicts.length,
+        newCandidates: agent === "strategies" ? newEntries.length : 0,
         changes: changed.slice(0, 40).map((v) => `${v.key.slice(0, 80)}: ${v.before} -> ${v.decision.status}`), failed: failed.slice(0, 10),
       },
     });
     return out;
   });
+}
 
-  const nameOf = new Map<string, string>([...lib.map((r) => [r.key, r.name] as const), ...fresh.map((e) => [e.key, e.name] as const), ...indicatorEntries.map((e) => [e.key, e.name] as const)]);
+/**
+ * One full pass of the crew. The strategy hunter and the indicator tester run
+ * side by side on shared candles; the critic works through their approvals
+ * while they go on.
+ */
+export async function runLibraryPass(db: Db, prices: PriceSource, opts: { now?: number; playbook?: Playbook | null; hooks?: CrewHooks } = {}): Promise<LibraryPassResult> {
+  const passId = randomUUID();
+  const pb = opts.playbook !== undefined ? opts.playbook : (await db.query<{ playbook: Playbook }>("SELECT playbook FROM trading_lab_playbooks ORDER BY id DESC LIMIT 1")).rows[0]?.playbook ?? null;
+  const lib = await loadLibrary(db);
+  // The critic's queue: approvals in, one at a time out, closed when both testers are done.
+  const queue: CriticItem[] = [];
+  let wake: (() => void) | null = null;
+  let closed = false;
+  const next = async (): Promise<CriticItem | null> => {
+    while (!queue.length && !closed) await new Promise<void>((r) => { wake = r; });
+    return queue.shift() ?? null;
+  };
+  const poke = () => { const w = wake; wake = null; w?.(); };
+  const ctx: PassContext = {
+    passId, ...(opts.now !== undefined ? { now: opts.now } : {}), pb, lib,
+    statusOf: new Map(lib.map((r) => [r.key, r.status ?? "testing"] as const)),
+    checksOf: new Map(lib.map((r) => [r.key, r.checks] as const)),
+    brokenAt: new Map(lib.filter((r) => r.broken_at).map((r) => [r.key, new Date(r.broken_at!).getTime()] as const)),
+    candles: new SharedCandles(prices, opts.now),
+    hooks: opts.hooks ?? {},
+    toCritic: (item) => { queue.push(item); poke(); },
+  };
+  const critic = runCritic(db, ctx, next);
+  const testers = Promise.allSettled([huntStrategies(db, ctx), testIndicators(db, ctx)]);
+  const settled = await testers;
+  closed = true;
+  poke();
+  const c = await critic;
+  const runs = settled.flatMap((s) => (s.status === "fulfilled" ? [s.value] : []));
+  const errors = settled.flatMap((s) => (s.status === "rejected" ? [(s.reason as Error).message] : []));
+  if (!runs.length) throw new Error(errors.join("; ") || "the backtest crew did not run");
+  const names = new Map<string, string>(runs.flatMap((r) => [...r.names.entries()]));
   return {
-    passId, markets: stored, failed,
-    decisions: verdicts.map((v) => ({ key: v.key, name: nameOf.get(v.key) ?? v.key, before: v.before, after: v.decision.status, reason: v.decision.reason })),
+    passId,
+    markets: runs.flatMap((r) => r.markets),
+    failed: [...runs.flatMap((r) => r.failed), ...errors],
+    decisions: [
+      ...runs.flatMap((r) => r.verdicts.map((v) => ({ key: v.key, name: names.get(v.key) ?? v.key, before: v.before, after: v.decision.status, reason: v.decision.reason, agent: r.agent }))),
+      ...c.verdicts.map((v) => ({ key: v.key, name: names.get(v.key) ?? v.key, before: v.before, after: v.decision.status, reason: v.decision.reason, agent: "critic" as const })),
+    ],
+    critic: { reviewed: c.reviewed, broken: c.broken, warnings: c.warnings },
   };
 }
 
