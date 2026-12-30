@@ -44,6 +44,8 @@ Write 4 to 6 scenes, 25 to 45 seconds spoken in total (70 to 120 words).
 - Scene 1 is the HOOK. Its heading is a scroll-stopping line under 32 characters (a bold claim, a contradiction or a direct question to the viewer). Its narration is one or two very short sentences, under 3 seconds, that open a loop the viewer needs closed.
 - The opening seconds: the very first words are the most surprising line of the whole video. By second 5 (the end of scene 1 or the first words of scene 2) the viewer sees one concrete detail: a thing, a place or a moment they can picture. Then give a reason to stay to the end: promise the one thing only the last scene gives ("the fix takes one breath", "the last one is the one that works").
 - Middle scenes: one idea each, with tension: a mistake, what it costs, the fix. Use vivid everyday images. Short punchy sentences of 4 to 12 words. Talk to "you".
+- The fix is ONE exact step the viewer can do today with what they already have: what to do, where and when ("tonight, put the charger in the kitchen", never "try to use your phone less"). It is said in plain words before the last scene ends. TikTok shows a video to more people when viewers find it helpful.
+- The host is a made-up character: never let him claim a real experience, a test, a result or a review ("I tried this for a week").
 - Last scene: the payoff, then one line that invites a comment or a follow. If viewers should comment a word, it is a word they heard in scene 1.
 - Headings: under 28 characters, no punctuation at the end, Title Case not required.
 - Narration: plain spoken English, no emoji, no hashtags, no Markdown, no lists. Put *stars* around the one or two words per scene that should hit hardest.
