@@ -13,12 +13,18 @@ export interface RoomNotes { angle: string; scores: Record<string, number>; fixe
 const ANGLES_SCHEMA = {
   type: "object", required: ["angles", "best"],
   properties: {
-    angles: { type: "array", minItems: 4, maxItems: 6, items: { type: "object", required: ["hook", "insight", "payoff", "score"], properties: { hook: { type: "string" }, insight: { type: "string" }, payoff: { type: "string" }, score: { type: "integer", minimum: 1, maximum: 10 } } } },
+    angles: { type: "array", minItems: 4, maxItems: 6, items: { type: "object", required: ["hook", "insight", "step", "payoff", "score"], properties: { hook: { type: "string" }, insight: { type: "string" }, step: { type: "string" }, payoff: { type: "string" }, score: { type: "integer", minimum: 1, maximum: 10 } } } },
     best: { type: "integer", minimum: 0 },
   },
 };
 /** What the script editor scores. "useful" since 30 Dec 2026: TikTok gave Tomorrow's Top Three 226 extra views because people found it helpful (joe: "we should make use of that"). */
 const CRAFT = ["hook", "tension", "specific", "spoken", "payoff", "useful", "true", "logic"];
+/** Weak here means a second rewrite. */
+const AGAIN = ["useful", "true", "logic"];
+/** These count double when two drafts are compared. */
+const MUST = [...AGAIN, "payoff"];
+const worth = (scores: Record<string, number>) => Object.entries(scores).reduce((n, [k, v]) => n + v * (MUST.includes(k) ? 2 : 1), 0) / Object.keys(scores).reduce((n, k) => n + (MUST.includes(k) ? 2 : 1), 0);
+const lines = (d: WrittenScript) => d.scenes.map((s, i) => `${i + 1}. [${s.heading}] ${s.narration}`).join("\n");
 const CRITIQUE_SCHEMA = {
   type: "object", required: ["scores", "fixes"],
   properties: {
@@ -30,12 +36,13 @@ const CRITIQUE_SCHEMA = {
 export const ANGLES_PROMPT = `You are the head writer of a hit animated short-video channel. For the topic, pitch 5 different angles for a 30-40 second vertical short. Each angle has:
 - hook: the first spoken line, under 12 words, that makes a scrolling viewer stop (a specific picture, a contradiction, or a direct challenge; never "Did you know").
 - insight: the real, true mechanism or surprising idea the video explains (something the viewer can check in their own life; no invented statistics, times or amounts, no brain parts or brain chemicals).
+- step: the one exact thing the viewer does today, under 20 words: what, where and when, with things everyone has at home. Good: "Tonight, put your charger in the kitchen before you brush your teeth." Bad: "Turn off notifications" (no when or where), "use your phone less" (vague), "put it in the red box" (nobody has one).
 - payoff: the final line, which brings back the hook's picture or key word, turned around, and leaves the viewer with something to do or repeat.
 - score: 1-10, how likely a viewer watches to the end and shares it. Be harsh; most ideas are a 5.
 Then give "best": the index of the strongest angle. Return JSON only.`;
 
 export const CRITIQUE_PROMPT = `You are a ruthless script editor for viral vertical shorts. Score the draft 1-10 on each:
-hook (would a scrolling stranger stop in the first 2 seconds), tension (does each scene pull into the next), specific (vivid concrete pictures, no generic lines), spoken (sounds natural said out loud, varied rhythm, nothing a voice would stumble on), payoff (satisfying end that calls back to the hook; an end that repeats an earlier line, or asks viewers to comment a word that is not in the hook, is a 3 at most), useful (the viewer leaves with one exact step to do today: what, where and when; vague advice like "use your phone less", or no step at all, is a 3 at most), true (nothing made up or exaggerated; any number, amount of time, study, brain part, brain chemical or fact that the topic and notes do not give makes this a 1), logic (every line is literally true to life and fits the lines before it; a line that contradicts another, like a phone clock that shows the wrong time, or a claim nobody could check, makes this a 3 at most).
+hook (would a scrolling stranger stop in the first 2 seconds), tension (does each scene pull into the next), specific (vivid concrete pictures, no generic lines), spoken (sounds natural said out loud, varied rhythm, nothing a voice would stumble on), payoff (satisfying end that calls back to the hook; an end that repeats an earlier line, or asks viewers to comment a word that is not in the hook, is a 3 at most), useful (the viewer leaves with one exact step to do today: what, where and when; vague advice like "use your phone less", a step without a when or where, or one that needs something most homes don't have, is a 4 at most), true (nothing made up or exaggerated; any number, amount of time, study, brain part, brain chemical or fact that the topic and notes do not give makes this a 1), logic (every line is literally true to life and fits the lines before it; a line that contradicts another, like a phone clock that shows the wrong time, or a claim nobody could check, makes this a 3 at most).
 A 7 is average; only give 9-10 to work you would put on a top channel. Then list up to 6 concrete fixes, each naming the exact line and what to write instead; never put a number in a fix that the topic and notes do not give. Return JSON only.`;
 
 async function askJson<T>(baseUrl: string, model: string, system: string, user: string, schema: object, f: typeof fetch): Promise<T> {
@@ -70,9 +77,10 @@ export function writersRoom(baseUrl: string, model: string, opts: { fetchImpl?: 
       // 1. Pitch angles and pick the strongest.
       let angle = "";
       try {
-        const a = await askJson<{ angles: Array<{ hook: string; insight: string; payoff: string; score: number }>; best: number }>(baseUrl, model, ANGLES_PROMPT, `Topic: ${topic.slice(0, 300)}\nNotes: ${notes.slice(0, 1500) || "none"}${host}${opening ? `\nEvery hook is ${opening}.` : ""}`, ANGLES_SCHEMA, f);
-        const best = a.angles[a.best] ?? [...a.angles].sort((x, y) => y.score - x.score)[0];
-        if (best) angle = `Angle chosen in the writers' room (use it): hook "${best.hook}"; the insight: ${best.insight}; the payoff: "${best.payoff}".`;
+        const a = await askJson<{ angles: Array<{ hook: string; insight: string; step?: string; payoff: string; score: number }>; best: number }>(baseUrl, model, ANGLES_PROMPT, `Topic: ${topic.slice(0, 300)}\nNotes: ${notes.slice(0, 1500) || "none"}${host}${opening ? `\nEvery hook is ${opening}.` : ""}`, ANGLES_SCHEMA, f);
+        // The highest score, not the index the model gives: it counted from 1 and took a 6 over a 9 (30 Dec).
+        const best = [...a.angles].sort((x, y) => y.score - x.score)[0];
+        if (best) angle = `Angle chosen in the writers' room (use it): hook "${best.hook}"; the insight: ${best.insight}; ${best.step ? `the one step, said whole in the scene before the last: "${best.step}"; ` : ""}the payoff: "${best.payoff}".`;
         log(`angles: ${a.angles.map((x) => `${x.score} ${x.hook}`).join(" | ")}`);
       } catch (e) { log(`angles skipped: ${(e as Error).message.slice(0, 120)}`); }
       // 2. Draft.
@@ -81,34 +89,37 @@ export function writersRoom(baseUrl: string, model: string, opts: { fetchImpl?: 
       const facts = `${topic} ${notes}`;
       const brief = [notes, angle, host.trim()].filter(Boolean).join("\n");
       let draft: WrittenScript = await writer.write(topic, brief, facts, opening);
-      // 3. Critique, 4. rewrite once when any score is under 8.
-      try {
-        const c = await askJson<{ scores: Record<string, number>; fixes: string[] }>(baseUrl, model, CRITIQUE_PROMPT, `Topic: ${topic}\nNotes: ${notes.slice(0, 1500) || "none"}\nDraft:\n${draft.scenes.map((s, i) => `${i + 1}. [${s.heading}] ${s.narration}`).join("\n")}`, CRITIQUE_SCHEMA, f);
-        const claims = madeUpStats(draft.scenes, facts);
+      // 3. Critique, 4. rewrite, up to twice while a score is weak. Every draft is scored and the best one is kept:
+      // a rewrite can be worse than what it replaces (30 Dec, first try on the PC: hook 7 became 3).
+      const score = async (d: WrittenScript) => {
+        const c = await askJson<{ scores: Record<string, number>; fixes: string[] }>(baseUrl, model, CRITIQUE_PROMPT, `Topic: ${topic}\nNotes: ${notes.slice(0, 1500) || "none"}\nDraft:\n${lines(d)}`, CRITIQUE_SCHEMA, f);
+        const claims = madeUpStats(d.scenes, facts);
         c.fixes = c.fixes.filter((x) => !madeUpStats([{ narration: x }], facts).length);
         if (claims.length) {
           c.scores.true = 1;
           c.fixes.unshift(`Take out the made-up ${claims.map((x) => `"${x}"`).join(", ")}: say it as a feeling or a picture, without a number or brain science.`);
         }
         // Checked in code, since the critic misses them (22 Dec: the ending said scene 4 again, and "Comment GLASS" came from nowhere).
-        const loose = [...repeatedLines(draft.scenes).map((l) => `Said twice: "${l}". Say something new there.`), ...looseEnding(draft.scenes)];
+        const loose = [...repeatedLines(d.scenes).map((l) => `Said twice: "${l}". Say something new there.`), ...looseEnding(d.scenes)];
         if (loose.length) { c.scores.payoff = Math.min(c.scores.payoff ?? 10, 3); c.fixes.unshift(...loose); }
-        log(`critique: ${JSON.stringify(c.scores)}`);
-        room.lastNotes = { angle, scores: c.scores, fixes: c.fixes };
-        const weak = Object.entries(c.scores).filter(([, v]) => v < 8);
-        if (weak.length) {
+        if ((c.scores.useful ?? 10) < 7) c.fixes.unshift("Say the one step whole in one line: what the viewer does, where and when today, with things everyone has at home.");
+        return c;
+      };
+      try {
+        let best = { draft, ...(await score(draft)) };
+        log(`critique: ${JSON.stringify(best.scores)}`);
+        room.lastNotes = { angle, scores: best.scores, fixes: best.fixes };
+        for (let rewrite = 0; rewrite < 2; rewrite++) {
+          const weak = Object.entries(best.scores).filter(([, v]) => v < 8);
+          // The second rewrite only for what viewers would notice at once: no usable step, made-up facts, a loose ending, lines that make no sense.
+          if (!weak.length || (rewrite && !looseEnding(best.draft.scenes).length && !weak.some(([k, v]) => v < 7 && AGAIN.includes(k)))) break;
           // Always named, so a critic without a usable fix still gets a rewrite (22 Dec: all sevens, no fixes, no rewrite).
-          c.fixes.push(`The weakest points: ${weak.map(([k, v]) => `${k} ${v}/10`).join(", ")}. Make those clearly stronger, and open on a heading that stops a stranger.`);
-          const again = await writer.write(topic, `${brief}\nRewrite this draft, keeping what works and applying every fix.\nDraft:\n${draft.scenes.map((s, i) => `${i + 1}. [${s.heading}] ${s.narration}`).join("\n")}\nFixes:\n- ${c.fixes.join("\n- ")}`, facts, opening);
-          draft = again;
-          // The rewrite is read once more for sense (22 Dec: "past midnight, your phone says 10 PM").
-          const c2 = await askJson<{ scores: Record<string, number>; fixes: string[] }>(baseUrl, model, CRITIQUE_PROMPT, `Topic: ${topic}\nNotes: ${notes.slice(0, 1500) || "none"}\nDraft:\n${draft.scenes.map((s, i) => `${i + 1}. [${s.heading}] ${s.narration}`).join("\n")}`, CRITIQUE_SCHEMA, f);
-          log(`second critique: ${JSON.stringify(c2.scores)}`);
-          const ending = looseEnding(draft.scenes);
-          if ((c2.scores.logic ?? 10) < 7 || ending.length) {
-            const fixes = [...ending, ...c2.fixes.filter((x) => !madeUpStats([{ narration: x }], facts).length)];
-            draft = await writer.write(topic, `${brief}\nRewrite this draft: keep its good lines, and fix every line that contradicts another or makes no sense.\nDraft:\n${draft.scenes.map((s, i) => `${i + 1}. [${s.heading}] ${s.narration}`).join("\n")}\nFixes:\n- ${fixes.join("\n- ")}`, facts, opening);
-          }
+          const fixes = [...best.fixes, `The weakest points: ${weak.map(([k, v]) => `${k} ${v}/10`).join(", ")}. Make those clearly stronger, and open on a heading that stops a stranger.`];
+          const again = await writer.write(topic, `${brief}\nRewrite this draft, keeping what works and applying every fix.\nDraft:\n${lines(best.draft)}\nFixes:\n- ${fixes.join("\n- ")}`, facts, opening);
+          const c = await score(again);
+          log(`critique ${rewrite + 2}: ${JSON.stringify(c.scores)}`);
+          if (worth(c.scores) >= worth(best.scores) && (c.scores.useful ?? 10) >= (best.scores.useful ?? 10) - 1) best = { draft: again, ...c };
+          draft = best.draft;
         }
       } catch (e) { log(`critique skipped: ${(e as Error).message.slice(0, 120)}`); }
       draft = { ...draft, scenes: mendEnding(draft.scenes) };

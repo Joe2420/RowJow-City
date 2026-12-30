@@ -84,6 +84,31 @@ describe("the writers' room rewrite", () => {
     expect(last).toContain("weakest points: hook 6/10, specific 7/10");
     expect(last).not.toContain("23 minutes");
   });
+  it("rewrites again while the step is not useful, and keeps the best draft", async () => {
+    const useful = [5, 3, 6];
+    let drafts = 0, scored = 0;
+    const beat = (n: number) => ({ heading: `Beat ${n}`, narration: `Beat number ${n} here: your thumb flicks up again, the screen glows, and another video slides in before you even decide anything at all.` });
+    const run = async (scores: number[]) => {
+      drafts = scored = 0;
+      const asked: string[] = [];
+      const fake = (async (u: string | URL, init?: RequestInit) => {
+        if (!String(u).endsWith("/api/chat")) return Response.json({});
+        const { messages } = JSON.parse(String(init?.body)) as { messages: Array<{ content: string }> };
+        const json = (o: unknown) => Response.json({ message: { content: JSON.stringify(o) } });
+        if (messages[0]!.content.startsWith("You are the head writer")) return json({ angles: [{ hook: "h", insight: "i", step: "Tonight, put the charger in the kitchen.", payoff: "p", score: 9 }], best: 0 });
+        if (messages[0]!.content.startsWith("You are a ruthless")) return json({ scores: { hook: 9, useful: scores[scored++], true: 9, logic: 9 }, fixes: [] });
+        asked.push(messages.at(-1)!.content);
+        return json({ title: `draft ${++drafts}`, music: "tense", scenes: [1, 2, 3, 4].map(beat) });
+      }) as typeof fetch;
+      return { title: (await writersRoom("http://o", "m", { fetchImpl: fake }).write(TOPIC, "")).title, asked };
+    };
+    const up = await run(useful);
+    expect(up.title).toBe("draft 3");
+    expect(up.asked[0]).toContain("put the charger in the kitchen");
+    expect(up.asked[1]).toContain("Say the one step whole");
+    expect((await run([6, 3, 2])).title).toBe("draft 1");
+    expect((await run([9, 9, 9])).title).toBe("draft 2");
+  });
 });
 
 describe("writing inside the pictures (Rex, 21 Dec: \"1 hour scropled\")", () => {

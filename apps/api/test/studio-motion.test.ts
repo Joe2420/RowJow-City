@@ -196,6 +196,13 @@ describe("the ending (Koda, 22 Dec)", () => {
     expect(m.at(-1)!.heading).toBe("Comment 'SLEEPY' if your phone feels like a lifeline");
     expect(m.slice(0, 2)).toEqual(koda.slice(0, 2));
   });
+  it("drops the reason that belonged to the old comment word", () => {
+    const s = [{ heading: "Up at two again", narration: "You are *scrolling* in the dark." }, { heading: "x", narration: "Something else happens here." }, { heading: "Sleep", narration: "Stop scrolling and sleep now. Comment *DONE* if you squeezed tonight." }];
+    expect(mendEnding(s).at(-1)!.narration).toBe("Stop scrolling and sleep now. Comment *SCROLLING* if this is you.");
+  });
+  it("counts \"the 10th time\" as a number", () => {
+    expect(madeUpStats([{ narration: "You read it for the 10th time." }], "")).toHaveLength(1);
+  });
   it("lets the ending bring the hook's words back", () => {
     const s = [{ heading: "Your Thumb Never Sleeps", narration: "Your thumb is wide awake." }, { heading: "x", narration: "Something else happens here." }, { heading: "Lights Out", narration: "Now your thumb is asleep, and so are you. Comment *THUMB* if it was you." }];
     expect(repeatedLines(s)).toEqual([]);
