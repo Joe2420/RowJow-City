@@ -3,7 +3,7 @@ import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import type { AppDeps } from "../app.js";
 import { requireOwner } from "../auth.js";
-import { BACKTEST_AGENT, runBacktestAgent, runBatch } from "../backtest.js";
+import { BACKTEST_AGENT, backtestCrew, runBacktestAgent, runBatch } from "../backtest.js";
 import { LIBRARY_PASS, libraryView } from "../strategy-library.js";
 import { symbolFor } from "../paper/engine.js";
 import { allStats, openPositions, shadow } from "../paper/desk.js";
@@ -58,14 +58,14 @@ export function backtestRoutes({ config, db, prices }: AppDeps): FastifyPluginAs
     // The agent's recent batches, each with its strategies ranked (no candles).
     app.get("/trading/backtests", async () => {
       const batches = await db.query(
-        `SELECT b.id, b.created_at, b.source, b.symbol, b.interval_min, b.reason, b.family, b.from_t, b.to_t, b.bars,
+        `SELECT b.id, b.created_at, b.source, b.agent, b.symbol, b.interval_min, b.reason, b.family, b.from_t, b.to_t, b.bars,
                 coalesce(json_agg(json_build_object('id', r.id, 'rank', r.rank, 'strategy', r.strategy, 'name', r.name, 'verdict', r.verdict,
                   'reason', r.reason, 'params', r.params, 'description', r.description, 'inSample', r.in_sample, 'outOfSample', r.out_sample, 'stats', r.stats) ORDER BY r.rank)
                   FILTER (WHERE r.id IS NOT NULL), '[]') AS runs
            FROM backtest_batches b LEFT JOIN backtest_runs r ON r.batch_id = b.id
           GROUP BY b.id ORDER BY b.created_at DESC LIMIT 40`,
       );
-      return { enabled: prices.enabled, running: busy, agent: { ...BACKTEST_AGENT, bars: LIBRARY_PASS.bars }, everyHours: config.BACKTEST_EVERY_HOURS, batches: batches.rows };
+      return { enabled: prices.enabled, running: busy || backtestCrew().busy, crew: backtestCrew().members, agent: { ...BACKTEST_AGENT, bars: LIBRARY_PASS.bars }, everyHours: config.BACKTEST_EVERY_HOURS, batches: batches.rows };
     });
 
     // One batch for the trading screen: candles, and every strategy's trades, equity and chart lines.
@@ -96,7 +96,7 @@ export function backtestRoutes({ config, db, prices }: AppDeps): FastifyPluginAs
 
     // Let the agent do a pass over the Lab's markets now.
     app.post("/trading/backtests/agent", async (_req, reply) => {
-      if (busy) return reply.code(409).send({ error: "backtest_running" });
+      if (busy || backtestCrew().busy) return reply.code(409).send({ error: "backtest_running" });
       busy = true;
       try {
         const r = await runBacktestAgent(db, prices, { stopFile: config.STOP_FILE });
@@ -109,9 +109,9 @@ export function backtestRoutes({ config, db, prices }: AppDeps): FastifyPluginAs
     });
 
     // The live desk: what each village agent is doing, beside one trade log and the latest activity.
-    app.get("/trading/desk", async () => tradingDesk(db, { backtestBusy: busy, backtestEveryHours: config.BACKTEST_EVERY_HOURS, pricesOn: prices.enabled }));
+    app.get("/trading/desk", async () => tradingDesk(db, { backtestBusy: busy || backtestCrew().busy, crew: backtestCrew().members, backtestEveryHours: config.BACKTEST_EVERY_HOURS, pricesOn: prices.enabled }));
     // The walk-in trading floor: the same desk, plus a price ticker, the trade of the day and a news wall.
-    app.get("/trading/floor", async () => tradingFloor(db, { backtestBusy: busy, backtestEveryHours: config.BACKTEST_EVERY_HOURS, pricesOn: prices.enabled }));
+    app.get("/trading/floor", async () => tradingFloor(db, { backtestBusy: busy || backtestCrew().busy, crew: backtestCrew().members, backtestEveryHours: config.BACKTEST_EVERY_HOURS, pricesOn: prices.enabled }));
 
     // The strategy library: every strategy the agent tried, its status and why.
     app.get("/trading/library", async () => libraryView(db));

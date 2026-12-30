@@ -1,4 +1,5 @@
 import type { Trade } from "@rowjow/trading-lab";
+import type { CrewMember } from "./backtest.js";
 import type { Queryable } from "./db.js";
 import { closedPositions, openPositions } from "./paper/desk.js";
 
@@ -28,7 +29,7 @@ export interface DeskTrade {
 }
 export interface TradingDesk { agents: DeskAgent[]; activity: DeskEvent[]; trades: DeskTrade[]; generatedAt: string }
 
-const ACTIONS = ["trading_lab.playbook_published", "trading_lab.playbook_push", "backtest.batch_completed", "backtest.library_pass", "paper.open", "paper.close"];
+const ACTIONS = ["trading_lab.playbook_published", "trading_lab.playbook_push", "backtest.batch_completed", "backtest.library_pass", "backtest.critic_review", "paper.open", "paper.close"];
 const signed = (x: number, d = 2) => `${x >= 0 ? "+" : ""}${x.toFixed(d)}`;
 /** ISO time, or "" when the stored time can't be read (such rows are left out). */
 const iso = (d: Date | string | null | undefined) => { const t = d ? new Date(d).getTime() : NaN; return Number.isFinite(t) ? new Date(t).toISOString() : ""; };
@@ -51,7 +52,16 @@ export function describeEvent(action: string, outcome: string, a: Record<string,
     case "backtest.library_pass": {
       const changes = arr(a.changes), failed = arr(a.failed);
       const approved = changes.filter((c) => /-> approved$/.test(c)).length;
-      return { agent: "Backtest agent", tone: approved ? "good" : failed.length ? "bad" : "info", text: `Checked ${n("tested")} strategies on ${arr(a.markets).length} markets: ${changes.length} changed status${approved ? `, ${approved} approved` : ""}${failed.length ? `, ${failed.length} market${failed.length === 1 ? "" : "s"} failed` : ""}` };
+      const who = a.agent === "indicators" ? "Indicator tester" : a.agent === "strategies" ? "Strategy hunter" : "Backtest agent";
+      const what = a.agent === "indicators" ? `${n("tested")} of your indicators` : `${n("tested")} strategies`;
+      return { agent: who, tone: approved ? "good" : failed.length ? "bad" : "info", text: `Checked ${what} on ${arr(a.markets).length} markets: ${changes.length} changed status${approved ? `, ${approved} approved` : ""}${failed.length ? `, ${failed.length} market${failed.length === 1 ? "" : "s"} failed` : ""}` };
+    }
+    case "backtest.critic_review": {
+      const tests = arr(a.tests), failed = tests.filter((t) => /: failed$/.test(t)).map((t) => t.replace(/: failed$/, "").toLowerCase());
+      const name = String(a.name ?? "a strategy");
+      if (a.verdict === "broken") return { agent: "Critic", tone: "bad", text: `Broke ${name}: it failed ${failed.join(" and ")}, so it is ${String(a.after ?? "rejected")}` };
+      if (a.verdict === "warning") return { agent: "Critic", tone: "info", text: `Could not quite break ${name}, one warning: ${failed[0] ?? "a test"} failed` };
+      return { agent: "Critic", tone: "good", text: `Tried to break ${name} and could not: it stays approved` };
     }
     case "paper.open": {
       const who = agentName ?? "Paper Trader";
@@ -66,7 +76,7 @@ export function describeEvent(action: string, outcome: string, a: Record<string,
   }
 }
 
-export async function tradingDesk(db: Queryable, opts: { backtestBusy: boolean; backtestEveryHours: number; pricesOn: boolean; now?: number; labEveryMinutes?: number; feedOn?: boolean }): Promise<TradingDesk> {
+export async function tradingDesk(db: Queryable, opts: { backtestBusy: boolean; crew?: CrewMember[]; backtestEveryHours: number; pricesOn: boolean; now?: number; labEveryMinutes?: number; feedOn?: boolean }): Promise<TradingDesk> {
   const now = opts.now ?? Date.now();
   const labEvery = opts.labEveryMinutes ?? Number(process.env.LAB_EVERY_MINUTES ?? "60");
   const feedOn = opts.feedOn ?? !!(process.env.TRADES_FEED_URL && process.env.TRADES_FEED_TOKEN);
@@ -92,16 +102,23 @@ export async function tradingDesk(db: Queryable, opts: { backtestBusy: boolean; 
     next: null,
   };
   const btLast = (await db.query<{ at: Date | null }>("SELECT max(created_at) AS at FROM backtest_batches WHERE source = 'agent'")).rows[0]?.at ?? null;
-  const btEvent = lastOf("Backtest agent");
   const btOn = opts.pricesOn && opts.backtestEveryHours > 0;
   const btNext = btOn ? new Date(Math.max(now, (btLast ? new Date(btLast).getTime() : now) + opts.backtestEveryHours * 3_600_000)) : null;
-  const backtest: DeskAgent = {
-    key: "backtest", name: "Backtest agent", house: "Backtesting", kind: "code",
-    status: opts.backtestBusy ? "working" : btOn ? "waiting" : "off",
-    doing: opts.backtestBusy ? "Testing strategies and your indicators on fresh candles" : btOn ? `Tests the library and your indicators every ${opts.backtestEveryHours} h` : "Off: market data is switched off",
-    last: btEvent ? { at: btEvent.at, text: btEvent.text } : btLast ? { at: iso(btLast), text: "Finished a pass" } : null,
-    next: !opts.backtestBusy && btNext ? btNext.toISOString() : null,
-  };
+  // Three backtest agents (DECISIONS/0046): one desk each, live while a pass runs.
+  const crew = opts.crew ?? [];
+  const oldLast = lastOf("Backtest agent");
+  const backtesters: DeskAgent[] = (crew.length ? crew : [{ agent: "strategies", name: "Strategy hunter", state: "idle", doing: "", since: "" }, { agent: "indicators", name: "Indicator tester", state: "idle", doing: "", since: "" }, { agent: "critic", name: "Critic", state: "idle", doing: "", since: "" }] as CrewMember[]).map((m) => {
+    const ev = lastOf(m.name) ?? (m.agent === "critic" ? null : oldLast);
+    const live = opts.backtestBusy && m.state !== "idle";
+    const job = m.agent === "critic" ? "Tries to break everything the other two approve" : m.agent === "indicators" ? "Replays your ROWJOW indicators on the coins your bots trade" : "Finds new strategies, tests them and re-checks the approved ones";
+    return {
+      key: `backtest-${m.agent}`, name: m.name, house: "Backtesting", kind: "code",
+      status: live ? (m.state === "working" ? "working" : "watching") : btOn ? "waiting" : "off",
+      doing: live ? m.doing : !btOn ? "Off: market data is switched off" : `${job}, every ${opts.backtestEveryHours} h${m.doing.startsWith("Done") ? `. Last time: ${m.doing.replace(/^Done: /, "")}` : ""}`,
+      last: ev ? { at: ev.at, text: ev.text } : btLast && m.agent !== "critic" ? { at: iso(btLast), text: "Finished a pass" } : null,
+      next: !opts.backtestBusy && btNext ? btNext.toISOString() : null,
+    };
+  });
   const open = await openPositions(db);
   const closed = await closedPositions(db, 30);
   const deskLast = lastOf("Paper desk");
@@ -124,7 +141,7 @@ export async function tradingDesk(db: Queryable, opts: { backtestBusy: boolean; 
           ORDER BY updated_at DESC LIMIT 1) t ON true
       WHERE a.status IN ('active','paused')
       ORDER BY a.role, a.display_name`)).rows;
-  const agents: DeskAgent[] = [lab, backtest, desk, ...hired.map((h): DeskAgent => {
+  const agents: DeskAgent[] = [lab, ...backtesters, desk, ...hired.map((h): DeskAgent => {
     const ev = activity.find((x) => x.agent === h.name);
     return {
       key: h.id, name: h.name, house: h.house, kind: "agent",

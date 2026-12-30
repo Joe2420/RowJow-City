@@ -53,3 +53,12 @@ describe("department offices", () => {
     expect(isTradingVillage("r", ds)).toBe(false);
   });
 });
+
+describe("backtest crew lines", () => {
+  it("says what the critic did", async () => {
+    const { describe: line } = await import("../src/town/sim.js");
+    const ev = (action: string, args: Record<string, unknown>) => ({ action, args_summary: args, actor_type: "system", actor_id: null, target_id: null, outcome: "succeeded" }) as never;
+    expect(line(ev("backtest.critic_review", { name: "Turtle", verdict: "broken" }), new Map())).toBe("The critic broke Turtle");
+    expect(line(ev("backtest.library_pass", { agent: "indicators", tested: 4 }), new Map())).toBe("The indicator tester finished a pass: 4 checked");
+  });
+});

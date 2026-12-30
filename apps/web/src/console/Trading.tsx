@@ -97,9 +97,9 @@ function Terminal() {
     <div className="term-grid">
       <aside className="term-watch" aria-label="Markets the agent tested">
         <header>
-          <h2>Backtest agent</h2>
-          <p className="term-dim">{list.everyHours ? `Tests the Lab's coins every ${list.everyHours}h` : "Automatic runs are off; runs when you ask"} on {list.agent.bars} candles, no model calls.</p>
-          <button className="term-btn primary" disabled={busy || !list.enabled} onClick={() => void runAgent()}>{busy ? "Testing…" : "Run the agent now"}</button>
+          <h2>Backtest agents</h2>
+          <p className="term-dim">The strategy hunter and the indicator tester work side by side; the critic tries to break what they approve. {list.everyHours ? `Every ${list.everyHours}h` : "Automatic runs are off; they run when you ask"}, on {list.agent.bars} candles, no model calls.</p>
+          <button className="term-btn primary" disabled={busy || !list.enabled} onClick={() => void runAgent()}>{busy ? "Testing…" : "Run the three agents now"}</button>
           {!list.enabled ? <p className="term-dim">Market data is off (PAPER=off).</p> : null}
         </header>
         <ul>
@@ -111,7 +111,7 @@ function Terminal() {
                   <span className="sym">{b.symbol}<small>{intervalLabel(b.interval_min)}</small></span>
                   {best ? <span className={`chip ${VERDICT[best.verdict].tone}`}>{VERDICT[best.verdict].label}</span> : null}
                   {best ? <span className="watch-line"><span>{best.name}</span><b className={tone(best.outOfSample.netR)}>{sgn(best.outOfSample.netR, 1)}R</b></span> : null}
-                  <span className="term-dim">{fmtTime(new Date(b.created_at).getTime())}{b.source === "owner" ? " · by you" : ""}</span>
+                  <span className="term-dim">{fmtTime(new Date(b.created_at).getTime())}{b.source === "owner" ? " · by you" : b.agent === "indicators" ? " · indicator tester" : b.agent === "strategies" ? " · strategy hunter" : ""}</span>
                 </button>
               </li>
             );

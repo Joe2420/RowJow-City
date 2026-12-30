@@ -86,26 +86,47 @@ describe("backtest agent", () => {
         indicators: ["30min ROWJOW · v9"], timeframe: "30m", session: null, account: null, source: "bot",
       })]);
     }
-    const r = await runBacktestAgent(ctx.db, prices, { stopFile, now: NOW + 60_000 });
+    calls.length = 0;
+    const pending = runBacktestAgent(ctx.db, prices, { stopFile, now: NOW + 60_000 });
+    // Only one pass at a time.
+    expect(await runBacktestAgent(ctx.db, prices, { stopFile, now: NOW + 60_000 })).toEqual({ ran: false, reason: "a pass is already running" });
+    const r = await pending;
     expect(r.ran).toBe(true);
     if (!r.ran) return;
+    // SOL 30m is used by the hunter and the indicator tester but downloaded once (4 pages of 1000 for 4000 candles);
+    // the critic only adds the older window before it.
+    const solPages = calls.filter((c) => c === "SOLUSDT:30").length;
+    expect([4, 8]).toContain(solPages);
     expect(r.failed).toEqual([]);
     expect(r.markets.filter((m) => m.role === "selection").map((b) => b.symbol)).toEqual(["SOLUSDT", "BTCUSDT"]);
     // Six new candidates (catalog first) plus your indicator got a decision.
-    expect(r.decisions.filter((d) => d.key.startsWith("joe:"))).toHaveLength(1);
-    expect(r.decisions.filter((d) => !d.key.startsWith("joe:")).length).toBe(6);
+    // Three agents: the strategy hunter and the indicator tester side by side, the critic on their approvals.
+    expect(r.decisions.filter((d) => d.agent === "indicators")).toHaveLength(1);
+    const hunted = r.decisions.filter((d) => d.agent === "strategies");
+    expect(hunted).toHaveLength(6);
+    const approvals = r.decisions.filter((d) => d.agent !== "critic" && d.after === "approved");
+    const reviews = r.decisions.filter((d) => d.agent === "critic");
+    expect(reviews.map((d) => d.key).sort()).toEqual(approvals.map((d) => d.key).sort());
+    expect(r.critic).toMatchObject({ reviewed: approvals.length });
+    for (const c of reviews) {
+      expect(c.before).toBe("approved");
+      expect(c.reason).toMatch(/critic (broke it|has a warning|could not break it)/i);
+      expect(c.after).toBe(/broke it/.test(c.reason) ? "rejected" : "approved");
+    }
 
     const list = (await get("/api/trading/backtests")).json();
     expect(list.batches.length).toBeGreaterThanOrEqual(2);
-    const sol = list.batches.find((b: { symbol: string; interval_min: number }) => b.symbol === "SOLUSDT" && b.interval_min === 30);
-    // 3 standard strategies + 6 library recipes + your indicator (it runs on SOL 30m, the same market).
-    expect(sol.runs).toHaveLength(10);
+    const sol = list.batches.find((b: { symbol: string; interval_min: number; agent: string }) => b.symbol === "SOLUSDT" && b.interval_min === 30 && b.agent === "strategies");
+    // 3 standard strategies + 6 library recipes; your indicator has its own batch on the same candles (downloaded once).
+    expect(sol.runs).toHaveLength(9);
+    const solInd = list.batches.find((b: { symbol: string; interval_min: number; agent: string }) => b.symbol === "SOLUSDT" && b.interval_min === 30 && b.agent === "indicators");
+    expect(solInd.runs).toHaveLength(1);
     expect(list.batches[0].candles).toBeUndefined();
 
     const one = (await get(`/api/trading/backtests/${sol.id}`)).json();
     expect(one.candles).toHaveLength(4000);
     expect(one.runs[0].equity).toHaveLength(4000);
-    const mine = one.runs.find((x: { strategy: string }) => x.strategy.startsWith("joe:"));
+    const mine = (await get(`/api/trading/backtests/${solInd.id}`)).json().runs.find((x: { strategy: string }) => x.strategy.startsWith("joe:"));
     expect(mine.reason).toMatch(/Copy found \d+ of 6 real bot entries/);
     expect(mine.equity).toHaveLength(4000);
     // Hidden helper lines are not stored.
@@ -121,6 +142,8 @@ describe("backtest agent", () => {
     // Your bots' real results on the same coins, side by side.
     expect(yours.evidence.real).toMatchObject({ trades: 6, netR: 6 });
     expect(lib.lastPass).not.toBeNull();
+    // The critic's word is the latest on everything it reviewed.
+    for (const c of reviews) expect(lib.strategies.find((x: { key: string }) => x.key === c.key).reason).toBe(c.reason);
 
     // A second pass re-tests what is undecided and adds new candidates, never repeating one.
     const r2 = await runBacktestAgent(ctx.db, prices, { stopFile, now: NOW + 120_000 });
@@ -172,9 +195,13 @@ describe("backtest agent", () => {
 
   it("shows the live desk: each agent's work beside one trade log", async () => {
     const d = (await get("/api/trading/desk")).json();
-    expect(d.agents.slice(0, 3).map((x: { name: string }) => x.name)).toEqual(["Trading Lab", "Backtest agent", "Paper desk"]);
-    const bt = d.agents.find((x: { key: string }) => x.key === "backtest");
-    expect(bt.last.text).toMatch(/^(Checked \d+ strategies|Tested )/);
+    expect(d.agents.slice(0, 5).map((x: { name: string }) => x.name)).toEqual(["Trading Lab", "Strategy hunter", "Indicator tester", "Critic", "Paper desk"]);
+    const hunter = d.agents.find((x: { key: string }) => x.key === "backtest-strategies");
+    expect(hunter.last.text).toMatch(/^(Checked \d+ strategies|Tested )/);
+    const tester = d.agents.find((x: { key: string }) => x.key === "backtest-indicators");
+    expect(tester.last.text).toMatch(/^Checked \d+ of your indicators/);
+    // Not running now: each says its job and how the last pass went.
+    expect(d.agents.find((x: { key: string }) => x.key === "backtest-critic").doing).toMatch(/Tries to break/);
     expect(d.activity.length).toBeGreaterThan(0);
     expect(d.activity.every((e: { agent: string; text: string }) => e.agent && e.text)).toBe(true);
     expect(Array.isArray(d.trades)).toBe(true);
@@ -209,6 +236,9 @@ describe("backtest agent", () => {
     expect(describeEvent("paper.close", "succeeded", { asset: "ETH", direction: "long", reason: "target", r: 2 }, null)).toEqual({ agent: "Paper desk", tone: "good", text: "Closed the paper long on ETH: target, +2.00R" });
     expect(describeEvent("paper.open", "refused", { asset: "SOL", direction: "short", problems: ["on the avoid list"] }, "Paper Trader")!.text).toBe("Idea on SOL short refused: on the avoid list");
     expect(describeEvent("backtest.library_pass", "succeeded", { tested: 20, markets: ["a", "b"], changes: ["x: testing -> approved", "y: testing -> rejected"], failed: [] }, null)!.text).toBe("Checked 20 strategies on 2 markets: 2 changed status, 1 approved");
+    expect(describeEvent("backtest.library_pass", "succeeded", { agent: "indicators", tested: 3, markets: ["a"], changes: [], failed: [] }, null)).toMatchObject({ agent: "Indicator tester", text: "Checked 3 of your indicators on 1 markets: 0 changed status" });
+    expect(describeEvent("backtest.critic_review", "succeeded", { name: "Turtle", verdict: "broken", after: "rejected", tests: ["Double costs: failed", "Luck: failed", "Older candles: passed"] }, null)).toEqual({ agent: "Critic", tone: "bad", text: "Broke Turtle: it failed double costs and luck, so it is rejected" });
+    expect(describeEvent("backtest.critic_review", "succeeded", { name: "Turtle", verdict: "survived", tests: [] }, null)!.text).toBe("Tried to break Turtle and could not: it stays approved");
     expect(describeEvent("task.transition", "succeeded", {}, null)).toBeNull();
   });
 

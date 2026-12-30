@@ -305,7 +305,7 @@ export interface BtRun extends BtRunSummary {
   trades: BtTrade[]; equity: number[]; overlays: Record<string, Array<number | null>>; tried: Array<{ params: Record<string, number>; netR: number; trades: number }>;
 }
 export interface BtBatchSummary {
-  id: string; created_at: string; source: "agent" | "owner"; symbol: string; interval_min: number; reason: string; family: string | null;
+  id: string; created_at: string; source: "agent" | "owner"; agent?: "backtester" | "strategies" | "indicators" | "critic" | null; symbol: string; interval_min: number; reason: string; family: string | null;
   from_t: string; to_t: string; bars: number; runs: BtRunSummary[];
 }
 export interface BtBatch extends Omit<BtBatchSummary, "runs"> { candles: Array<[number, number, number, number, number]>; runs: BtRun[] }
