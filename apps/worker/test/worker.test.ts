@@ -6,7 +6,7 @@ import { explain, workPass } from "../src/work.js";
 import { departmentPass, haltWait, lanePass, retryWait } from "../src/serve.js";
 import { patient } from "../src/patient.js";
 import { PAPER_BODY_HEADING, checkPaper } from "../src/paper-check.js";
-import { fitIdeas, pickByRules, rulesSummary, runPaper } from "../src/paper-trader.js";
+import { MIN_SETUP_TRADES, SKIP_REASON, fitIdeas, pickByRules, rulesSummary, runPaper } from "../src/paper-trader.js";
 import type { PaperBrief, PaperIdea } from "../src/town.js";
 
 /** A fake Town that records what the worker does; the model answers from a script. */
@@ -695,6 +695,31 @@ describe("paper trader", () => {
     expect((i.target - 100) / (100 - i.stop)).toBeCloseTo(2, 1);
     expect(i.thesis).toContain("Rule pick");
     expect(skipped.join(" ")).toContain("ETHUSDT: no clear trend");
+  });
+
+  it("skips setups backed by too few trades and lists each coin once", () => {
+    const s = (asset: string, indicators: string, trades: number, verdict = "testing", expectancy = 0.2) =>
+      ({ asset, indicators, verdict, trades, winRate: 0.6, expectancy, recentExpectancy: expectancy, unit: "R" });
+    const setups = [
+      s("JUPUSDT", "AI 15min", 1, "keep", 0.9),
+      s("BTCUSDT", "X 5min", 2, "keep", 0.8),
+      s("BTCUSDT", "ROWJOW 30min", 30, "keep", 0.3),
+      s("BTCUSDT", "AI 15min", 20, "testing", 0.2),
+      s("LTCUSDT", "A", 10),
+      s("LTCUSDT", "B", 12),
+    ] as PaperBrief["setups"];
+    const r = pickByRules(brief({
+      setups,
+      markets: [{ asset: "BTCUSDT", symbol: "BTCUSDT", price: 100, candles1h: drift(90, 100) }, { asset: "JUPUSDT", symbol: "JUPUSDT", price: 100, candles1h: drift(90, 100) }],
+    }));
+    expect(r.ideas.map((i) => i.asset)).toEqual(["BTCUSDT"]);
+    expect(r.ideas[0]).toMatchObject({ indicators: "ROWJOW 30min" });
+    expect(r.skipped).toContain(`JUPUSDT: only 1 trade(s) behind the setup; the desk needs at least ${MIN_SETUP_TRADES}.`);
+    const coins = r.skipped.map((x) => x.split(/[: ]/)[0]);
+    expect(new Set(coins).size).toBe(coins.length);
+    expect(coins.filter((c) => c === "LTCUSDT")).toHaveLength(1);
+    expect(coins).not.toContain("BTCUSDT");
+    expect(r.skipped.every((x) => SKIP_REASON.test(x))).toBe(true);
   });
 
   it("goes short in a falling market, skips losing patterns and stops that are too wide", () => {
