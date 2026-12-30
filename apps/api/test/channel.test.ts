@@ -463,3 +463,16 @@ describe("a caption with the step in it (30 Dec)", () => {
     expect((await writeTexts(writer(["Try it. What is yours?"]), "Top three", scenes)).caption).toBe("Try it. What is yours?");
   });
 });
+
+describe("titles that are labels (30 Dec, first try with the real model)", () => {
+  const scenes = [{ narration: "Tonight, write tomorrow's top three." }];
+  const labels = ["curiosity gap", "number list", "high stakes", "story", "surprising outcome"];
+  const post = (titles: string[], pick = 0) => ({ titles, pick, caption: "Tonight, write your top three. What is first?", hashtags: ["planning"] });
+  it("never posts the name of a kind as the title", () => {
+    expect(checkedTexts(post(labels, 1), "Top three", scenes)).toBeNull();
+    expect(checkedTexts(post([...labels, "The list that saves your morning"], 1), "Top three", scenes)?.title).toBe("The list that saves your morning");
+  });
+  it("lets real titles with such words pass", () => {
+    for (const t of ["The story your desk tells", "Your list is too long"]) expect(checkedTexts(post([t]), "Top three", scenes)?.title).toBe(t);
+  });
+});
