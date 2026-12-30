@@ -12,6 +12,7 @@ import { useTown } from "./store";
 // The 3D town is loaded only after login, so the login page stays tiny.
 const Town = lazy(() => import("./town/Town").then((m) => ({ default: m.Town })));
 // The trading screen (charts) loads only when opened.
+const OfficeOverlay = lazy(() => import("./console/OfficeOverlay").then((m) => ({ default: m.OfficeOverlay })));
 const Trading = lazy(() => import("./console/Trading").then((m) => ({ default: m.Trading })));
 
 function hasWebGL(): boolean {
@@ -64,6 +65,7 @@ export function App() {
         {view === "town" ? (
           <div className="town">
             <Suspense fallback={<p className="muted center">Building the town…</p>}><Town /></Suspense>
+            <Suspense fallback={null}><OfficeOverlay /></Suspense>
           </div>
         ) : view === "settings" ? <Settings /> : view === "knowledge" ? <Knowledge /> : view === "trading" ? (
           <Suspense fallback={<p className="muted center">Opening the trading screen…</p>}><Trading /></Suspense>

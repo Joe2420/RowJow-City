@@ -6,7 +6,6 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { api, type BtBatch, type BtList, type BtRun, type BtStats, type BtVerdict, type LibStatus, type LibStrategy, type LibraryView, type TradingDesk, type DeskTrade, type VillageBoard } from "../api";
 import { useTown } from "../store";
 import { activity, equityCurve, fmtPrice, intervalLabel, relTime, replayAt, runGroup, type Candle } from "./replay";
-import { TradingFloorView } from "./TradingFloor";
 import "./trading.css";
 
 /**
@@ -42,18 +41,17 @@ const toTime = (ms: number) => (Math.floor(ms / 1000) + shift()) as UTCTimestamp
 const fmtTime = (ms: number) => new Date(ms).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
 export function Trading() {
-  const [tab, setTab] = useState<"floor" | "desk" | "terminal" | "library" | "village">("floor");
+  const [tab, setTab] = useState<"desk" | "terminal" | "library" | "village">("desk");
   return (
     <div className="term">
       <div className="term-tabs" role="tablist" aria-label="Trading village">
-        <button role="tab" aria-selected={tab === "floor"} onClick={() => setTab("floor")}>Trading floor</button>
         <button role="tab" aria-selected={tab === "desk"} onClick={() => setTab("desk")}>Live desk</button>
         <button role="tab" aria-selected={tab === "terminal"} onClick={() => setTab("terminal")}>Backtest terminal</button>
         <button role="tab" aria-selected={tab === "library"} onClick={() => setTab("library")}>Strategy library</button>
         <button role="tab" aria-selected={tab === "village"} onClick={() => setTab("village")}>Village board</button>
-        <span className="term-sim">{tab === "desk" || tab === "floor" ? "READ ONLY · your bots trade in your app · the Town places no orders" : "SIMULATED · public candles · no broker, no orders"}</span>
+        <span className="term-sim">{tab === "desk" ? "READ ONLY · your bots trade in your app · the Town places no orders" : "SIMULATED · public candles · no broker, no orders"}</span>
       </div>
-      {tab === "floor" ? <TradingFloorView /> : tab === "desk" ? <LiveDesk /> : tab === "terminal" ? <Terminal /> : tab === "library" ? <Library /> : <VillageBoardView />}
+      {tab === "desk" ? <LiveDesk /> : tab === "terminal" ? <Terminal /> : tab === "library" ? <Library /> : <VillageBoardView />}
     </div>
   );
 }

@@ -29,6 +29,9 @@ interface State {
   logout(): Promise<void>;
   refresh(r: Resource[]): Promise<void>;
   select(s: Selection): void;
+  /** The department whose walk-in office is open over the town, if any. */
+  office: string | null;
+  openOffice(id: string | null): void;
   /** Return to the previous details window, if any. */
   back(): void;
   setError(e: string | null): void;
@@ -65,6 +68,7 @@ export const useTown = create<State>((set, get) => ({
   events: [],
   live: false,
   selection: null,
+  office: null,
   trail: [],
   error: null,
   pulses: {},
@@ -136,5 +140,6 @@ export const useTown = create<State>((set, get) => ({
     return { selection, trail };
   }),
   back: () => set((s) => (s.trail.length ? { selection: s.trail[s.trail.length - 1]!, trail: s.trail.slice(0, -1) } : { selection: null, trail: [] })),
+  openOffice: (office) => set({ office }),
   setError: (error) => set({ error }),
 }));

@@ -72,6 +72,7 @@ const els = new Map<string, HTMLElement>();
 
 export function LabelLayer({ specs }: { specs: LabelSpec[] }) {
   const select = useTown((s) => s.select);
+  const openOffice = useTown((s) => s.openOffice);
   return (
     <div className="label-layer">
       {specs.map((l) => (
@@ -80,7 +81,7 @@ export function LabelLayer({ specs }: { specs: LabelSpec[] }) {
           ref={(el) => { if (el) els.set(l.id, el); else els.delete(l.id); }}
           className="town-label"
           style={{ background: l.color }}
-          onClick={() => select(l.select)}
+          onClick={() => (l.select && l.select.kind === "department" ? openOffice(l.select.id) : select(l.select))}
         >
           {l.text}
           {l.sub ? <small>{l.sub}</small> : null}
