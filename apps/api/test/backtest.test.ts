@@ -4,7 +4,7 @@ import type { Playbook } from "@rowjow/trading-lab";
 import { fetchBars, pickTargets, runBacktestAgent } from "../src/backtest.js";
 import { BybitPrices } from "../src/paper/prices.js";
 import { judgeIndicator } from "../src/strategy-library.js";
-import { describeEvent } from "../src/trading-desk.js";
+import { describeEvent, pickTradeOfDay } from "../src/trading-desk.js";
 import type { Candle } from "../src/paper/engine.js";
 import type { PriceSource } from "../src/paper/prices.js";
 import { login, setup, type TestCtx } from "./helpers.js";
@@ -180,6 +180,29 @@ describe("backtest agent", () => {
     expect(Array.isArray(d.trades)).toBe(true);
     for (let i = 1; i < d.trades.length; i++) expect(d.trades[i - 1].at >= d.trades[i].at).toBe(true);
     expect((await ctx.app.inject({ method: "GET", url: "/api/trading/desk" })).statusCode).toBe(401);
+  });
+
+  it("shows the trading floor: ticker, trade of the day, paper account and news", async () => {
+    const f = (await get("/api/trading/floor")).json();
+    expect(f.agents.length).toBeGreaterThanOrEqual(3);
+    expect(f.ticker.length).toBeGreaterThan(0);
+    expect(f.ticker[0]).toEqual(expect.objectContaining({ symbol: expect.any(String), last: expect.any(Number), changePct: expect.any(Number) }));
+    expect(f.paperAccount).toEqual(expect.objectContaining({ startUsd: 10000 }));
+    expect(Array.isArray(f.news)).toBe(true);
+    expect((await ctx.app.inject({ method: "GET", url: "/api/trading/floor" })).statusCode).toBe(401);
+  });
+
+  it("picks the trade of the day from the Lab's best setup, with a plan 2R away", () => {
+    const setups = [
+      { asset: "SOLUSDT", indicators: "A", expectancy: 0.4, trades: 30, winRate: 0.5, verdict: "testing", unit: "R" },
+      { asset: "ETHUSDT", indicators: "B", expectancy: 0.2, trades: 40, winRate: 0.45, verdict: "keep", unit: "R" },
+      { asset: "BTCUSDT", indicators: "C", expectancy: 2, trades: 3, winRate: 1, verdict: "keep", unit: "R" },
+    ];
+    const candles = [...Array(30).keys()].map((i) => [i * 900_000, 100, 101, 99, 100] as [number, number, number, number, number]);
+    const t = pickTradeOfDay(setups, new Map([["ETHUSDT|B", "short"]]), new Map([["ETH", { candles, intervalMin: 15 }]]));
+    expect(t).toMatchObject({ asset: "ETHUSDT", direction: "short", verdict: "keep" });
+    expect(t!.plan).toEqual({ entry: 100, stop: 103, target: 94, from: "last 15m close" });
+    expect(pickTradeOfDay([], new Map(), new Map())).toBeNull();
   });
 
   it("writes plain lines for the activity feed", () => {

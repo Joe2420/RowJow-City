@@ -147,3 +147,92 @@ export async function tradingDesk(db: Queryable, opts: { backtestBusy: boolean; 
 
   return { agents, activity: activity.slice(0, 40), trades, generatedAt: new Date(now).toISOString() };
 }
+
+/* ---------------- The walk-in trading floor (joe, 30 Dec 2026) ---------------- */
+
+export interface FloorTicker { symbol: string; intervalMin: number; last: number; changePct: number; at: string }
+export interface TradeOfDay {
+  asset: string; direction: "long" | "short"; indicators: string;
+  /** How the Lab scores this setup on your bots' trades. */
+  expectancy: number; trades: number; winRate: number; verdict: string;
+  /** A plan to look at, never an order: entry at the last close, stop 1.5 ATR away, target 2R. */
+  plan: { entry: number; stop: number; target: number; from: string } | null;
+}
+export interface TradingFloor extends TradingDesk {
+  ticker: FloorTicker[];
+  tradeOfDay: TradeOfDay | null;
+  paperAccount: { startUsd: number; totalUsd: number; closed: number; totalR: number };
+  news: DeskEvent[];
+}
+
+const PAPER_START_USD = 10_000;
+const round = (x: number, d: number) => { const k = 10 ** d; return Math.round(x * k) / k; };
+const decimals = (p: number) => (p >= 1000 ? 1 : p >= 10 ? 2 : p >= 1 ? 3 : 5);
+const baseOf = (s: string) => s.toUpperCase().replace(/(USDT|USDC|USD|PERP)$/, "");
+
+type Candle = [number, number, number, number, number];
+/** Average true range over the last n candles. */
+export function lastAtr(c: readonly Candle[], n = 14): number {
+  if (c.length < 2) return 0;
+  const from = Math.max(1, c.length - n);
+  let sum = 0;
+  for (let i = from; i < c.length; i++) {
+    const [, , h, l] = c[i]!; const pc = c[i - 1]![4];
+    sum += Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc));
+  }
+  return sum / (c.length - from);
+}
+
+/** The Lab's best setup, with a plan drawn from the latest candles of that coin when the backtest agent has them. */
+export function pickTradeOfDay(setups: ReadonlyArray<{ asset: string; indicators: string; expectancy: number; trades: number; winRate: number; verdict: string; unit: string }>, directions: Map<string, "long" | "short">, candles: Map<string, { candles: Candle[]; intervalMin: number }>): TradeOfDay | null {
+  const best = setups.filter((s) => s.unit === "R" && s.expectancy > 0 && s.trades >= 10)
+    .sort((a, b) => (a.verdict === "keep" ? 0 : 1) - (b.verdict === "keep" ? 0 : 1) || b.expectancy - a.expectancy)[0];
+  if (!best) return null;
+  const direction = directions.get(`${best.asset}|${best.indicators}`) ?? "long";
+  const mk = candles.get(baseOf(best.asset));
+  let plan: TradeOfDay["plan"] = null;
+  if (mk && mk.candles.length > 15) {
+    const last = mk.candles.at(-1)![4];
+    const a = lastAtr(mk.candles);
+    if (a > 0) {
+      const d = decimals(last), sign = direction === "long" ? 1 : -1;
+      plan = { entry: round(last, d), stop: round(last - sign * 1.5 * a, d), target: round(last + sign * 3 * a, d), from: `last ${mk.intervalMin}m close` };
+    }
+  }
+  return { asset: best.asset, direction, indicators: best.indicators, expectancy: best.expectancy, trades: best.trades, winRate: best.winRate, verdict: best.verdict, plan };
+}
+
+export async function tradingFloor(db: Queryable, opts: Parameters<typeof tradingDesk>[1]): Promise<TradingFloor> {
+  const desk = await tradingDesk(db, opts);
+  const latest = (await db.query<{ symbol: string; interval_min: number; created_at: Date; candles: Candle[] }>(
+    `SELECT DISTINCT ON (symbol) symbol, interval_min, created_at, candles FROM backtest_batches ORDER BY symbol, created_at DESC LIMIT 16`)).rows;
+  const ticker: FloorTicker[] = latest.flatMap((b) => {
+    const c = Array.isArray(b.candles) ? b.candles : [];
+    if (c.length < 2) return [];
+    const last = c.at(-1)!;
+    const dayAgo = c.find((x) => x[0] >= last[0] - 86_400_000) ?? c[0]!;
+    return [{ symbol: b.symbol, intervalMin: b.interval_min, last: round(last[4], decimals(last[4])), changePct: round(((last[4] - dayAgo[4]) / dayAgo[4]) * 100, 2), at: iso(new Date(last[0])) }];
+  });
+  const candles = new Map(latest.map((b) => [baseOf(b.symbol), { candles: Array.isArray(b.candles) ? b.candles : [], intervalMin: b.interval_min }]));
+
+  const pb = (await db.query<{ playbook: { keep?: unknown[]; testing?: unknown[] } }>("SELECT playbook FROM trading_lab_playbooks ORDER BY id DESC LIMIT 1")).rows[0]?.playbook;
+  const setups = ([...(pb?.keep ?? []), ...(pb?.testing ?? [])] as Array<{ asset: string; indicators: string; expectancy: number; trades: number; winRate: number; verdict: string; unit: string }>)
+    .filter((s) => s && typeof s.asset === "string" && typeof s.expectancy === "number");
+  // Which way the bots mostly trade each setup.
+  const dirRows = (await db.query<{ k: string; dir: "long" | "short" }>(
+    `SELECT k, dir FROM (SELECT (trade->>'asset') || '|' || coalesce(trade->'indicators'->>0, '') AS k, trade->>'direction' AS dir, count(*) AS n,
+            row_number() OVER (PARTITION BY (trade->>'asset') || '|' || coalesce(trade->'indicators'->>0, '') ORDER BY count(*) DESC) AS rn
+       FROM trading_lab_trades WHERE trade->>'direction' IN ('long','short') GROUP BY 1, 2) x WHERE rn = 1`)).rows;
+  const tradeOfDay = pickTradeOfDay(setups, new Map(dirRows.map((r) => [r.k, r.dir])), candles);
+
+  const paper = (await db.query<{ n: string; usd: string | null; r: string | null }>("SELECT count(*) AS n, sum(pnl_usd) AS usd, sum(r) AS r FROM paper_closes")).rows[0]!;
+  const paperAccount = { startUsd: PAPER_START_USD, totalUsd: round(PAPER_START_USD + Number(paper.usd ?? 0), 2), closed: Number(paper.n), totalR: round(Number(paper.r ?? 0), 2) };
+
+  // The news wall: what the markets are doing (from the backtest agent's candles) and the village's big moves.
+  const moves: DeskEvent[] = ticker.filter((t) => Math.abs(t.changePct) >= 1).sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct)).slice(0, 4)
+    .map((t) => ({ at: t.at, agent: "Market Intel", tone: t.changePct > 0 ? "good" as const : "bad" as const, text: `${baseOf(t.symbol)} ${t.changePct > 0 ? "up" : "down"} ${Math.abs(t.changePct).toFixed(1)}% over the last day, now ${t.last}` }));
+  const big = desk.activity.filter((e) => e.tone !== "info" || /approved|rebuilt/i.test(e.text)).slice(0, 6);
+  const news = [...moves, ...big].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8);
+
+  return { ...desk, ticker, tradeOfDay, paperAccount, news };
+}

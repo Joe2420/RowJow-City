@@ -30,3 +30,7 @@ joe asked to "make the backtest agent use an interface where I can see what he t
 ## Live desk (30 Dec 2026)
 
 joe asked for one screen that shows what each agent is doing next to the trade log. The Trading screen now opens on a "Live desk" tab with three columns: the village's agents (the Trading Lab, the backtest agent and the paper desk, which run on timers, plus any hired agents in Trading OS and its houses with the task they are on), one trade log (your bots' trades from the Lab and the paper desk's simulated ones, newest first), and an activity feed written from the audit log. It is read only (GET /api/trading/desk) and adds no tables.
+
+## Trading floor (30 Dec 2026)
+
+joe liked a walk-in trading office (an Instagram post, layout only) and asked for it "to make it a little more interactive". The Trading screen now opens on a "Trading floor" tab: a pixel room where each village agent sits at a desk with a speech bubble saying what it is doing (from the live desk), screens that glow while it works, a price ticker from the backtest agent's latest candles, a "Trade of the Day" whiteboard (the Lab's best setup that made money over at least 10 of joe's bots' trades, with entry at the last close, stop 1.5 ATR, target 2R: an idea to look at, never an order), the paper account total and a news wall (big moves in the watched markets plus the village's big moments). You walk with the arrow keys or WASD or by clicking, and press E or click to look at a desk, the whiteboard or the news wall. Read only: GET /api/trading/floor, no tables.
