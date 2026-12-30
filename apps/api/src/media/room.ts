@@ -17,10 +17,12 @@ const ANGLES_SCHEMA = {
     best: { type: "integer", minimum: 0 },
   },
 };
+/** What the script editor scores. "useful" since 30 Dec 2026: TikTok gave Tomorrow's Top Three 226 extra views because people found it helpful (joe: "we should make use of that"). */
+const CRAFT = ["hook", "tension", "specific", "spoken", "payoff", "useful", "true", "logic"];
 const CRITIQUE_SCHEMA = {
   type: "object", required: ["scores", "fixes"],
   properties: {
-    scores: { type: "object", required: ["hook", "tension", "specific", "spoken", "payoff", "true", "logic"], properties: Object.fromEntries(["hook", "tension", "specific", "spoken", "payoff", "true", "logic"].map((k) => [k, { type: "integer", minimum: 1, maximum: 10 }])) },
+    scores: { type: "object", required: [...CRAFT], properties: Object.fromEntries(CRAFT.map((k) => [k, { type: "integer", minimum: 1, maximum: 10 }])) },
     fixes: { type: "array", maxItems: 6, items: { type: "string" } },
   },
 };
@@ -33,7 +35,7 @@ export const ANGLES_PROMPT = `You are the head writer of a hit animated short-vi
 Then give "best": the index of the strongest angle. Return JSON only.`;
 
 export const CRITIQUE_PROMPT = `You are a ruthless script editor for viral vertical shorts. Score the draft 1-10 on each:
-hook (would a scrolling stranger stop in the first 2 seconds), tension (does each scene pull into the next), specific (vivid concrete pictures, no generic lines), spoken (sounds natural said out loud, varied rhythm, nothing a voice would stumble on), payoff (satisfying end that calls back to the hook; an end that repeats an earlier line, or asks viewers to comment a word that is not in the hook, is a 3 at most), true (nothing made up or exaggerated; any number, amount of time, study, brain part, brain chemical or fact that the topic and notes do not give makes this a 1), logic (every line is literally true to life and fits the lines before it; a line that contradicts another, like a phone clock that shows the wrong time, or a claim nobody could check, makes this a 3 at most).
+hook (would a scrolling stranger stop in the first 2 seconds), tension (does each scene pull into the next), specific (vivid concrete pictures, no generic lines), spoken (sounds natural said out loud, varied rhythm, nothing a voice would stumble on), payoff (satisfying end that calls back to the hook; an end that repeats an earlier line, or asks viewers to comment a word that is not in the hook, is a 3 at most), useful (the viewer leaves with one exact step to do today: what, where and when; vague advice like "use your phone less", or no step at all, is a 3 at most), true (nothing made up or exaggerated; any number, amount of time, study, brain part, brain chemical or fact that the topic and notes do not give makes this a 1), logic (every line is literally true to life and fits the lines before it; a line that contradicts another, like a phone clock that shows the wrong time, or a claim nobody could check, makes this a 3 at most).
 A 7 is average; only give 9-10 to work you would put on a top channel. Then list up to 6 concrete fixes, each naming the exact line and what to write instead; never put a number in a fix that the topic and notes do not give. Return JSON only.`;
 
 async function askJson<T>(baseUrl: string, model: string, system: string, user: string, schema: object, f: typeof fetch): Promise<T> {

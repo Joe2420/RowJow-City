@@ -450,3 +450,16 @@ describe("ten titles, the strongest kept (30 Dec)", () => {
     expect(checkedTexts({ title: "Why your eyes burn at four", caption: "Look up once. When did you last?", hashtags: ["eyes"] }, "Rest your eyes", scenes)?.title).toBe("Why your eyes burn at four");
   });
 });
+
+describe("a caption with the step in it (30 Dec)", () => {
+  const scenes = [{ narration: "Tonight, write down three things for tomorrow." }];
+  const post = (caption: string) => ({ title: "Write this down tonight", caption, hashtags: ["planning"] });
+  const writer = (captions: string[]): ChannelWriter => { let i = 0; return { enabled: true, topics: async () => null, texts: async () => post(captions[Math.min(i++, captions.length - 1)]!) }; };
+  const long = "Tonight, write down three things for tomorrow. What is your first one?";
+  it("asks again when the caption is too short to help", async () => {
+    expect((await writeTexts(writer(["Try it. What is yours?", long]), "Top three", scenes)).caption).toBe(long);
+  });
+  it("keeps a fair short caption when nothing longer comes", async () => {
+    expect((await writeTexts(writer(["Try it. What is yours?"]), "Top three", scenes)).caption).toBe("Try it. What is yours?");
+  });
+});
