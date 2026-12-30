@@ -135,7 +135,7 @@ describe("picture check answers that are cut off or empty (28 Dec practice: 4 of
   it("reads JSON from a fence or with words around it, and says why an answer could not be read", async () => {
     const { readJson } = await import("../src/media/director.js");
     expect(readJson<{ a: number }>('```json\n{"a": 1}\n```')).toEqual({ a: 1 });
-    expect(() => readJson("")).toThrow("empty answer");
+    expect(() => readJson("")).toThrow("Empty answer");
     expect(() => readJson('{"seen": "a dino', "length")).toThrow("cut off after 16 characters (stopped: length)");
   });
   it("asks again with a little freedom and more room, so the same broken answer does not come back", async () => {
@@ -155,5 +155,22 @@ describe("picture check answers that are cut off or empty (28 Dec practice: 4 of
     expect(r.score).toBeGreaterThan(0);
     expect(asked.slice(0, 3).map((o) => o.temperature)).toEqual([0, 0.3, 0.3]);
     expect(asked[1]!.num_predict).toBe(2048);
+  });
+});
+
+describe("the last try goes without the schema (29 Dec: empty answers on every try)", () => {
+  it("drops format on the third try only", async () => {
+    const formats: boolean[] = [];
+    let n = 0;
+    const judge = ollamaJudge("http://o", "see", (async (_u: string | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      const m = body.messages[0] as { content: string; images?: string[] };
+      if (m.images && !m.content.includes("Write exactly any text")) { formats.push("format" in body); if (n++ < 2) return Response.json({ message: { content: "" } }); }
+      const o = m.images ? (m.content.includes("Write exactly any text") ? { written: "" } : { seen: "raptor", character: "raptor", objects: "phone", action: "stares", anatomy: "clean", text: "none", lower_third: "calm" })
+        : m.content.startsWith("The brief") ? { key_objects: ["phone"] } : { found: ["phone"], line_match: 5, star: "on_model" };
+      return Response.json({ message: { content: "Here it is: " + JSON.stringify(o) } });
+    }) as typeof fetch, "think", 0);
+    expect((await judge.score(Buffer.from([1]), "line", "brief", "Rex")).score).toBeGreaterThan(0);
+    expect(formats.slice(0, 3)).toEqual([true, true, false]);
   });
 });
