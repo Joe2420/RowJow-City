@@ -1,6 +1,6 @@
 # 0044 Blocked work holds up nothing else
 
-Date: 29 Dec 2026. Status: proposed. Changes part of 0031 and 0038.
+Date: 29 Dec 2026. Status: accepted, merged 29 Dec 2026 (PR 87). Changes part of 0031 and 0038.
 
 ## Context
 

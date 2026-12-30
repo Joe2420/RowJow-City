@@ -16,7 +16,11 @@ Last updated: 29 Dec 2026.
 | 9. Hardening and scale | In progress | Security review, load test, restore test, failure drills. |
 | Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8, PR 9: bots' demo trades as paper results and evidence) | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
 
-## Blocked work holds up nothing else (in review)
+## The Engineer's first paper desk change (in review)
+
+Written by the Town's Engineer and accepted by its Auditor on 29 Dec: the paper desk skips setups with fewer than 5 trades behind them and gives each coin one reason for being skipped. Improvement tasks now get the whole review notes of the work that was sent back, not the first 600 characters. No migration.
+
+## Blocked work holds up nothing else (merged 29 Dec, PR 87)
 
 A blocked task no longer keeps its department waiting, and in the last three days of a month the Town may use what is left of that month's cap. No migration. See [DECISIONS/0044](DECISIONS/0044-blocked-work-holds-up-nothing.md).
 
