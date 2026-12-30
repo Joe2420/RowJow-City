@@ -61,7 +61,23 @@ def scene(w,spp):
     if not os.environ.get('CAL'):
         at=t.nodes.new('ShaderNodeAttribute'); at.attribute_name='rest'; sx=t.nodes.new('ShaderNodeSeparateXYZ'); t.links.new(at.outputs['Vector'],sx.inputs[0]); cx=t.nodes.new('ShaderNodeCombineXYZ')
         for k,(q,lo,hi) in enumerate(((0,X0,X1),(2,Z0,Z1))): mr=t.nodes.new('ShaderNodeMapRange'); mr.clamp=False; mr.inputs[1].default_value=lo; mr.inputs[2].default_value=hi; t.links.new(sx.outputs[q],mr.inputs[0]); t.links.new(mr.outputs[0],cx.inputs[k])
-        im=t.nodes.new('ShaderNodeTexImage'); im.image=bpy.data.images.load('/root/hd/alb5.hdr'); im.image.colorspace_settings.name='Non-Color'; im.extension='EXTEND'; im.interpolation='Cubic'; t.links.new(cx.outputs[0],im.inputs[0]); dk=t.nodes.new('ShaderNodeVectorMath'); dk.operation='MINIMUM'; t.links.new(im.outputs[0],dk.inputs[0]); cl=float(os.environ.get('ALB','.11')); dk.inputs[1].default_value=(cl*1.04,cl,cl*.93); t.links.new(dk.outputs[0],b.inputs['Base Color']); ex=t.nodes.new('ShaderNodeTexImage'); ex.image=bpy.data.images.load('/root/hd/add5.hdr'); ex.image.colorspace_settings.name='Non-Color'; ex.extension='EXTEND'; t.links.new(cx.outputs[0],ex.inputs[0]); t.links.new(ex.outputs[0],b.inputs['Emission Color']); gn=t.nodes.new('ShaderNodeNewGeometry'); sn=t.nodes.new('ShaderNodeSeparateXYZ'); t.links.new(gn.outputs['True Normal'],sn.inputs[0]); fm_=t.nodes.new('ShaderNodeMapRange'); fm_.inputs[1].default_value=-.97; fm_.inputs[2].default_value=.1; fm_.inputs[3].default_value=1.; fm_.inputs[4].default_value=.22; t.links.new(sn.outputs[1],fm_.inputs[0]); t.links.new(fm_.outputs[0],b.inputs['Emission Strength'])   # no real wall is whiter than this; the rest of the photo's brightness is kept as it is
+        im=t.nodes.new('ShaderNodeTexImage'); im.image=bpy.data.images.load('/root/hd/alb5.hdr'); im.image.colorspace_settings.name='Non-Color'; im.extension='EXTEND'; im.interpolation='Cubic'; t.links.new(cx.outputs[0],im.inputs[0]); dk=t.nodes.new('ShaderNodeVectorMath'); dk.operation='MINIMUM'; t.links.new(im.outputs[0],dk.inputs[0]); cl=float(os.environ.get('ALB','.11')); dk.inputs[1].default_value=(cl*1.04,cl,cl*.93); t.links.new(dk.outputs[0],b.inputs['Base Color']); ex=t.nodes.new('ShaderNodeTexImage'); ex.image=bpy.data.images.load('/root/hd/add5.hdr'); ex.image.colorspace_settings.name='Non-Color'; ex.extension='EXTEND'; t.links.new(cx.outputs[0],ex.inputs[0]); t.links.new(ex.outputs[0],b.inputs['Emission Color']); gn=t.nodes.new('ShaderNodeNewGeometry'); sn=t.nodes.new('ShaderNodeSeparateXYZ'); t.links.new(gn.outputs['True Normal'],sn.inputs[0]); fm_=t.nodes.new('ShaderNodeMapRange'); fm_.inputs[1].default_value=-.97; fm_.inputs[2].default_value=.1; fm_.inputs[3].default_value=1.; fm_.inputs[4].default_value=.22; t.links.new(sn.outputs[1],fm_.inputs[0]); t.links.new(fm_.outputs[0],b.inputs['Emission Strength'])
+        at_=t.nodes.new('ShaderNodeAttribute'); at_.attribute_name='rest'; hs=[]   # old paint close up: stains, pits, grit. Average 1, so a stone keeps the brightness it had in the wall
+        for sc_,dt_,rg_ in((7.,6.,.6),(60.,8.,.75)):
+            n_=t.nodes.new('ShaderNodeTexNoise'); n_.inputs['Scale'].default_value=sc_; n_.inputs['Detail'].default_value=dt_; n_.inputs['Roughness'].default_value=rg_; t.links.new(at_.outputs['Vector'],n_.inputs['Vector']); hs.append(n_)
+        def mth(op,x,y,z=None):
+            q=t.nodes.new('ShaderNodeMath'); q.operation=op
+            for i_,v_ in enumerate((x,y,z)):
+                if v_ is None: continue
+                if isinstance(v_,(int,float)): q.inputs[i_].default_value=v_
+                else: t.links.new(v_,q.inputs[i_])
+            return q.outputs[0]
+        pit=mth('MULTIPLY',mth('MAXIMUM',mth('SUBTRACT',.40,hs[1].outputs[0]),0.),-4.5)
+        k_=mth('ADD',mth('ADD',mth('MULTIPLY_ADD',hs[0].outputs[0],1.5,-.75),mth('MULTIPLY_ADD',hs[1].outputs[0],1.1,-.55)),mth('ADD',1.06,pit)); k_=mth('MAXIMUM',k_,.25)
+        def mul(src,dst):
+            q=t.nodes.new('ShaderNodeVectorMath'); q.operation='SCALE'; t.links.new(src,q.inputs[0]); t.links.new(k_,q.inputs['Scale']); t.links.new(q.outputs[0],dst)
+        mul(dk.outputs[0],b.inputs['Base Color']); mul(ex.outputs[0],b.inputs['Emission Color'])
+        bp=t.nodes.new('ShaderNodeBump'); bp.inputs['Strength'].default_value=.6; bp.inputs['Distance'].default_value=.006; t.links.new(hs[1].outputs[0],bp.inputs['Height']); t.links.new(bp.outputs[0],b.inputs['Normal'])   # no real wall is whiter than this; the rest of the photo's brightness is kept as it is
     CE=[]; RIM=[]; bk=diff('back',(.27,.26,.24))
     CC,_=frac3.cells(PSEED,X0,X1,TH,Z1-Z0); vf=np.abs(PO[-1,:,:3]-PO[0,:,:3]).max(1)>.002
     for i,p in enumerate(PIE):

@@ -16,7 +16,7 @@ FL=W/2/np.tan(np.radians(CAM[4])/2); RC=surfmv.rot(CAM[1],CAM[2],CAM[3]); yy_,xx
 def stones(f,j):
     """every stone moves as one rigid block: exact place of each of its points in the other frame"""
     i=D[f]['i'].astype(int); m=(i>0)&(i<=NP)&(D[f]['al']>.98); n=len(PO)-1; k=i[m]-1; A,B_=PO[min(f,n)][k],PO[min(j,n)][k]; P=CAM[0]+RAY[m]*D[f]['z'][m][:,None]; l=np.einsum('nji,nj->ni',Rm(A[:,3:]),P-A[:,:3]); Q=np.einsum('nij,nj->ni',Rm(B_[:,3:]),l)+B_[:,:3]; q=(Q-CAM[0])@RC; mx=xx_.copy(); my=yy_.copy(); mx[m]=W/2+FL*q[:,0]/-q[:,2]-.5; my[m]=H/2+FL*q[:,1]/q[:,2]-.5; ez=np.zeros((H,W),np.float32); ez[m]=-q[:,2]
-    v=np.hypot(mx-xx_,my-yy_)/max(1,abs(j-f)); w=lambda x,o:cv2.remap(x,mx,my,o); ok=m&(w(D[j]['i'].astype(np.float32),0)==i)&(np.abs(w(D[j]['z'],0)-ez)<.04)&(w(D[j]['al'],1)>.98); return w(D[j]['rob'],1),ok*np.clip(2-v/6,0,1)   # fast ones are blurred by their own movement, leave those
+    v=np.hypot(mx-xx_,my-yy_)/max(1,abs(j-f)); w=lambda x,o:cv2.remap(x,mx,my,o); ok=m&(w(D[j]['i'].astype(np.float32),0)==i)&(np.abs(w(D[j]['z'],0)-ez)<.04)&(w(D[j]['al'],1)>.98); e=cv2.GaussianBlur(cv2.erode(ok.astype(np.uint8),np.ones((5,5),np.uint8)).astype(np.float32),(0,0),1.5)*ok; return w(D[j]['rob'],1),e*np.clip(2-v/5,0,1)   # fast ones are blurred by their own movement, leave those
 def steady(f):
     a=get(f); L=lambda x:np.log(x+.004); c=L(a['rob']); S=c.copy(); w=np.ones((H,W,1),np.float32); bl=lambda x:cv2.GaussianBlur(x,(0,0),2.5); sh=a['sh']*2; sw=2.
     for j in range(f-N,f+N+1):

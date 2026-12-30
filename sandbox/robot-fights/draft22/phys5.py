@@ -17,17 +17,15 @@ def joint(a,b,p,thr,kind='FIXED'):
     e=bpy.data.objects.new('j',None); e.location=p; coll.objects.link(e); cc.objects.link(e); c=e.rigid_body_constraint; c.type=kind; c.object1=a; c.object2=b; c.disable_collisions=(kind=='FIXED'); c.use_breaking=True; c.breaking_threshold=thr; return e
 body('floor',boxv(60,60,1),BF,(0,0,-1),'PASSIVE','BOX',fr=.9); body('kerb',boxv(18,1.35,.1),BF,(14.4,15.95,.1),'PASSIVE','BOX',fr=.9); body('sill',boxv(3.2,.2,.15),BF,(-.17,17.42,.15),'PASSIVE','BOX',fr=.9)
 for x in(-3.35,3.0): body('colm',boxv(.25,.3,2.5),BF,(x,17.32,2.5),'PASSIVE','BOX')
-PROX=[('head',(1.18,.50,.50),(1.2,0,-.05)),('head',(.22,.16,.5),(2.35,0,.55)),('neck',(.8,.86,.86),(.25,0,0)),('chest',(1.25,1.62,1.45),(1.0,0,.08))]+[(l+k,(.34,.36,.62),(0,0,-.35)) for l in('FL','FR') for k in('2','3')]
-px=[]
-for part,s,o in PROX:
-    a,b,c=s; v=[(o[0]+x*a,o[1]+y*b*k,o[2]+z*c*k) for x,k in((-1,.9),(-.3,1.),(.6,.82),(1.,.5)) for y,z in((1,.45),(.45,1),(-.45,1),(-1,.45),(-1,-.45),(-.45,-1),(.45,-1),(1,-.45))]; f=[(i*8+j,i*8+(j+1)%8,i*8+8+(j+1)%8,i*8+8+j) for i in range(3) for j in range(8)]+[tuple(range(8))[::-1],tuple(range(24,32))]
-    q=body('ram',v,f,(0,0,0),'ACTIVE','CONVEX_HULL',9000,fr=.06,rest=.0); q.rigid_body.kinematic=True; px.append((q,part))
-for f in range(1,NF+1):
-    o=R.solve(pose(f))
-    for q,part in px:
-        l,r,_=Matrix(o[part].tolist()).decompose()
-        if f>1 and r.dot(q.rotation_quaternion)<0: r=-r
-        q.location=l; q.rotation_quaternion=r; q.keyframe_insert('location',frame=f); q.keyframe_insert('rotation_quaternion',frame=f)
+import hull; from scipy.spatial import ConvexHull as CH_
+HU,HT=hull.build(NF)
+for i,(v,c) in enumerate(HU):
+    q=body('ram',v,[tuple(int(k) for k in t) for t in CH_(v).simplices],(0,0,0),'ACTIVE','CONVEX_HULL',9000,fr=.12,rest=.0); q.rigid_body.kinematic=True; pr=None
+    for f in range(1,NF+1):
+        M,l=HT[f-1][i]; r=Matrix(M.tolist()).to_quaternion()
+        if pr and r.dot(pr)<0: r=-r
+        pr=r; q.location=l; q.rotation_quaternion=r; q.keyframe_insert('location',frame=f); q.keyframe_insert('rotation_quaternion',frame=f)
+print('robot shape',len(HU),round(time.time()-T0),flush=True)
 rg=np.random.default_rng(int(os.environ.get('SEED','5'))); PIE=[]; import frac3
 HW=Z1-Z0; P=frac3.seeds(rg,X0,X1,TH,HW,CEN); C,N=frac3.cells(P,X0,X1,TH,HW); print('cut',len(C),round(time.time()-T0),flush=True)
 # lumps: groups of stones that hold together four times better than the cracks between the groups
@@ -37,6 +35,8 @@ from scipy.spatial import ConvexHull
 for i,c in enumerate(C):
     o=c['o']; v=o+(c['v']-o)*(1-min(.05,.004/c['vol']**(1/3))); h=ConvexHull(v); fix=v[:,0].min()<X0+.02 or v[:,0].max()>X1-.02 or v[:,2].max()>HW-.02; m=2400*c['vol']; loc=np.array([o[0],WY+o[1],o[2]+Z0])
     PIE.append(dict(o=body('c',v-o,[tuple(int(k) for k in t) for t in h.simplices],loc,'PASSIVE' if fix else 'ACTIVE',mass=m,trig=None if fix else int(HITF)-2,fr=.8),loc=loc,m=m,fix=fix,g=int(G[i])))
+AD=[float(x) for x in os.environ.get('AD','.98,.998,.9995').split(',')]
+for p in PIE: p['o'].rigid_body.angular_damping=float(np.interp(p['m'],(3,20,60),AD))   # heavy lumps turn slowly: more than about 1 turn a second strobes at 24 pictures a second and looks like paper
 J=[]; SIG=float(os.environ.get('SIG','1500')); LK=float(os.environ.get('LUMP','6'))
 for a,b,A_,c in N:
     if PIE[a]['fix'] and PIE[b]['fix']: continue
