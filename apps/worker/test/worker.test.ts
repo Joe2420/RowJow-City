@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { runResearch } from "../src/research.js";
 import { runReview } from "../src/review.js";
 import { TownError, type StoredReport, type StoredSource, type TaskInfo, type Town } from "../src/town.js";
 import { explain, workPass } from "../src/work.js";
-import { departmentPass, haltWait, lanePass, retryWait } from "../src/serve.js";
+import { departmentPass, haltWait, hiredLanes, lanePass, retryWait } from "../src/serve.js";
 import { patient } from "../src/patient.js";
 import { PAPER_BODY_HEADING, checkPaper } from "../src/paper-check.js";
 import { MIN_SETUP_TRADES, SKIP_REASON, fitIdeas, pickByRules, rulesSummary, runPaper } from "../src/paper-trader.js";
@@ -304,6 +304,33 @@ describe("work pass (auto-start)", () => {
     expect(f.moves.at(-1)).toMatch(/^blocked:The Researcher could not finish: No search results/);
   });
 
+  it("reads the pages at the same time, in the picked order, and a spare one only for a page that failed", async () => {
+    const f = fakeTown([GOOD]);
+    f.town.search = async () => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => ({ title: `T${i}`, url: `https://s${i}.example/`, snippet: "" }));
+    const model = f.town.model, read = f.town.fetch;
+    let written = "";
+    f.town.model = async (r) => {
+      if (r.purpose === "write report") written = r.user;
+      return r.purpose === "pick sources" ? { text: JSON.stringify({ read: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }), costUsd: 0 } : model(r);
+    };
+    const asked: string[] = [];
+    let now = 0, most = 0;
+    f.town.fetch = async (t, url) => {
+      asked.push(url);
+      most = Math.max(most, ++now);
+      await new Promise((ok) => setTimeout(ok, url.includes("s1.") ? 15 : 3));
+      now--;
+      if (url.includes("s2.")) throw new Error("404");
+      return read(t, url);
+    };
+    await workPass(f.town, idleAuditor(), () => {});
+    const { MAX_SOURCES } = await import("../src/research.js");
+    expect(most).toBe(MAX_SOURCES);
+    expect(asked).toHaveLength(MAX_SOURCES + 1);
+    expect(written).not.toContain("https://s2.example/");
+    expect(written.indexOf("https://s1.example/")).toBeLessThan(written.indexOf("https://s3.example/"));
+  });
+
   it("asks less and less often while the budget is used up, but keeps checking a stop every minute", () => {
     const budget = "Stopped: the monthly model budget (USD 15) would be exceeded.";
     expect([1, 2, 3, 4, 5, 500].map((n) => haltWait(budget, n) / 60_000)).toEqual([1, 2, 4, 8, 15, 15]);
@@ -442,7 +469,34 @@ describe("agents side by side", () => {
     expect([...researcher.moves, ...researcher.prompts, ...auditor.moves, ...auditor.prompts]).toEqual([]);
   });
 
-  it("runs every hired department agent in turn; one that is stopped doesn't hold up the next", async () => {
+  it("hired agents work at the same time: one that waits doesn't keep the next one waiting", async () => {
+    const slow = fakeTown([]);
+    let release = () => {};
+    slow.town.model = () => new Promise((_ok, fail) => { release = () => fail(new Error("done waiting")); });
+    const quick = fakeTown([GOOD]);
+    const all = departmentPass([{ name: "Slow", town: slow.town }, { name: "Quick", town: quick.town }], () => {});
+    await vi.waitFor(() => expect(quick.moves.at(-1)).toBe("review"));
+    release();
+    expect((await all).did).toBe(1);
+  });
+
+  it("gives every hired agent its own loop, also one hired later, and starts a new one only after the old one ended", async () => {
+    let list = ["a", "b"];
+    const started: string[] = [];
+    const end = new Map<string, () => void>();
+    const tend = hiredLanes(() => list.map((id) => ({ id })), (id) => { started.push(id); return new Promise<void>((ok) => end.set(id, ok)); });
+    tend(); tend();
+    expect(started).toEqual(["a", "b"]);
+    list = ["a", "b", "c"];
+    tend();
+    expect(started).toEqual(["a", "b", "c"]);
+    end.get("a")!();
+    await Promise.resolve(); await Promise.resolve();
+    tend();
+    expect(started).toEqual(["a", "b", "c", "a"]);
+  });
+
+  it("runs every hired department agent; one that is stopped doesn't hold up the others", async () => {
     const paused: Town = { ...fakeTown([]).town, myTasks: async () => { throw new TownError(403, "agent_not_active", "paused"); } };
     const working = fakeTown([GOOD]);
     const said: string[] = [];
@@ -602,7 +656,7 @@ describe("engineer", () => {
     ]);
     const r = await runEngineering(e.town, "e");
     expect(e.calls).toEqual([
-      "move:in_progress", "model:plan code change", "model:write code change", "write:apps/worker/src/a.ts", "check:typecheck",
+      "move:in_progress", "model:plan code change", "model:write code change", "write:apps/worker/src/a.ts", "check:typecheck", "check:test:worker",
       "model:fix code change", "write:apps/worker/src/a.ts", "check:typecheck", "check:test:worker", "submit", "move:review",
     ]);
     expect(r.outcome).toMatch(/all checks passed/);
@@ -653,6 +707,33 @@ describe("engineer", () => {
     const town: Town = { ...e.town, model: async (r) => { e.calls.push(`model:${r.purpose}`); return { text: JSON.stringify({ approach: "Run it.", read: ["not/there.ts"] }), costUsd: 0.01 }; } };
     await expect(runEngineering(town, "e")).rejects.toThrow(/none of the files/);
     expect(e.calls.filter((c) => c.startsWith("model:"))).toEqual(["model:plan code change"]);
+  });
+
+  it("runs all checks at the same time and fixes every failure in one go", async () => {
+    const { runEngineering } = await import("../src/engineer.js");
+    const e = engTown([
+      { summary: "# Add b", changes: [{ path: "apps/worker/src/a.ts", action: "write", content: "export const b: number = 'x';\n" }] },
+      { summary: "", changes: [{ path: "apps/worker/src/a.ts", action: "write", content: "export const b = 2; // fixed\n" }] },
+    ]);
+    let now = 0, most = 0;
+    const prompts: string[] = [];
+    const town: Town = {
+      ...e.town,
+      model: async (r) => { prompts.push(r.user); return e.town.model(r); },
+      runCheck: async (t, c) => {
+        most = Math.max(most, ++now);
+        await new Promise((ok) => setTimeout(ok, 5));
+        now--;
+        const r = await e.town.runCheck(t, c);
+        return r.exitCode || !(e.files.get("apps/worker/src/a.ts") ?? "").includes("fixed") ? { ...r, exitCode: 1, output: `${c} went wrong` } : r;
+      },
+    };
+    const r = await runEngineering(town, "e");
+    expect(most).toBe(2);
+    expect(prompts.at(-1)).toContain("typecheck went wrong");
+    expect(prompts.at(-1)).toContain("test:worker went wrong");
+    expect(r.checks.map((c) => c.check)).toEqual(["typecheck", "test:worker"]);
+    expect(r.outcome).toMatch(/all checks passed/);
   });
 
   it("goes on where it was cut off, as long as the workspace is as it left it", async () => {

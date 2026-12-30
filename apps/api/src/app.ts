@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import { langfuseTracer, noTracer, type Tracer } from "./gateway/trace.js";
 import cookie from "@fastify/cookie";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -173,7 +174,10 @@ export async function buildApp(input: {
   const publisher = input.publisher ?? (config.BUFFER_API_KEY ? bufferPublisher(config.BUFFER_API_KEY) : noPublisher);
   const channelWriter = input.channelWriter ?? (media && config.OLLAMA_URL ? ollamaChannelWriter(config.OLLAMA_URL, config.OLLAMA_MODEL) : noChannelWriter);
   const drafter = input.drafter ?? (config.OLLAMA_URL ? ollamaDrafter(config.OLLAMA_URL, config.OLLAMA_MODEL) : noDrafter);
-  const local = input.local ?? (config.AGENT_LOCAL === "on" && config.OLLAMA_URL ? ollamaModel(config.OLLAMA_URL, config.OLLAMA_MODEL, { comfyUrl: config.COMFY_URL }) : noLocal);
+  const local = input.local ?? (config.AGENT_LOCAL === "on" && config.OLLAMA_URL ? ollamaModel(config.OLLAMA_URL, config.OLLAMA_MODEL, {
+      comfyUrl: config.COMFY_URL,
+      ...(config.LOCAL_PROCESSOR_FREE_GB ? { processor: { minFreeGb: config.LOCAL_PROCESSOR_FREE_GB, threads: Math.max(2, Math.min(8, Math.floor(availableParallelism() / 3))) } } : {}),
+    }) : noLocal);
   const deps: AppDeps = { config, db, runtime, events, model, local, clock: input.clock ?? (() => new Date()), search, fetchPage: input.fetchPage ?? ((url: string) => safeFetch(url, { readPdf: config.DOCLING_URL ? doclingReader(config.DOCLING_URL) : builtinPdfReader })), workspaces, sandbox, semgrep, osv, tracer, voice, renderer, mediaDir, footage, music, writer, studio, motion, publisher, channelWriter, gpuIdle: input.gpuIdle ?? (() => gpuIdle()), pcUnused: input.pcUnused ?? (() => pcUnused()), prices, drafter, backups: input.backups ?? null, keeper: input.keeper ?? null };
   const app = Fastify({
     logger: config.NODE_ENV === "test" ? false : { level: "info", redact: ["req.headers.authorization", "req.headers.cookie"] },

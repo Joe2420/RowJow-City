@@ -16,7 +16,11 @@ Last updated: 29 Dec 2026.
 | 9. Hardening and scale | In progress | Security review, load test, restore test, failure drills. |
 | Income E1. Department ledger | Done, merged 14 Dec 2026 (PR 8, PR 9: bots' demo trades as paper results and evidence) | joe approved stage E1 of the income plan (14 Dec 2026). See "Income stage E1 acceptance" below and [DECISIONS/0006](DECISIONS/0006-department-ledger.md). |
 
-## The Engineer's first paper desk change (in review)
+## Free work runs side by side (in review)
+
+Agents hired in the console no longer wait for each other, the Engineer's checks run three at a time, Research reads its pages at once, and the local model works on the processor while a video has the graphics card. No migration. See [DECISIONS/0045](DECISIONS/0045-free-work-side-by-side.md).
+
+## The Engineer's first paper desk change (merged 30 Dec, PR 89)
 
 Written by the Town's Engineer and accepted by its Auditor on 29 Dec: the paper desk skips setups with fewer than 5 trades behind them and gives each coin one reason for being skipped. Improvement tasks now get the whole review notes of the work that was sent back, not the first 600 characters. No migration.
 

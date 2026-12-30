@@ -47,6 +47,11 @@ const Env = z.object({
   /** Let the local model also write first drafts of reports (off: qwen3:8b reports were poor in a real test). */
   AGENT_LOCAL_WRITING: z.enum(["on", "off"]).default("off"),
   /**
+   * While a video renders on the graphics card, the local model works on the processor instead when this many GB
+   * of memory are free (qwen3:8b takes about 6). 0 = it waits for the card.
+   */
+  LOCAL_PROCESSOR_FREE_GB: z.coerce.number().min(0).default(9),
+  /**
    * Spread paid model calls over the month (joe, 25 Dec 2026: the budget "needs to last longer than 1 week").
    * on: a paid call waits once the month's spending and holds pass the day's share (budgetPace). off: only the monthly cap.
    */
