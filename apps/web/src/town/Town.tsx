@@ -114,7 +114,7 @@ function Person({ view, target, halted, calm, onClick }: { view: AgentView; targ
 }
 
 function Scene({ calm, labels }: { calm: boolean; labels: LabelSpec[] }) {
-  const { departments, agents, tasks, stop, approvals, pulses, select, meetings, events } = useTown();
+  const { departments, agents, tasks, stop, approvals, pulses, select, openOffice, meetings, events } = useTown();
   const halted = !!stop && (stop.globalStop || stop.stopFile);
   // Errands end on their own, so re-check the clock every second while any is under way.
   const [now, setNow] = useState(() => Date.now());
@@ -187,7 +187,7 @@ function Scene({ calm, labels }: { calm: boolean; labels: LabelSpec[] }) {
           return (
             <group key={s.id}>
               <group position={[s.pos[0], 0, s.pos[1]]}>
-                <VillageGate accent={accent} facing={s.facing} onClick={() => select({ kind: "department", id: s.id })} />
+                <VillageGate accent={accent} facing={s.facing} onClick={() => openOffice(s.id)} />
               </group>
               <Lamp at={[s.pos[0] + 4.5, s.pos[1] + 4.5]} />
             </group>
@@ -198,7 +198,7 @@ function Scene({ calm, labels }: { calm: boolean; labels: LabelSpec[] }) {
         return (
           <group key={s.id}>
             <group position={[s.pos[0], 0, s.pos[1]]} rotation={[0, s.facing, 0]}>
-              <Tower w={6} d={6} h={h} busy={busy} seed={(plan.accentIndex.get(s.id) ?? 0) * 97 + 13} accent={halted ? "#ff5470" : accent} onClick={() => select({ kind: "department", id: s.id })} />
+              <Tower w={6} d={6} h={h} busy={busy} seed={(plan.accentIndex.get(s.id) ?? 0) * 97 + 13} accent={halted ? "#ff5470" : accent} onClick={() => openOffice(s.id)} />
               <Box size={[2.2, 3, 0.4]} pos={[0, 0, 3.1]} color={accent} glowing />
             </group>
             <Lamp at={[s.pos[0] + 4.5, s.pos[1] + 4.5]} />
@@ -212,7 +212,7 @@ function Scene({ calm, labels }: { calm: boolean; labels: LabelSpec[] }) {
           <group key={`v:${v.parentId}`}>
             <VillageGround v={v} />
             <group position={[v.center[0], 0, v.center[1]]} rotation={[0, -v.angle - Math.PI / 2, 0]}>
-              <VillageHall accent={accent} halted={halted} onClick={() => select({ kind: "department", id: v.parentId })} />
+              <VillageHall accent={accent} halted={halted} onClick={() => openOffice(v.parentId)} />
             </group>
             <Pulse at={v.center} since={pulses[v.parentId]} color={accent} />
             {v === tradingVillage ? <VillageFlow edges={flowEdges} /> : null}
@@ -221,7 +221,7 @@ function Scene({ calm, labels }: { calm: boolean; labels: LabelSpec[] }) {
               return (
               <group key={hs.id}>
                 <group position={[hs.pos[0], 0, hs.pos[1]]} rotation={[0, hs.facing, 0]}>
-                  <House accent={accent} busy={Math.max(busyOf(hs.id).busy, live?.status === "working" ? 0.6 : 0)} halted={halted} onClick={() => select({ kind: "department", id: hs.id })} />
+                  <House accent={accent} busy={Math.max(busyOf(hs.id).busy, live?.status === "working" ? 0.6 : 0)} halted={halted} onClick={() => openOffice(hs.id)} />
                   {live ? <HouseBeacon color={halted ? "#ff5470" : STATUS_COLOR[live.status]} working={!halted && live.status === "working"} /> : null}
                 </group>
                 <Pulse at={hs.pos} since={pulses[hs.id]} color={accent} />
