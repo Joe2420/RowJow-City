@@ -1,10 +1,11 @@
 """Ironhorn comes through the outer wall: runs at it from the yard, the wall stops it. Real time, 24 fps"""
 import numpy as np
 from chore import R,LEGS,ss
-WY=17.3; TH=.22; CX=-.15; HITF=30.; NOSE=4.72; NB_=160
+import os
+WY=17.3; TH=float(os.environ.get("WTH",".22")); CX=-.15; HITF=30.; NOSE=4.72; NB_=160; DEC=float(os.environ.get('DEC','2.05')); BACK=float(os.environ.get('BACK','2.0'))
 _f=np.arange(-30,NB_+6,.1); _v=np.where(_f<HITF,5.4,0.)
 for i,f in enumerate(_f):
-    if f>=HITF: t=(f-HITF)/24.; _v[i]=5.4*np.exp(-t*2.05)*(1-ss((t-1.05)/.5))-2.0*float(ss((t-1.75)/.7))
+    if f>=HITF: t=(f-HITF)/24.; _v[i]=5.4*np.exp(-t*DEC)*(1-ss((t-1.05)/.5))-BACK*float(ss((t-1.75)/.7))
 _x=np.cumsum(_v)*.1/24; _x-=np.interp(HITF,_f,_x)
 def y_(f): return WY+TH+NOSE-np.interp(f,_f,_x)   # body centre
 def sh(f,a,w,d=2.2): t=(f-HITF)/24.; return 0. if t<0 else a*np.exp(-d*t)*np.sin(w*t)
