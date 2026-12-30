@@ -1,7 +1,7 @@
 import type { ModelSpan, Tracer } from "../src/gateway/trace.js";
 import { rmSync } from "node:fs";
 import { releaseHolds } from "../src/budgets.js";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import Anthropic from "@anthropic-ai/sdk";
 import { ModelUnavailable, providerProblem, withCacheBreak, type ModelClient, type ModelRequest } from "../src/gateway/model.js";
 import { GatewayError, htmlToText, isPrivateAddress, readableText, safeFetch, type SearchClient } from "../src/gateway/web.js";
@@ -670,6 +670,45 @@ describe("tool gateway: the free local model for basic work", () => {
     const down = ollamaModel("http://127.0.0.1:1", "qwen3:8b");
     await expect(down.complete({ system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 500, effort: "low" })).rejects.toBeInstanceOf(LocalDown);
     expect(await down.busy()).toBe(false);
+  });
+
+  it("while the card makes a video, thinks on the processor instead of waiting, if there is memory for it", async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    let rendering = true, free = 20;
+    const fetchImpl = (async (u: string | URL, init?: RequestInit) => {
+      if (String(u).includes("/queue")) return new Response(JSON.stringify({ queue_running: rendering ? [["x"]] : [], queue_pending: [] }));
+      sent.push(JSON.parse(String(init!.body)));
+      return new Response(JSON.stringify({ message: { content: "hi" }, done_reason: "stop" }));
+    }) as typeof fetch;
+    const m = ollamaModel("http://ollama", "qwen3:8b", { comfyUrl: "http://comfy", fetchImpl, processor: { minFreeGb: 9, threads: 8 }, freeGb: () => free });
+    const ask = () => m.complete({ system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 50, effort: "low" });
+    expect(await m.busy()).toBe(false);
+    await ask();
+    expect(sent.at(-1)!.options).toMatchObject({ num_gpu: 0, num_thread: 8 });
+    // Not enough memory left: wait for the card, as before.
+    free = 6;
+    expect(await m.busy()).toBe(true);
+    // The card is free: use it.
+    rendering = false;
+    expect(await m.busy()).toBe(false);
+    await ask();
+    expect(sent.at(-1)!.options).not.toHaveProperty("num_gpu");
+  });
+
+  it("keeps a second free answer from asking for the processor's memory again", async () => {
+    let free = 10, finish = () => {};
+    const fetchImpl = (async (u: string | URL) => {
+      if (String(u).includes("/queue")) return new Response(JSON.stringify({ queue_running: [["x"]], queue_pending: [] }));
+      free = 4; // the model is loaded now
+      await new Promise<void>((ok) => { finish = ok; });
+      return new Response(JSON.stringify({ message: { content: "hi" }, done_reason: "stop" }));
+    }) as typeof fetch;
+    const m = ollamaModel("http://ollama", "qwen3:8b", { comfyUrl: "http://comfy", fetchImpl, processor: { minFreeGb: 9, threads: 8 }, freeGb: () => free });
+    const first = m.complete({ system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 50, effort: "low" });
+    await vi.waitFor(() => expect(free).toBe(4));
+    expect(await m.busy()).toBe(false); // it lines up behind the first, with the same loaded model
+    finish();
+    await first;
   });
 
   it("waits for a slow local answer on its own connection (Node's fetch gives up after 5 minutes without headers)", async () => {

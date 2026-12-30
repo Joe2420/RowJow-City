@@ -1,3 +1,4 @@
+import { Agent, fetch as undiciFetch } from "undici";
 /**
  * The worker's only door to the world: the Town API, called with an agent
  * token. The worker has no model key, no search account and no direct web
@@ -130,7 +131,15 @@ export interface Town {
   report(taskId: string): Promise<StoredReport>;
 }
 
-export function townClient(baseUrl: string, token: string, f: typeof fetch = fetch): Town {
+/**
+ * Node's built-in fetch gives up after 5 minutes without an answer, and the Town answers only once a check or a
+ * local model is done. With more work side by side some of it lines up, so only our own time limit counts.
+ */
+let line: Agent | undefined;
+const longFetch = ((url: string | URL, init?: RequestInit) =>
+  undiciFetch(url, { ...(init as object), dispatcher: (line ??= new Agent({ headersTimeout: 0, bodyTimeout: 0 })) })) as unknown as typeof fetch;
+
+export function townClient(baseUrl: string, token: string, f: typeof fetch = longFetch): Town {
   async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
     const res = await f(new URL(path, baseUrl), {
       method,

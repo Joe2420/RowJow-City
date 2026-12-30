@@ -41,13 +41,13 @@ export type Staff = Partial<Record<Lane, Town | null>>;
 type PassOpts = NonNullable<Parameters<typeof workPass>[3]>;
 
 /** An agent hired in the console for a department the owner made. */
-export interface Hired { name: string; town: Town }
+export interface Hired { id?: string; name: string; town: Town }
 
-/** The hired agents' waiting work, one agent after the other. Halted only when every one of them is. */
+/** The hired agents' waiting work, all of them at the same time. Halted only when every one of them is. */
 export async function departmentPass(hired: Hired[], say: (line: string) => void, opts: Pick<PassOpts, "skip" | "onFail" | "onWait" | "onDone" | "retries"> = {}): Promise<PassResult> {
   const out: PassResult = { costUsd: 0, did: 0, halted: null };
   const halted: string[] = [];
-  for (const h of hired) {
+  await Promise.all(hired.map(async (h) => {
     try {
       const r = await workPass(h.town, null, say, { ...opts, researcherName: h.name });
       out.costUsd += r.costUsd;
@@ -58,9 +58,24 @@ export async function departmentPass(hired: Hired[], say: (line: string) => void
       if (!(e instanceof TownError)) throw e;
       halted.push(`${h.name}: ${explain(e)}`);
     }
-  }
+  }));
   if (hired.length && halted.length === hired.length) out.halted = halted[0]!;
   return out;
+}
+
+/**
+ * Keeps one loop running for every hired agent. Call it now and then: the owner can hire (or let go) an agent
+ * at any time. A loop ends by itself once its agent is gone.
+ */
+export function hiredLanes(list: () => Array<{ id: string }>, start: (id: string) => Promise<void>): () => void {
+  const running = new Set<string>();
+  return () => {
+    for (const { id } of list()) {
+      if (running.has(id)) continue;
+      running.add(id);
+      void start(id).finally(() => running.delete(id));
+    }
+  };
 }
 
 /** One agent's own waiting work. */
@@ -99,21 +114,26 @@ function staffOf(cfg: AgentsConfig): Staff {
 
 const hiredOf = (cfg: AgentsConfig): Hired[] => {
   const apiUrl = process.env.TOWN_API ?? cfg.apiUrl;
-  return loadDepartmentAgents().map((a) => ({ name: a.name, town: client(apiUrl, a.token, a.name) }));
+  return loadDepartmentAgents().map((a) => ({ id: a.id, name: a.name, town: client(apiUrl, a.token, a.name) }));
 };
 
-async function runLane(lane: Lane | "departments", retryAt: Map<string, number>, retries: Map<string, number>, failed: Map<string, number>): Promise<never> {
+/** An agent's own loop. With `hiredId` it is one hired in the console; its loop ends when that agent is gone. */
+async function runLane(lane: Lane | null, retryAt: Map<string, number>, retries: Map<string, number>, failed: Map<string, number>, hiredId?: string): Promise<void> {
+  let who: string = lane ?? "departments";
   let lastNote = "";
   const waiting = new Set<string>();
   let halts = 0;
   const note = (s: string) => {
-    if (s !== lastNote) log(`(${lane}) ${s}`);
+    if (s !== lastNote) log(`(${who}) ${s}`);
     lastNote = s;
   };
   for (;;) {
     let wait = POLL_MS;
     try {
       const cfg = loadAgents();
+      const mine = hiredId && cfg ? hiredOf(cfg).filter((h) => h.id === hiredId) : [];
+      if (hiredId && cfg && !mine.length) return;
+      if (mine[0]) who = mine[0].name;
       if (!cfg) {
         // Said once, not once per agent.
         if (lane === "researcher") note("No agent keys yet. Run `pnpm agents:setup` once; they are picked up automatically.");
@@ -122,7 +142,7 @@ async function runLane(lane: Lane | "departments", retryAt: Map<string, number>,
       }
       const now = Date.now();
       for (const [id, at] of retryAt) if (at <= now) retryAt.delete(id);
-      const say = (line: string) => log(`(${lane}) ${line}`);
+      const say = (line: string) => log(`(${who}) ${line}`);
       const opts = {
         skip: new Set(retryAt.keys()),
         onFail: (id: string) => {
@@ -136,10 +156,10 @@ async function runLane(lane: Lane | "departments", retryAt: Map<string, number>,
         retries,
         waiting,
       };
-      const r = lane === "departments" ? await departmentPass(hiredOf(cfg), say, opts)
+      const r = !lane ? await departmentPass(mine, say, opts)
         : await lanePass(lane, staffOf(cfg), say, { ...opts, ...(lane === "chief" ? { departments: hiredOf(cfg) } : {}) });
       if (r.did) {
-        log(`(${lane}) Finished. Model cost: $${r.costUsd.toFixed(4)}.`);
+        log(`(${who}) Finished. Model cost: $${r.costUsd.toFixed(4)}.`);
         lastNote = "";
       }
       if (r.halted) {
@@ -164,7 +184,11 @@ export async function serve(): Promise<void> {
   const retryAt = new Map<string, number>();
   const retries = new Map<string, number>();
   const failed = new Map<string, number>();
-  await Promise.all(([...LANES, "departments"] as const).map((lane) => runLane(lane, retryAt, retries, failed)));
+  const tend = hiredLanes(() => loadDepartmentAgents(), (id) => runLane(null, retryAt, retries, failed, id));
+  const look = () => { try { tend(); } catch (e) { log(`(departments) ${explain(e)}`); } };
+  look();
+  setInterval(look, POLL_MS);
+  await Promise.all(LANES.map((lane) => runLane(lane, retryAt, retries, failed)));
 }
 
 if (process.argv[1]?.match(/serve\.(ts|js)$/)) {

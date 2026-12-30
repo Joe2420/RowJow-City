@@ -25,7 +25,7 @@ import { TownError, type EarlierReport, type SearchHit, type TaskInfo, type Town
  * switch or the budget cap ends the run at the next call.
  */
 
-const MAX_SOURCES = 6;
+export const MAX_SOURCES = 6;
 const SOURCE_CHARS = 12_000;
 const MAX_REVISIONS = 2;
 /** Reports the auditor may send back before the task is handed to the owner instead. */
@@ -137,16 +137,20 @@ export function researchGraph(town: Town) {
     .addNode("read", async (s: S) => {
       const sources: S["sources"] = [];
       const failed: string[] = [];
-      for (const h of s.picked) {
-        if (sources.length >= MAX_SOURCES) break;
-        try {
-          const page = await town.fetch(s.taskId, h.url);
-          if (page.untrustedText.length < 300) continue; // empty or blocked pages are not evidence
-          sources.push({ n: sources.length + 1, url: page.finalUrl, title: page.title || h.title, text: page.untrustedText });
-        } catch (e) {
-          // A refusal for policy, budget or stop reasons ends the run; a bad page is just skipped.
-          if (e instanceof TownError && (e.status === 403 || e.status === 409)) throw e;
-          failed.push(h.url);
+      // All at the same time (they are different sites); a spare page is only read for one that was no use.
+      for (let next = 0; next < s.picked.length && sources.length < MAX_SOURCES;) {
+        const batch = s.picked.slice(next, next + MAX_SOURCES - sources.length);
+        next += batch.length;
+        const pages = await Promise.allSettled(batch.map((h) => town.fetch(s.taskId, h.url)));
+        for (const [i, p] of pages.entries()) {
+          const h = batch[i]!;
+          if (p.status === "rejected") {
+            // A refusal for policy, budget or stop reasons ends the run; a bad page is just skipped.
+            if (p.reason instanceof TownError && (p.reason.status === 403 || p.reason.status === 409)) throw p.reason;
+            failed.push(h.url);
+          } else if (p.value.untrustedText.length >= 300) { // empty or blocked pages are not evidence
+            sources.push({ n: sources.length + 1, url: p.value.finalUrl, title: p.value.title || h.title, text: p.value.untrustedText });
+          }
         }
       }
       if (sources.length < 2) throw new Error(`Only ${sources.length} readable source(s); not enough to write a cited report.`);

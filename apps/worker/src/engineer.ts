@@ -226,13 +226,12 @@ export async function runEngineering(town: Town, taskId: string): Promise<Engine
     const diff = await town.codeDiff(taskId);
     if (!written) await save(round === 0 ? "Code written" : "Fix written", { summary, feedback, round, wrote: true, editProblems, hash: diff.hash });
     changed = new Set(diff.files);
-    runs = [];
-    for (const check of testsFor(diff.files, ws.checks)) {
-      const r = await town.runCheck(taskId, check);
-      runs.push(r);
-      log.push(`  ${check}: ${r.exitCode === 0 ? "passed" : r.timedOut ? "timed out" : "failed"} (${Math.round(r.runtimeMs / 1000)} s)`);
-      if (r.exitCode !== 0) break; // fix the first failure before spending time on the rest
-    }
+    // Side by side (the Town decides how many fit): the PC's time is free, and one paid fix then sees every failure.
+    const ended = await Promise.allSettled(testsFor(diff.files, ws.checks).map((check) => town.runCheck(taskId, check)));
+    const refused = ended.find((r) => r.status === "rejected");
+    if (refused) throw refused.reason;
+    runs = ended.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+    for (const r of runs) log.push(`  ${r.check}: ${r.exitCode === 0 ? "passed" : r.timedOut ? "timed out" : "failed"} (${Math.round(r.runtimeMs / 1000)} s)`);
     const failed = runs.filter((r) => r.exitCode !== 0);
     // The Town's own scan (secrets, Semgrep, Biome) counts as a failed check.
     const findings = diff.findings ?? (diff.secrets ?? []).map((f) => `Possible secret at ${f.file}:${f.line} (${f.rule}): ${f.message}`);

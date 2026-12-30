@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -79,11 +80,33 @@ export function runDocker(args: string[], name: string, stopFile: string, timeou
   });
 }
 
+/** Lets this many jobs run at once; the others start in the order they came. */
+export function atMost(max: number): <T>(job: () => Promise<T>) => Promise<T> {
+  let running = 0;
+  const waiting: Array<() => void> = [];
+  return async (job) => {
+    if (running >= max) await new Promise<void>((go) => waiting.push(go));
+    else running++;
+    try {
+      return await job();
+    } finally {
+      const next = waiting.shift();
+      if (next) next(); // it takes over this place
+      else running--;
+    }
+  };
+}
+
+/** Three checks at once, each with up to a quarter of the processor and 2 GB: a quarter stays free for everything else. */
+const CHECKS_AT_ONCE = 3;
+const CHECK_CPUS = String(Math.max(1, Math.floor(availableParallelism() / 4)));
+
 /** Two Engineers can run a check at the same moment. */
 const containerName = (what: string) => `rowjow-${what}-${randomUUID()}`;
 
 export class DockerSandbox implements Sandbox {
   readonly enabled = true;
+  private readonly turn = atMost(CHECKS_AT_ONCE);
   constructor(
     private readonly image: string,
     private readonly stopFile: string,
@@ -110,7 +133,7 @@ export class DockerSandbox implements Sandbox {
         ]
         : ["--network", "none"]),
       "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-      "--memory", "2g", "--pids-limit", "512", "--read-only",
+      "--memory", "2g", "--cpus", CHECK_CPUS, "--pids-limit", "512", "--read-only",
       "--tmpfs", "/tmp:rw,exec,size=256m,uid=1000,gid=1000", "--tmpfs", "/work:rw,exec,size=1500m,uid=1000,gid=1000",
       "-e", "COREPACK_HOME=/store/corepack", "-e", "npm_config_store_dir=/store/pnpm", "-e", "HOME=/tmp", "-e", "CI=1", "-e", "NO_COLOR=1", "-e", "FORCE_COLOR=0",
       "-v", `${this.store}:/store`,
@@ -142,7 +165,10 @@ export class DockerSandbox implements Sandbox {
   }
 
   check(dir: string, name: CheckName): Promise<CheckResult> {
-    if (name === "web:pages") return this.pages(dir);
+    return this.turn(() => (name === "web:pages" ? this.pages(dir) : this.suite(dir, name)));
+  }
+
+  private suite(dir: string, name: CheckName): Promise<CheckResult> {
     const script = [
       "set -e",
       "cp -R /src/. /work/",
