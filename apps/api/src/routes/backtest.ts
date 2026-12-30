@@ -8,6 +8,7 @@ import { LIBRARY_PASS, libraryView } from "../strategy-library.js";
 import { symbolFor } from "../paper/engine.js";
 import { allStats, openPositions, shadow } from "../paper/desk.js";
 import { PriceError } from "../paper/prices.js";
+import { tradingDesk, tradingFloor } from "../trading-desk.js";
 
 /**
  * Owner-only views of the Trading village: the backtest agent's runs for the
@@ -106,6 +107,11 @@ export function backtestRoutes({ config, db, prices }: AppDeps): FastifyPluginAs
         });
       } finally { busy = false; }
     });
+
+    // The live desk: what each village agent is doing, beside one trade log and the latest activity.
+    app.get("/trading/desk", async () => tradingDesk(db, { backtestBusy: busy, backtestEveryHours: config.BACKTEST_EVERY_HOURS, pricesOn: prices.enabled }));
+    // The walk-in trading floor: the same desk, plus a price ticker, the trade of the day and a news wall.
+    app.get("/trading/floor", async () => tradingFloor(db, { backtestBusy: busy, backtestEveryHours: config.BACKTEST_EVERY_HOURS, pricesOn: prices.enabled }));
 
     // The strategy library: every strategy the agent tried, its status and why.
     app.get("/trading/library", async () => libraryView(db));

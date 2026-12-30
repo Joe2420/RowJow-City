@@ -324,6 +324,17 @@ export interface LibStrategy {
 }
 export interface LibraryView { strategies: LibStrategy[]; lastPass: string | null; counts: Record<LibStatus, number>; catalogSize: number }
 export interface VillageHouse { name: string; status: "working" | "idle" | "attention"; headline: string; lines: string[] }
+export type DeskStatus = "working" | "watching" | "waiting" | "idle" | "off";
+export interface DeskAgent { key: string; name: string; house: string; kind: "code" | "agent"; status: DeskStatus; doing: string; last: { at: string; text: string } | null; next: string | null }
+export interface DeskEvent { at: string; agent: string; text: string; tone: "good" | "bad" | "info" }
+export interface DeskTrade { at: string; source: "paper" | "bot"; asset: string; side: "long" | "short"; open: boolean; r: number | null; by: string; detail: string }
+export interface TradingDesk { agents: DeskAgent[]; activity: DeskEvent[]; trades: DeskTrade[]; generatedAt: string }
+export interface TradingFloor extends TradingDesk {
+  ticker: Array<{ symbol: string; intervalMin: number; last: number; changePct: number; at: string }>;
+  tradeOfDay: { asset: string; direction: "long" | "short"; indicators: string; expectancy: number; trades: number; winRate: number; verdict: string; plan: { entry: number; stop: number; target: number; from: string } | null } | null;
+  paperAccount: { startUsd: number; totalUsd: number; closed: number; totalR: number };
+  news: DeskEvent[];
+}
 export interface VillageBoard { houses: VillageHouse[]; flow: Array<{ from: string; to: string; what: string }> }
 
 export const api = {
@@ -411,6 +422,8 @@ export const api = {
   runBacktestAgent: () => call<{ batches: Array<{ batchId: string }>; failed: string[] }>("POST", "/api/trading/backtests/agent", {}),
   strategyLibrary: () => call<LibraryView>("GET", "/api/trading/library"),
   village: () => call<VillageBoard>("GET", "/api/trading/village"),
+  tradingDesk: () => call<TradingDesk>("GET", "/api/trading/desk"),
+  tradingFloor: () => call<TradingFloor>("GET", "/api/trading/floor"),
   runPaperDesk: () => call<{ taskId: string; assigned: boolean }>("POST", "/api/paper/desk/run", {}),
   paperCandles: (id: string) => call<{ symbol: string; candles: Array<[number, number, number, number, number]> }>("GET", `/api/paper/positions/${id}/candles`),
   closePaper: (id: string) => call<{ ok: true; exitPrice: number; r: number }>("POST", `/api/paper/positions/${id}/close`, {}),

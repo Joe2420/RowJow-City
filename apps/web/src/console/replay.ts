@@ -112,3 +112,13 @@ export function equityCurve(trades: readonly BtTrade[], stored: readonly number[
 export function runGroup(strategy: string): "standard" | "library" | "yours" {
   return strategy.startsWith("joe:") ? "yours" : strategy.startsWith("lib:") ? "library" : "standard";
 }
+
+/** "now", "4 min ago", "3 h ago", "2 d ago"; or "in 40 min" for a time ahead. */
+export function relTime(at: string, now = Date.now()): string {
+  const m = Math.round((new Date(at).getTime() - now) / 60_000);
+  const a = Math.abs(m);
+  const t = a < 1 ? "" : a < 60 ? `${a} min` : a < 48 * 60 ? `${Math.round(a / 60)} h` : `${Math.round(a / 1440)} d`;
+  if (!t) return "now";
+  return m > 0 ? `in ${t}` : `${t} ago`;
+}
+
