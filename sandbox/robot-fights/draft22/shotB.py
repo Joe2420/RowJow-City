@@ -151,7 +151,7 @@ if __name__=='__main__':
     tmp=f'/tmp/b{os.getpid()}.exr'; g=lambda d:np.stack([d['Combined.'+c] for c in 'RGB'],-1).astype(np.float16)
     for f in FS:
         if os.path.exists(f'{OUT}/{f:04d}.npz'): continue
-        t0=time.time(); put(S,f); S['fl'].visible_camera=False
+        t0=time.time(); sc.cycles.seed=f; put(S,f); S['fl'].visible_camera=False
         for o in S['vis']: o.visible_camera=True
         sc.render.resolution_x=WD; sc.render.resolution_y=WD*9//16; sc.cycles.samples=SPP; a=shoot(sc,tmp); t1=time.time()
         S['fl'].visible_camera=True
