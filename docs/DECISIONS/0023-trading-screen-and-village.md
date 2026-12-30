@@ -26,3 +26,7 @@ joe asked to "make the backtest agent use an interface where I can see what he t
 - Results are simulated. Nothing reaches a broker, and real-money trading stays parked (joe, 23 Dec).
 - The cloud can't reach Bybit, so screenshots in the PR use a stand-in price server. Real numbers come from joe's PC.
 - Migration 0048 adds two append-only tables (`backtest_batches`, `backtest_runs`). A batch stores its candles once, about 100 KB per market.
+
+## Live desk (30 Dec 2026)
+
+joe asked for one screen that shows what each agent is doing next to the trade log. The Trading screen now opens on a "Live desk" tab with three columns: the village's agents (the Trading Lab, the backtest agent and the paper desk, which run on timers, plus any hired agents in Trading OS and its houses with the task they are on), one trade log (your bots' trades from the Lab and the paper desk's simulated ones, newest first), and an activity feed written from the audit log. It is read only (GET /api/trading/desk) and adds no tables.

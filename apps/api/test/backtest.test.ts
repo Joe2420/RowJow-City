@@ -4,6 +4,7 @@ import type { Playbook } from "@rowjow/trading-lab";
 import { fetchBars, pickTargets, runBacktestAgent } from "../src/backtest.js";
 import { BybitPrices } from "../src/paper/prices.js";
 import { judgeIndicator } from "../src/strategy-library.js";
+import { describeEvent } from "../src/trading-desk.js";
 import type { Candle } from "../src/paper/engine.js";
 import type { PriceSource } from "../src/paper/prices.js";
 import { login, setup, type TestCtx } from "./helpers.js";
@@ -167,6 +168,25 @@ describe("backtest agent", () => {
     const intel = v.houses.find((h: { name: string }) => h.name === "Market Intel");
     expect(intel.status).toBe("working");
     expect(v.flow.length).toBeGreaterThan(3);
+  });
+
+  it("shows the live desk: each agent's work beside one trade log", async () => {
+    const d = (await get("/api/trading/desk")).json();
+    expect(d.agents.slice(0, 3).map((x: { name: string }) => x.name)).toEqual(["Trading Lab", "Backtest agent", "Paper desk"]);
+    const bt = d.agents.find((x: { key: string }) => x.key === "backtest");
+    expect(bt.last.text).toMatch(/^(Checked \d+ strategies|Tested )/);
+    expect(d.activity.length).toBeGreaterThan(0);
+    expect(d.activity.every((e: { agent: string; text: string }) => e.agent && e.text)).toBe(true);
+    expect(Array.isArray(d.trades)).toBe(true);
+    for (let i = 1; i < d.trades.length; i++) expect(d.trades[i - 1].at >= d.trades[i].at).toBe(true);
+    expect((await ctx.app.inject({ method: "GET", url: "/api/trading/desk" })).statusCode).toBe(401);
+  });
+
+  it("writes plain lines for the activity feed", () => {
+    expect(describeEvent("paper.close", "succeeded", { asset: "ETH", direction: "long", reason: "target", r: 2 }, null)).toEqual({ agent: "Paper desk", tone: "good", text: "Closed the paper long on ETH: target, +2.00R" });
+    expect(describeEvent("paper.open", "refused", { asset: "SOL", direction: "short", problems: ["on the avoid list"] }, "Paper Trader")!.text).toBe("Idea on SOL short refused: on the avoid list");
+    expect(describeEvent("backtest.library_pass", "succeeded", { tested: 20, markets: ["a", "b"], changes: ["x: testing -> approved", "y: testing -> rejected"], failed: [] }, null)!.text).toBe("Checked 20 strategies on 2 markets: 2 changed status, 1 approved");
+    expect(describeEvent("task.transition", "succeeded", {}, null)).toBeNull();
   });
 
   it("lets only the owner start a backtest, and checks the market name", async () => {

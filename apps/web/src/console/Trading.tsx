@@ -3,7 +3,7 @@ import {
   type IChartApi, type IPriceLine, type ISeriesApi, type ISeriesMarkersPluginApi, type SeriesMarker, type Time, type UTCTimestamp,
 } from "lightweight-charts";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, type BtBatch, type BtList, type BtRun, type BtStats, type BtVerdict, type LibStatus, type LibStrategy, type LibraryView, type VillageBoard } from "../api";
+import { api, type BtBatch, type BtList, type BtRun, type BtStats, type BtVerdict, type LibStatus, type LibStrategy, type LibraryView, type TradingDesk, type DeskTrade, type VillageBoard } from "../api";
 import { useTown } from "../store";
 import { activity, equityCurve, fmtPrice, intervalLabel, replayAt, runGroup, type Candle } from "./replay";
 import "./trading.css";
@@ -41,16 +41,17 @@ const toTime = (ms: number) => (Math.floor(ms / 1000) + shift()) as UTCTimestamp
 const fmtTime = (ms: number) => new Date(ms).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
 export function Trading() {
-  const [tab, setTab] = useState<"terminal" | "library" | "village">("terminal");
+  const [tab, setTab] = useState<"desk" | "terminal" | "library" | "village">("desk");
   return (
     <div className="term">
       <div className="term-tabs" role="tablist" aria-label="Trading village">
+        <button role="tab" aria-selected={tab === "desk"} onClick={() => setTab("desk")}>Live desk</button>
         <button role="tab" aria-selected={tab === "terminal"} onClick={() => setTab("terminal")}>Backtest terminal</button>
         <button role="tab" aria-selected={tab === "library"} onClick={() => setTab("library")}>Strategy library</button>
         <button role="tab" aria-selected={tab === "village"} onClick={() => setTab("village")}>Village board</button>
-        <span className="term-sim">SIMULATED · public candles · no broker, no orders</span>
+        <span className="term-sim">{tab === "desk" ? "READ ONLY · your bots trade in your app · the Town places no orders" : "SIMULATED · public candles · no broker, no orders"}</span>
       </div>
-      {tab === "terminal" ? <Terminal /> : tab === "library" ? <Library /> : <VillageBoardView />}
+      {tab === "desk" ? <LiveDesk /> : tab === "terminal" ? <Terminal /> : tab === "library" ? <Library /> : <VillageBoardView />}
     </div>
   );
 }
@@ -643,6 +644,94 @@ export function VillageBoardView() {
         <h3>How the work flows</h3>
         <ol>
           {v.flow.map((f, i) => <li key={i}><b>{f.from}</b> <span className="arrow">→</span> <b>{f.to}</b><span className="term-dim">: {f.what}</span></li>)}
+        </ol>
+      </section>
+    </div>
+  );
+}
+
+/** "now", "4 min ago", "3 h ago", "2 d ago"; or "in 40 min" for a time ahead. */
+export function relTime(at: string, now = Date.now()): string {
+  const m = Math.round((new Date(at).getTime() - now) / 60_000);
+  const a = Math.abs(m);
+  const t = a < 1 ? "" : a < 60 ? `${a} min` : a < 48 * 60 ? `${Math.round(a / 60)} h` : `${Math.round(a / 1440)} d`;
+  if (!t) return "now";
+  return m > 0 ? `in ${t}` : `${t} ago`;
+}
+
+const DESK_STATUS: Record<TradingDesk["agents"][number]["status"], string> = { working: "working", watching: "watching", waiting: "waiting", idle: "idle", off: "off" };
+
+/** The live desk: every village agent and what it is doing, beside one trade log and the activity feed. */
+export function LiveDesk() {
+  const [d, setD] = useState<TradingDesk | null | undefined>(undefined);
+  const [filter, setFilter] = useState<"all" | DeskTrade["source"]>("all");
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const load = () => api.tradingDesk().then((x) => setD(x && Array.isArray(x.agents) ? x : null), () => setD(null));
+    void load();
+    const t = setInterval(load, 20_000);
+    const clock = setInterval(() => tick((n) => n + 1), 30_000);
+    return () => { clearInterval(t); clearInterval(clock); };
+  }, []);
+  if (d === undefined) return <p className="term-empty">Loading the desk…</p>;
+  if (!d) return <p className="term-empty">The live desk is not available yet.</p>;
+  const trades = d.trades.filter((t) => filter === "all" || t.source === filter);
+  const openN = d.trades.filter((t) => t.open).length;
+  const closed = d.trades.filter((t) => !t.open && t.r !== null);
+  const netR = closed.reduce((a, t) => a + (t.r ?? 0), 0);
+  return (
+    <div className="desk">
+      <section className="desk-agents" aria-label="Agents">
+        <header><h3>Agents</h3><span className="term-dim">{d.agents.filter((a) => a.status === "working" || a.status === "watching").length} busy of {d.agents.length}</span></header>
+        <ul>
+          {d.agents.map((a) => (
+            <li key={a.key} className={`desk-agent ${a.status}`}>
+              <div className="who"><span className={`pulse ${a.status}`} aria-hidden /><b>{a.name}</b><span className="chip">{a.kind === "code" ? "runs on its own" : a.house}</span><span className={`state ${a.status}`}>{DESK_STATUS[a.status]}</span></div>
+              <p className="doing">{a.doing}</p>
+              {a.last ? <p className="last term-dim">Last: {a.last.text} <time dateTime={a.last.at}>· {relTime(a.last.at)}</time></p> : null}
+              {a.next ? <p className="next term-dim">Next run <time dateTime={a.next}>{relTime(a.next)}</time></p> : null}
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className="desk-log" aria-label="Trade log">
+        <header>
+          <h3>Trade log</h3>
+          <span className="term-dim">{openN} open · last {closed.length} closed <b className={netR >= 0 ? "up" : "down"}>{netR >= 0 ? "+" : ""}{netR.toFixed(2)}R</b></span>
+          <div className="seg" role="group" aria-label="Show">
+            {(["all", "bot", "paper"] as const).map((f) => <button key={f} className="term-btn" aria-pressed={filter === f} onClick={() => setFilter(f)}>{f === "all" ? "All" : f === "bot" ? "Your bots" : "Paper desk"}</button>)}
+          </div>
+        </header>
+        <div className="desk-scroll">
+          <table className="term-table">
+            <thead><tr><th>Time</th><th>Who</th><th>Pair</th><th>Side</th><th className="num">Result</th><th>Detail</th></tr></thead>
+            <tbody>
+              {trades.map((t, i) => (
+                <tr key={`${t.at}-${t.asset}-${i}`} className={t.open ? "open" : ""}>
+                  <td className="term-dim" title={new Date(t.at).toLocaleString()}>{relTime(t.at)}</td>
+                  <td><span className={`chip ${t.source === "paper" ? "warn" : ""}`}>{t.source === "paper" ? "paper" : "bot"}</span> {t.by}</td>
+                  <td>{t.asset}</td>
+                  <td className={t.side === "long" ? "up" : "down"}>{t.side}</td>
+                  <td className="num">{t.open ? <span className="chip warn">open</span> : t.r === null ? "—" : <b className={t.r >= 0 ? "up" : "down"}>{t.r >= 0 ? "+" : ""}{t.r.toFixed(2)}R</b>}</td>
+                  <td className="term-dim">{t.detail}</td>
+                </tr>
+              ))}
+              {!trades.length ? <tr><td colSpan={6} className="term-dim pad">No trades yet.</td></tr> : null}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section className="desk-feed" aria-label="Activity">
+        <header><h3>Activity</h3><span className="term-dim">updates every 20 s</span></header>
+        <ol>
+          {d.activity.map((e, i) => (
+            <li key={`${e.at}-${i}`} className={e.tone}>
+              <time dateTime={e.at} className="term-dim">{relTime(e.at)}</time>
+              <b>{e.agent}</b>
+              <span>{e.text}</span>
+            </li>
+          ))}
+          {!d.activity.length ? <li className="term-dim">Nothing has happened yet.</li> : null}
         </ol>
       </section>
     </div>
